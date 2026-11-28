@@ -4,9 +4,10 @@ pub mod intersection;
 mod seeded;
 pub use seeded::adapt_intersection;
 
+use crate::error::TrialError;
 use crate::geometry::wall_distance;
 use crate::{Mesh, MeshingError, Point, determinant, dot, geometry::Geometry, norm, quality, sub};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A deterministic spatial function. Values and optional gradients must be finite.
@@ -204,6 +205,16 @@ struct Context<'a, F: ScalarField> {
     gaps_resolved: bool,
 }
 impl<F: ScalarField> Context<'_, F> {
+    fn optional_trial<T>(&self, trial: Result<T, TrialError>) -> Result<Option<T>, String> {
+        if self.invalid.load(Ordering::Relaxed) {
+            return Err("field or gradient returned nonfinite values".into());
+        }
+        match trial {
+            Ok(value) => Ok(Some(value)),
+            Err(TrialError::Rejected(_)) => Ok(None),
+            Err(TrialError::Failed(error)) => Err(error),
+        }
+    }
     /// The same field and box, meshed on the uniform lattice path.
     fn without_adaptation(&self) -> Self {
         Self {
@@ -233,6 +244,11 @@ impl<F: ScalarField> Context<'_, F> {
             }
         }
         p
+    }
+    /// Exact identity on the original lattice, including opposite periodic faces.
+    fn lattice_key(&self, p: Point) -> [u64; 3] {
+        self.canonical(p)
+            .map(|x| if x == 0. { 0 } else { x.to_bits() })
     }
     fn checked(&self, value: f64) -> f64 {
         if value.is_finite() {
@@ -1038,11 +1054,14 @@ pub(crate) fn periodic_pairs<const N: usize>(
 /// Give the periodic images of a node bitwise identical coordinates in the
 /// plane of their faces, the low-side image being the reference.
 ///
-/// Images move by the same steps but are projected onto the wall separately,
-/// so they agree only to rounding. A pair straddling a rounding boundary of
-/// the coordinate keys that match images would no longer be recognized.
+/// A pair of images that agree only to rounding can straddle a rounding
+/// boundary of the coordinate keys that match images, and would then no
+/// longer be recognized. Snapped lattice nodes get one position per class at
+/// the source, and every later operation moves images alike, so this finds
+/// nothing to do on the meshes of the periodic bench. It runs once, before
+/// the final checks, for inputs that reach them some other way.
 fn weld_periodic_images(points: &mut [Point], bounds: [Point; 2], periodic: [bool; 3]) {
-    // Far above the rounding of a projection, far below any edge length.
+    // Allow for rounding in the projection on the opposite face.
     const REACH: f64 = 1e-9;
     let [lo, hi] = bounds;
     // Twice, so that the four or eight images of an edge or corner node agree.
@@ -1064,23 +1083,65 @@ fn weld_periodic_images(points: &mut [Point], bounds: [Point; 2], periodic: [boo
                     continue;
                 }
                 let c = cell(points[j]);
-                let image = (-1..=1)
+                let mut images = (-1..=1)
                     .flat_map(|u| (-1..=1).map(move |v| [c[0] + u, c[1] + v]))
                     .filter_map(|key| low.get(&key))
                     .flatten()
                     .copied()
-                    .find(|&i| {
+                    .filter(|&i| {
                         (0..2).all(|k| {
                             (points[i][others[k]] - points[j][others[k]]).abs() <= reach[k]
                         })
                     });
-                if let Some(i) = image {
+                // A supplied mesh can have distinct cap nodes closer than
+                // the search reach. Leave that case to the cap-pair check.
+                if let Some(i) = images.next()
+                    && images.next().is_none()
+                {
                     for b in others {
                         points[j][b] = points[i][b];
                     }
                 }
             }
         }
+    }
+}
+
+/// Give the periodic images of a snapped lattice node one position.
+///
+/// Each image is projected onto the wall from its own side of the box, and a
+/// periodic field agrees between the two sides only to rounding. The lattice
+/// positions are still exact here, so the images of a node are known without
+/// a tolerance: the first one decides, and the others take its coordinates
+/// in the planes they share.
+fn share_snapped_images<F: ScalarField>(
+    points: &mut [Point],
+    values: &mut [f64],
+    lattice: &[Point],
+    g: &Context<F>,
+) {
+    if g.options.periodic == [false; 3] {
+        return;
+    }
+    let mut first = HashMap::new();
+    for i in 0..lattice.len() {
+        let p = lattice[i];
+        if !(0..3).any(|a| {
+            g.options.periodic[a]
+                && (p[a] == g.options.bounds[0][a] || p[a] == g.options.bounds[1][a])
+        }) {
+            continue;
+        }
+        let reference = *first.entry(g.lattice_key(p)).or_insert(i);
+        if reference == i {
+            continue;
+        }
+        for a in 0..3 {
+            if lattice[i][a] == lattice[reference][a] {
+                points[i][a] = points[reference][a];
+            }
+        }
+        values[i] = values[reference];
     }
 }
 
@@ -1103,8 +1164,7 @@ fn share_image_coordinates(points: &mut [Point], pairs: &[Vec<[usize; 2]>; 3]) {
 fn finish<F: ScalarField>(mesh: Mesh, g: &Context<F>) -> Result<Output, String> {
     finish_with_constraints(mesh, g, None)
 }
-/// Whether the final checks accept `mesh`, without the coverage report that
-/// only the returned mesh needs.
+/// Whether the final checks accept `mesh`, skipping the sampled coverage measurement.
 fn accepted<F: ScalarField>(mesh: &Mesh, g: &Context<F>) -> bool {
     check(copy_mesh(mesh), g, None, false, &Measured::default()).is_ok()
 }
@@ -1113,7 +1173,7 @@ fn finish_with_constraints<F: ScalarField>(
     g: &Context<F>,
     constraints: Option<&[intersection::ConstraintMask]>,
 ) -> Result<Output, String> {
-    check(mesh, g, constraints, true, &Measured::default())
+    check(mesh, g, constraints, true, &Measured::default()).map_err(String::from)
 }
 fn check<F: ScalarField>(
     mut mesh: Mesh,
@@ -1121,7 +1181,8 @@ fn check<F: ScalarField>(
     constraints: Option<&[intersection::ConstraintMask]>,
     report: bool,
     measured: &Measured,
-) -> Result<Output, String> {
+) -> Result<Output, TrialError> {
+    use TrialError::Rejected;
     weld_periodic_images(&mut mesh.points, g.bounds(), g.options.periodic);
     observe_linear(g, "final-linear", &mesh);
     let mut volume = 0.;
@@ -1131,12 +1192,14 @@ fn check<F: ScalarField>(
         let p = t.map(|i| mesh.points[i]);
         let det = determinant(p);
         if !det.is_finite() || det <= 0. {
-            return Err("invalid or inverted tetrahedron".into());
+            return Err(Rejected("invalid or inverted tetrahedron".into()));
         }
         volume += det / 6.;
         let q = quality(p).powf(1.5);
         if !q.is_finite() || q <= 0. {
-            return Err("nonfinite or nonpositive tetrahedron quality".into());
+            return Err(Rejected(
+                "nonfinite or nonpositive tetrahedron quality".into(),
+            ));
         }
         minimum = minimum.min(q);
         elements_below_quality_01 += usize::from(q < 0.1);
@@ -1169,7 +1232,9 @@ fn check<F: ScalarField>(
                 .fold(u64::MAX, |common, &v| common & u64::from(masks[v]))
         });
         if tag == 0 && constraints.is_some() && features == 0 {
-            return Err("retained boundary facet has no supporting constraint".into());
+            return Err(Rejected(
+                "retained boundary facet has no supporting constraint".into(),
+            ));
         }
         if let Some((distance, at)) = measured
             .of(&mesh, index)
@@ -1215,13 +1280,15 @@ fn check<F: ScalarField>(
         distance_batch(g, &samples, &mut observe_distance)?;
     }
     if !nonmanifold_vertices(&mesh.surface, mesh.points.len()).is_empty() {
-        return Err("solid boundary is not a closed two-manifold at its edges or vertices".into());
+        return Err(Rejected(
+            "solid boundary is not a closed two-manifold at its edges or vertices".into(),
+        ));
     }
     if !error.is_finite() || error > g.options.geometry_tolerance {
-        return Err(format!(
+        return Err(Rejected(format!(
             "sampled geometry error {error:e} exceeds tolerance {:e}; increase resolution or budget (worst sample at {worst_point:?})",
             g.options.geometry_tolerance
-        ));
+        )));
     }
     // After the surface check: a coarse concave wall also leaves samples outside.
     // A cut of the gap-resolved lattice has no bridge to find; coarsening by
@@ -1232,20 +1299,21 @@ fn check<F: ScalarField>(
         && let Some(&(_, distance, at)) = outside.iter().max_by(|a, b| a.1.total_cmp(&b.1))
     {
         let count = outside.len();
-        return Err(format!(
+        return Err(Rejected(format!(
             "{count} element(s) lie outside the solid, by up to {distance:e} near {at:?}: \
              two surfaces are closer than a cell there and the mesh bridges them; \
              increase resolution"
-        ));
+        )));
     }
-    let pairs = periodic_pairs(&mesh.points, &mesh.surface, g.bounds(), g.options.periodic)?;
+    let pairs = periodic_pairs(&mesh.points, &mesh.surface, g.bounds(), g.options.periodic)
+        .map_err(Rejected)?;
     share_image_coordinates(&mut mesh.points, &pairs);
     let empty = mesh.tets.is_empty();
     if !empty && minimum < g.options.minimum_quality {
-        return Err(format!(
+        return Err(Rejected(format!(
             "minimum MMG quality {minimum:e} is below required {:e}; mesh rejected ({} elements below 0.1). Improve resolution/optimization or use a quality remesher",
             g.options.minimum_quality, elements_below_quality_01
-        ));
+        )));
     }
     let coverage = if report && constraints.is_none() && g.halfspaces.is_none() {
         let wall: Vec<[Point; 3]> = mesh
@@ -1815,6 +1883,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
             }
         }
     }
+    share_snapped_images(&mut b.points, &mut b.values, &original_points, g);
     let mut mesh = None;
     let mut reverted_snap_vertices = 0;
     for topology_attempt in 0..8 {
@@ -1869,14 +1938,14 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
         let mut undo = std::collections::BTreeSet::new();
         for i in lost {
-            undo.insert(g.rank(original_points[i]));
+            undo.insert(g.lattice_key(original_points[i]));
         }
         for v in bad {
             let i = sources[v];
             if i < original_points.len()
                 && (b.points[i] != original_points[i] || b.values[i] != original_values[i])
             {
-                undo.insert(g.rank(original_points[i]));
+                undo.insert(g.lattice_key(original_points[i]));
             }
         }
         if undo.is_empty() {
@@ -1886,7 +1955,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
         // Roll back all periodic copies together, before recomputing shared cuts.
         for i in 0..original_points.len() {
-            if undo.contains(&g.rank(original_points[i]))
+            if undo.contains(&g.lattice_key(original_points[i]))
                 && (b.points[i] != original_points[i] || b.values[i] != original_values[i])
             {
                 reverted_snap_vertices += 1;
@@ -1897,7 +1966,6 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
     }
     let mut mesh =
         mesh.ok_or("safe snapping could not resolve boundary topology in eight rounds")?;
-    weld_periodic_images(&mut mesh.points, g.bounds(), o.periodic);
     observe_linear(g, "clipped", &mesh);
     drop(b);
     drop(original_points);
@@ -1920,7 +1988,6 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
             o.max_tetrahedra,
         )?;
         observe_linear(g, "adapted", &mesh);
-        weld_periodic_images(&mut mesh.points, g.bounds(), o.periodic);
         crate::optimize::optimize_for(
             &mut mesh,
             threshold,
@@ -1966,7 +2033,6 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         output.diagnostics.adapt = Some(stats);
         return Ok(output);
     }
-    weld_periodic_images(&mut mesh.points, g.bounds(), o.periodic);
     crate::optimize::optimize_for(
         &mut mesh,
         threshold,
@@ -1978,7 +2044,6 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         g,
     )?;
     observe_linear(g, "optimized", &mesh);
-    weld_periodic_images(&mut mesh.points, g.bounds(), o.periodic);
     crate::adaptive::refine_for(
         &mut mesh,
         threshold,
@@ -1987,7 +2052,6 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         g,
     )?;
     observe_linear(g, "geometry-refined", &mesh);
-    weld_periodic_images(&mut mesh.points, g.bounds(), o.periodic);
     crate::optimize::optimize_for(
         &mut mesh,
         threshold,
@@ -2089,13 +2153,12 @@ fn remesh_rounds<F: ScalarField>(
     g: &Context<F>,
     threshold: f64,
     h: f64,
-    defeature: Option<f64>,
+    defeature: Option<crate::tet_adapt::Defeaturing>,
     done: impl Fn(&Mesh) -> bool,
-) -> Result<usize, String> {
+) -> Result<usize, TrialError> {
     let o = g.options;
     let mut merged = 0;
     for _ in 0..6 {
-        weld_periodic_images(&mut mesh.points, g.bounds(), o.periodic);
         let (operations, merges) = crate::tet_adapt::remove_slivers(
             mesh,
             g,
@@ -2109,7 +2172,6 @@ fn remesh_rounds<F: ScalarField>(
         if operations == 0 {
             break;
         }
-        weld_periodic_images(&mut mesh.points, g.bounds(), o.periodic);
         crate::optimize::optimize_for(
             mesh,
             threshold,
@@ -2137,9 +2199,7 @@ fn remesh_rounds<F: ScalarField>(
 /// the room a merge needs, and a defeatured mesh that still fails is not
 /// worth its changed geometry.
 ///
-/// The reach of a defeaturing move bounds how far a vertex goes within the
-/// working tolerance, not how far the facets around it end up from the wall:
-/// a shorter reach is tried when the gate refuses the result. When no reach
+/// A shorter search reach is tried when the gate refuses the result. When no reach
 /// passes, `keep_failed` returns the first attempt, whose rejection then
 /// names the cause, and otherwise the mesh as it came.
 fn recover_within_gate<F: ScalarField>(
@@ -2164,19 +2224,49 @@ fn recover_within_gate<F: ScalarField>(
     let repaired = passes(&preserved);
     let mut preserved_accepted = None;
     let mut first = None;
+    let recover = |reach: f64, bound_cap_travel: bool| -> Result<_, TrialError> {
+        let mut trial = copy_mesh(&mesh);
+        let envelope = crate::tet_adapt::Defeaturing {
+            reach,
+            bound_cap_travel,
+        };
+        let merged = remesh_rounds(&mut trial, g, threshold, h, Some(envelope), passes)?;
+        Ok((trial, merged))
+    };
+    let measure = |trial: &Mesh| {
+        g.optional_trial(
+            check(
+                copy_mesh(trial),
+                g,
+                None,
+                g.holds_samples(),
+                &Measured::default(),
+            )
+            .map(|output| output.diagnostics),
+        )
+    };
     for reach in [1., 0.6, 0.3] {
         let mut defeatured = None;
+        let limit = (reach * WORKING_TOLERANCE * o.geometry_tolerance).min(0.5 * h);
         if !repaired {
-            let mut trial = copy_mesh(&mesh);
-            let limit = (reach * WORKING_TOLERANCE * o.geometry_tolerance).min(0.5 * h);
-            let merged = remesh_rounds(&mut trial, g, threshold, h, Some(limit), passes)?;
+            let (trial, merged) = recover(limit, false)?;
             if merged > 0 && passes(&trial) {
                 defeatured = Some((trial, merged));
             }
         }
         match defeatured {
             Some((trial, merged)) => {
-                if accepted(&trial, g) {
+                if let Some(original) = measure(&trial)? {
+                    // At a grazing cap, several admissible steps can retreat
+                    // from the clipped wall while staying near its periodic image.
+                    if original.maximum_sampled_coverage_error > o.geometry_tolerance
+                        && let Some((bounded, moves)) = g.optional_trial(recover(limit, true))?
+                        && let Some(alternate) = measure(&bounded)?
+                        && alternate.maximum_sampled_coverage_error <= o.geometry_tolerance
+                        && alternate.minimum_mmg_quality >= original.minimum_mmg_quality
+                    {
+                        return Ok((bounded, moves));
+                    }
                     return Ok((trial, merged));
                 }
                 first.get_or_insert((trial, merged));
@@ -2379,7 +2469,7 @@ fn restore_background_snaps<F: ScalarField>(
         for index in bad {
             for i in background.tetrahedra[index] {
                 if b.points[i] != background.points[i] || b.values[i] != original_values[i] {
-                    undo.insert(g.rank(background.points[i]));
+                    undo.insert(g.lattice_key(background.points[i]));
                 }
             }
         }
@@ -2393,7 +2483,7 @@ fn restore_background_snaps<F: ScalarField>(
             if i % 256 == 0 {
                 g.check()?;
             }
-            if undo.contains(&g.rank(background.points[i]))
+            if undo.contains(&g.lattice_key(background.points[i]))
                 && (b.points[i] != background.points[i] || b.values[i] != original_value)
             {
                 b.points[i] = background.points[i];
@@ -2651,6 +2741,14 @@ fn balance_volume<F: ScalarField>(
     mesh: &mut Mesh,
     g: &Context<F>,
 ) -> Result<(usize, Measured), String> {
+    balance_volume_trial(mesh, g, false)
+}
+
+fn balance_volume_trial<F: ScalarField>(
+    mesh: &mut Mesh,
+    g: &Context<F>,
+    hold_cap_images: bool,
+) -> Result<(usize, Measured), String> {
     let o = g.options;
     if o.order != 1 || g.constraints.is_some() || g.halfspaces.is_some() {
         return Ok((0, Measured::default()));
@@ -2715,6 +2813,20 @@ fn balance_volume<F: ScalarField>(
     for v in (0..mesh.points.len()).filter(|&v| area[v] > 0.) {
         groups.entry(g.rank(mesh.points[v])).or_default().push(v);
     }
+    // An edge image with no incident wall facets has no balancing offset.
+    let mut cap_only = HashMap::<[i64; 3], Vec<usize>>::new();
+    if o.periodic.contains(&true) {
+        for (v, &p) in mesh.points.iter().enumerate() {
+            if area[v] == 0. && (0..3).any(|a| o.periodic[a] && on_plane(p, a)) {
+                let key = g.rank(p);
+                if hold_cap_images {
+                    groups.remove(&key);
+                } else if groups.contains_key(&key) {
+                    cap_only.entry(key).or_default().push(v);
+                }
+            }
+        }
+    }
     let groups: Vec<Vec<usize>> = groups.into_values().collect();
     let at: Vec<Point> = groups.iter().map(|m| mesh.points[m[0]]).collect();
     let values = g.values(&at);
@@ -2748,10 +2860,16 @@ fn balance_volume<F: ScalarField>(
     let start = mesh.points.clone();
     let mut applied: Vec<usize> = Vec::new();
     let mut group_of = vec![UNMOVED; mesh.points.len()];
-    for (((index, members), value), gradient) in
-        groups.iter().enumerate().zip(values).zip(gradients)
-    {
-        if index % POLL == 0 {
+    let mut full_steps = (0..groups.len()).map(|i| (i, false));
+    let mut deferred = VecDeque::new();
+    for visit in 0.. {
+        let Some((index, retry)) = full_steps.next().or_else(|| deferred.pop_front()) else {
+            break;
+        };
+        let members = &groups[index];
+        let value = values[index];
+        let gradient = gradients[index];
+        if visit % POLL == 0 {
             g.check()?;
         }
         // Outward normal, kept in every box plane an image lies in.
@@ -2788,15 +2906,35 @@ fn balance_volume<F: ScalarField>(
                 .fold(f64::INFINITY, f64::min)
         };
         let before: Vec<f64> = members.iter().map(|&v| quality(&mesh.points, v)).collect();
-        for &v in members {
-            for a in 0..3 {
-                mesh.points[v][a] += step * normal[a];
+        let mut try_step = |fraction: f64| {
+            for &v in members {
+                mesh.points[v] = std::array::from_fn(|a| start[v][a] + fraction * step * normal[a]);
             }
+            members.iter().zip(&before).all(|(&v, &b)| {
+                g.contains(mesh.points[v]) && quality(&mesh.points, v) >= b.min(floor)
+            })
+        };
+        let mut kept = try_step(1.);
+        let residual = side * (value - g.level(value, g.threshold()));
+        if !kept && retry {
+            // Defeaturing can leave a vertex off the wall. When balancing
+            // points back toward its level but a tet limits the full offset,
+            // recover the admissible part to 1/64 of the proposed step.
+            let (mut lower, mut upper) = (0., 1.);
+            for _ in 0..6 {
+                let middle = 0.5 * (lower + upper);
+                if try_step(middle) {
+                    lower = middle;
+                } else {
+                    upper = middle;
+                }
+            }
+            kept = lower > 0. && try_step(lower);
+        } else if !kept && (residual + step * length).abs() < residual.abs() {
+            // First let neighbouring groups take their full balancing offsets.
+            // An early partial move can otherwise consume their quality margin.
+            deferred.push_back((index, true));
         }
-        let kept = members
-            .iter()
-            .zip(&before)
-            .all(|(&v, &b)| g.contains(mesh.points[v]) && quality(&mesh.points, v) >= b.min(floor));
         if kept {
             for &v in members {
                 group_of[v] = applied.len() as u32;
@@ -2872,13 +3010,43 @@ fn balance_volume<F: ScalarField>(
             }
         }
     }
-    let moved = applied
+    let retained = applied
         .iter()
         .zip(&reverted)
         .filter(|(_, undone)| !**undone)
-        .map(|(&index, _)| groups[index].len())
-        .sum();
-    weld_periodic_images(&mut mesh.points, g.bounds(), o.periodic);
+        .map(|(&index, _)| &groups[index]);
+    let moved = retained.clone().map(Vec::len).sum();
+    if !cap_only.is_empty() {
+        let mut junction = std::collections::HashSet::<usize>::new();
+        for members in retained {
+            if let Some(partners) = cap_only.get(&g.rank(start[members[0]])) {
+                junction.extend(members);
+                junction.extend(partners);
+            }
+        }
+        if !junction.is_empty() {
+            let mut checked = mesh.points.clone();
+            weld_periodic_images(&mut checked, o.bounds, o.periodic);
+            if let Err(pair_error) = periodic_pairs(&checked, &mesh.surface, o.bounds, o.periodic) {
+                // The ordinary move would separate periodic partners. Retry
+                // with their whole group fixed, then check its incident tets.
+                mesh.points = start;
+                let repaired = balance_volume_trial(mesh, g, true)?;
+                if o.adapt.is_some()
+                    && o.minimum_quality > 0.
+                    && mesh.tets.iter().any(|tet| {
+                        tet.iter().any(|v| junction.contains(v))
+                            && quality(tet.map(|v| mesh.points[v])).powf(1.5) < SHAPE_TARGET
+                    })
+                {
+                    // A poorly shaped adaptive junction still needs the
+                    // normal lattice fallback for the original cap failure.
+                    return Err(pair_error);
+                }
+                return Ok(repaired);
+            }
+        }
+    }
     Ok((moved, measured))
 }
 
@@ -3333,6 +3501,98 @@ mod topology_tests {
     use super::nonmanifold_vertices;
 
     #[test]
+    fn optional_trial_preserves_callback_errors_and_nonfinite_samples() {
+        use super::*;
+        struct Field(AtomicBool);
+        impl ScalarField for Field {
+            fn value(&self, _: Point) -> f64 {
+                f64::NAN
+            }
+            fn check(&self) -> Result<(), String> {
+                if self.0.swap(false, Ordering::Relaxed) {
+                    return Err("callback stopped".into());
+                }
+                Ok(())
+            }
+        }
+        let g = Context {
+            field: &Field(AtomicBool::new(true)),
+            constraints: None,
+            halfspaces: None,
+            halfspace_regions: None,
+            size_field: None,
+            background: None,
+            #[cfg(feature = "experimental-quads")]
+            linear_observer: None,
+            options: Options::default(),
+            center: 0.,
+            scale: 1.,
+            optimizer_length: 1.,
+            invalid: AtomicBool::new(false),
+            gaps_resolved: false,
+        };
+        let trial = |tet: crate::Tet| {
+            let mesh = Mesh {
+                points: vec![[0.2; 3], [0.3, 0.2, 0.2], [0.2, 0.3, 0.2], [0.2, 0.2, 0.3]],
+                tets: vec![tet],
+                surface: crate::boundary(&[tet]).unwrap(),
+            };
+            g.optional_trial(check(mesh, &g, None, false, &Measured::default()).map(|_| ()))
+        };
+        assert_eq!(trial([1, 0, 2, 3]), Ok(None));
+        assert_eq!(trial([0, 1, 2, 3]), Err("callback stopped".into()));
+        assert_eq!(
+            trial([0, 1, 2, 3]),
+            Err("field or gradient returned nonfinite values".into())
+        );
+    }
+
+    #[test]
+    fn sharing_snaps_only_copies_true_periodic_images() {
+        let context = super::Context {
+            field: &|p: crate::Point| p[2] - 0.5,
+            constraints: None,
+            halfspaces: None,
+            halfspace_regions: None,
+            size_field: None,
+            background: None,
+            #[cfg(feature = "experimental-quads")]
+            linear_observer: None,
+            options: super::Options {
+                periodic: [true, false, false],
+                ..Default::default()
+            },
+            center: 0.,
+            scale: 1.,
+            optimizer_length: 1.,
+            invalid: std::sync::atomic::AtomicBool::new(false),
+            gaps_resolved: false,
+        };
+        // These two distinct z coordinates round to the same triangulation rank.
+        let (a, b) = (0.5 - 2e-12, 0.5 + 2e-12);
+        let lattice = [
+            [0., 0., a],
+            [0., 0., b],
+            [1., -0., a],
+            [1., -0., b],
+            [0.5, 0.5, a],
+            [0.5, 0.5, b],
+        ];
+        let mut points = lattice;
+        let mut values = lattice.map(|p| p[2] - 0.5);
+        // Model one image snapping to the wall. Its neighbour still lies outside.
+        points[0][2] = 0.5;
+        values[0] = 0.;
+        super::share_snapped_images(&mut points, &mut values, &lattice, &context);
+        assert_eq!(points[2], [1., 0., 0.5]);
+        assert_eq!(values[2], 0.);
+        for i in [1, 3, 4, 5] {
+            assert_eq!(points[i], lattice[i]);
+            assert_eq!(values[i], lattice[i][2] - 0.5);
+        }
+    }
+
+    #[test]
     fn welding_reunites_images_that_straddle_a_rounding_boundary() {
         // Observed on a spinodoid: the images differ by 1.5e-14 and round to
         // different coordinate keys, which read as an unmatched cap node.
@@ -3357,6 +3617,28 @@ mod topology_tests {
         let mut fixed = points.clone();
         super::weld_periodic_images(&mut fixed, bounds, [true, false, true]);
         assert_eq!(fixed, points);
+    }
+
+    #[test]
+    fn welding_preserves_distinct_adjacent_cap_nodes() {
+        let bounds = [[0.; 3], [1.; 3]];
+        let periodic = [true, false, false];
+        let mut points = [
+            [0., 0.25, 0.5],
+            [0., 0.25 + 4e-10, 0.5],
+            [0., 0.25, 0.6],
+            [1., 0.25, 0.5],
+            [1., 0.25 + 4e-10, 0.5],
+            [1., 0.25, 0.6],
+        ];
+        let caps = [[0, 1, 2], [3, 5, 4]];
+        let pairs = super::periodic_pairs(&points, &caps, bounds, periodic).unwrap();
+        assert_eq!(pairs[0].len(), 3);
+        super::weld_periodic_images(&mut points, bounds, periodic);
+        assert_eq!(
+            super::periodic_pairs(&points, &caps, bounds, periodic).unwrap(),
+            pairs
+        );
     }
 
     #[test]
@@ -3426,6 +3708,7 @@ mod topology_tests {
             scale: 1.,
             optimizer_length: 1.,
             invalid: std::sync::atomic::AtomicBool::new(false),
+            gaps_resolved: false,
         };
         let mut builder = crate::Builder {
             geometry: &context,
@@ -3786,6 +4069,7 @@ mod topology_tests {
             scale: 1.,
             optimizer_length: 1.,
             invalid: std::sync::atomic::AtomicBool::new(false),
+            gaps_resolved: false,
         };
         let mut builder = crate::Builder {
             geometry: &context,
@@ -3949,6 +4233,83 @@ mod topology_tests {
         points[9][1] -= 0.001;
         points[9][0] -= 0.001;
         assert!(check(&points).unwrap_err().contains("cap node leaves"));
+    }
+
+    fn balance_test_tet(
+        field: &impl super::ScalarField,
+        upper: crate::Point,
+        tolerance: f64,
+        points: [crate::Point; 4],
+    ) -> (usize, crate::Mesh) {
+        let context = super::Context {
+            field,
+            constraints: None,
+            halfspaces: None,
+            halfspace_regions: None,
+            size_field: None,
+            background: None,
+            #[cfg(feature = "experimental-quads")]
+            linear_observer: None,
+            options: super::Options {
+                bounds: [[0.; 3], upper],
+                geometry_tolerance: tolerance,
+                ..Default::default()
+            },
+            center: 0.,
+            scale: 1.,
+            optimizer_length: 1.,
+            invalid: std::sync::atomic::AtomicBool::new(false),
+            gaps_resolved: false,
+        };
+        let mut mesh = crate::Mesh {
+            points: points.to_vec(),
+            tets: vec![[0, 1, 2, 3]],
+            surface: crate::boundary(&[[0, 1, 2, 3]]).unwrap(),
+        };
+        let (moved, _) = super::balance_volume(&mut mesh, &context).unwrap();
+        (moved, mesh)
+    }
+
+    #[test]
+    fn balance_recovers_part_of_a_quality_limited_offset() {
+        let balance = |curvature: f64| {
+            let field =
+                |p: crate::Point| p.iter().sum::<f64>() - 1.2 + curvature * p[2] * (p[2] - 0.49);
+            // Only the apex can move, along the z axis.
+            // The tet's quality peaks at height 1; the full offset overshoots.
+            let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 0.98]];
+            let (moved, mesh) = balance_test_tet(&field, [1., 1., 2.], 0.5, points);
+            assert_eq!(mesh.points[..3], points[..3]);
+            let apex = mesh.points[3];
+            assert_eq!(apex[..2], [0.; 2]);
+            assert!(crate::quality(mesh.tets[0].map(|i| mesh.points[i])) >= crate::quality(points));
+            (moved, apex[2])
+        };
+        let (moved, height) = balance(0.);
+        assert_eq!(moved, 1);
+        assert!((1.0..1.2).contains(&height));
+        // Curvature leaves the edge-midpoint residuals unchanged but puts
+        // the apex outside the wall. A partial outward move worsens its fit.
+        assert_eq!(balance(1.), (0, 0.98));
+    }
+
+    #[test]
+    fn partial_balance_leaves_room_for_a_neighbours_full_offset() {
+        // One wall triangle. Its x and z vertices can each slide along
+        // their own box edge, and the z vertex sorts first.
+        let points = [[0.; 3], [0.8, 0., 0.], [0., 1., 0.], [0., 0., 0.95]];
+        let center = [0.75, 0.7, 1.5];
+        let sphere = |p| crate::norm(crate::sub(p, center)) - 1.68;
+        let offset = [(1, 2), (2, 3), (3, 1)]
+            .map(|(a, b)| -sphere(std::array::from_fn(|i| (points[a][i] + points[b][i]) / 2.)))
+            .iter()
+            .sum::<f64>()
+            / 3.;
+        // The x vertex can take the full offset while preserving quality.
+        // The z vertex can only take part of it. Moving z first blocks x.
+        let (_, mesh) = balance_test_tet(&sphere, [2., 1., 2.], 1., points);
+        assert!((mesh.points[1][0] - (0.8 + offset)).abs() < 1e-8);
+        assert!(crate::quality(mesh.tets[0].map(|i| mesh.points[i])) >= crate::quality(points));
     }
 
     #[test]

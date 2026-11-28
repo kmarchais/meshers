@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demos" / "solver"))
 pytest.importorskip("pyvista")
 pytest.importorskip("meshers")
+import meshers
 import periodic_bench as bench
 
 
@@ -57,6 +58,58 @@ def test_wall_to_mesh_sees_a_missing_feature():
     points = np.array([[-0.3, 0, 0], [-0.2, 0.1, 0], [-0.2, 0, 0.1]])
     distance = bench.wall_to_mesh(reference, points, np.array([[0, 1, 2]]))
     assert distance.max() > 0.3
+
+
+@pytest.mark.parametrize(
+    ("cells", "adapt", "baseline_distance"),
+    [(12, False, 0.011871958), (24, True, 0.011054222)],
+    ids=["uniform-12", "adaptive-24"],
+)
+def test_spinodoid_wall_coverage_near_periodic_cap(cells, adapt, baseline_distance):
+    field = bench.CASES["spinodoid-50"]
+    tolerance = 0.02
+    # Worst clipped-cell roots from independent 64- and 96-point-per-axis grids.
+    roots = np.array(
+        [
+            [-0.4296875, -0.4696216981319594, -0.4921875],
+            [-83 / 192, -0.47814016599537956, -95 / 192],
+        ],
+    )
+    assert np.abs(field(roots)).max() < 1e-8
+    mesh = meshers.generate(
+        bench.Counter(field),
+        bounds=(-0.5, 0.5) * 3,
+        periodic=(True,) * 3,
+        cells=cells,
+        adapt=adapt,
+        minimum_quality=0.1,
+        geometry_tolerance=tolerance,
+        threads=1,
+        compile_expression=False,
+    )
+    wall = bench.wall_facets(mesh.points, mesh.surface)
+    on_64, on_96 = bench.wall_to_mesh(roots, mesh.points, wall)
+    # Apply the suite's drift allowance to the pre-stack mesh on this recipe.
+    assert on_64 <= baseline_distance + bench.DISTANCE_DRIFT * tolerance
+    assert on_96 <= tolerance
+
+
+def test_spinodoid_adaptation_preserves_shape_and_cost():
+    tolerance = 0.02
+    record = bench.measure("spinodoid-30", 24, adapt=True, tolerance=tolerance, quality=0.1)
+    assert "rejected" not in record, record.get("rejected")
+    assert record["missed_limits"] == []
+    if sys.platform == "win32":
+        # The Windows baseline needed a lattice fallback for five low-angle
+        # tets on a clipped edge. Either route must keep its physical quality.
+        assert record["tetrahedra"] <= 62_998 * (1 + bench.SIZE_DRIFT)
+        assert record["quality"]["minimum"] >= 0.19512939275172939 - bench.QUALITY_DRIFT
+        assert record["mesh_to_wall"] <= 0.005578951045875315 + bench.DISTANCE_DRIFT * tolerance
+        assert record["wall_to_mesh"] <= 0.0035183675814056837 + bench.DISTANCE_DRIFT * tolerance
+    else:
+        # Baseline Linux and macOS wheels qualified the adapted mesh here.
+        assert not record["mesher"]["adaptation_abandoned"]
+        assert record["tetrahedra"] <= 5932 * (1 + bench.SIZE_DRIFT)
 
 
 def test_reference_volume_of_a_sphere():

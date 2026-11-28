@@ -66,6 +66,12 @@ jobs:
         working-directory: .
         run: python -m pytest tools/tests/test_periodic_trace.py -q
       - run: python -m pytest tests -q
+      - name: Check periodic spinodoid geometry and adaptation on the release wheel
+        if: matrix.python == '3.11'
+        working-directory: .
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: python -m pytest -q tools/tests/test_periodic_bench.py -k spinodoid
       - name: Check Windows benchmark process and memory handling
         if: runner.os == 'Windows' && matrix.python == '3.11'
         working-directory: .
