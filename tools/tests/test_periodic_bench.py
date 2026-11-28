@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demos" / "solver"))
 pytest.importorskip("pyvista")
 pytest.importorskip("meshers")
+import meshers
 import periodic_bench as bench
 
 
@@ -57,6 +58,34 @@ def test_wall_to_mesh_sees_a_missing_feature():
     points = np.array([[-0.3, 0, 0], [-0.2, 0.1, 0], [-0.2, 0, 0.1]])
     distance = bench.wall_to_mesh(reference, points, np.array([[0, 1, 2]]))
     assert distance.max() > 0.3
+
+
+def test_spinodoid_wall_coverage_near_periodic_cap():
+    field = bench.CASES["spinodoid-50"]
+    tolerance = 0.02
+    # Worst clipped-cell roots from independent 64- and 96-point-per-axis grids.
+    roots = np.array(
+        [
+            [-0.4296875, -0.4696216981319594, -0.4921875],
+            [-83 / 192, -0.47814016599537956, -95 / 192],
+        ],
+    )
+    assert np.abs(field(roots)).max() < 1e-8
+    mesh = meshers.generate(
+        bench.Counter(field),
+        bounds=(-0.5, 0.5) * 3,
+        periodic=(True,) * 3,
+        cells=12,
+        minimum_quality=0.1,
+        geometry_tolerance=tolerance,
+        threads=1,
+        compile_expression=False,
+    )
+    wall = bench.wall_facets(mesh.points, mesh.surface)
+    on_64, on_96 = bench.wall_to_mesh(roots, mesh.points, wall)
+    # Apply the suite's drift allowance to its pre-swap 64-grid measurement.
+    assert on_64 <= 0.011871958 + bench.DISTANCE_DRIFT * tolerance
+    assert on_96 <= tolerance
 
 
 def test_reference_volume_of_a_sphere():
