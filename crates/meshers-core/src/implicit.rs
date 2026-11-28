@@ -2741,6 +2741,14 @@ fn balance_volume<F: ScalarField>(
     mesh: &mut Mesh,
     g: &Context<F>,
 ) -> Result<(usize, Measured), String> {
+    balance_volume_trial(mesh, g, false)
+}
+
+fn balance_volume_trial<F: ScalarField>(
+    mesh: &mut Mesh,
+    g: &Context<F>,
+    hold_cap_images: bool,
+) -> Result<(usize, Measured), String> {
     let o = g.options;
     if o.order != 1 || g.constraints.is_some() || g.halfspaces.is_some() {
         return Ok((0, Measured::default()));
@@ -2805,12 +2813,17 @@ fn balance_volume<F: ScalarField>(
     for v in (0..mesh.points.len()).filter(|&v| area[v] > 0.) {
         groups.entry(g.rank(mesh.points[v])).or_default().push(v);
     }
-    // At a box edge, one periodic image may touch only cap facets. It has no
-    // wall offset. Keep the whole group fixed so the cap nodes still match.
+    // An edge image with no incident wall facets has no balancing offset.
+    let mut incomplete = std::collections::HashSet::new();
     if o.periodic.contains(&true) {
         for (v, &p) in mesh.points.iter().enumerate() {
             if area[v] == 0. && (0..3).any(|a| o.periodic[a] && on_plane(p, a)) {
-                groups.remove(&g.rank(p));
+                let key = g.rank(p);
+                if hold_cap_images {
+                    groups.remove(&key);
+                } else if groups.contains_key(&key) {
+                    incomplete.insert(key);
+                }
             }
         }
     }
@@ -2997,12 +3010,41 @@ fn balance_volume<F: ScalarField>(
             }
         }
     }
-    let moved = applied
+    let retained = applied
         .iter()
         .zip(&reverted)
         .filter(|(_, undone)| !**undone)
-        .map(|(&index, _)| groups[index].len())
-        .sum();
+        .map(|(&index, _)| &groups[index]);
+    let moved = retained.clone().map(Vec::len).sum();
+    if !incomplete.is_empty() {
+        let displaced: Vec<_> = retained
+            .filter(|members| incomplete.contains(&g.rank(start[members[0]])))
+            .flatten()
+            .copied()
+            .collect();
+        if !displaced.is_empty() {
+            let mut checked = mesh.points.clone();
+            weld_periodic_images(&mut checked, o.bounds, o.periodic);
+            if let Err(pair_error) = periodic_pairs(&checked, &mesh.surface, o.bounds, o.periodic) {
+                // The ordinary move would separate periodic partners. Retry
+                // with their whole group fixed, then check its incident tets.
+                mesh.points = start;
+                let repaired = balance_volume_trial(mesh, g, true)?;
+                if o.adapt.is_some()
+                    && o.minimum_quality > 0.
+                    && displaced.iter().flat_map(|&v| &incident[v]).any(|&t| {
+                        quality(mesh.tets[t as usize].map(|v| mesh.points[v])).powf(1.5)
+                            < SHAPE_TARGET
+                    })
+                {
+                    // A poorly shaped adaptive junction still needs the
+                    // normal lattice fallback for the original cap failure.
+                    return Err(pair_error);
+                }
+                return Ok(repaired);
+            }
+        }
+    }
     Ok((moved, measured))
 }
 
