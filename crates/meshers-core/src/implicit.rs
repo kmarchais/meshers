@@ -1153,8 +1153,7 @@ fn share_image_coordinates(points: &mut [Point], pairs: &[Vec<[usize; 2]>; 3]) {
 fn finish<F: ScalarField>(mesh: Mesh, g: &Context<F>) -> Result<Output, String> {
     finish_with_constraints(mesh, g, None)
 }
-/// Whether the final checks accept `mesh`, without the coverage report that
-/// only the returned mesh needs.
+/// Whether the final checks accept `mesh`, skipping the sampled coverage measurement.
 fn accepted<F: ScalarField>(mesh: &Mesh, g: &Context<F>) -> bool {
     check(copy_mesh(mesh), g, None, false, &Measured::default()).is_ok()
 }
@@ -2135,7 +2134,7 @@ fn remesh_rounds<F: ScalarField>(
     g: &Context<F>,
     threshold: f64,
     h: f64,
-    defeature: Option<f64>,
+    defeature: Option<crate::tet_adapt::Defeaturing>,
     done: impl Fn(&Mesh) -> bool,
 ) -> Result<usize, String> {
     let o = g.options;
@@ -2181,9 +2180,7 @@ fn remesh_rounds<F: ScalarField>(
 /// the room a merge needs, and a defeatured mesh that still fails is not
 /// worth its changed geometry.
 ///
-/// The reach of a defeaturing move bounds how far a vertex goes within the
-/// working tolerance, not how far the facets around it end up from the wall:
-/// a shorter reach is tried when the gate refuses the result. When no reach
+/// A shorter search reach is tried when the gate refuses the result. When no reach
 /// passes, `keep_failed` returns the first attempt, whose rejection then
 /// names the cause, and otherwise the mesh as it came.
 fn recover_within_gate<F: ScalarField>(
@@ -2208,19 +2205,50 @@ fn recover_within_gate<F: ScalarField>(
     let repaired = passes(&preserved);
     let mut preserved_accepted = None;
     let mut first = None;
+    let recover = |reach: f64, bound_cap_travel: bool| -> Result<_, String> {
+        let mut trial = copy_mesh(&mesh);
+        let envelope = crate::tet_adapt::Defeaturing {
+            reach,
+            bound_cap_travel,
+        };
+        let merged = remesh_rounds(&mut trial, g, threshold, h, Some(envelope), passes)?;
+        Ok((trial, merged))
+    };
     for reach in [1., 0.6, 0.3] {
         let mut defeatured = None;
+        let limit = (reach * WORKING_TOLERANCE * o.geometry_tolerance).min(0.5 * h);
         if !repaired {
-            let mut trial = copy_mesh(&mesh);
-            let limit = (reach * WORKING_TOLERANCE * o.geometry_tolerance).min(0.5 * h);
-            let merged = remesh_rounds(&mut trial, g, threshold, h, Some(limit), passes)?;
+            let (trial, merged) = recover(limit, false)?;
             if merged > 0 && passes(&trial) {
                 defeatured = Some((trial, merged));
             }
         }
         match defeatured {
             Some((trial, merged)) => {
-                if accepted(&trial, g) {
+                if let Ok(original) = check(
+                    copy_mesh(&trial),
+                    g,
+                    None,
+                    g.holds_samples(),
+                    &Measured::default(),
+                )
+                .map(|o| o.diagnostics)
+                {
+                    // At a grazing cap, several admissible steps can retreat
+                    // from the clipped wall while staying near its periodic image.
+                    if original.maximum_sampled_coverage_error > o.geometry_tolerance {
+                        let (bounded, moves) = recover(limit, true)?;
+                        if check(copy_mesh(&bounded), g, None, true, &Measured::default())
+                            .is_ok_and(|o| {
+                                o.diagnostics.maximum_sampled_coverage_error
+                                    <= g.options.geometry_tolerance
+                                    && o.diagnostics.minimum_mmg_quality
+                                        >= original.minimum_mmg_quality
+                            })
+                        {
+                            return Ok((bounded, moves));
+                        }
+                    }
                     return Ok((trial, merged));
                 }
                 first.get_or_insert((trial, merged));

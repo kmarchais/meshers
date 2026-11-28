@@ -2420,6 +2420,13 @@ const SLIVER_KEEP: f64 = 0.3;
 /// crossing onto it.
 const SLIVER_REACH: f64 = 0.5;
 
+#[derive(Clone, Copy)]
+pub(crate) struct Defeaturing {
+    pub reach: f64,
+    /// Keep each cap slide within `reach` of the vertex at the start of the search.
+    pub bound_cap_travel: bool,
+}
+
 /// Local remeshing around poor elements with MMG's operators: collapse short
 /// edges, halve overlong ones, then remove interior edges and swap interior
 /// faces.
@@ -2441,7 +2448,7 @@ pub(crate) fn remove_slivers(
     periodic: [bool; 3],
     h: f64,
     tolerance: f64,
-    defeature: Option<f64>,
+    defeature: Option<Defeaturing>,
 ) -> Result<(usize, usize), String> {
     let mut s = Tets::new(mesh, g, threshold, periodic);
     let mut total = 0;
@@ -2490,7 +2497,8 @@ pub(crate) fn remove_slivers(
                 }
             }
         }
-        if let Some(tolerance) = defeature {
+        if let Some(envelope) = defeature {
+            let tolerance = envelope.reach;
             s.merge_corners = true;
             let o = Options {
                 tolerance,
@@ -2612,6 +2620,7 @@ pub(crate) fn remove_slivers(
                 let star = s.vt[v].clone();
                 let mut best = (s.worst(&star), start);
                 let mut step = 0.5 * tolerance;
+                let bound_travel = envelope.bound_cap_travel && s.masks[v] & !WALL != 0;
                 for _ in 0..4 {
                     let centre = best.1;
                     for axis in (0..3).filter(|a| (s.masks[v] >> (2 + 2 * a)) & 3 == 0) {
@@ -2619,7 +2628,10 @@ pub(crate) fn remove_slivers(
                             let mut p = centre;
                             p[axis] += sign * step;
                             // Crossing a box plane would change the caps.
-                            if p[axis] <= lo[axis] || p[axis] >= hi[axis] {
+                            if p[axis] <= lo[axis]
+                                || p[axis] >= hi[axis]
+                                || (bound_travel && norm(sub(p, start)) > tolerance)
+                            {
                                 continue;
                             }
                             s.points[v] = p;
