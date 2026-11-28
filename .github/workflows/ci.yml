@@ -62,6 +62,12 @@ jobs:
       - run: maturin build --locked --release --interpreter python --out dist
       - run: 'uv pip install --system --only-binary :all: dist/*.whl "meshers[test]"'
       - run: python -m pytest tests -q
+      - name: Check periodic spinodoid wall coverage on the release wheel
+        if: matrix.python == '3.11'
+        working-directory: .
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: python -m pytest -q tools/tests/test_periodic_bench.py::test_spinodoid_wall_coverage_near_periodic_cap
       - name: Check Windows benchmark process and memory handling
         if: runner.os == 'Windows' && matrix.python == '3.11'
         working-directory: .
