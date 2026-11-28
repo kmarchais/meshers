@@ -2822,11 +2822,14 @@ fn balance_volume<F: ScalarField>(
     let mut group_of = vec![UNMOVED; mesh.points.len()];
     let mut full_steps = (0..groups.len()).map(|i| (i, false));
     let mut deferred = VecDeque::new();
-    while let Some((index, retry)) = full_steps.next().or_else(|| deferred.pop_front()) {
+    for visit in 0.. {
+        let Some((index, retry)) = full_steps.next().or_else(|| deferred.pop_front()) else {
+            break;
+        };
         let members = &groups[index];
         let value = values[index];
         let gradient = gradients[index];
-        if index % POLL == 0 {
+        if visit % POLL == 0 {
             g.check()?;
         }
         // Outward normal, kept in every box plane an image lies in.
