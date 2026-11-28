@@ -234,6 +234,11 @@ impl<F: ScalarField> Context<'_, F> {
         }
         p
     }
+    /// Exact identity on the original lattice, including opposite periodic faces.
+    fn lattice_key(&self, p: Point) -> [u64; 3] {
+        self.canonical(p)
+            .map(|x| if x == 0. { 0 } else { x.to_bits() })
+    }
     fn checked(&self, value: f64) -> f64 {
         if value.is_finite() {
             value
@@ -1045,7 +1050,7 @@ pub(crate) fn periodic_pairs<const N: usize>(
 /// nothing to do on the meshes of the periodic bench. It runs once, before
 /// the final checks, for inputs that reach them some other way.
 fn weld_periodic_images(points: &mut [Point], bounds: [Point; 2], periodic: [bool; 3]) {
-    // Far above the rounding of a projection, far below any edge length.
+    // Allow for rounding in the projection on the opposite face.
     const REACH: f64 = 1e-9;
     let [lo, hi] = bounds;
     // Twice, so that the four or eight images of an edge or corner node agree.
@@ -1067,17 +1072,21 @@ fn weld_periodic_images(points: &mut [Point], bounds: [Point; 2], periodic: [boo
                     continue;
                 }
                 let c = cell(points[j]);
-                let image = (-1..=1)
+                let mut images = (-1..=1)
                     .flat_map(|u| (-1..=1).map(move |v| [c[0] + u, c[1] + v]))
                     .filter_map(|key| low.get(&key))
                     .flatten()
                     .copied()
-                    .find(|&i| {
+                    .filter(|&i| {
                         (0..2).all(|k| {
                             (points[i][others[k]] - points[j][others[k]]).abs() <= reach[k]
                         })
                     });
-                if let Some(i) = image {
+                // A supplied mesh can have distinct cap nodes closer than
+                // the search reach. Leave that case to the cap-pair check.
+                if let Some(i) = images.next()
+                    && images.next().is_none()
+                {
                     for b in others {
                         points[j][b] = points[i][b];
                     }
@@ -1105,7 +1114,14 @@ fn share_snapped_images<F: ScalarField>(
     }
     let mut first = HashMap::new();
     for i in 0..lattice.len() {
-        let reference = *first.entry(g.rank(lattice[i])).or_insert(i);
+        let p = lattice[i];
+        if !(0..3).any(|a| {
+            g.options.periodic[a]
+                && (p[a] == g.options.bounds[0][a] || p[a] == g.options.bounds[1][a])
+        }) {
+            continue;
+        }
+        let reference = *first.entry(g.lattice_key(p)).or_insert(i);
         if reference == i {
             continue;
         }
@@ -1904,14 +1920,14 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
         let mut undo = std::collections::BTreeSet::new();
         for i in lost {
-            undo.insert(g.rank(original_points[i]));
+            undo.insert(g.lattice_key(original_points[i]));
         }
         for v in bad {
             let i = sources[v];
             if i < original_points.len()
                 && (b.points[i] != original_points[i] || b.values[i] != original_values[i])
             {
-                undo.insert(g.rank(original_points[i]));
+                undo.insert(g.lattice_key(original_points[i]));
             }
         }
         if undo.is_empty() {
@@ -1921,7 +1937,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
         // Roll back all periodic copies together, before recomputing shared cuts.
         for i in 0..original_points.len() {
-            if undo.contains(&g.rank(original_points[i]))
+            if undo.contains(&g.lattice_key(original_points[i]))
                 && (b.points[i] != original_points[i] || b.values[i] != original_values[i])
             {
                 reverted_snap_vertices += 1;
@@ -2407,7 +2423,7 @@ fn restore_background_snaps<F: ScalarField>(
         for index in bad {
             for i in background.tetrahedra[index] {
                 if b.points[i] != background.points[i] || b.values[i] != original_values[i] {
-                    undo.insert(g.rank(background.points[i]));
+                    undo.insert(g.lattice_key(background.points[i]));
                 }
             }
         }
@@ -2421,7 +2437,7 @@ fn restore_background_snaps<F: ScalarField>(
             if i % 256 == 0 {
                 g.check()?;
             }
-            if undo.contains(&g.rank(background.points[i]))
+            if undo.contains(&g.lattice_key(background.points[i]))
                 && (b.points[i] != background.points[i] || b.values[i] != original_value)
             {
                 b.points[i] = background.points[i];
@@ -3360,6 +3376,51 @@ mod topology_tests {
     use super::nonmanifold_vertices;
 
     #[test]
+    fn sharing_snaps_only_copies_true_periodic_images() {
+        let context = super::Context {
+            field: &|p: crate::Point| p[2] - 0.5,
+            constraints: None,
+            halfspaces: None,
+            halfspace_regions: None,
+            size_field: None,
+            background: None,
+            #[cfg(feature = "experimental-quads")]
+            linear_observer: None,
+            options: super::Options {
+                periodic: [true, false, false],
+                ..Default::default()
+            },
+            center: 0.,
+            scale: 1.,
+            optimizer_length: 1.,
+            invalid: std::sync::atomic::AtomicBool::new(false),
+            gaps_resolved: false,
+        };
+        // These two distinct z coordinates round to the same triangulation rank.
+        let (a, b) = (0.5 - 2e-12, 0.5 + 2e-12);
+        let lattice = [
+            [0., 0., a],
+            [0., 0., b],
+            [1., -0., a],
+            [1., -0., b],
+            [0.5, 0.5, a],
+            [0.5, 0.5, b],
+        ];
+        let mut points = lattice;
+        let mut values = lattice.map(|p| p[2] - 0.5);
+        // Model one image snapping to the wall. Its neighbour still lies outside.
+        points[0][2] = 0.5;
+        values[0] = 0.;
+        super::share_snapped_images(&mut points, &mut values, &lattice, &context);
+        assert_eq!(points[2], [1., 0., 0.5]);
+        assert_eq!(values[2], 0.);
+        for i in [1, 3, 4, 5] {
+            assert_eq!(points[i], lattice[i]);
+            assert_eq!(values[i], lattice[i][2] - 0.5);
+        }
+    }
+
+    #[test]
     fn welding_reunites_images_that_straddle_a_rounding_boundary() {
         // Observed on a spinodoid: the images differ by 1.5e-14 and round to
         // different coordinate keys, which read as an unmatched cap node.
@@ -3384,6 +3445,28 @@ mod topology_tests {
         let mut fixed = points.clone();
         super::weld_periodic_images(&mut fixed, bounds, [true, false, true]);
         assert_eq!(fixed, points);
+    }
+
+    #[test]
+    fn welding_preserves_distinct_adjacent_cap_nodes() {
+        let bounds = [[0.; 3], [1.; 3]];
+        let periodic = [true, false, false];
+        let mut points = [
+            [0., 0.25, 0.5],
+            [0., 0.25 + 4e-10, 0.5],
+            [0., 0.25, 0.6],
+            [1., 0.25, 0.5],
+            [1., 0.25 + 4e-10, 0.5],
+            [1., 0.25, 0.6],
+        ];
+        let caps = [[0, 1, 2], [3, 5, 4]];
+        let pairs = super::periodic_pairs(&points, &caps, bounds, periodic).unwrap();
+        assert_eq!(pairs[0].len(), 3);
+        super::weld_periodic_images(&mut points, bounds, periodic);
+        assert_eq!(
+            super::periodic_pairs(&points, &caps, bounds, periodic).unwrap(),
+            pairs
+        );
     }
 
     #[test]
@@ -3453,6 +3536,7 @@ mod topology_tests {
             scale: 1.,
             optimizer_length: 1.,
             invalid: std::sync::atomic::AtomicBool::new(false),
+            gaps_resolved: false,
         };
         let mut builder = crate::Builder {
             geometry: &context,
@@ -3813,6 +3897,7 @@ mod topology_tests {
             scale: 1.,
             optimizer_length: 1.,
             invalid: std::sync::atomic::AtomicBool::new(false),
+            gaps_resolved: false,
         };
         let mut builder = crate::Builder {
             geometry: &context,
