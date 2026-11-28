@@ -60,7 +60,12 @@ def test_wall_to_mesh_sees_a_missing_feature():
     assert distance.max() > 0.3
 
 
-def test_spinodoid_wall_coverage_near_periodic_cap():
+@pytest.mark.parametrize(
+    ("cells", "adapt", "baseline_distance"),
+    [(12, False, 0.011871958), (24, True, 0.011054222)],
+    ids=["uniform-12", "adaptive-24"],
+)
+def test_spinodoid_wall_coverage_near_periodic_cap(cells, adapt, baseline_distance):
     field = bench.CASES["spinodoid-50"]
     tolerance = 0.02
     # Worst clipped-cell roots from independent 64- and 96-point-per-axis grids.
@@ -75,7 +80,8 @@ def test_spinodoid_wall_coverage_near_periodic_cap():
         bench.Counter(field),
         bounds=(-0.5, 0.5) * 3,
         periodic=(True,) * 3,
-        cells=12,
+        cells=cells,
+        adapt=adapt,
         minimum_quality=0.1,
         geometry_tolerance=tolerance,
         threads=1,
@@ -83,8 +89,8 @@ def test_spinodoid_wall_coverage_near_periodic_cap():
     )
     wall = bench.wall_facets(mesh.points, mesh.surface)
     on_64, on_96 = bench.wall_to_mesh(roots, mesh.points, wall)
-    # Apply the suite's drift allowance to its pre-swap 64-grid measurement.
-    assert on_64 <= 0.011871958 + bench.DISTANCE_DRIFT * tolerance
+    # Apply the suite's drift allowance to the pre-stack mesh on this recipe.
+    assert on_64 <= baseline_distance + bench.DISTANCE_DRIFT * tolerance
     assert on_96 <= tolerance
 
 
