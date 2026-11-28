@@ -2814,7 +2814,7 @@ fn balance_volume_trial<F: ScalarField>(
         groups.entry(g.rank(mesh.points[v])).or_default().push(v);
     }
     // An edge image with no incident wall facets has no balancing offset.
-    let mut incomplete = std::collections::HashSet::new();
+    let mut cap_only = HashMap::<[i64; 3], Vec<usize>>::new();
     if o.periodic.contains(&true) {
         for (v, &p) in mesh.points.iter().enumerate() {
             if area[v] == 0. && (0..3).any(|a| o.periodic[a] && on_plane(p, a)) {
@@ -2822,7 +2822,7 @@ fn balance_volume_trial<F: ScalarField>(
                 if hold_cap_images {
                     groups.remove(&key);
                 } else if groups.contains_key(&key) {
-                    incomplete.insert(key);
+                    cap_only.entry(key).or_default().push(v);
                 }
             }
         }
@@ -3016,13 +3016,15 @@ fn balance_volume_trial<F: ScalarField>(
         .filter(|(_, undone)| !**undone)
         .map(|(&index, _)| &groups[index]);
     let moved = retained.clone().map(Vec::len).sum();
-    if !incomplete.is_empty() {
-        let displaced: Vec<_> = retained
-            .filter(|members| incomplete.contains(&g.rank(start[members[0]])))
-            .flatten()
-            .copied()
-            .collect();
-        if !displaced.is_empty() {
+    if !cap_only.is_empty() {
+        let mut junction = std::collections::HashSet::<usize>::new();
+        for members in retained {
+            if let Some(partners) = cap_only.get(&g.rank(start[members[0]])) {
+                junction.extend(members);
+                junction.extend(partners);
+            }
+        }
+        if !junction.is_empty() {
             let mut checked = mesh.points.clone();
             weld_periodic_images(&mut checked, o.bounds, o.periodic);
             if let Err(pair_error) = periodic_pairs(&checked, &mesh.surface, o.bounds, o.periodic) {
@@ -3032,9 +3034,9 @@ fn balance_volume_trial<F: ScalarField>(
                 let repaired = balance_volume_trial(mesh, g, true)?;
                 if o.adapt.is_some()
                     && o.minimum_quality > 0.
-                    && displaced.iter().flat_map(|&v| &incident[v]).any(|&t| {
-                        quality(mesh.tets[t as usize].map(|v| mesh.points[v])).powf(1.5)
-                            < SHAPE_TARGET
+                    && mesh.tets.iter().any(|tet| {
+                        tet.iter().any(|v| junction.contains(v))
+                            && quality(tet.map(|v| mesh.points[v])).powf(1.5) < SHAPE_TARGET
                     })
                 {
                     // A poorly shaped adaptive junction still needs the
