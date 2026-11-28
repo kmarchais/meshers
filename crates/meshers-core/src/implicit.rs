@@ -2805,6 +2805,15 @@ fn balance_volume<F: ScalarField>(
     for v in (0..mesh.points.len()).filter(|&v| area[v] > 0.) {
         groups.entry(g.rank(mesh.points[v])).or_default().push(v);
     }
+    // At a box edge, one periodic image may touch only cap facets. It has no
+    // wall offset. Keep the whole group fixed so the cap nodes still match.
+    if o.periodic.contains(&true) {
+        for (v, &p) in mesh.points.iter().enumerate() {
+            if area[v] == 0. && (0..3).any(|a| o.periodic[a] && on_plane(p, a)) {
+                groups.remove(&g.rank(p));
+            }
+        }
+    }
     let groups: Vec<Vec<usize>> = groups.into_values().collect();
     let at: Vec<Point> = groups.iter().map(|m| mesh.points[m[0]]).collect();
     let values = g.values(&at);
