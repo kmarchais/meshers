@@ -2832,15 +2832,31 @@ fn balance_volume<F: ScalarField>(
                 .fold(f64::INFINITY, f64::min)
         };
         let before: Vec<f64> = members.iter().map(|&v| quality(&mesh.points, v)).collect();
-        for &v in members {
-            for a in 0..3 {
-                mesh.points[v][a] += step * normal[a];
+        let mut try_step = |fraction: f64| {
+            for &v in members {
+                mesh.points[v] = std::array::from_fn(|a| start[v][a] + fraction * step * normal[a]);
             }
+            members.iter().zip(&before).all(|(&v, &b)| {
+                g.contains(mesh.points[v]) && quality(&mesh.points, v) >= b.min(floor)
+            })
+        };
+        let mut kept = try_step(1.);
+        let residual = side * (value - g.level(value, g.threshold()));
+        if !kept && (residual + step * length).abs() < residual.abs() {
+            // Defeaturing can leave a vertex off the wall. When balancing
+            // points back toward its level but a tet limits the full offset,
+            // recover the admissible part to 1/64 of the proposed step.
+            let (mut lower, mut upper) = (0., 1.);
+            for _ in 0..6 {
+                let middle = 0.5 * (lower + upper);
+                if try_step(middle) {
+                    lower = middle;
+                } else {
+                    upper = middle;
+                }
+            }
+            kept = lower > 0. && try_step(lower);
         }
-        let kept = members
-            .iter()
-            .zip(&before)
-            .all(|(&v, &b)| g.contains(mesh.points[v]) && quality(&mesh.points, v) >= b.min(floor));
         if kept {
             for &v in members {
                 group_of[v] = applied.len() as u32;
@@ -4061,6 +4077,54 @@ mod topology_tests {
         points[9][1] -= 0.001;
         points[9][0] -= 0.001;
         assert!(check(&points).unwrap_err().contains("cap node leaves"));
+    }
+
+    #[test]
+    fn balance_recovers_part_of_a_quality_limited_offset() {
+        let balance = |curvature: f64| {
+            let field =
+                |p: crate::Point| p.iter().sum::<f64>() - 1.2 + curvature * p[2] * (p[2] - 0.49);
+            let context = super::Context {
+                field: &field,
+                constraints: None,
+                halfspaces: None,
+                halfspace_regions: None,
+                size_field: None,
+                background: None,
+                #[cfg(feature = "experimental-quads")]
+                linear_observer: None,
+                options: super::Options {
+                    bounds: [[0.; 3], [1., 1., 2.]],
+                    geometry_tolerance: 0.5,
+                    ..Default::default()
+                },
+                center: 0.,
+                scale: 1.,
+                optimizer_length: 1.,
+                invalid: std::sync::atomic::AtomicBool::new(false),
+                gaps_resolved: false,
+            };
+            // Only the apex can move, along the z axis.
+            // The tet's quality peaks at height 1; the full offset overshoots.
+            let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 0.98]];
+            let mut mesh = crate::Mesh {
+                points: points.to_vec(),
+                tets: vec![[0, 1, 2, 3]],
+                surface: crate::boundary(&[[0, 1, 2, 3]]).unwrap(),
+            };
+            let (moved, _) = super::balance_volume(&mut mesh, &context).unwrap();
+            assert_eq!(mesh.points[..3], points[..3]);
+            let apex = mesh.points[3];
+            assert_eq!(apex[..2], [0.; 2]);
+            assert!(crate::quality(mesh.tets[0].map(|i| mesh.points[i])) >= crate::quality(points));
+            (moved, apex[2])
+        };
+        let (moved, height) = balance(0.);
+        assert_eq!(moved, 1);
+        assert!((1.0..1.2).contains(&height));
+        // Curvature leaves the edge-midpoint residuals unchanged but puts
+        // the apex outside the wall. A partial outward move worsens its fit.
+        assert_eq!(balance(1.), (0, 0.98));
     }
 
     #[test]
