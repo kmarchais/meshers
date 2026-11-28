@@ -4,6 +4,7 @@ pub mod intersection;
 mod seeded;
 pub use seeded::adapt_intersection;
 
+use crate::error::TrialError;
 use crate::geometry::wall_distance;
 use crate::{Mesh, MeshingError, Point, determinant, dot, geometry::Geometry, norm, quality, sub};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -204,6 +205,16 @@ struct Context<'a, F: ScalarField> {
     gaps_resolved: bool,
 }
 impl<F: ScalarField> Context<'_, F> {
+    fn optional_trial<T>(&self, trial: Result<T, TrialError>) -> Result<Option<T>, String> {
+        if self.invalid.load(Ordering::Relaxed) {
+            return Err("field or gradient returned nonfinite values".into());
+        }
+        match trial {
+            Ok(value) => Ok(Some(value)),
+            Err(TrialError::Rejected(_)) => Ok(None),
+            Err(TrialError::Failed(error)) => Err(error),
+        }
+    }
     /// The same field and box, meshed on the uniform lattice path.
     fn without_adaptation(&self) -> Self {
         Self {
@@ -1162,7 +1173,7 @@ fn finish_with_constraints<F: ScalarField>(
     g: &Context<F>,
     constraints: Option<&[intersection::ConstraintMask]>,
 ) -> Result<Output, String> {
-    check(mesh, g, constraints, true, &Measured::default())
+    check(mesh, g, constraints, true, &Measured::default()).map_err(String::from)
 }
 fn check<F: ScalarField>(
     mut mesh: Mesh,
@@ -1170,7 +1181,8 @@ fn check<F: ScalarField>(
     constraints: Option<&[intersection::ConstraintMask]>,
     report: bool,
     measured: &Measured,
-) -> Result<Output, String> {
+) -> Result<Output, TrialError> {
+    use TrialError::Rejected;
     weld_periodic_images(&mut mesh.points, g.bounds(), g.options.periodic);
     observe_linear(g, "final-linear", &mesh);
     let mut volume = 0.;
@@ -1180,12 +1192,14 @@ fn check<F: ScalarField>(
         let p = t.map(|i| mesh.points[i]);
         let det = determinant(p);
         if !det.is_finite() || det <= 0. {
-            return Err("invalid or inverted tetrahedron".into());
+            return Err(Rejected("invalid or inverted tetrahedron".into()));
         }
         volume += det / 6.;
         let q = quality(p).powf(1.5);
         if !q.is_finite() || q <= 0. {
-            return Err("nonfinite or nonpositive tetrahedron quality".into());
+            return Err(Rejected(
+                "nonfinite or nonpositive tetrahedron quality".into(),
+            ));
         }
         minimum = minimum.min(q);
         elements_below_quality_01 += usize::from(q < 0.1);
@@ -1218,7 +1232,9 @@ fn check<F: ScalarField>(
                 .fold(u64::MAX, |common, &v| common & u64::from(masks[v]))
         });
         if tag == 0 && constraints.is_some() && features == 0 {
-            return Err("retained boundary facet has no supporting constraint".into());
+            return Err(Rejected(
+                "retained boundary facet has no supporting constraint".into(),
+            ));
         }
         if let Some((distance, at)) = measured
             .of(&mesh, index)
@@ -1264,13 +1280,15 @@ fn check<F: ScalarField>(
         distance_batch(g, &samples, &mut observe_distance)?;
     }
     if !nonmanifold_vertices(&mesh.surface, mesh.points.len()).is_empty() {
-        return Err("solid boundary is not a closed two-manifold at its edges or vertices".into());
+        return Err(Rejected(
+            "solid boundary is not a closed two-manifold at its edges or vertices".into(),
+        ));
     }
     if !error.is_finite() || error > g.options.geometry_tolerance {
-        return Err(format!(
+        return Err(Rejected(format!(
             "sampled geometry error {error:e} exceeds tolerance {:e}; increase resolution or budget (worst sample at {worst_point:?})",
             g.options.geometry_tolerance
-        ));
+        )));
     }
     // After the surface check: a coarse concave wall also leaves samples outside.
     // A cut of the gap-resolved lattice has no bridge to find; coarsening by
@@ -1281,20 +1299,21 @@ fn check<F: ScalarField>(
         && let Some(&(_, distance, at)) = outside.iter().max_by(|a, b| a.1.total_cmp(&b.1))
     {
         let count = outside.len();
-        return Err(format!(
+        return Err(Rejected(format!(
             "{count} element(s) lie outside the solid, by up to {distance:e} near {at:?}: \
              two surfaces are closer than a cell there and the mesh bridges them; \
              increase resolution"
-        ));
+        )));
     }
-    let pairs = periodic_pairs(&mesh.points, &mesh.surface, g.bounds(), g.options.periodic)?;
+    let pairs = periodic_pairs(&mesh.points, &mesh.surface, g.bounds(), g.options.periodic)
+        .map_err(Rejected)?;
     share_image_coordinates(&mut mesh.points, &pairs);
     let empty = mesh.tets.is_empty();
     if !empty && minimum < g.options.minimum_quality {
-        return Err(format!(
+        return Err(Rejected(format!(
             "minimum MMG quality {minimum:e} is below required {:e}; mesh rejected ({} elements below 0.1). Improve resolution/optimization or use a quality remesher",
             g.options.minimum_quality, elements_below_quality_01
-        ));
+        )));
     }
     let coverage = if report && constraints.is_none() && g.halfspaces.is_none() {
         let wall: Vec<[Point; 3]> = mesh
@@ -2136,7 +2155,7 @@ fn remesh_rounds<F: ScalarField>(
     h: f64,
     defeature: Option<crate::tet_adapt::Defeaturing>,
     done: impl Fn(&Mesh) -> bool,
-) -> Result<usize, String> {
+) -> Result<usize, TrialError> {
     let o = g.options;
     let mut merged = 0;
     for _ in 0..6 {
@@ -2205,7 +2224,7 @@ fn recover_within_gate<F: ScalarField>(
     let repaired = passes(&preserved);
     let mut preserved_accepted = None;
     let mut first = None;
-    let recover = |reach: f64, bound_cap_travel: bool| -> Result<_, String> {
+    let recover = |reach: f64, bound_cap_travel: bool| -> Result<_, TrialError> {
         let mut trial = copy_mesh(&mesh);
         let envelope = crate::tet_adapt::Defeaturing {
             reach,
@@ -2213,6 +2232,18 @@ fn recover_within_gate<F: ScalarField>(
         };
         let merged = remesh_rounds(&mut trial, g, threshold, h, Some(envelope), passes)?;
         Ok((trial, merged))
+    };
+    let measure = |trial: &Mesh| {
+        g.optional_trial(
+            check(
+                copy_mesh(trial),
+                g,
+                None,
+                g.holds_samples(),
+                &Measured::default(),
+            )
+            .map(|output| output.diagnostics),
+        )
     };
     for reach in [1., 0.6, 0.3] {
         let mut defeatured = None;
@@ -2225,29 +2256,16 @@ fn recover_within_gate<F: ScalarField>(
         }
         match defeatured {
             Some((trial, merged)) => {
-                if let Ok(original) = check(
-                    copy_mesh(&trial),
-                    g,
-                    None,
-                    g.holds_samples(),
-                    &Measured::default(),
-                )
-                .map(|o| o.diagnostics)
-                {
+                if let Some(original) = measure(&trial)? {
                     // At a grazing cap, several admissible steps can retreat
                     // from the clipped wall while staying near its periodic image.
-                    if original.maximum_sampled_coverage_error > o.geometry_tolerance {
-                        let (bounded, moves) = recover(limit, true)?;
-                        if check(copy_mesh(&bounded), g, None, true, &Measured::default())
-                            .is_ok_and(|o| {
-                                o.diagnostics.maximum_sampled_coverage_error
-                                    <= g.options.geometry_tolerance
-                                    && o.diagnostics.minimum_mmg_quality
-                                        >= original.minimum_mmg_quality
-                            })
-                        {
-                            return Ok((bounded, moves));
-                        }
+                    if original.maximum_sampled_coverage_error > o.geometry_tolerance
+                        && let Some((bounded, moves)) = g.optional_trial(recover(limit, true))?
+                        && let Some(alternate) = measure(&bounded)?
+                        && alternate.maximum_sampled_coverage_error <= o.geometry_tolerance
+                        && alternate.minimum_mmg_quality >= original.minimum_mmg_quality
+                    {
+                        return Ok((bounded, moves));
                     }
                     return Ok((trial, merged));
                 }
@@ -3428,6 +3446,53 @@ fn facet_distance(vertices: [Point; 3], estimates: &[f64]) -> (f64, Point) {
 #[cfg(test)]
 mod topology_tests {
     use super::nonmanifold_vertices;
+
+    #[test]
+    fn optional_trial_preserves_callback_errors_and_nonfinite_samples() {
+        use super::*;
+        struct Field(AtomicBool);
+        impl ScalarField for Field {
+            fn value(&self, _: Point) -> f64 {
+                f64::NAN
+            }
+            fn check(&self) -> Result<(), String> {
+                if self.0.swap(false, Ordering::Relaxed) {
+                    return Err("callback stopped".into());
+                }
+                Ok(())
+            }
+        }
+        let g = Context {
+            field: &Field(AtomicBool::new(true)),
+            constraints: None,
+            halfspaces: None,
+            halfspace_regions: None,
+            size_field: None,
+            background: None,
+            #[cfg(feature = "experimental-quads")]
+            linear_observer: None,
+            options: Options::default(),
+            center: 0.,
+            scale: 1.,
+            optimizer_length: 1.,
+            invalid: AtomicBool::new(false),
+            gaps_resolved: false,
+        };
+        let trial = |tet: crate::Tet| {
+            let mesh = Mesh {
+                points: vec![[0.2; 3], [0.3, 0.2, 0.2], [0.2, 0.3, 0.2], [0.2, 0.2, 0.3]],
+                tets: vec![tet],
+                surface: crate::boundary(&[tet]).unwrap(),
+            };
+            g.optional_trial(check(mesh, &g, None, false, &Measured::default()).map(|_| ()))
+        };
+        assert_eq!(trial([1, 0, 2, 3]), Ok(None));
+        assert_eq!(trial([0, 1, 2, 3]), Err("callback stopped".into()));
+        assert_eq!(
+            trial([0, 1, 2, 3]),
+            Err("field or gradient returned nonfinite values".into())
+        );
+    }
 
     #[test]
     fn sharing_snaps_only_copies_true_periodic_images() {

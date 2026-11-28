@@ -2331,7 +2331,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             Mesh,
             Option<Vec<crate::implicit::intersection::ConstraintMask>>,
         ),
-        String,
+        crate::error::TrialError,
     > {
         let [lo, hi] = self.g.bounds();
         let mut map = HashMap::<(usize, [u8; 3]), usize>::new();
@@ -2363,12 +2363,12 @@ impl<'g, G: Geometry> Tets<'g, G> {
                             image[a] = 1;
                             q[a] = hi[a];
                         } else if m != 0. {
-                            return Err(format!(
+                            return Err(crate::error::TrialError::Rejected(format!(
                                 "a tetrahedron crosses a periodic plane: tet={t}, vertex={v}, axis={a}, image={m}, canonical={q:?}, local={:?}, mask={}, tet_points={:?}",
                                 p[k],
                                 self.masks[v],
                                 tet.map(|vertex| self.points[vertex])
-                            ));
+                            )));
                         }
                     }
                 }
@@ -2382,7 +2382,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             }
             tets.push(out);
         }
-        let surface = crate::boundary(&tets)?;
+        let surface = crate::boundary(&tets).map_err(crate::error::TrialError::Rejected)?;
         Ok((
             Mesh {
                 points,
@@ -2449,7 +2449,7 @@ pub(crate) fn remove_slivers(
     h: f64,
     tolerance: f64,
     defeature: Option<Defeaturing>,
-) -> Result<(usize, usize), String> {
+) -> Result<(usize, usize), crate::error::TrialError> {
     let mut s = Tets::new(mesh, g, threshold, periodic);
     let mut total = 0;
     let mut merged = 0;
@@ -2872,6 +2872,25 @@ pub(crate) fn adapt_with_constraints(
 mod tests {
     use crate::implicit::{Options, Region, generate};
     use crate::{Point, dot};
+
+    #[test]
+    fn unfolding_rejects_a_tet_that_straddles_the_periodic_plane() {
+        let mesh = crate::Mesh {
+            points: vec![
+                [0.98, 0.2, 0.2],
+                [0.02, 0.2, 0.2],
+                [0.98, 0.3, 0.2],
+                [0.98, 0.2, 0.3],
+            ],
+            tets: vec![[0, 1, 2, 3]],
+            surface: crate::boundary(&[[0, 1, 2, 3]]).unwrap(),
+        };
+        let state = super::Tets::new(&mesh, &crate::geometry::Legacy, 0., [true, false, false]);
+        assert!(matches!(
+            state.into_mesh_with_constraints(),
+            Err(crate::error::TrialError::Rejected(_))
+        ));
+    }
 
     #[test]
     fn retained_distance_uses_assigned_surface_and_rejects_clip_violations() {
