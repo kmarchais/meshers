@@ -94,6 +94,15 @@ def test_spinodoid_wall_coverage_near_periodic_cap(cells, adapt, baseline_distan
     assert on_96 <= tolerance
 
 
+def test_spinodoid_adaptation_avoids_uniform_fallback():
+    record = bench.measure("spinodoid-30", 24, adapt=True, tolerance=0.02, quality=0.1)
+    assert "rejected" not in record, record.get("rejected")
+    assert record["missed_limits"] == []
+    assert not record["mesher"]["adaptation_abandoned"]
+    # The uniform fallback on this cell had ten times the baseline's 5,932 tetrahedra.
+    assert record["tetrahedra"] <= 5932 * (1 + bench.SIZE_DRIFT)
+
+
 def test_reference_volume_of_a_sphere():
     volume = bench.reference_volume(bench.CASES["sphere"], grid=64)
     assert volume == pytest.approx(4 / 3 * np.pi * 0.35**3, rel=2e-3)
