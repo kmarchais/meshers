@@ -6,7 +6,7 @@ pub use seeded::adapt_intersection;
 
 use crate::geometry::wall_distance;
 use crate::{Mesh, MeshingError, Point, determinant, dot, geometry::Geometry, norm, quality, sub};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A deterministic spatial function. Values and optional gradients must be finite.
@@ -2820,9 +2820,12 @@ fn balance_volume<F: ScalarField>(
     let start = mesh.points.clone();
     let mut applied: Vec<usize> = Vec::new();
     let mut group_of = vec![UNMOVED; mesh.points.len()];
-    for (((index, members), value), gradient) in
-        groups.iter().enumerate().zip(values).zip(gradients)
-    {
+    let mut full_steps = (0..groups.len()).map(|i| (i, false));
+    let mut deferred = VecDeque::new();
+    while let Some((index, retry)) = full_steps.next().or_else(|| deferred.pop_front()) {
+        let members = &groups[index];
+        let value = values[index];
+        let gradient = gradients[index];
         if index % POLL == 0 {
             g.check()?;
         }
@@ -2870,7 +2873,7 @@ fn balance_volume<F: ScalarField>(
         };
         let mut kept = try_step(1.);
         let residual = side * (value - g.level(value, g.threshold()));
-        if !kept && (residual + step * length).abs() < residual.abs() {
+        if !kept && retry {
             // Defeaturing can leave a vertex off the wall. When balancing
             // points back toward its level but a tet limits the full offset,
             // recover the admissible part to 1/64 of the proposed step.
@@ -2884,6 +2887,10 @@ fn balance_volume<F: ScalarField>(
                 }
             }
             kept = lower > 0. && try_step(lower);
+        } else if !kept && (residual + step * length).abs() < residual.abs() {
+            // First let neighbouring groups take their full balancing offsets.
+            // An early partial move can otherwise consume their quality margin.
+            deferred.push_back((index, true));
         }
         if kept {
             for &v in members {
@@ -4107,40 +4114,50 @@ mod topology_tests {
         assert!(check(&points).unwrap_err().contains("cap node leaves"));
     }
 
+    fn balance_test_tet(
+        field: &impl super::ScalarField,
+        upper: crate::Point,
+        tolerance: f64,
+        points: [crate::Point; 4],
+    ) -> (usize, crate::Mesh) {
+        let context = super::Context {
+            field,
+            constraints: None,
+            halfspaces: None,
+            halfspace_regions: None,
+            size_field: None,
+            background: None,
+            #[cfg(feature = "experimental-quads")]
+            linear_observer: None,
+            options: super::Options {
+                bounds: [[0.; 3], upper],
+                geometry_tolerance: tolerance,
+                ..Default::default()
+            },
+            center: 0.,
+            scale: 1.,
+            optimizer_length: 1.,
+            invalid: std::sync::atomic::AtomicBool::new(false),
+            gaps_resolved: false,
+        };
+        let mut mesh = crate::Mesh {
+            points: points.to_vec(),
+            tets: vec![[0, 1, 2, 3]],
+            surface: crate::boundary(&[[0, 1, 2, 3]]).unwrap(),
+        };
+        let (moved, _) = super::balance_volume(&mut mesh, &context).unwrap();
+        (moved, mesh)
+    }
+
     #[test]
     fn balance_recovers_part_of_a_quality_limited_offset() {
         let balance = |curvature: f64| {
             let field =
                 |p: crate::Point| p.iter().sum::<f64>() - 1.2 + curvature * p[2] * (p[2] - 0.49);
-            let context = super::Context {
-                field: &field,
-                constraints: None,
-                halfspaces: None,
-                halfspace_regions: None,
-                size_field: None,
-                background: None,
-                #[cfg(feature = "experimental-quads")]
-                linear_observer: None,
-                options: super::Options {
-                    bounds: [[0.; 3], [1., 1., 2.]],
-                    geometry_tolerance: 0.5,
-                    ..Default::default()
-                },
-                center: 0.,
-                scale: 1.,
-                optimizer_length: 1.,
-                invalid: std::sync::atomic::AtomicBool::new(false),
-                gaps_resolved: false,
-            };
             // Only the apex can move, along the z axis.
             // The tet's quality peaks at height 1; the full offset overshoots.
             let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 0.98]];
-            let mut mesh = crate::Mesh {
-                points: points.to_vec(),
-                tets: vec![[0, 1, 2, 3]],
-                surface: crate::boundary(&[[0, 1, 2, 3]]).unwrap(),
-            };
-            let (moved, _) = super::balance_volume(&mut mesh, &context).unwrap();
+            let (moved, mesh) = balance_test_tet(&field, [1., 1., 2.], 0.5, points);
             assert_eq!(mesh.points[..3], points[..3]);
             let apex = mesh.points[3];
             assert_eq!(apex[..2], [0.; 2]);
@@ -4153,6 +4170,25 @@ mod topology_tests {
         // Curvature leaves the edge-midpoint residuals unchanged but puts
         // the apex outside the wall. A partial outward move worsens its fit.
         assert_eq!(balance(1.), (0, 0.98));
+    }
+
+    #[test]
+    fn partial_balance_leaves_room_for_a_neighbours_full_offset() {
+        // One wall triangle. Its x and z vertices can each slide along
+        // their own box edge, and the z vertex sorts first.
+        let points = [[0.; 3], [0.8, 0., 0.], [0., 1., 0.], [0., 0., 0.95]];
+        let center = [0.75, 0.7, 1.5];
+        let sphere = |p| crate::norm(crate::sub(p, center)) - 1.68;
+        let offset = [(1, 2), (2, 3), (3, 1)]
+            .map(|(a, b)| -sphere(std::array::from_fn(|i| (points[a][i] + points[b][i]) / 2.)))
+            .iter()
+            .sum::<f64>()
+            / 3.;
+        // The x vertex can take the full offset while preserving quality.
+        // The z vertex can only take part of it. Moving z first blocks x.
+        let (_, mesh) = balance_test_tet(&sphere, [2., 1., 2.], 1., points);
+        assert!((mesh.points[1][0] - (0.8 + offset)).abs() < 1e-8);
+        assert!(crate::quality(mesh.tets[0].map(|i| mesh.points[i])) >= crate::quality(points));
     }
 
     #[test]
