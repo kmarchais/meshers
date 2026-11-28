@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from microgen_spatial_cases import Specimen
     from numpy.typing import NDArray
 
-from microgen_frep_audit import FACE_SAMPLES, QUALITY
+from microgen_frep_audit import FACE_SAMPLES, QUALITY, mislabeled_caps
 from microgen_frep_audit import TOLERANCE as TOL
 from microgen_frep_audit import VOLUME_LIMIT as VOLUME_REL_LIMIT
 
@@ -251,7 +251,6 @@ def boundary_distances(
     walls = wall_reference(phase, grid=40)
     net = qmc.Sobol(2, scramble=True, seed=1749).random_base2(12) - HALF
     reverse = {}
-    mislabeled = 0
     for tag in range(7):
         hit = faces[tags == tag]
         samples = walls
@@ -262,9 +261,6 @@ def boundary_distances(
             cap[:, axis] = side
             cap[:, np.arange(3) != axis] = net
             samples = cap[phase(cap) < 0]
-            mislabeled += int(
-                np.count_nonzero(np.max(abs(points[hit, axis] - side), axis=1) > CAP_PLANE_ATOL),
-            )
         distance = wall_to_mesh(samples, points, hit) if len(hit) and len(samples) else []
         reverse[tag] = {
             "triangles": len(hit),
@@ -275,7 +271,7 @@ def boundary_distances(
         "bore_footprint": bore_probes(case, points, faces, tags)
         if case.name == "bored-infill"
         else None,
-        "cap_off_plane": mislabeled,
+        "mislabeled_cap_faces": mislabeled_caps(points, faces, tags, CAP_PLANE_ATOL),
         **forward_distances(closed, points, boundary),
         "reverse_by_tag": reverse,
     }
@@ -384,7 +380,7 @@ def missed_checks(metrics: dict) -> list[str]:
         "conformity": metrics["oriented_face_incidence"] and metrics["boundary_bad_edges"] == 0,
         "boundary_labels": metrics["boundary_matches_exposed_faces"]
         and metrics["unknown_labels"] == 0
-        and metrics["cap_off_plane"] == 0,
+        and metrics["mislabeled_cap_faces"] == 0,
         "forward_distance": metrics["exterior_control_clear"]
         and metrics["forward_max"] is not None
         and metrics["forward_max"] <= TOL,

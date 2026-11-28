@@ -38,9 +38,11 @@ jobs:
       - name: Build and install the wheel with the pinned Microgen backend
         run: |
           uv venv --python 3.12
-          uv pip install maturin
+          uv pip install maturin pytest
           .venv/bin/maturin build --manifest-path crates/meshers-python/Cargo.toml --locked --release --interpreter .venv/bin/python --out dist
           uv pip install dist/*.whl 'microgen @ git+https://github.com/3MAH/microgen@adeab99ca547d6d1589ea7765ffa563c3c6201a9'
+      - name: Check that the audit detects damaged exports
+        run: .venv/bin/python -m pytest -q tools/tests/test_microgen_frep.py
       - name: Audit the exported meshes
         env:
           SUITE: ${{ inputs.suite || 'regressions' }}

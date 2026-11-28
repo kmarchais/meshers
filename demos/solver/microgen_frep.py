@@ -40,11 +40,19 @@ OPTIONS = {
 
 
 def readback(grid: pv.UnstructuredGrid) -> pv.UnstructuredGrid:
-    """Return cells, coordinates and boundary metadata read from the exported VTU."""
+    """Return cells, coordinates and boundary metadata read from the exported VTU.
+
+    Raises:
+        ValueError: The exported grid is empty or contains a cell other than Tet4.
+    """
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "result.vtu"
         grid.save(path)
-        return pv.read(path)
+        result = pv.read(path)
+        if not result.n_cells or np.any(result.celltypes != pv.CellType.TETRA):
+            msg = "Expected an exported volume containing only linear tetrahedra"
+            raise ValueError(msg)
+        return result
 
 
 def chart(x: Coordinates) -> Coordinates:
@@ -135,6 +143,8 @@ def main() -> int:
     for name in names:
         try:
             record = measure(name)
+            # Preserve the other inventory results if this audit produced NaN or infinity.
+            json.dumps(record, allow_nan=False)
         except meshers.MeshingError as error:
             record = {"status": "rejected", "reason": str(error)}
         except Exception as error:

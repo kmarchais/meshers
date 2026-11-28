@@ -287,9 +287,18 @@ def _surface(
     }
 
 
+def mislabeled_caps(points: Coordinates, faces: Indices, tags: Indices, atol: float) -> int:
+    """Return the number of triangles whose tag disagrees with their physical cube face."""
+    wrong = np.zeros(len(faces), dtype=bool)
+    for axis, side in itertools.product(range(3), range(2)):
+        on_plane = np.all(np.abs(points[faces, axis] - (side - 0.5)) <= atol, axis=1)
+        wrong |= on_plane != (tags == 1 + 2 * axis + side)
+    return int(np.count_nonzero(wrong))
+
+
 def _caps(case: Case, points: Coordinates, faces: Indices, tags: Indices, tolerance: float) -> dict:
     coord = (np.arange(40) + 0.5) / 40 - 0.5
-    reverse_max, overshoot_max, mislabeled = 0.0, 0.0, 0
+    reverse_max, overshoot_max = 0.0, 0.0
     for axis, side in itertools.product(range(3), range(2)):
         tag = 1 + 2 * axis + side
         cap = faces[tags == tag]
@@ -306,9 +315,6 @@ def _caps(case: Case, points: Coordinates, faces: Indices, tags: Indices, tolera
             reverse_max = max(reverse_max, float(gap))
         if len(cap):
             p = points[cap]
-            mislabeled += int(
-                np.sum(np.max(np.abs(p[:, :, axis] - (side - 0.5)), axis=1) > CAP_EPSILON),
-            )
             samples = np.einsum("sk,nkd->nsd", FACE_SAMPLES, p).reshape(-1, 3)
             samples[:, axis] *= 1 - 1e-9
             outside = samples[case.field(samples) > 0]
@@ -324,7 +330,7 @@ def _caps(case: Case, points: Coordinates, faces: Indices, tags: Indices, tolera
     return {
         "sampled_cap_reverse_max": reverse_max if np.isfinite(reverse_max) else None,
         "sampled_cap_overshoot_max": overshoot_max if np.isfinite(overshoot_max) else None,
-        "mislabeled_cap_faces": mislabeled,
+        "mislabeled_cap_faces": mislabeled_caps(points, faces, tags, CAP_EPSILON),
     }
 
 
