@@ -15,7 +15,7 @@ mesh = meshers.generate("gyroid", band=(-0.5, 0.5), cells=12, periodic=(True, Tr
 mesh.write_vtkhdf("gyroid.vtkhdf")
 ```
 
-Use `meshers` alone for NumPy arrays. Published 0.2.1 wheels support Python 3.10+. Development builds require Python 3.11+.
+Use `meshers` alone for NumPy arrays. Meshers 0.3.0 requires Python 3.11+. Install the `io` extra for VTKHDF export through VTK.
 
 - [Documentation and examples](https://kmarchais.github.io/meshers/)
 - [Python API](https://kmarchais.github.io/meshers/api/python/) · [Rust API](https://kmarchais.github.io/meshers/rust/meshers_core/)

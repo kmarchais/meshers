@@ -14,7 +14,7 @@ points, tetrahedra = mesh.points, mesh.tetrahedra
 mesh.write_vtkhdf("gyroid.vtkhdf")
 ```
 
-The published 0.2.1 wheels use CPython 3.10+ and h5py for optional export. Wheels built from `main` use CPython 3.11+ and VTK for export. Source builds require Rust 1.95+.
+Meshers 0.3.0 requires CPython 3.11+. The `io` extra installs VTK for VTKHDF export. Python 3.10 users can install `meshers==0.2.1`. Source builds require Rust 1.95+.
 
 - [Fields and grading](https://kmarchais.github.io/meshers/fields/) — built-in TPMS or a pointwise function with compiled gradients.
 - [Named intersections](https://kmarchais.github.io/meshers/intersections/) — label cut faces and preserve periodic correspondence.
