@@ -9,6 +9,7 @@ For meshing without file export, install `meshers`. It requires NumPy.
 | Source | Python | VTKHDF writer installed by `[io]` |
 | --- | --- | --- |
 | [PyPI 0.2.1](https://pypi.org/project/meshers/0.2.1/) | 3.10+ | h5py |
+| [PyPI 0.3.0](https://pypi.org/project/meshers/0.3.0/) | 3.11+ | VTK |
 | [Development checkout](contributing.md) | 3.11+ | VTK |
 
 These docs follow the development checkout.
