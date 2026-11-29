@@ -13,5 +13,7 @@ Compare times within a run. A REFERENCE compares one source revision to itself.
 | [mapped-sweep-de57fa3](benchmarks/mapped-sweep-de57fa3.md) | release | PASS | macOS-26.5.1-arm64-arm-64bit / arm64 |
 | [v0.2.1-rc.1](benchmarks/v0.2.1-rc.1.md) | release | PASS | macOS-26.5.1-arm64-arm-64bit / arm64 |
 | [v0.2.1](benchmarks/v0.2.1.md) | release | PASS | Linux-7.0.0-1016-aws-x86_64-with-glibc2.43 / x86_64 |
+| [v0.3.0-rc.1](benchmarks/v0.3.0-rc.1.md) | release | PASS | Linux-7.0.0-1020-azure-x86_64-with-glibc2.43 / x86_64 |
+| [v0.3.0](benchmarks/v0.3.0.md) | release | PASS | Linux-7.0.0-1018-aws-x86_64-with-glibc2.43 / x86_64 |
 
 See [regression protocol and release instructions](performance.md) for thresholds and how to add a release record.
