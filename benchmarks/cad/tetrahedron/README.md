@@ -38,3 +38,24 @@ qrun -l "Compare CAD tetrahedron elasticity" --progress report --interrupt resta
 ```
 
 For a single smoke observation, add `--format step --route polyhedral --divisions 6 --repeats 1`. The output records hardware, UTC date, package versions, backend and benchmark hashes, numerical settings, every run, and the fastest tested qualifying spacing per route and format.
+
+## Ryzen 7 7730U results, 2026-11-30
+
+All 108 returned meshes passed the geometry audit. Each contained one 36 mm³ component and preserved the four face labels. The largest sampled distance across both directions was 3.33 × 10⁻¹⁵ mm and the largest relative volume discrepancy was 5.56 × 10⁻¹⁶. The minimum MMG quality over the six tested spacings was 0.320 for Meshers, 0.0766 for Delaunay and 0.286 for HXT. [Raw runs, per-face probes, quality percentiles and configuration](2026-11-30-ryzen-7-7730u.json)
+
+The table gives the fastest tested setting per route and format that met both field targets on all three repeats. Stage costs, whole-run totals and peak RSS are medians. Error columns give the largest relative error across those repeats. The hot total sums meshing, assembly and solving in each worker before taking the median. The cold total at the same spacing adds the Python backend and solver imports.
+
+| Format | Route | h (mm) | Tet4 | Nodes | Free DOFs | L² (%) | Energy (%) | Mesh (ms) | Assemble (ms) | Solve (ms) | Hot total (ms) | Cold total (ms) | Peak through solve (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| STEP | Meshers polyhedral | 1 | 726 | 263 | 135 | 3.39 | 18.32 | 23.1 | 7.4 | 1.6 | 32.2 | 654 | 359 |
+| STEP | Gmsh Delaunay | 0.5 | 1,634 | 496 | 261 | 2.27 | 18.13 | 35.4 | 17.7 | 2.4 | 55.5 | 207 | 105 |
+| STEP | Gmsh HXT | 0.5 | 1,516 | 480 | 213 | 2.59 | 18.78 | 31.2 | 17.4 | 2.5 | 51.1 | 212 | 105 |
+| IGES | Meshers polyhedral | 1 | 726 | 263 | 135 | 3.39 | 18.32 | 25.4 | 7.7 | 1.7 | 36.5 | 721 | 358 |
+| IGES | Gmsh Delaunay | 0.5 | 1,622 | 494 | 255 | 2.25 | 17.81 | 35.3 | 17.7 | 2.4 | 55.0 | 205 | 104 |
+| IGES | Gmsh HXT | 0.5 | 1,519 | 481 | 216 | 2.40 | 18.13 | 29.1 | 16.5 | 2.3 | 47.8 | 200 | 104 |
+
+At equal **1 mm spacing** on STEP, Delaunay returned 298 cells and HXT returned 288. Their energy errors were 34.00% and 34.39%. Meshers used 726 cells and reached 18.32%. At **matched accuracy**, that 1 mm Meshers setting solved the problem with 135 free DOFs, compared with 261 and 213 for the fastest qualifying STEP settings from Delaunay and HXT. Meshers took the shortest time with both backends and solver modules loaded. Gmsh used about 105 MiB through the solve and had the shortest cold times. Among qualifying IGES settings, Meshers' shortest median cold time was 705 ms at 0.75 mm.
+
+Of 108 attempts, 54 met both field targets and 42 completed the solve but exceeded at least one target. The remaining 12 were the 1.5 mm Gmsh runs. Their 53 nodes all lay on the boundary and the Dirichlet solve had zero free DOFs. All workers stayed within the time, cell and RSS budgets. The highest process peak through the geometry audit was 432 MiB. Linux stage readings use the kernel's `VmHWM`. In two workers, readings at adjacent stages differed downward by less than 0.25 MiB.
+
+This run used the release extension built at `7ec6a3bf`, the benchmark at `317ad635`, Python 3.12 and Gmsh 4.15.2 on Linux x86-64 with 16 logical CPUs and 30.25 GiB of physical RAM. It measures one homogeneous manufactured problem with an exact planar boundary and full Dirichlet data. Replays on the Core Ultra 9 285K, Core i7-12700H, Core i7-10750H and Apple M4 configurations are pending.
