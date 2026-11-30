@@ -1,0 +1,40 @@
+# STEP examples from the Gmsh wheel
+
+The Gmsh 4.15.2 wheel ships six STEP files under `share/doc/gmsh`. Four have distinct SHA-256 digests. The driver locates the originals through the installed distribution, verifies each digest, and records the paths of byte-identical copies. The [manifest](SHA256SUMS) pins one file per digest.
+
+| Wheel example | Solids | Faces by OCC support type | Longest extent (mm) |
+| --- | ---: | --- | ---: |
+| `tutorials/t20_data.step` (also `examples/boolean/component8.step`) | 1 | 21 B-spline | 36.9504 |
+| `examples/api/as1-tu-203.stp` (also `examples/boolean/as1-tu-203.stp`) | 18 | 90 planar, 70 B-spline | 200 |
+| `examples/api/step_boundary_colors.stp` | 1 | 6 planar | 100 |
+| `examples/api/step_header_data.stp` | 1 | 1 toroidal | 2.4 |
+
+## Run the comparison
+
+Use the repository development environment with the Meshers CAD extra and `gmsh==4.15.2`. Linux needs the GLU runtime. On a queue host, make the Workbench `pueue_progress` module importable. From the repository root, run
+
+```sh
+qrun -l "Compare Gmsh STEP examples" --progress report --interrupt restart --check-start -- \
+  python -m tools.cad_corpus --output cad-corpus.json
+```
+
+For the recorded smoke comparison, add `--case tutorials/t20_data.step examples/api/as1-tu-203.stp`. Use `--inventory-only` to check the four inputs without meshing. Each run records the worker settings, hardware, installed Meshers hashes, and the digest of each benchmark source file.
+
+## What qualifies
+
+The driver transfers every STEP root into millimetres. It requires exactly one solid, closed shells, a valid B-rep, positive OCC volume, and no loose geometry. The AS1 assembly stays in the inventory with a volume for each of its 18 solids. Every route reports `outside_single_solid_scope` for it. An assembly study would also need to preserve the part identities and evaluate the interfaces.
+
+The target edge length is the longest axis-aligned CAD extent divided by 12. Gmsh Delaunay and HXT use the same fixed mesh size, surface algorithm, seed, and single-thread settings as the [fixture benchmark](../README.md). Meshers calls `generate_cad` with `method="prism"`. Native workers have 120 seconds each, including validation. One observation per route measures fixed-size coverage.
+
+An `ok` mesh has positive Tet4 volumes, one connected component, and a closed Tri3 surface equal to the tetrahedral exterior. The audit checks orientation, face incidence, Euler characteristic, unused and coincident nodes, and the presence of every imported face tag. Two geometry checks must also pass.
+
+- The component's signed volume must be within 1% of the OCC solid volume. OCC integrates the original CAD surfaces with an adaptive integration tolerance of 1e-9 per face.
+- Both sampled boundary distances must be at most 1% of the longest CAD extent. For each tagged triangle, the audit measures its vertices, edge midpoints and centroid against the corresponding trimmed OCC face. In reverse it locates points from a 9 × 9 parameter grid inside or on each trimmed face, plus nine parameter samples per edge, against triangles with the same tag. The reported maxima apply to these samples.
+
+A prism geometry rejection, a worker error, a timeout, an invalid returned mesh, and a missed geometry tolerance have separate statuses. Face tags identify OCC faces. STEP color preservation is unmeasured.
+
+## Smoke record, 2026-11-30
+
+On the Ryzen 7 7730U configuration, Open CASCADE transferred all four distinct models. The [smoke snapshot](2026-11-30-smoke.json) covers the tutorial component and the assembly guard. Three-route comparisons for the colored cube and torus remain pending, as do measurements on other hardware. A separate Meshers check on the cube returned 18,576 tetrahedra and met both geometry tolerances.
+
+At 3.0792 mm requested spacing, Gmsh Delaunay returned 4,100 tetrahedra on the tutorial component and HXT returned 3,818. Both covered all 21 faces. The maximum sampled boundary distance was 0.1414 mm for each mesh. Their signed volumes were 0.519% above the OCC reference of 18,384.50 mm³. Meshers rejected the component at the planar-or-cylindrical support check.
