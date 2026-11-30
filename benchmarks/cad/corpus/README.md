@@ -49,3 +49,21 @@ python -m tools.cad_corpus --input sleeve.iges --divisions 16 \
 ```
 
 The `meshers` route uses the default prism method. Select `meshers-annular`, `meshers-revolution` or `meshers-polyhedral` to test their shape coverage. A rejected input keeps the reader's reason. The face-by-face distance and original label checks use the same criteria as the wheel examples.
+
+
+## Mapped Tet4 grid on a rotated frustum
+
+The [fixed-spacing snapshot](../2026-11-30/mapped-grid.json) records the rotated
+STEP frustum and the box fixture at 12 divisions of each longest extent.
+At 0.811873 mm on the frustum, the mapped grid reduced the clipped grid's
+4,448 tetrahedra to 1,728 and raised fifth-percentile MMG quality from 0.306
+to 0.550. HXT used 1,173 tetrahedra at 0.455. On the box, the mapped grid
+reduced the count from 5,312 to 2,304 while fifth-percentile quality fell
+from 0.716 to 0.657. All six meshes passed the topology and sampled trimmed-face
+checks above. The timings are single import-to-array observations on the Ryzen
+7 7730U. Peak memory, solver error and other configurations remain unmeasured.
+
+```sh
+python -m tools.cad_corpus --input frustum-step.step benchmarks/cad/fixtures/box.step \
+  --divisions 12 --route meshers-mapped meshers-polyhedral gmsh-hxt --output mapped-grid.json
+```

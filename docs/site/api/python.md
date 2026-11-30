@@ -34,6 +34,7 @@ Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in mill
 | `annular` | A concentric cylindrical tube. Radial rows follow the inner and outer walls. |
 | `revolution` | A ring torus or full-turn coaxial sleeve with straight meridian segments. Every wall spans a full turn. The meridian must clear the axis. |
 | `polyhedral` | A convex solid with a distinct plane per face, such as a tetrahedron, bevelled block or frustum. |
+| `mapped` | Experimental Tet4 grid for a convex solid bounded by six planar quadrilaterals. Subdivisions follow the mean CAD edge length in each of the three grid directions. |
 
 All four methods produce Tet4 elements. `size` sets the target spacing in millimetres. On circular profiles and sweeps, `chord_tolerance` limits the sag of an individual chord in each curved direction. A triangle spanning two curved directions can deviate further. Original one-based CAD face indices identify the boundary triangles. The full-turn sweep shares nodes across its angular seam.
 
