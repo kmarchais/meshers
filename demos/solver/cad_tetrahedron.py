@@ -52,47 +52,61 @@ def _independent_errors(quadrature: ElementQuadrature, displacement: NDArray) ->
     coords = mesh.points[mesh.tetrahedra]
     local = displacement[mesh.tetrahedra]
     gradient = np.einsum("tia,tib->tab", local, quadrature.gradients)
-    total = np.zeros(2)
+    total = np.zeros(4)
     for bary, weight in zip(*_duffy(4), strict=True):
         u, grad, _ = exact(np.einsum("i,tij->tj", bary, coords))
         delta = np.einsum("i,tij->tj", bary, local) - u
         total += weight * np.array([
             quadrature.volumes @ np.sum(delta**2, axis=1),
             quadrature.volumes @ _energy_density(gradient - grad),
+            quadrature.volumes @ np.sum(u**2, axis=1),
+            quadrature.volumes @ _energy_density(grad),
         ])
     return np.sqrt(total)
 
 
-def solve(  # ruff: ignore[too-many-locals] - keep timed stages on the same arrays.
+def solve(  # ruff: ignore[too-many-locals, too-many-arguments] - keep timed stages on the same arrays.
     points: NDArray,
     tets: NDArray,
     surface: NDArray,
     tags: NDArray,
     distance_mm: float,
+    *,
+    frustum: bool = False,
 ) -> dict:
-    """Apply the manufactured displacement on the four labelled faces.
+    """Apply the manufactured displacement on all labelled faces.
 
     Returns:
         Free DOFs, algebraic residual, relative field errors and costs by stage.
     """
     start = perf_counter()
-    require(np.array_equal(np.unique(tags), [1, 2, 3, 4]), "Expected four original CAD face tags")
-    patches = [surface[tags == tag] for tag in range(1, 5)]
-    # The tilted face carries nonzero displacement. Check the physical planes before constraining
-    # their nodes so exchanged or mixed face tags cannot silently supply the wrong boundary data.
-    x, tilted, z, y = (points[np.unique(patch)] for patch in patches)
-    residuals = (x[:, 0], (tilted.sum(axis=1) - LENGTH_MM) / np.sqrt(3), z[:, 2], y[:, 1])
-    require(all(abs(r).max() <= distance_mm for r in residuals), "Unexpected CAD face label")
-    mesh = meshers.Mesh(points / LENGTH_MM, tets, np.vstack(patches), np.sort(tags), (), {})
+    if frustum:
+        face_tags = np.arange(1, 7)
+        require(np.array_equal(np.unique(tags), face_tags), "Expected six original CAD face tags")
+        counts = {str(tag): len(np.unique(surface[tags == tag])) for tag in face_tags}
+        # The independent tagged OCC audit checks these same facets against the exchange file.
+        mesh = meshers.Mesh((points - [10, -18, 120]) / LENGTH_MM, tets, surface, tags, (), {})
+    else:
+        require(
+            np.array_equal(np.unique(tags), [1, 2, 3, 4]), "Expected four original CAD face tags"
+        )
+        patches = [surface[tags == tag] for tag in range(1, 5)]
+        # Check physical planes because the tilted face carries nonzero displacement.
+        x, tilted, z, y = (points[np.unique(patch)] for patch in patches)
+        residuals = (x[:, 0], (tilted.sum(axis=1) - LENGTH_MM) / np.sqrt(3), z[:, 2], y[:, 1])
+        require(all(abs(r).max() <= distance_mm for r in residuals), "Unexpected CAD face label")
+        mesh = meshers.Mesh(points / LENGTH_MM, tets, np.vstack(patches), np.sort(tags), (), {})
+        counts = dict(zip(FACE_NAMES, map(len, (x, tilted, z, y)), strict=True))
     quadrature = ElementQuadrature.from_mesh(mesh, affine=False)
     matrix, rhs = quadrature.assemble()
     assembled = perf_counter()
     displacement, free, iterations, residual = _solve_dirichlet(mesh, matrix, rhs, affine=False)
     solved = perf_counter()
     solve_peak = worker_peak_bytes()
-    reference = _reference_norms()
+    integrals = _independent_errors(quadrature, displacement)
+    reference = integrals[2:] if frustum else _reference_norms()
     original = quadrature.errors(displacement)
-    relative = _independent_errors(quadrature, displacement) / reference
+    relative = integrals[:2] / reference
     return {
         "relative_l2": relative[0],
         "relative_energy": relative[1],
@@ -101,7 +115,7 @@ def solve(  # ruff: ignore[too-many-locals] - keep timed stages on the same arra
         "reference_l2_dimensionless": reference[0],
         "reference_energy_dimensionless": reference[1],
         "free_dofs": free,
-        "dirichlet_nodes_per_face": dict(zip(FACE_NAMES, map(len, (x, tilted, z, y)), strict=True)),
+        "dirichlet_nodes_per_face": counts,
         "cg_iterations": iterations,
         "relative_residual": residual,
         "max_edge_mm": quadrature.max_edge * LENGTH_MM,

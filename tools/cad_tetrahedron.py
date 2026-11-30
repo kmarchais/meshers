@@ -62,17 +62,18 @@ def worker_peak_bytes() -> int:
 
 
 def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff: ignore[too-many-locals] - per-stage provenance and measurements.
-    path = FOLDER / f"tetrahedron.{suffix}"
+    frustum = suffix == "frustum-step"
+    path = benchmark.CAD / "frustum/frustum.step" if frustum else FOLDER / f"tetrahedron.{suffix}"
     row = {"stage": "meshing"}
     _save(output, row)
     start = time.perf_counter()
-    if route == "polyhedral":
+    if route in {"polyhedral", "mapped"}:
         meshers = importlib.import_module("meshers")
         importlib.import_module("meshers._cad_polyhedral")
         loaded = time.perf_counter()
-        mesh = meshers.generate_cad(path, method="polyhedral", size=size, max_tetrahedra=MAX_TETS)
-        if mesh.diagnostics["backend"] != "cad-polyhedral":
-            msg = "Expected the polyhedral CAD route"
+        mesh = meshers.generate_cad(path, method=route, size=size, max_tetrahedra=MAX_TETS)
+        if mesh.diagnostics["backend"] != f"cad-{route}":
+            msg = "Unexpected CAD backend"
             raise ValueError(msg)
         arrays = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
     else:
@@ -97,7 +98,7 @@ def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff
     fea = importlib.import_module("cad_tetrahedron")
     row["solver_load_seconds"] = time.perf_counter() - solver_start
     try:
-        row["fea"] = fea.solve(*arrays, distance_mm=DISTANCE_MM)
+        row["fea"] = fea.solve(*arrays, distance_mm=DISTANCE_MM, frustum=frustum)
         combined = (
             row["mesh_seconds"] + row["fea"]["assembly_seconds"] + row["fea"]["solve_seconds"]
         )
@@ -241,8 +242,10 @@ def main() -> None:
         _worker(sys.argv[2], sys.argv[3], float(sys.argv[4]), Path(sys.argv[5]))
         return
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--format", nargs="+", choices=("step", "iges"), default=["step", "iges"])
-    parser.add_argument("--route", nargs="+", choices=ROUTES, default=ROUTES)
+    parser.add_argument(
+        "--format", nargs="+", choices=("step", "iges", "frustum-step"), default=["step", "iges"]
+    )
+    parser.add_argument("--route", nargs="+", choices=(*ROUTES, "mapped"), default=ROUTES)
     parser.add_argument("--divisions", nargs="+", type=int, choices=DIVISIONS, default=DIVISIONS)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--output", type=Path, required=True)
@@ -266,7 +269,13 @@ def main() -> None:
             SOLVER / "cad_tetrahedron.py",
         )
     }
-    inputs = _inputs(corpus)
+    inputs = _inputs(corpus) if any(fmt != "frustum-step" for fmt in args.format) else {}
+    if "frustum-step" in args.format:
+        path = benchmark.CAD / "frustum/frustum.step"
+        digest = benchmark._digest(path)  # ruff: ignore[private-member-access] - shared fingerprint.
+        if digest != "1c180a3e32c522108eb7330bf4b7660599e1ebe506834c93ced6cc86cc054b7a":
+            parser.error("Unexpected rotated frustum")
+        inputs[path.name] = {"sha256": digest, **corpus._inspect(path)}  # ruff: ignore[private-member-access] - shared CAD inventory.
     runs = []
     output = {
         "configuration": config,
