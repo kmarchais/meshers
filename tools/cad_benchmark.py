@@ -134,7 +134,7 @@ def _gmsh_arrays(gmsh: ModuleType, path: Path, size: float, route: str) -> tuple
         gmsh.finalize()
 
 
-def _worker(route: str, filename: str, size: float, output: Path) -> None:
+def _worker(route: str, filename: str, size: float, output: Path, *, tube_fea: bool) -> None:
     path = (FIXTURES / filename).relative_to(ROOT)
     actual_hash = _digest(path)
     if actual_hash != _hashes()[filename]:
@@ -171,6 +171,14 @@ def _worker(route: str, filename: str, size: float, output: Path) -> None:
     }
     # A native exception during a subsequent audit still leaves the measured time and peak.
     output.write_text(json.dumps(row), encoding="utf-8")
+    if tube_fea and path.stem == "tube":
+        # Run before the geometry audit so the solve peak excludes VTK and its search trees.
+        try:
+            row["fea"] = importlib.import_module("demos.solver.cad_tube").solve_tube(*arrays)
+            row["mesh_and_fea_seconds"] = elapsed + row["fea"]["fea_seconds"]
+        except (ValueError, RuntimeError) as error:
+            row["fea"] = {"accepted": False, "error": str(error)}
+        output.write_text(json.dumps(row, allow_nan=False), encoding="utf-8")
     metrics = importlib.import_module("benchmarks.cad.metrics").measure(path.stem, *arrays)
     row.update(status="ok" if metrics["valid"] else "invalid_mesh", metrics=metrics)
     output.write_text(json.dumps(row, allow_nan=False), encoding="utf-8")
@@ -196,7 +204,12 @@ def _configuration() -> dict:
 
     code_hashes = {
         str(path.relative_to(ROOT).as_posix()): _digest(path)
-        for path in (Path(__file__).resolve(), CAD / "metrics.py", FIXTURES / "SHA256SUMS")
+        for path in (
+            Path(__file__).resolve(),
+            CAD / "metrics.py",
+            FIXTURES / "SHA256SUMS",
+            ROOT / "demos/solver/cad_tube.py",
+        )
     }
     # Identify the installed implementation even for an editable, uncommitted build.
     spec = find_spec("meshers")
@@ -230,7 +243,7 @@ def _configuration() -> dict:
     }
 
 
-def _run(route: str, filename: str, size: float, timeout: float) -> dict:
+def _run(route: str, filename: str, size: float, timeout: float, *, tube_fea: bool) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         result = Path(folder) / "sample.json"
         command = [
@@ -242,6 +255,7 @@ def _run(route: str, filename: str, size: float, timeout: float) -> dict:
             filename,
             str(size),
             str(result),
+            "fea" if tube_fea else "mesh",
         ]
         start = time.perf_counter()
         try:
@@ -279,6 +293,7 @@ def _summary(
 ) -> tuple[list[dict], list[dict]]:
     fixed_size = []
     fastest = {}
+    fastest_fea = {}
     keys = ("fixture", "route", "size_mm")
     for group, samples in itertools.groupby(
         sorted(rows, key=lambda x: tuple(x[k] for k in keys)),
@@ -314,6 +329,23 @@ def _summary(
                     r["metrics"]["relative_volume_error"] for r in good
                 ),
             )
+        if any("fea" in row for row in good):
+            fea_ok = eligible and all(row.get("fea", {}).get("accepted") for row in good)
+            item["meets_geometry_and_fea_targets_every_repeat"] = fea_ok
+            fastest_fea.setdefault(key, None)
+            if all("mesh_and_fea_seconds" in row for row in good):
+                item["median_mesh_and_fea_seconds"] = statistics.median(
+                    row["mesh_and_fea_seconds"] for row in good
+                )
+                item["worst_bore_expansion_relative_error"] = max(
+                    row["fea"]["relative_error"] for row in good
+                )
+                if fea_ok and (
+                    fastest_fea[key] is None
+                    or item["median_mesh_and_fea_seconds"]
+                    < fastest_fea[key]["median_mesh_and_fea_seconds"]
+                ):
+                    fastest_fea[key] = item
         fixed_size.append(item)
         if eligible and (
             fastest[key] is None
@@ -322,7 +354,16 @@ def _summary(
         ):
             fastest[key] = item
     return fixed_size, [
-        {"fixture": file, "route": route, "fastest_qualifying_tested_setting": item}
+        {
+            "fixture": file,
+            "route": route,
+            "fastest_qualifying_tested_setting": item,
+            **(
+                {"fastest_setting_meeting_geometry_and_fea": fastest_fea[file, route]}
+                if (file, route) in fastest_fea
+                else {}
+            ),
+        }
         for (file, route), item in fastest.items()
     ]
 
@@ -338,14 +379,19 @@ def _positive(value: str) -> float:
 def main() -> None:
     """Run fresh worker processes and retain each result in the configuration snapshot."""
     if sys.argv[1:2] == ["_worker"]:
-        route, filename, size, output = sys.argv[2:]
-        _worker(route, filename, float(size), Path(output))
+        route, filename, size, output, mode = sys.argv[2:]
+        _worker(route, filename, float(size), Path(output), tube_fea=mode == "fea")
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", nargs="+", choices=CASES, default=list(CASES))
     parser.add_argument("--format", nargs="+", choices=("step", "iges"), default=["step", "iges"])
     parser.add_argument("--route", nargs="+", choices=ROUTES, default=list(ROUTES))
     parser.add_argument("--size", nargs="+", type=_positive, default=[2.0], metavar="MM")
+    parser.add_argument(
+        "--tube-fea",
+        action="store_true",
+        help="Solve the tube under internal pressure and require 1%% bore expansion accuracy.",
+    )
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--distance-mm", type=_positive, default=0.1)
     parser.add_argument("--relative-volume-error", type=_positive, default=0.01)
@@ -376,6 +422,7 @@ def main() -> None:
             "routes": args.route,
             "sizes_mm": args.size,
             "repeats": args.repeats,
+            "tube_fea": args.tube_fea,
             "worker_timeout_seconds": args.timeout_seconds,
         },
         "runs": rows,
@@ -384,15 +431,26 @@ def main() -> None:
     if os.getenv("PUEUE_WORKER_ID"):
         from pueue_progress import Job  # ruff: ignore[import-outside-top-level] - queue hosts only.
 
-        progress = Job()
+        progress = Job(
+            parts=[f"{name} {route} {size:g} mm repeat {rep}" for name, route, size, rep in runs],
+        )
 
     args.output.parent.mkdir(exist_ok=True, parents=True)
     with progress as job:
-        for i, (filename, route, size, repeat) in enumerate(runs):
+        for filename, route, size, repeat in runs:
             label = f"{filename} {route} {size:g} mm repeat {repeat}"
-            if job:
-                job.update(i / len(runs), label, completed=i, total=len(runs), force=True)
-            data = _run(route, filename, size, args.timeout_seconds)
+            part = job.part(label) if job else contextlib.nullcontext()
+            with part as sample:
+                if sample:
+                    sample.update(0, label, size_mm=size, force=True)
+                data = _run(route, filename, size, args.timeout_seconds, tube_fea=args.tube_fea)
+                if sample:
+                    sample.update(
+                        1,
+                        label,
+                        generation_s=data.get("import_to_array_seconds", 0),
+                        force=True,
+                    )
             rows.append({
                 "fixture": filename,
                 "fixture_sha256": hashes[filename],
