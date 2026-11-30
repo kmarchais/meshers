@@ -1,0 +1,181 @@
+# Copyright (c) 2026 Kevin Marchais
+
+"""Round-trip CAD fixtures through the STEP and IGES translators."""
+
+import math
+from collections import Counter
+from importlib import import_module
+
+import numpy as np
+import pytest
+
+ocp = pytest.importorskip("OCP.OCP")
+read_profile = import_module("meshers._cad_profile").read_profile
+gp = ocp.gp
+primitives = ocp.BRepPrimAPI
+builders = ocp.BRepBuilderAPI
+
+
+def _write(shape, path):
+    if path.suffix == ".iges":
+        # Mode 0 writes the independent trimmed faces used by many IGES exporters.
+        writer = ocp.IGESControl.IGESControl_Writer("INCH", 0)
+        assert writer.AddShape(shape)
+        assert writer.Write(str(path))
+    else:
+        writer = ocp.STEPControl.STEPControl_Writer()
+        assert (
+            writer.Transfer(shape, ocp.STEPControl.STEPControl_AsIs)
+            == ocp.IFSelect.IFSelect_RetDone
+        )
+        assert writer.Write(str(path)) == ocp.IFSelect.IFSelect_RetDone
+
+
+def _faces_in_file(path):
+    if path.suffix == ".iges":
+        reader = ocp.IGESControl.IGESControl_Reader()
+    else:
+        reader = ocp.STEPControl.STEPControl_Reader()
+    assert reader.ReadFile(str(path)) == ocp.IFSelect.IFSelect_RetDone
+    assert reader.TransferRoots() > 0
+    faces = ocp.TopTools.TopTools_IndexedMapOfShape()
+    ocp.TopExp.TopExp.MapShapes_s(reader.OneShape(), ocp.TopAbs.TopAbs_FACE, faces)
+    return list(faces)
+
+
+def _distance(coords, shape):
+    vertex = builders.BRepBuilderAPI_MakeVertex(gp.gp_Pnt(*coords)).Vertex()
+    return ocp.BRepExtrema.BRepExtrema_DistShapeShape(vertex, shape).Value()
+
+
+def _box():
+    return primitives.BRepPrimAPI_MakeBox(10.0, 12.0, 4.0).Shape()
+
+
+def _drill(z, depth):
+    axis = gp.gp_Ax2(gp.gp_Pnt(4, 4, z), gp.gp_Dir(0, 0, 1))
+    bore = primitives.BRepPrimAPI_MakeCylinder(axis, 2.0, depth).Shape()
+    return ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(_box(), bore).Shape()
+
+
+def _compound(one, other):
+    result = ocp.TopoDS.TopoDS_Compound()
+    builder = ocp.BRep.BRep_Builder()
+    builder.MakeCompound(result)
+    for shape in (one, other):
+        builder.Add(result, shape)
+    return result
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+def test_rotated_through_hole_units_spacing_and_original_face_tags(tmp_path, ext):
+    rotation = gp.gp_Trsf()
+    rotation.SetRotation(gp.gp_Ax1(gp.gp_Pnt(1, 2, 3), gp.gp_Dir(1, 2, 3)), 0.63)
+    rotation.SetTranslationPart(gp.gp_Vec(14, -18, 123))
+    shape = builders.BRepBuilderAPI_Transform(_drill(-1, 6), rotation, theCopyGeom=True).Shape()
+    path = tmp_path / ("prism" + ext)
+    _write(shape, path)
+    origin, u, v, sweep, xy, segments, tags, caps = read_profile(path, 1.3, 10_000)
+    assert np.linalg.norm(sweep) == pytest.approx(4.0, abs=1e-6)
+    np.testing.assert_allclose(np.cross(u, v), np.asarray(sweep) / 4.0, atol=1e-6)
+    np.testing.assert_allclose(np.array([u, v]) @ np.array([u, v]).T, np.eye(2), atol=1e-10)
+    assert len(set(map(tuple, xy))) == len(xy)
+    assert set(Counter(i for edge in segments for i in edge).values()) == {2}
+    world = np.asarray(origin) + np.asarray(xy) @ np.asarray([u, v])
+    lengths = np.linalg.norm(np.diff(world[segments], axis=1), axis=2).ravel()
+    assert 0.0 < lengths.min() <= lengths.max() <= 1.3 + 1e-6
+
+    faces = _faces_in_file(path)
+    assert len(faces) == 7
+    assert set(tags) | set(caps) == set(range(1, 8))
+    # Check each segment's endpoints at mid-height against its actual imported face.
+    for (a, b), tag in zip(segments, tags, strict=True):
+        for point in world[[a, b]]:
+            assert _distance(point + np.asarray(sweep) * 0.5, faces[tag - 1]) < 1e-5
+        assert _distance(world[a], faces[caps[0] - 1]) < 1e-5
+        assert _distance(world[b] + sweep, faces[caps[1] - 1]) < 1e-5
+
+    # The rectangular perimeter and circular bore have independent known lengths in mm.
+    perimeters = sorted(sum(lengths[np.asarray(tags) == tag]) for tag in set(tags))
+    assert perimeters == pytest.approx([10, 10, 12, 12, 4 * math.pi], rel=0.004)
+
+
+def test_coarse_major_circular_arc_uses_angular_sampling(tmp_path):
+    path = tmp_path / "sector.stp"
+    _write(primitives.BRepPrimAPI_MakeCylinder(2.0, 3.0, 1.5 * math.pi).Shape(), path)
+    _, _, _, _, xy, segments, tags, _ = read_profile(path, 1000, 1000)
+    assert sorted(Counter(tags).values())[:2] == [1, 1]
+    assert max(Counter(tags).values()) >= 18
+    lengths = np.linalg.norm(np.diff(np.asarray(xy)[segments], axis=1), axis=2)
+    assert lengths.sum() == pytest.approx(4 + 3 * math.pi, rel=0.003)
+
+
+def _split_wall():
+    # Keep the seam halfway up the cylinder.
+    upper = primitives.BRepPrimAPI_MakeCylinder(
+        gp.gp_Ax2(gp.gp_Pnt(0, 0, 2), gp.gp_Dir(0, 0, 1)),
+        4.0,
+        2.0,
+    ).Shape()
+    lower = primitives.BRepPrimAPI_MakeCylinder(4.0, 2.0).Shape()
+    return ocp.BRepAlgoAPI.BRepAlgoAPI_Fuse(lower, upper).Shape()
+
+
+def _extrude(polygon, direction):
+    wire = builders.BRepBuilderAPI_MakePolygon()
+    for x, y in polygon:
+        wire.Add(gp.gp_Pnt(x, y, 0))
+    wire.Close()
+    face = builders.BRepBuilderAPI_MakeFace(wire.Wire()).Face()
+    return primitives.BRepPrimAPI_MakePrism(face, gp.gp_Vec(*direction)).Shape()
+
+
+@pytest.mark.parametrize(
+    ("make_shape", "message"),
+    [
+        (lambda: _drill(2, 4), "right prism"),
+        (lambda: _drill(1, 2), "internal cavities"),
+        (_split_wall, "right prism"),
+        (lambda: _extrude([(0, 0), (1, 0), (2, 0), (2, 3), (0, 3)], (0, 0, 4)), "right prism"),
+        (lambda: _extrude([(0, 0), (2, 0), (1, 3)], (1, 2, 4)), "right prism"),
+        (lambda: primitives.BRepPrimAPI_MakeCone(4, 3, 5).Shape(), "cylindrical walls"),
+        (
+            lambda: _compound(
+                _box(),
+                primitives.BRepPrimAPI_MakeBox(gp.gp_Pnt(20, 0, 0), 2, 2, 2).Shape(),
+            ),
+            "one solid",
+        ),
+        (
+            lambda: _compound(
+                _box(),
+                builders.BRepBuilderAPI_MakeEdge(gp.gp_Pnt(0, 0, 8), gp.gp_Pnt(2, 0, 8)).Shape(),
+            ),
+            "one solid",
+        ),
+        (lambda: primitives.BRepPrimAPI_MakeBox(2, 3, 4).TopFace(), "watertight"),
+    ],
+    ids=[
+        "blind-hole",
+        "enclosed-cavity",
+        "split-wall",
+        "vertical-wall-split",
+        "oblique-prism",
+        "cone",
+        "two-bodies",
+        "loose-edge",
+        "open-face",
+    ],
+)
+def test_rejects_nonprisms_and_loose_geometry(tmp_path, make_shape, message):
+    path = tmp_path / "unsupported.step"
+    _write(make_shape(), path)
+    with pytest.raises(ValueError, match=message):
+        read_profile(path, 2, 1000)
+
+
+def test_rejects_unaffordable_sampling_before_allocating(tmp_path):
+    path = tmp_path / "box.step"
+    _write(_box(), path)
+    with pytest.raises(ValueError, match="budget"):
+        read_profile(path, 1e-320, 1000)

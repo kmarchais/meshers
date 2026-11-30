@@ -18,7 +18,8 @@ class Mesh:
         points: Float64 coordinates, shape ``(N, 3)``.
         tetrahedra: Int64 connectivity, shape ``(M, 4)`` or ``(M, 10)``.
         surface: Boundary triangles, shape ``(K, 3)`` or ``(K, 6)``.
-        boundary_tags: Zero for implicit faces, 1 and 2 for x-/x+, then y and z.
+        boundary_tags: Zero for implicit faces, 1 and 2 for x-/x+, then y and z. CAD meshes use the
+            1-based imported face index.
         periodic_pairs: Three arrays of paired point IDs, one for each box axis.
             For scalar fields, every material-cap node is matched. Existing
             edge/corner images form complete constraint classes. A wall-only
@@ -41,7 +42,7 @@ class Mesh:
     points: npt.NDArray[np.float64]
     tetrahedra: npt.NDArray[np.int64]
     surface: npt.NDArray[np.int64]
-    boundary_tags: npt.NDArray[np.uint8]
+    boundary_tags: npt.NDArray[np.uint8] | npt.NDArray[np.uint32]
     periodic_pairs: tuple[npt.NDArray[np.int64], ...]
     diagnostics: dict
     parameters: npt.NDArray[np.float64] | None = None

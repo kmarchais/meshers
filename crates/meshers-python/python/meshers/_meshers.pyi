@@ -165,3 +165,20 @@ def adapt_intersection(
     batch_size: int,
     cancel: CancellationToken | None,
 ) -> _AdaptedIntersection: ...
+
+class _CadResult(_GeometryArrays):
+    boundary_tags: NDArray[np.uint32]
+    diagnostics: dict[str, object]
+
+def mesh_cad_prism(
+    origin: Sequence[float],
+    u: Sequence[float],
+    v: Sequence[float],
+    sweep: Sequence[float],
+    xy: Sequence[Sequence[float]],
+    segments: Sequence[Sequence[int]],
+    side_tags: Sequence[int],
+    cap_tags: Sequence[int],
+    size: float,
+    max_tetrahedra: int,
+) -> _CadResult: ...

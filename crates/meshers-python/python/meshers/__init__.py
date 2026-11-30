@@ -9,6 +9,7 @@ from ._meshers import (
     CompiledField,
     MeshingError,
 )
+from .cad import generate_cad
 from .expression import TraceError as TraceError
 from .expression import compile_field
 from .intersection import ADAPTIVE_MAPPED_INTERSECTIONS as ADAPTIVE_MAPPED_INTERSECTIONS
@@ -31,6 +32,7 @@ __all__ = [
     "adapt_intersection",
     "compile_field",
     "generate",
+    "generate_cad",
     "generate_intersection",
     "generate_surface",
 ]

@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Kevin Marchais
+
+"""Check solver connectivity, face tags, and signed volume on imported CAD solids."""
+
+from pathlib import Path
+
+import meshers
+import numpy as np
+import pytest
+
+FIXTURES = Path(__file__).resolve().parents[3] / "benchmarks" / "cad" / "fixtures"
+
+
+@pytest.mark.parametrize("suffix", ["step", "iges"])
+@pytest.mark.parametrize(
+    ("case", "volume", "faces"),
+    [("box", 384, 6), ("tube", 64 * np.pi, 4), ("plate", 384 - 9 * np.pi, 7)],
+)
+def test_cad_solid(case, volume, faces, suffix):
+    pytest.importorskip("OCP")
+    mesh = meshers.generate_cad(FIXTURES / f"{case}.{suffix}", size=0.5)
+    tets = mesh.tetrahedra
+    p = mesh.points[tets]
+    det = np.linalg.det(p[:, 1:] - p[:, :1])
+    assert np.all(det > 0)
+    assert len(np.unique(tets)) == len(mesh.points)
+    assert mesh.diagnostics["volume"] == pytest.approx(det.sum() / 6)
+    assert mesh.diagnostics["volume"] == pytest.approx(volume, rel=0.007)
+    assert np.array_equal(np.unique(mesh.boundary_tags), np.arange(1, faces + 1))
+    edge_sum = sum(((p[:, i] - p[:, j]) ** 2).sum(axis=1) for i in range(4) for j in range(i))
+    mmg = np.sqrt(432 * det**2 / edge_sum**3)
+    assert mesh.diagnostics["minimum_mmg_quality"] == pytest.approx(mmg.min())
+    oriented = tets[:, [[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]]].reshape(-1, 3)
+    _, ids, counts = np.unique(
+        np.sort(oriented, axis=1),
+        axis=0,
+        return_index=True,
+        return_counts=True,
+    )
+    assert np.max(counts) == 2
+
+    def canonical(tri):
+        return tuple(np.roll(tri, -np.argmin(tri)))
+
+    exterior = oriented[ids[counts == 1]]
+    assert len(mesh.surface) == len(exterior)
+    assert {canonical(tri) for tri in exterior} == {canonical(tri) for tri in mesh.surface}
+
+
+def test_cad_budget():
+    pytest.importorskip("OCP")
+    with pytest.raises((meshers.MeshingError, ValueError), match=r"budget|max_tetrahedra"):
+        meshers.generate_cad(FIXTURES / "tube.step", size=0.25, max_tetrahedra=4)
+
+
+@pytest.mark.parametrize("size", [0, -1, np.inf, np.nan])
+def test_cad_size(size):
+    with pytest.raises(ValueError, match="size"):
+        meshers.generate_cad(FIXTURES / "box.step", size=size)
+
+
+def test_cad_boundary_export(tmp_path):
+    pytest.importorskip("OCP")
+    pv = pytest.importorskip("pyvista")
+    mesh = meshers.generate_cad(FIXTURES / "plate.iges", size=0.8)
+    for surface in (True, False):
+        path = tmp_path / f"cad-{surface}.vtkhdf"
+        mesh.write_vtkhdf(path, surface=surface)
+        reopened = pv.read(path)
+        cells = mesh.surface if surface else mesh.tetrahedra
+        np.testing.assert_array_equal(reopened.points, mesh.points)
+        np.testing.assert_array_equal(reopened.cell_connectivity.reshape(cells.shape), cells)
+        if surface:
+            np.testing.assert_array_equal(reopened.cell_data["BoundaryTag"], mesh.boundary_tags)
+        else:
+            assert reopened.cell_data["Volume"].sum() == pytest.approx(mesh.diagnostics["volume"])

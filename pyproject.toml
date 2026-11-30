@@ -64,3 +64,7 @@ root = ["crates/meshers-python/python", ".", "tools"]
 
 [tool.ty.src]
 include = ["crates/meshers-python/python", "tools/performance_gate.py", "tools/performance_worker.py", "tools/commands.py"]
+
+# OCP exposes its CAD classes from a compiled extension without type stubs.
+[tool.ty.analysis]
+allowed-unresolved-imports = ["OCP", "OCP.**"]

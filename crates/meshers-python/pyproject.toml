@@ -16,6 +16,7 @@ Issues = "https://github.com/kmarchais/meshers/issues"
 Documentation = "https://kmarchais.github.io/meshers/"
 
 [project.optional-dependencies]
+cad = ["cadquery-ocp-novtk==7.9.3.1.1; python_version < '3.15'"]
 io = ["vtk>=9.7"]
 test = ["pytest>=8", "pyfive>=1.2.1", "vtk>=9.7", "pyvista>=0.46"]
 [tool.maturin]
