@@ -72,11 +72,17 @@ fn rank(p: Point) -> [i64; 3] {
 pub fn determinant(p: [Point; 4]) -> f64 {
     dot(sub(p[1], p[0]), cross(sub(p[2], p[0]), sub(p[3], p[0])))
 }
+fn squared_edge_sum(p: [Point; 4]) -> f64 {
+    [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+        .into_iter()
+        .map(|(i, j)| {
+            let edge = sub(p[i], p[j]);
+            dot(edge, edge)
+        })
+        .sum()
+}
 pub fn quality(p: [Point; 4]) -> f64 {
-    let l2: f64 = (0..4)
-        .flat_map(|i| (i + 1..4).map(move |j| dot(sub(p[i], p[j]), sub(p[i], p[j]))))
-        .sum();
-    12. * (determinant(p).abs() / 2.).powf(2. / 3.) / l2
+    12. * (determinant(p).abs() / 2.).powf(2. / 3.) / squared_edge_sum(p)
 }
 pub fn min_dihedral(p: [Point; 4]) -> f64 {
     let normals: Vec<Point> = (0..4)

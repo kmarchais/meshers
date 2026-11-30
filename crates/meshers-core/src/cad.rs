@@ -1,6 +1,6 @@
 //! Tetrahedralize a right prism from the closed boundary loops of one planar cap.
 
-use crate::{Mesh, Point, cross, determinant, dot, norm, quality};
+use crate::{Mesh, Point, cross, determinant, dot, norm, squared_edge_sum};
 use spade::{ConstrainedDelaunayTriangulation, Point2, RefinementParameters, Triangulation};
 use std::collections::{HashMap, HashSet};
 
@@ -429,6 +429,21 @@ fn sweep_triangles(
     connect_layers(points, n, triangles, sides, layers, Some(cap_tags))
 }
 
+// MMG = (12 / S)^(3/2) * (det / 2), with S the sum of squared edges.
+fn sweep_mmg_quality(coords: [Point; 4], det: f64) -> f64 {
+    let edges = squared_edge_sum(coords);
+    let half_det = det / 2.;
+    let denominator = edges * edges.sqrt();
+    let ratio = half_det / denominator;
+    if denominator.is_normal() && ratio.is_normal() {
+        (12. * f64::sqrt(12.)) * ratio
+    } else {
+        // Extreme coordinates can overflow or underflow the cubic denominator.
+        // Preserve the original rounding at the quality rejection boundary.
+        (12. * half_det.powf(2. / 3.) / edges).powf(1.5)
+    }
+}
+
 /// The two open ends of a straight sweep have cap tags. For a full revolution
 /// the last layer references the first meridian's actual nodes.
 fn connect_layers(
@@ -484,7 +499,7 @@ fn connect_layers(
             });
             let coords = tet.map(|i| points[i]);
             let det = determinant(coords);
-            let q = quality(coords).powf(1.5);
+            let q = sweep_mmg_quality(coords, det);
             if !det.is_finite() || det <= 0. || !q.is_finite() || q <= 0. {
                 return Err("degenerate CAD tetrahedron on final coordinates".into());
             }
@@ -520,6 +535,51 @@ fn connect_layers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sweep_quality_extreme_scales_and_invalid_cells() {
+        for (width, height) in [
+            (1e102, 1e102),
+            (4e102, 4e102),
+            (1e-100, 1e-100),
+            (1e100, 1e80),
+            (1e-107, 1e-107),
+            (1e100, 1e-210),
+            (1e100, 1e-222),
+            (1e100, 1e-225),
+            (1., 0.),
+            (1., -1.),
+            (1., f64::INFINITY),
+            (1., f64::NAN),
+        ] {
+            let base = vec![[0., 0., 0.], [width, 0., 0.], [0., width, 0.]];
+            let out = sweep_triangles(base, &[[0, 1, 2]], &[], [0., 0., height], 1, [1, 2]);
+            let coords = [
+                [0., 0., 0.],
+                [width, 0., 0.],
+                [0., width, 0.],
+                [0., width, height],
+            ];
+            let det = determinant(coords);
+            let old = crate::quality(coords).powf(1.5);
+            let q = sweep_mmg_quality(coords, det);
+            if det > 0. && det.is_finite() && old > 0. && old.is_finite() {
+                assert!(
+                    (q - old).abs() <= 1e-13 * old,
+                    "{width:e} {height:e}: {q:e} vs {old:e}"
+                );
+                if det.is_normal() && q.is_normal() {
+                    // For this right tetrahedron S/w² = 7 + 3(h/w)².
+                    let aspect = height / width;
+                    let exact = 12. * 3_f64.sqrt() * aspect / (7. + 3. * aspect * aspect).powf(1.5);
+                    assert!((q - exact).abs() <= 1e-13 * exact);
+                }
+                assert!(out.is_ok());
+            } else {
+                assert!(out.is_err());
+            }
+        }
+    }
 
     fn sleeve() -> Meridian {
         Meridian {
