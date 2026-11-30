@@ -62,6 +62,7 @@ MODELS = {
 ROUTES = ("gmsh-delaunay", "gmsh-hxt", "meshers")
 METHODS: dict[str, CadMethod] = {
     "meshers": "prism",
+    "meshers-mapped": "mapped",
     "meshers-annular": "annular",
     "meshers-polyhedral": "polyhedral",
     "meshers-revolution": "revolution",

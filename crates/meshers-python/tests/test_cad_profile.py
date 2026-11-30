@@ -261,12 +261,30 @@ def test_polyhedral_solid(tmp_path, make_shape, volume, ext):
     assert len(np.unique(mesh.points, axis=0)) == len(mesh.points)
 
 
+def test_mapped_frustum_quality_and_budget(tmp_path):
+    path = tmp_path / "frustum.step"
+    _write(_frustum(), path)
+    mesh = meshers.generate_cad(path, size=0.811873, method="mapped")
+    assert len(mesh.tetrahedra) < 2000
+    p = mesh.points[mesh.tetrahedra]
+    signed = np.linalg.det(p[:, 1:] - p[:, :1]) / 6
+    edges2 = sum(np.sum((p[:, a] - p[:, b]) ** 2, axis=1) for a in range(4) for b in range(a))
+    quality = 72 * np.sqrt(3) * signed / edges2**1.5
+    assert np.percentile(quality, 5) > 0.5
+    assert quality.min() == pytest.approx(mesh.diagnostics["minimum_mmg_quality"])
+    assert signed.min() > 0
+    assert signed.sum() == pytest.approx(112)
+    with pytest.raises(ValueError, match="budget"):
+        meshers.generate_cad(path, size=0.811873, method="mapped", max_tetrahedra=1000)
+
+
 @pytest.mark.parametrize("ext", [".step", ".iges"])
-def test_polyhedral_export_retains_trimmed_occ_faces(tmp_path, ext):
+@pytest.mark.parametrize("method", ["polyhedral", "mapped"])
+def test_polyhedral_export_retains_trimmed_occ_faces(tmp_path, ext, method):
     pv = pytest.importorskip("pyvista")
     path = tmp_path / ("frustum" + ext)
     _write(_frustum(), path)
-    mesh = meshers.generate_cad(path, size=1.5, method="polyhedral")
+    mesh = meshers.generate_cad(path, size=1.5, method=method)
     exported = tmp_path / "surface.vtkhdf"
     mesh.write_vtkhdf(exported, surface=True)
     skin = pv.read(exported)

@@ -19,6 +19,7 @@ from OCP.TopAbs import TopAbs_EDGE, TopAbs_FORWARD, TopAbs_REVERSED, TopAbs_VERT
 from OCP.TopoDS import TopoDS
 
 from . import _meshers
+from ._cad_hex_grid import mapped_grid
 from ._cad_import import LINEAR_MM, index_shapes, read_solid
 from .intersection import _MAX_GRID_CELLS, _MIN_GRID_CELLS, generate_intersection
 
@@ -129,7 +130,7 @@ def _boundary_tags(mesh: Mesh, origins: np.ndarray, normals: np.ndarray) -> np.n
     return (indices + 1).astype(np.uint32)
 
 
-def mesh_polyhedron(path: Path, size: float, budget: int) -> Mesh:
+def mesh_polyhedron(path: Path, size: float, budget: int, *, mapped: bool = False) -> Mesh:
     """Import one convex polyhedron and clip its oriented face halfspaces.
 
     Returns:
@@ -142,11 +143,6 @@ def mesh_polyhedron(path: Path, size: float, budget: int) -> Mesh:
     start = perf_counter()
     solid, faces = read_solid(path)
     xyz, origins, normals = _supports(solid, faces)
-    bounds, cells = _grid(xyz, size, budget)
-    fields = {
-        f"face{i}": _plane_field(p, n)
-        for i, (p, n) in enumerate(zip(origins, normals, strict=True), start=1)
-    }
     properties = GProp_GProps()
     BRepGProp.VolumeProperties_s(solid, properties, OnlyClosed=True)
     cad_volume = properties.Mass()
@@ -154,20 +150,28 @@ def mesh_polyhedron(path: Path, size: float, budget: int) -> Mesh:
         msg = "Expected a positive signed CAD volume"
         raise ValueError(msg)
     imported = perf_counter()
-    mesh = generate_intersection(
-        fields,
-        bounds=bounds,
-        cells=cells,
-        max_tetrahedra=budget,
-    )
+    if mapped:
+        mesh = mapped_grid(xyz, origins, normals, size, budget)
+    else:
+        bounds, cells = _grid(xyz, size, budget)
+        fields = {
+            f"face{i}": _plane_field(p, n)
+            for i, (p, n) in enumerate(zip(origins, normals, strict=True), start=1)
+        }
+        mesh = generate_intersection(
+            fields,
+            bounds=bounds,
+            cells=cells,
+            max_tetrahedra=budget,
+        )
+        mesh.diagnostics["background_cells"] = cells
     if not math.isclose(mesh.diagnostics["volume"], cad_volume, rel_tol=1e-7):
         msg = "Signed mesh volume disagrees with the convex CAD solid"
         raise _meshers.MeshingError(msg)
     mesh.diagnostics.update(
-        backend="cad-polyhedral",
+        backend="cad-mapped" if mapped else "cad-polyhedral",
         cad_import_seconds=imported - start,
         cad_volume=cad_volume,
-        background_cells=cells,
         polyhedral_constraints=len(faces),
     )
     return replace(

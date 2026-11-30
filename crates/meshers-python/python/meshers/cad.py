@@ -14,7 +14,7 @@ from . import _meshers
 from .mesh import Mesh
 
 QUADRATIC_ORDER = 2
-CadMethod = Literal["prism", "annular", "polyhedral", "revolution"]
+CadMethod = Literal["prism", "annular", "polyhedral", "mapped", "revolution"]
 
 
 def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
@@ -47,6 +47,9 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
             coaxial sleeve with straight generators. The solid must clear its axis.
             Experimental ``"polyhedral"`` clips a grid at the requested spacing
             against the planes of a convex solid. Each face needs a distinct plane.
+            Experimental ``"mapped"`` partitions a convex six-quadrilateral solid
+            along its three families of edges. The mean edge length in each
+            family sets the subdivision count.
 
     Returns:
         Mesh with coordinates in millimetres and a positive integer boundary tag
@@ -72,17 +75,17 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
     if not 0 < max_tetrahedra <= np.iinfo(np.intp).max:
         msg = "max_tetrahedra must be a positive platform-sized integer"
         raise ValueError(msg)
-    if method not in {"prism", "annular", "polyhedral", "revolution"}:
-        msg = "CAD method must be 'prism', 'annular', 'polyhedral' or 'revolution'"
+    if method not in {"prism", "annular", "polyhedral", "mapped", "revolution"}:
+        msg = "CAD method must be 'prism', 'annular', 'polyhedral', 'mapped' or 'revolution'"
         raise ValueError(msg)
     if order not in {1, QUADRATIC_ORDER} or (order == QUADRATIC_ORDER and method != "annular"):
         msg = "CAD order must be 1, or 2 with the annular method"
         raise ValueError(msg)
     try:
-        if method == "polyhedral":
+        if method in {"polyhedral", "mapped"}:
             from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
 
-            return mesh_polyhedron(path, size, max_tetrahedra)
+            return mesh_polyhedron(path, size, max_tetrahedra, mapped=method == "mapped")
         return _sweep(path, size, max_tetrahedra, chord_tolerance, method, order=order)
     except ModuleNotFoundError as error:
         if error.name != "OCP":
