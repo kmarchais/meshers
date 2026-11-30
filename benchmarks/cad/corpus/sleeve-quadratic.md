@@ -6,7 +6,9 @@ The test prescribes displacement (0.001 |x|², 0, 0) mm at every exterior node a
 
 Admission requires relative energy error at most 1% and relative volume error at most 0.1%. The 0.002 mm sampled distance limit is 0.4% of the smallest radial step. Both directions must pass on each face. The forward check takes 28 points per Tri6 and measures distance to a finite analytic meridian segment. The reverse check takes 481 points per swept segment, including both rims, and finds witnesses on the corresponding curved triangles. A one-to-one match between the seven tags and seven analytic faces guards against missing patches. The solver independently reconstructs shared Tet10 and Tri6 connectivity and checks positive Jacobians throughout each cell using cubic Bernstein bounds.
 
-The native tests also check midside-node distances against each original trimmed OCC face and trace the closed meridian seam after rotation. The STEP rotation is oblique. The inch-based IGES fixture uses a quarter turn. An oblique inch-based IGES export failed the existing 1e-9 mm concentricity check before meshing.
+The native tests also check midside-node distances against each original trimmed OCC face and trace the closed meridian seam after rotation. The tests apply both a quarter turn and a 0.81 rad oblique rotation to the same solid in STEP and inch-based IGES. On build `71c9adff`, only oblique IGES failed. OCC reported 1e-7 mm face and rim edge tolerances for all four files. Measuring from the first curved face axis to the planar rim centers gave maximum offsets below 1.1e-24 mm for the quarter turns, 7.33e-13 mm for oblique STEP and 7.86e-9 mm for oblique IGES. The independent 3D OCC edge circles agreed with the lifted planar trim centers to within 3e-15 mm in radial offset for oblique IGES. The shoulder and top curved-face axis origins showed the same 1.37e-9 and 7.86e-9 mm offsets. Their directions were parallel or antiparallel. Relative to the prescribed rigid transform of the original Z axis, the largest curved-axis origin offset and unsigned angular error were 5.55e-13 mm and 7.86e-14 rad for oblique STEP, and 1.84e-8 mm and 5.19e-10 rad for oblique IGES.
+
+The recognizer now limits rim-center and curved-axis positional discrepancies to the smaller of the face tolerance and 1e-8 mm. The generator half-plane, full-turn, seam and axis direction checks keep their previous limits. Through bores with a 2e-8 mm eccentricity or a 2e-5 rad tilt exercise the rejection path in both formats.
 
 ## Results
 
@@ -28,3 +30,7 @@ qrun -l "Quadratic sleeve elasticity" --progress report --interrupt restart --ch
   env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 RAYON_NUM_THREADS=1 \
   python demos/solver/cad_sleeve_quadratic.py benchmarks/cad/corpus sleeve-quadratic.json
 ```
+
+## Oblique rotation at the same controls
+
+Replay the command above with `--oblique` and a separate output filename. The solver transforms the imported mesh back into the specimen coordinate system to apply the same manufactured field and reference integration. At 2.5 mm spacing the previously rejected IGES produced 504 Tet10 cells, 864 free DOFs and seven matched faces. The worst sampled forward and reverse distances were 0.0007763 mm and 0.0007701 mm. The independent curved-cell audit passed. The minimum sampled Jacobian ratio was 0.8574, signed volume was 127.49430 mm³ (0.00157% relative error), and energy error was 0.621%. Gmsh produced no accepted Tet10 mesh from this inch-based trimmed-face IGES across the seven sizes. Four settings failed on shared curve nodes and three returned no type-11 tetrahedra. The other four configurations remain pending. [All 28 oblique runs](2026-12-01-oblique-sleeve.json)

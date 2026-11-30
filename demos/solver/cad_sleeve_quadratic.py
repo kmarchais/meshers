@@ -13,6 +13,7 @@ import numpy as np
 from cad_t20 import SCALE
 from cad_torus_quadratic import elasticity, reverse_distance
 from cad_tube_quadratic import TRI_EDGES, _shape, gmsh_quadratic, quadratic_exterior  # ruff: ignore[import-private-name] - shared Tri6 basis.
+from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
 from pueue_progress import Job
 
 from tools.cad_benchmark import _configuration, _digest  # ruff: ignore[import-private-name] - same benchmark provenance.
@@ -42,7 +43,7 @@ def reference() -> tuple[float, float]:
     return volume, 2 * SCALE * np.sqrt(moment)
 
 
-def evaluate(path: Path, route: str, size: float) -> dict[str, object]:  # ruff: ignore[too-many-locals]
+def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> dict[str, object]:  # ruff: ignore[too-many-locals]
     """Measure one imported mesh in a fresh worker.
 
     Returns:
@@ -55,6 +56,12 @@ def evaluate(path: Path, route: str, size: float) -> dict[str, object]:  # ruff:
         mesh = meshers.generate_cad(path, method="revolution", order=2, size=size)
         xyz, cells, skin, tags = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
     generation = perf_counter() - start
+    if oblique:
+        # Apply loads and measure distances in the original specimen frame.
+        turn = gp_Trsf()
+        turn.SetRotation(gp_Ax1(gp_Pnt(3, -1, 2), gp_Dir(1, 2, -3)), 0.81)
+        inverse = turn.Inverted()
+        xyz = np.array([gp_Pnt(*point).Transformed(inverse).Coord() for point in xyz])
     faces, tags = quadratic_exterior(xyz, cells, skin, tags)
     volume, norm = reference()
     angles = (np.arange(37) + 0.313) * 2 * np.pi / 37
@@ -109,8 +116,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--oblique",
+        action="store_true",
+        help="Use the obliquely rotated sleeve fixtures",
+    )
     args = parser.parse_args()
-    fixtures = [args.folder / f"stepped-sleeve.{ext}" for ext in ("step", "iges")]
+    stem = "oblique-stepped-sleeve" if args.oblique else "stepped-sleeve"
+    fixtures = [args.folder / f"{stem}.{ext}" for ext in ("step", "iges")]
     result = {
         "configuration": _configuration(),
         "inputs": {p.name: _digest(p) for p in fixtures},
@@ -144,7 +157,11 @@ def main() -> None:
                 part.update(0, "Generate, audit and solve", spacing=size, force=True)
                 with multiprocessing.get_context("spawn").Pool(1) as pool:
                     try:
-                        row = pool.apply_async(evaluate, (fixture, route, size)).get(240)
+                        row = pool.apply_async(
+                            evaluate,
+                            (fixture, route, size),
+                            {"oblique": args.oblique},
+                        ).get(240)
                     except Exception as exc:  # ruff: ignore[blind-except] - retain third-party failures.
                         row = {"status": "failed", "reason": str(exc)}
                 result["runs"].append(dict(input=fixture.name, route=route, size_mm=size, **row))

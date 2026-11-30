@@ -172,6 +172,20 @@ def test_tilted_tube_retains_both_seam_angles(tmp_path):
             )
 
 
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+@pytest.mark.parametrize("tilt", [False, True])
+def test_rejects_misaligned_through_bore(tmp_path, ext, tilt):
+    outer = primitives.BRepPrimAPI_MakeCylinder(4, 5).Shape()
+    # Extend the cutter beyond both caps to keep one connected through bore.
+    axis = gp.gp_Dir(2e-5, 0, 1) if tilt else gp.gp_Dir(0, 0, 1)
+    center = gp.gp_Pnt(0 if tilt else 2e-8, 0, -1)
+    bore = primitives.BRepPrimAPI_MakeCylinder(gp.gp_Ax2(center, axis), 2, 7).Shape()
+    path = tmp_path / ("misaligned" + ext)
+    _write(ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, bore).Shape(), path)
+    with pytest.raises(ValueError, match=r"axis|concentric|circular rims|perpendicular"):
+        read_meridian(path, 1, 2000)
+
+
 def _blind_bore():
     # The pocket ends in the wall and a section in the XZ plane misses it entirely.
     axis = gp.gp_Ax2(gp.gp_Pnt(0, 4.5, 1.1), gp.gp_Dir(0, -1, 0))
@@ -286,11 +300,11 @@ def test_quadratic_torus(ext):
 
 
 @pytest.mark.parametrize("ext", [".step", ".iges"])
-def test_quadratic_tilted_stepped_sleeve(tmp_path, ext):
+@pytest.mark.parametrize("oblique", [False, True])
+def test_quadratic_tilted_stepped_sleeve(tmp_path, ext, oblique):
     path = tmp_path / ("tilted-sleeve" + ext)
     turn = gp.gp_Trsf()
-    if ext == ".iges":
-        # Use exactly representable direction cosines in the inch-based IGES export.
+    if not oblique:
         turn.SetRotation(gp.gp_Ax1(gp.gp_Pnt(), gp.gp_Dir(1, 0, 0)), math.pi / 2)
     else:
         turn.SetRotation(gp.gp_Ax1(gp.gp_Pnt(3, -1, 2), gp.gp_Dir(1, 2, -3)), 0.81)

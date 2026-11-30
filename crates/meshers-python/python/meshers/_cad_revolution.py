@@ -51,6 +51,8 @@ _Meridian = tuple[
 # Compare axes more strictly than OCCT's IGES sewing tolerance. These tolerances
 # allow for STEP direction cosines and full-period parameters rounded by the writer.
 _AXIS_MM = 1e-9
+# Cap positional axis error at one tenth of the OCC face tolerance on the sleeve.
+_COAXIAL_MM = 1e-8
 _ANGLE = 1e-9
 _CIRCLE_SEGMENTS = 32
 _RIMS_PER_FACE = 2
@@ -96,7 +98,10 @@ def _annular_face(
             raise ValueError(msg)
         circle = trim.Circle()
         center = surface.Value(*circle.Location().Coord())
-        if gp_Lin(frame.Axis()).Distance(center) > _AXIS_MM or circle.Radius() <= LINEAR_MM:
+        if (
+            gp_Lin(frame.Axis()).Distance(center) > min(_COAXIAL_MM, BRep_Tool.Tolerance_s(face))
+            or circle.Radius() <= LINEAR_MM
+        ):
             msg = "Planar rims must be concentric and clear of the rotation axis"
             raise ValueError(msg)
         point = center.Translated(gp_Vec(frame.XDirection()) * circle.Radius())
@@ -210,9 +215,10 @@ def _generators(
         if other is None:
             curves.append(_annular_face(face, surface, frame, edges))
             continue
-        if (
-            not axis.Direction().IsParallel(other.Direction(), _ANGLE)
-            or gp_Lin(axis).Distance(other.Location()) > _AXIS_MM
+        axis_offset = gp_Lin(axis).Distance(other.Location())
+        if not axis.Direction().IsParallel(other.Direction(), _ANGLE) or axis_offset > min(
+            _COAXIAL_MM,
+            BRep_Tool.Tolerance_s(face),
         ):
             msg = "All curved CAD faces must share one rotation axis"
             raise ValueError(msg)
