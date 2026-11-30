@@ -40,6 +40,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CAD = ROOT / "benchmarks" / "cad"
 FIXTURES = CAD / "fixtures"
 GMSH_VERSION = "4.15.2"
+SWEEP_HEIGHT_MM = 4.0
+SWEEP_TOL = 1e-6  # Absolute comparison in the units of each CAD quantity.
 ROUTES = ("gmsh-delaunay", "gmsh-hxt", "meshers")
 CASES = ("box", "tube", "plate")
 THREADS = dict.fromkeys(
@@ -81,6 +83,56 @@ def _hashes() -> dict[str, str]:
     }
 
 
+def _prepare_gmsh_sweep(gmsh: ModuleType, volume: int, layers: int) -> dict[int, int]:
+    """Extrude the pinned solid's lower cap along the fixture's known translation.
+
+    Returns:
+        The original face tag for each swept face.
+
+    Raises:
+        ValueError: The cap, swept volume or face map fails the fixture checks.
+    """
+    occ = gmsh.model.occ
+
+    def face_signature(tag: int) -> tuple[float, ...]:
+        return (occ.getMass(2, tag), *occ.getCenterOfMass(2, tag), *occ.getBoundingBox(2, tag))
+
+    original = {tag: face_signature(tag) for _, tag in gmsh.model.getEntities(2)}
+    original_volume = occ.getMass(3, volume)
+    caps = [
+        tag
+        for tag in original
+        if max(abs(z) for z in occ.getBoundingBox(2, tag)[2::3]) <= SWEEP_TOL
+    ]
+    if len(caps) != 1:
+        msg = "Expected one imported cap in the z=0 plane"
+        raise ValueError(msg)
+    cap = occ.copy([(2, caps[0])])
+    occ.remove([(3, volume)], recursive=True)
+    occ.extrude(cap, 0, 0, SWEEP_HEIGHT_MM, numElements=[layers], recombine=False)
+    occ.synchronize()
+    [(_, swept_volume)] = gmsh.model.getEntities(3)
+    if abs(occ.getMass(3, swept_volume) - original_volume) > SWEEP_TOL:
+        msg = "Swept CAD volume differs from imported solid"
+        raise ValueError(msg)
+    face_tags = {}
+    for _, tag in gmsh.model.getEntities(2):
+        swept = face_signature(tag)
+        matches = [
+            old
+            for old, signature in original.items()
+            if all(abs(a - b) <= SWEEP_TOL for a, b in zip(swept, signature, strict=True))
+        ]
+        if len(matches) != 1:
+            msg = f"Swept face {tag} has {len(matches)} matches among imported faces"
+            raise ValueError(msg)
+        face_tags[tag] = matches[0]
+    if sorted(face_tags.values()) != sorted(original):
+        msg = "Swept boundary does not cover each imported CAD face exactly once"
+        raise ValueError(msg)
+    return face_tags
+
+
 def _gmsh_arrays(gmsh: ModuleType, path: Path, size: float, route: str) -> tuple[NDArray, ...]:
     import numpy as np  # ruff: ignore[import-outside-top-level] - import only in the worker.
 
@@ -103,9 +155,15 @@ def _gmsh_arrays(gmsh: ModuleType, path: Path, size: float, route: str) -> tuple
         gmsh.option.setNumber("Mesh.MeshSizeMax", size)
         gmsh.model.occ.importShapes(str(path))
         gmsh.model.occ.synchronize()
-        if len(gmsh.model.getEntities(3)) != 1:
+        volumes = gmsh.model.getEntities(3)
+        if len(volumes) != 1:
             msg = "Expected one imported CAD volume"
             raise ValueError(msg)
+        face_tags = (
+            _prepare_gmsh_sweep(gmsh, volumes[0][1], math.ceil(SWEEP_HEIGHT_MM / size))
+            if route == "gmsh-sweep"
+            else {tag: tag for _, tag in gmsh.model.getEntities(2)}
+        )
         gmsh.model.mesh.generate(3)
         node_ids, coordinates, _ = gmsh.model.mesh.getNodes()
         # Node tags need not be consecutive or arrive in sorted order.
@@ -125,10 +183,10 @@ def _gmsh_arrays(gmsh: ModuleType, path: Path, size: float, route: str) -> tuple
 
         tets = indices(3, -1, 4, 4)
         boundary, tags = [], []
-        for _, tag in gmsh.model.getEntities(2):
+        for tag, original_tag in face_tags.items():
             triangles = indices(2, tag, 2, 3)
             boundary.append(triangles)
-            tags.append(np.full(len(triangles), tag, dtype=np.int64))
+            tags.append(np.full(len(triangles), original_tag, dtype=np.int64))
         return coordinates.reshape(-1, 3)[order], tets, np.vstack(boundary), np.concatenate(tags)
     finally:
         gmsh.finalize()
@@ -243,7 +301,14 @@ def _configuration() -> dict:
         "installed_meshers_sha256": installed,
         "thread_environment": THREADS,
         "gmsh_options": OPTIONS,
-        "gmsh_algorithm_3d": {"gmsh-delaunay": 1, "gmsh-hxt": 10},
+        "gmsh_algorithm_3d": {"gmsh-delaunay": 1, "gmsh-hxt": 10, "gmsh-sweep": 1},
+        "gmsh_sweep": {
+            "cap_z_mm": 0.0,
+            "translation_mm": [0.0, 0.0, SWEEP_HEIGHT_MM],
+            "layers": "ceil(translation_length_mm / size_mm)",
+            "recombine": False,
+            "cad_absolute_tolerance": SWEEP_TOL,
+        },
     }
 
 
@@ -392,7 +457,7 @@ def main() -> None:
     parser.add_argument(
         "--route",
         nargs="+",
-        choices=(*ROUTES, "meshers-annular"),
+        choices=(*ROUTES, "meshers-annular", "gmsh-sweep"),
         default=list(ROUTES),
     )
     parser.add_argument("--size", nargs="+", type=_positive, default=[2.0], metavar="MM")

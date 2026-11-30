@@ -1,6 +1,6 @@
 # CAD meshing benchmark
 
-The three routes read the same STEP or IGES file and return linear tetrahedra with a triangle tag for each CAD face. Gmsh 4.15.2 uses its Open CASCADE reader and either Delaunay or HXT for the volume mesh. Meshers uses `generate_cad(path, size=h)`. Each worker verifies the input against the [pinned SHA-256 digests](fixtures/SHA256SUMS).
+The three default routes read the same STEP or IGES file and return linear tetrahedra with a triangle tag for each CAD face. Gmsh 4.15.2 uses its Open CASCADE reader and either Delaunay or HXT for the volume mesh. Meshers uses `generate_cad(path, size=h)`. Each worker verifies the input against the [pinned SHA-256 digests](fixtures/SHA256SUMS).
 
 | Solid | Geometry in mm | Exact volume in mm³ |
 | --- | --- | ---: |
@@ -27,9 +27,26 @@ qrun -l "Compare STEP and IGES at three mesh sizes" --progress report --check-st
 
 Use `--case`, `--format` and `--route` to select runs. The default worker budget is 300 seconds including the audit. Missing HXT support, meshing errors, invalid meshes and timeouts stay in the results. The snapshot field `complete` means every requested run has a record.
 
+### Compare structured extrusions
+
+Select `gmsh-sweep` and `meshers` to compare Gmsh's layered extrusion with the Rust prism mesher on the box, tube and offset plate. Run the tube separately to include the Rust annular mesher and the pressure solve.
+
+```sh
+python -m tools.cad_benchmark --route gmsh-sweep meshers --size 2 --output cad-sweeps.json
+qrun -l "Compare tube sweeps at matched bore expansion error" --progress report --interrupt restart --check-start \
+  python -m tools.cad_benchmark --case tube --format step --route gmsh-sweep meshers meshers-annular \
+  --size 0.5 0.4 0.32 --repeats 3 --tube-fea --output tube-sweeps.json
+```
+
+The benchmark gives Gmsh the lower cap plane (`z = 0`) and the translation (4 mm along positive z) for all three fixtures. Meshers identifies the extrusion from the imported solid. Gmsh makes a fresh OCC import for each run, copies the actual trimmed cap with its holes, removes the original solid, and extrudes the copy. It uses surface algorithm 6, minimum and maximum size `h`, and `ceil(4 / h)` uniform layers with `recombine=False`. Gmsh splits the layers into Tet4s.
+
+The benchmark checks the swept CAD volume against the imported volume. It matches each swept face to exactly one original tag by area, centre of mass and bounding box. The absolute tolerance is 10⁻⁶ in mm, mm² or mm³ for each quantity. These descriptors distinguish the faces of the pinned fixtures. The import-to-array timer includes copying the cap, extrusion, CAD matching, meshing and tag transfer. The independent geometry audit runs afterward.
+
+With `--tube-fea`, the solver checks the bore, outer wall and two caps on the same returned arrays and applies 1 MPa to the bore. Compare `fastest_setting_meeting_geometry_and_fea` for the fastest tested median mesh-plus-solve time that meets both geometry targets and the 1% bore expansion target on every repeat. Equal requested spacing can produce different element counts and solution errors.
+
 ## Measurements
 
-- The fixed-size table compares the same requested spacing. Each mesher chooses its connectivity and node count. Gmsh uses Frontal-Delaunay on the surface, fixes minimum and maximum size to the request, enables its default tetrahedron optimization, disables Netgen optimization and uses seed 1. Both routes run with one numerical thread.
+- The fixed-size table compares the same requested spacing. Each mesher chooses its connectivity and node count. Gmsh uses Frontal-Delaunay on the surface, fixes minimum and maximum size to the request, enables its default tetrahedron optimization, disables Netgen optimization and uses seed 1. Each worker uses one numerical thread.
 - Each worker returns arrays of nodes, Tet4 cells, Tri3 boundary facets and their original 1-based face tags. The clock for `import_to_array_seconds` starts with the CAD libraries loaded and includes file reading, meshing and array extraction. Gmsh initialization and finalization are inside the interval. `backend_load_to_array_seconds` also includes the first Python and native backend imports. Peak process memory includes imports and stops before the audit. It uses peak RSS on Unix and peak working set on Windows.
 - The audit checks every signed tetrahedron volume, interior face incidence and orientation, boundary connectivity and winding, boundary edge incidence, Euler characteristic and face-connected solid volume. It checks for coincident or unused nodes. The shape distributions include MMG quality and minimum and maximum dihedral angles per tetrahedron. A regular tetrahedron has MMG quality 1.
 - The forward distance uses all vertices, edge midpoints and centroids of each triangle against its trimmed analytic CAD face. The reverse distance uses VTK closest points on triangles with the corresponding tag. Each flat rectangle has a 17 × 17 probe grid. Cylinders and annular caps use 128 azimuths and 17 axial or radial samples. Plate caps omit grid points in the bore and add 128 points on the rim. Both directions are sampled. Per-face areas, counts and a vertex-distance check on the labels help identify missing or swapped faces.
