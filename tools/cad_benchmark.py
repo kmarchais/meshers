@@ -154,12 +154,49 @@ def _size_circle_edges(gmsh: ModuleType, size: float, sag: float) -> None:
         gmsh.model.mesh.setTransfiniteCurve(tag, math.ceil(count) + 1)
 
 
-def _gmsh_arrays(
+def _sew_frustum(gmsh: ModuleType, repair: dict) -> dict[int, int]:
+    occ = gmsh.model.occ
+    started = time.perf_counter()
+    centers = {tag: occ.getCenterOfMass(2, tag) for _, tag in occ.getEntities(2)}
+    settings = {
+        "tolerance": 1e-5,
+        "fixDegenerated": False,
+        "fixSmallEdges": False,
+        "fixSmallFaces": False,
+        "sewFaces": True,
+        "makeSolids": True,
+    }
+    occ.healShapes(**settings)
+    repaired_tags = {}
+    for _, tag in occ.getEntities(2):
+        center = occ.getCenterOfMass(2, tag)
+        matches = [
+            key for key, xyz in centers.items() if math.dist(xyz, center) <= settings["tolerance"]
+        ]
+        if len(matches) != 1:
+            msg = "Ambiguous repaired frustum face"
+            raise ValueError(msg)
+        repaired_tags[tag] = matches[0]
+    if sorted(repaired_tags.values()) != sorted(centers):
+        msg = "Repair changed the frustum face correspondence"
+        raise ValueError(msg)
+    repair.update(
+        settings=settings,
+        repaired_to_original=repaired_tags,
+        repair_and_relabel_seconds=time.perf_counter() - started,
+    )
+
+    return repaired_tags
+
+
+def _gmsh_arrays(  # ruff: ignore[complex-structure, too-many-arguments] - shared CAD routes.
     gmsh: ModuleType,
     path: Path,
     size: float,
     route: str,
     chord_tolerance: float | None = None,
+    *,
+    repair: dict | None = None,
 ) -> tuple[NDArray, ...]:
     import numpy as np  # ruff: ignore[import-outside-top-level] - import only in the worker.
 
@@ -181,6 +218,7 @@ def _gmsh_arrays(
         gmsh.option.setNumber("Mesh.MeshSizeMin", size)
         gmsh.option.setNumber("Mesh.MeshSizeMax", size)
         gmsh.model.occ.importShapes(str(path))
+        repaired_tags = _sew_frustum(gmsh, repair) if repair is not None else None
         gmsh.model.occ.synchronize()
         volumes = gmsh.model.getEntities(3)
         if len(volumes) != 1:
@@ -191,6 +229,8 @@ def _gmsh_arrays(
             if route == "gmsh-sweep"
             else {tag: tag for _, tag in gmsh.model.getEntities(2)}
         )
+        if repaired_tags is not None:
+            face_tags = repaired_tags
         if chord_tolerance is not None:
             _size_circle_edges(gmsh, size, chord_tolerance)
         gmsh.model.mesh.generate(3)

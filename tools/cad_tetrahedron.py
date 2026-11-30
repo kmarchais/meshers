@@ -23,6 +23,7 @@ import psutil
 from tools import cad_benchmark as benchmark
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from types import ModuleType
 
     from pueue_progress import Part
@@ -61,25 +62,61 @@ def worker_peak_bytes() -> int:
     )
 
 
-def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff: ignore[too-many-locals] - per-stage provenance and measurements.
-    frustum = suffix == "frustum-step"
-    path = benchmark.CAD / "frustum/frustum.step" if frustum else FOLDER / f"tetrahedron.{suffix}"
+@contextlib.contextmanager
+def _time_occt_sewing() -> Iterator[dict]:
+    importer = importlib.import_module("meshers._cad_import")
+    repair = {
+        "tolerance_mm": importer.LINEAR_MM,
+        "algorithm": "BRepBuilderAPI_Sewing",
+        "sew": True,
+        "analyze_degenerate": True,
+        "cut_free_edges": True,
+        "non_manifold": False,
+    }
+
+    class TimedSewing(importer.BRepBuilderAPI_Sewing):
+        def Perform(self) -> None:  # ruff: ignore[invalid-function-name] - OCCT override.
+            started = time.perf_counter()
+            super().Perform()
+            repair["perform_seconds"] = time.perf_counter() - started
+
+    original = importer.BRepBuilderAPI_Sewing
+    importer.BRepBuilderAPI_Sewing = TimedSewing
+    try:
+        yield repair
+    finally:
+        importer.BRepBuilderAPI_Sewing = original
+
+
+def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff: ignore[too-many-locals, too-many-statements] - per-stage provenance and measurements.
+    frustum = suffix.startswith("frustum-")
+    path = (
+        benchmark.CAD / "frustum" / ("frustum.iges" if "iges" in suffix else "frustum.step")
+        if frustum
+        else FOLDER / f"tetrahedron.{suffix}"
+    )
     row = {"stage": "meshing"}
     _save(output, row)
     start = time.perf_counter()
     if route in {"polyhedral", "mapped"}:
         meshers = importlib.import_module("meshers")
         importlib.import_module("meshers._cad_polyhedral")
-        loaded = time.perf_counter()
-        mesh = meshers.generate_cad(path, method=route, size=size, max_tetrahedra=MAX_TETS)
+        sewing = _time_occt_sewing() if suffix == "frustum-iges" else contextlib.nullcontext()
+        with sewing as repair:
+            row["repair"] = repair
+            loaded = time.perf_counter()
+            mesh = meshers.generate_cad(path, method=route, size=size, max_tetrahedra=MAX_TETS)
         if mesh.diagnostics["backend"] != f"cad-{route}":
             msg = "Unexpected CAD backend"
             raise ValueError(msg)
         arrays = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
     else:
         gmsh = importlib.import_module("gmsh")
+        repair = {} if suffix == "frustum-iges" else None
+        row["repair"] = repair
+        _save(output, row)
         loaded = time.perf_counter()
-        arrays = benchmark._gmsh_arrays(gmsh, path, size, route)  # ruff: ignore[private-member-access] - same CAD import and controls as fixture study.
+        arrays = benchmark._gmsh_arrays(gmsh, path, size, route, repair=repair)  # ruff: ignore[private-member-access] - same CAD import and controls as fixture study.
     end = time.perf_counter()
     row.update(
         stage="elasticity",
@@ -236,6 +273,29 @@ def _inputs(corpus: ModuleType) -> dict:
     return inputs
 
 
+def _study_inputs(corpus: ModuleType, formats: list[str]) -> dict:
+    inputs = _inputs(corpus) if any(not fmt.startswith("frustum-") for fmt in formats) else {}
+    if "frustum-step" in formats:
+        path = benchmark.CAD / "frustum/frustum.step"
+        digest = benchmark._digest(path)  # ruff: ignore[private-member-access] - shared fingerprint.
+        if digest != "1c180a3e32c522108eb7330bf4b7660599e1ebe506834c93ced6cc86cc054b7a":
+            msg = "Unexpected rotated frustum"
+            raise ValueError(msg)
+        inputs[path.name] = {"sha256": digest, **corpus._inspect(path)}  # ruff: ignore[private-member-access] - shared CAD inventory.
+    if any(fmt.startswith("frustum-iges") for fmt in formats):
+        path = benchmark.CAD / "frustum/frustum.iges"
+        digest = benchmark._digest(path)  # ruff: ignore[private-member-access] - shared fixture hash.
+        cad = corpus._inspect(path)  # ruff: ignore[private-member-access] - shared inventory.
+        if (
+            digest != "2a022d2b0c2b7795ce2490d1f6adee6061a41fd3b1db0a99f9ddf23d83bbb79e"
+            or not cad["eligible"]
+        ):
+            msg = "Unexpected IGES frustum"
+            raise ValueError(msg)
+        inputs[path.name] = {"sha256": digest, **cad}
+    return inputs
+
+
 def main() -> None:
     """Run each format, spacing and route in serial fresh processes and keep failures."""
     if sys.argv[1:2] == ["_worker"]:
@@ -245,7 +305,7 @@ def main() -> None:
     parser.add_argument(
         "--format",
         nargs="+",
-        choices=("step", "iges", "frustum-step"),
+        choices=("step", "iges", "frustum-step", "frustum-iges", "frustum-iges-raw"),
         default=["step", "iges"],
     )
     parser.add_argument("--route", nargs="+", choices=(*ROUTES, "mapped"), default=ROUTES)
@@ -272,13 +332,11 @@ def main() -> None:
             SOLVER / "cad_tetrahedron.py",
         )
     }
-    inputs = _inputs(corpus) if any(fmt != "frustum-step" for fmt in args.format) else {}
-    if "frustum-step" in args.format:
-        path = benchmark.CAD / "frustum/frustum.step"
-        digest = benchmark._digest(path)  # ruff: ignore[private-member-access] - shared fingerprint.
-        if digest != "1c180a3e32c522108eb7330bf4b7660599e1ebe506834c93ced6cc86cc054b7a":
-            parser.error("Unexpected rotated frustum")
-        inputs[path.name] = {"sha256": digest, **corpus._inspect(path)}  # ruff: ignore[private-member-access] - shared CAD inventory.
+    inputs = _study_inputs(corpus, args.format)
+    if "frustum-iges-raw" in args.format and any(
+        route in {"mapped", "polyhedral"} for route in args.route
+    ):
+        parser.error("The raw IGES control uses Gmsh with sewing disabled")
     runs = []
     output = {
         "configuration": config,
