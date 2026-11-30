@@ -63,3 +63,34 @@ A single fan cannot fill either hollow solid. The best minimum altitude for an a
 An earlier pilot used infinite cutting planes. At three divisions on the tutorial, OCC produced eight pieces. Coning those shells produced 40 tetrahedral faces with more than two incident cells and 54.3% excess volume. At four divisions, OCC lost the history for source face 2. None of the four pilot settings produced a usable tube. Bounded tools and the cell-containment check caught these failure modes. The archived results above use rectangular cutting tools that extend one bounding-box diagonal on either side of the solid centre in each plane.
 
 The experiment accepts these two pinned, single-shell STEP files. Each occupied cell must contain one solid with a visibility kernel. The method has no edge-length or shape-quality target. It runs before any adaptation and exposes its arrays through the research driver.
+
+### Independent archive check
+
+Run the following from the repository root with the pinned Gmsh wheel installed.
+The corpus command regenerates both Gmsh rows at the original 3.0792 mm target.
+
+```sh
+step="$(python -c 'from tools.cad_corpus import _wheel_files; print(_wheel_files()[0]["tutorials/t20_data.step"])')"
+python -m tools.cad_partition_verify "$step" partition-meshes/t20_data-3.npz
+qrun -l "Compare Gmsh on t20" --progress report --interrupt restart --check-start -- \
+  python -m tools.cad_corpus --case tutorials/t20_data.step --divisions 12 \
+  --route gmsh-delaunay gmsh-hxt --output t20-gmsh.json
+```
+
+All four accepted archives had positive cell volumes. Oppositely oriented
+interior faces cancelled exactly, leaving the labelled exterior. Integrating
+the t20 exterior gave 18,408.526889 mm³, in agreement with the cell sum.
+Adaptive OCC integration of the source gave 18,384.504524 mm³.
+
+Of the 1,528 t20 triangle centroids, two were about 0.00039 mm closer to face
+1 than to their assigned trimmed face (14 or 11). Each triangle has two
+vertices on the common trim. Its third vertex lies on the assigned face,
+0.06598 mm from face 1. This accounts for the nearest-face ambiguity at
+those chords. All tube centroids were closest to their assigned face within
+0.0000001 mm. Centroid checks supplement the two-sided samples in the snapshot.
+
+The partition backend uses OCC for splitting and surface meshing, SciPy HiGHS
+for the kernel, and the Rust example for the Tet4 fan. The comparison uses
+Gmsh's surface mesh and its Delaunay or HXT volume algorithm. These are
+single-host observations at common geometry acceptance limits and different
+element counts. The production CAD dispatcher does not expose the fan.
