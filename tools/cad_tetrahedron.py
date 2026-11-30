@@ -23,7 +23,7 @@ import psutil
 from tools import cad_benchmark as benchmark
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from types import ModuleType
 
     from pueue_progress import Part
@@ -63,7 +63,7 @@ def worker_peak_bytes() -> int:
 
 
 @contextlib.contextmanager
-def _time_occt_sewing() -> Iterator[dict]:
+def _time_occt_sewing() -> Generator[dict]:
     importer = importlib.import_module("meshers._cad_import")
     repair = {
         "tolerance_mm": importer.LINEAR_MM,
