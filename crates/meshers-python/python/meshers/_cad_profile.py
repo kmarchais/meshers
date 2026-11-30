@@ -140,11 +140,40 @@ def _walls(
     return walls if covered == face_edges[base] | face_edges[lid] else None
 
 
+def _circle_angle(radius: float, chord_tolerance: float | None) -> float:
+    """Return the maximum central angle per chord on a circular CAD edge.
+
+    Returns:
+        Angle in radians, capped at one third of a full turn.
+    """
+    if chord_tolerance is None:
+        return math.tau / _MIN_CIRCLE_SEGMENTS
+    # Sag = 2 R sin²(angle / 4). This inversion retains precision for small sag.
+    return 4 * math.asin(math.sqrt(min(0.25, 0.5 * (chord_tolerance / radius))))
+
+
+def annular_sectors(radius: float, chord_tolerance: float | None, budget: int) -> int:
+    """Set the minimum number of columns around a cylindrical wall.
+
+    Returns:
+        The number of sectors required by the requested sag.
+
+    Raises:
+        ValueError: The arc alone would exceed the tetrahedron budget.
+    """
+    angle = _circle_angle(radius, chord_tolerance)
+    if angle == 0 or math.tau / angle > budget:
+        msg = "Requested chord tolerance exceeds the tetrahedron budget"
+        raise ValueError(msg)
+    return math.ceil(math.tau / angle)
+
+
 def _interior_points(
     edge: TopoDS_Edge,
     radius: float | None,
     size: float,
     remaining: int,
+    chord_tolerance: float | None,
 ) -> Iterator[gp_Pnt]:
     curve = BRepAdaptor_Curve(edge)
     recognize = ShapeAnalysis_CanonicalRecognition(edge)
@@ -153,11 +182,16 @@ def _interior_points(
         spacing, minimum = size, 1
     else:
         valid = recognize.IsCircle(LINEAR_MM, gp_Circ())
-        spacing, minimum = min(size, math.tau * radius / _MIN_CIRCLE_SEGMENTS), 2
+        arc_spacing = (
+            math.tau * radius / _MIN_CIRCLE_SEGMENTS
+            if chord_tolerance is None
+            else radius * _circle_angle(radius, chord_tolerance)
+        )
+        spacing, minimum = min(size, arc_spacing), 2
     if not valid:
         msg = "The CAD profile requires straight or circular edges"
         raise ValueError(msg)
-    count = max(minimum, GCPnts_AbscissaPoint.Length_s(curve) / spacing)
+    count = max(minimum, GCPnts_AbscissaPoint.Length_s(curve) / spacing) if spacing else math.inf
     if count > remaining:
         msg = "Sampling the CAD boundary would exceed the tetrahedron budget"
         raise ValueError(msg)
@@ -175,6 +209,7 @@ def _sample(
     walls: list[tuple[TopoDS_Edge, float | None, int]],
     size: float,
     budget: int,
+    chord_tolerance: float | None,
 ) -> tuple[list[tuple[float, float]], list[tuple[int, int]], list[int]]:
     xy: list[tuple[float, float]] = []
     segments: list[tuple[int, int]] = []
@@ -197,7 +232,7 @@ def _sample(
         return vertex_ids[key]
 
     for edge, radius, tag in walls:
-        points = _interior_points(edge, radius, size, budget - len(segments))
+        points = _interior_points(edge, radius, size, budget - len(segments), chord_tolerance)
         chain = [endpoint(TopExp.FirstVertex_s(edge))]
         chain.extend(add_point(point) for point in points)
         chain.append(endpoint(TopExp.LastVertex_s(edge)))
@@ -254,7 +289,12 @@ def _prism(
     raise ValueError(msg)
 
 
-def read_profile(path: Path, size: float, max_tetrahedra: int) -> _Profile:
+def read_profile(
+    path: Path,
+    size: float,
+    max_tetrahedra: int,
+    chord_tolerance: float | None = None,
+) -> _Profile:
     """Read one right prism in millimetres and sample its cap, including through holes.
 
     Returns:
@@ -268,7 +308,13 @@ def read_profile(path: Path, size: float, max_tetrahedra: int) -> _Profile:
         msg = "CAD size and tetrahedron budget must be positive and size must be finite"
         raise ValueError(msg)
     frame, walls, sweep, caps = _prism(read_solid(path)[1])
-    xy, segments, side_tags = _sample(frame, walls, size, max_tetrahedra)
+    ratio = sweep.Magnitude() / size
+    if ratio > max_tetrahedra // 3:
+        msg = "Requested layer count exceeds the tetrahedron budget"
+        raise ValueError(msg)
+    # A polygon with b boundary points needs at least b - 2 triangles per cap.
+    budget = max_tetrahedra // (3 * max(1, math.ceil(ratio))) + 2
+    xy, segments, side_tags = _sample(frame, walls, size, budget, chord_tolerance)
     return (
         frame.Location().Coord(),
         frame.XDirection().Coord(),

@@ -114,3 +114,20 @@ def test_annular_budget():
 def test_cad_unknown_method():
     with pytest.raises(ValueError, match="method"):
         meshers.generate_cad(FIXTURES / "box.step", size=1, method="unknown")
+
+
+@pytest.mark.parametrize("method", ["prism", "annular"])
+@pytest.mark.parametrize("sag", [0.1, 0.008])
+def test_circular_chord_error_on_returned_walls(method, sag):
+    pytest.importorskip("OCP")
+    mesh = meshers.generate_cad(FIXTURES / "tube.step", size=2, chord_tolerance=sag, method=method)
+    for tag, radius in ((1, 5), (4, 3)):
+        tri = mesh.points[mesh.surface[mesh.boundary_tags == tag]]
+        midpoints = 0.5 * (tri + np.roll(tri, 1, axis=1))
+        assert (radius - np.linalg.norm(midpoints[:, :, :2], axis=2)).max() <= sag + 1e-10
+
+
+@pytest.mark.parametrize("sag", [-1, 0, np.inf, np.nan])
+def test_invalid_cad_chord_tolerance(sag):
+    with pytest.raises(ValueError, match="chord_tolerance"):
+        meshers.generate_cad(FIXTURES / "plate.iges", size=1, chord_tolerance=sag)

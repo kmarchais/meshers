@@ -19,6 +19,7 @@ def generate_cad(
     *,
     size: float,
     max_tetrahedra: int = 2_000_000,
+    chord_tolerance: float | None = None,
     method: Literal["prism", "annular", "polyhedral"] = "prism",
 ) -> Mesh:
     """Generate linear tetrahedra on a prismatic or convex planar CAD solid.
@@ -30,6 +31,10 @@ def generate_cad(
             spacing and layer height. For polyhedra it sets the background grid spacing.
         max_tetrahedra: Maximum number of returned volume cells. The polyhedral
             method also applies this budget to the full background grid before clipping.
+        chord_tolerance: Maximum chord sag in millimetres on analytic circular
+            profile edges. The default uses at least 24 segments per full turn.
+            The target spacing still limits arc length. Imported CAD modeling
+            tolerances also contribute to the distance from the original surface.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"annular"`` uses radial rows between concentric circular walls.
             Experimental ``"polyhedral"`` clips a grid at the requested spacing
@@ -51,6 +56,9 @@ def generate_cad(
         raise ValueError(msg)
     if not math.isfinite(size) or size <= 0:
         msg = "size must be finite and positive"
+        raise ValueError(msg)
+    if chord_tolerance is not None and (not math.isfinite(chord_tolerance) or chord_tolerance <= 0):
+        msg = "chord_tolerance must be finite and positive"
         raise ValueError(msg)
     max_tetrahedra = index(max_tetrahedra)
     if not 0 < max_tetrahedra <= np.iinfo(np.intp).max:
@@ -74,13 +82,20 @@ def generate_cad(
     if method == "annular":
         annulus = _cad_profile.read_annulus(path)
         imported = perf_counter()
-        result = _meshers.mesh_cad_annulus(*annulus, size, max_tetrahedra)
+        sectors = _cad_profile.annular_sectors(annulus[4][1], chord_tolerance, max_tetrahedra)
+        result = _meshers.mesh_cad_annulus(
+            *annulus,
+            size,
+            max_tetrahedra,
+            sectors,
+        )
     else:
-        profile = _cad_profile.read_profile(path, size, max_tetrahedra)
+        profile = _cad_profile.read_profile(path, size, max_tetrahedra, chord_tolerance)
         imported = perf_counter()
         result = _meshers.mesh_cad_prism(*profile, size, max_tetrahedra)
     result["diagnostics"].update({
         "backend": f"cad-{method}",
+        "chord_tolerance_mm": chord_tolerance,
         "cad_profile_seconds": imported - start,
         "native_mesh_seconds": perf_counter() - imported,
     })

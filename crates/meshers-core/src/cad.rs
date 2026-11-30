@@ -168,6 +168,8 @@ pub struct Annulus {
     pub sweep: Point,
     pub radii: [f64; 2],
     pub seam_angles: [f64; 2],
+    /// Angular resolution required by the chord error on the outer circle.
+    pub minimum_sectors: usize,
     pub wall_tags: [u32; 2],
     pub cap_tags: [u32; 2],
 }
@@ -184,6 +186,7 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
         sweep,
         radii: [inner, outer],
         seam_angles,
+        minimum_sectors,
         wall_tags,
         cap_tags,
     } = section;
@@ -195,7 +198,8 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
             "expected a right-handed annulus frame and 0 < inner radius < outer radius".into(),
         );
     }
-    let sectors = (std::f64::consts::TAU * outer / size).ceil().max(24.) as usize;
+    let target = (std::f64::consts::TAU * outer / size).ceil() as usize;
+    let sectors = target.max(minimum_sectors).max(3);
     let rings = ((outer - inner) / size).ceil().max(1.) as usize;
     if max_tetrahedra / 6 / layers / rings < sectors {
         return Err("CAD annulus exceeds max_tetrahedra".into());

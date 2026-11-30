@@ -324,3 +324,28 @@ def test_polyhedral_face_budget(tmp_path):
     _write(_extrude(zip(np.cos(angles), np.sin(angles), strict=True), (0, 0, 2)), path)
     with pytest.raises(ValueError, match="at most"):
         meshers.generate_cad(path, size=1, method="polyhedral")
+
+
+def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path):
+    import meshers  # ruff: ignore[import-outside-top-level] - import the package with the optional CAD reader.
+
+    plate = primitives.BRepPrimAPI_MakeBox(16.0, 10.0, 2.0).Shape()
+    holes = ((3.0, 3.0, 0.8), (10.0, 6.0, 2.5))
+    for x, y, radius in holes:
+        axis = gp.gp_Ax2(gp.gp_Pnt(x, y, 0), gp.gp_Dir(0, 0, 1))
+        cutter = primitives.BRepPrimAPI_MakeCylinder(axis, radius, 2.0).Shape()
+        plate = ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(plate, cutter).Shape()
+    path = tmp_path / "two-bores.step"
+    _write(plate, path)
+    mesh = meshers.generate_cad(path, size=1.2, chord_tolerance=0.035)
+    faces = _faces_in_file(path)
+    assert len(set(mesh.boundary_tags)) == len(faces) == 8
+    for x, y, radius in holes:
+        # Identify this wall independently by its returned corner radii and measure the chord sag.
+        t = mesh.points[mesh.surface]
+        radial = np.linalg.norm(t[:, :, :2] - [x, y], axis=2)
+        wall = np.max(abs(radial - radius), axis=1) < 1e-8
+        assert np.any(wall)
+        assert len(np.unique(mesh.boundary_tags[wall])) == 1
+        mid = (t[wall] + np.roll(t[wall], 1, axis=1)) * 0.5
+        assert np.max(radius - np.linalg.norm(mid[:, :, :2] - [x, y], axis=2)) <= 0.035 + 1e-8

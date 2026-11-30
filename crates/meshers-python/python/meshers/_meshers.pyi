@@ -193,4 +193,5 @@ def mesh_cad_annulus(
     cap_tags: Sequence[int],
     size: float,
     max_tetrahedra: int,
+    minimum_sectors: int,
 ) -> _CadResult: ...

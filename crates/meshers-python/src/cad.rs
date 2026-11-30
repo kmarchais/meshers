@@ -47,6 +47,7 @@ pub(crate) fn mesh_cad_annulus<'py>(
     cap_tags: [u32; 2],
     size: f64,
     max_tetrahedra: usize,
+    minimum_sectors: usize,
 ) -> PyResult<Bound<'py, PyDict>> {
     let section = Annulus {
         center,
@@ -55,6 +56,7 @@ pub(crate) fn mesh_cad_annulus<'py>(
         sweep,
         radii,
         seam_angles,
+        minimum_sectors,
         wall_tags,
         cap_tags,
     };
