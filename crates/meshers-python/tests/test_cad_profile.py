@@ -179,3 +179,33 @@ def test_rejects_unaffordable_sampling_before_allocating(tmp_path):
     _write(_box(), path)
     with pytest.raises(ValueError, match="budget"):
         read_profile(path, 1e-320, 1000)
+
+
+@pytest.mark.parametrize("eccentric", [False, True])
+def test_annulus_keeps_rotated_offset_seams(tmp_path, eccentric):
+    import meshers  # ruff: ignore[import-outside-top-level] - exercise the complete adapter here.
+
+    center = gp.gp_Pnt(-19, 27, -16)
+    direction = gp.gp_Dir(-2, 3, 7)
+    outer_axis = gp.gp_Ax2(center, direction)
+    inner_axis = gp.gp_Ax2(
+        center,
+        direction,
+        outer_axis.XDirection().Rotated(gp.gp_Ax1(center, direction), 0.717),
+    )
+    if eccentric:
+        inner_axis.Translate(gp.gp_Vec(outer_axis.XDirection()) * 0.18)
+    outer = primitives.BRepPrimAPI_MakeCylinder(outer_axis, 3.8, 2.7).Shape()
+    inner = primitives.BRepPrimAPI_MakeCylinder(inner_axis, 2.1, 2.7).Shape()
+    path = tmp_path / "rotated-tube.step"
+    _write(ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, inner).Shape(), path)
+    if eccentric:
+        with pytest.raises(ValueError, match="concentric"):
+            meshers.generate_cad(path, size=0.55, method="annular")
+        return
+    mesh = meshers.generate_cad(path, size=0.55, method="annular")
+    assert mesh.diagnostics["volume"] == pytest.approx(math.pi * (3.8**2 - 2.1**2) * 2.7, rel=0.004)
+    for axis, radius in ((outer_axis, 3.8), (inner_axis, 2.1)):
+        rim = center.Translated(gp.gp_Vec(axis.XDirection()) * radius)
+        for p in (rim, rim.Translated(gp.gp_Vec(direction) * 2.7)):
+            assert np.min(np.linalg.norm(mesh.points - p.Coord(), axis=1)) < 1e-8

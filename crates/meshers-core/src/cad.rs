@@ -32,6 +32,29 @@ fn ordered(mut pair: [usize; 2]) -> [usize; 2] {
     pair
 }
 
+fn layers_and_orientation(
+    origin: Point,
+    u: Point,
+    v: Point,
+    sweep: Point,
+    size: f64,
+) -> Result<(usize, f64), String> {
+    let height = norm(sweep);
+    let orientation = dot(cross(u, v), sweep);
+    if !(size.is_finite() && size > 0. && height.is_finite() && height > 0.)
+        || !origin.iter().all(|a| a.is_finite())
+        || !orientation.is_finite()
+        || (norm(u) - 1.).abs() > 1e-10
+        || (norm(v) - 1.).abs() > 1e-10
+        || dot(u, v).abs() > 1e-10
+        || dot(u, sweep).abs() > 1e-10 * height
+        || dot(v, sweep).abs() > 1e-10 * height
+    {
+        return Err("expected a finite positive size and an orthonormal right-prism frame".into());
+    }
+    Ok(((height / size).ceil().max(1.) as usize, orientation))
+}
+
 /// Mesh one prismatic solid using constrained Delaunay refinement on the cap.
 ///
 /// # Errors
@@ -52,20 +75,7 @@ pub fn mesh_prism(
         side_tags,
         cap_tags,
     } = profile;
-    let height = norm(sweep);
-    let orientation = dot(cross(u, v), sweep);
-    if !(size.is_finite() && size > 0. && height.is_finite() && height > 0.)
-        || !origin.iter().all(|a| a.is_finite())
-        || !orientation.is_finite()
-        || (norm(u) - 1.).abs() > 1e-10
-        || (norm(v) - 1.).abs() > 1e-10
-        || dot(u, v).abs() > 1e-10
-        || dot(u, sweep).abs() > 1e-10 * height
-        || dot(v, sweep).abs() > 1e-10 * height
-    {
-        return Err("expected a finite positive size and an orthonormal right-prism frame".into());
-    }
-    let layers = (height / size).ceil().max(1.) as usize;
+    let (layers, orientation) = layers_and_orientation(origin, u, v, sweep, size)?;
     let max_triangles = max_tetrahedra / 3 / layers;
     // Any connected triangulated polygon with B boundary vertices has at least B - 2 triangles.
     if max_triangles == 0 || xy.len().saturating_sub(2) > max_triangles {
@@ -145,6 +155,79 @@ pub fn mesh_prism(
     }
     if !tags.is_empty() {
         return Err("CAD triangulation lost a labeled boundary segment".into());
+    }
+    sweep_triangles(base, &triangles, &sides, sweep, layers, cap_tags)
+}
+
+/// A circular annulus cut from a plane normal to `sweep`. Angles locate the
+/// imported CAD seams on the bore and the exterior in the supplied U,V frame.
+pub struct Annulus {
+    pub center: Point,
+    pub u: Point,
+    pub v: Point,
+    pub sweep: Point,
+    pub radii: [f64; 2],
+    pub seam_angles: [f64; 2],
+    pub wall_tags: [u32; 2],
+    pub cap_tags: [u32; 2],
+}
+
+/// Sweep a triangulated polar grid around a concentric cylindrical bore.
+///
+/// # Errors
+/// Returns an error on an invalid frame, radius, degenerate cell or cell budget.
+pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Result<CadMesh, String> {
+    let Annulus {
+        center,
+        u,
+        v,
+        sweep,
+        radii: [inner, outer],
+        seam_angles,
+        wall_tags,
+        cap_tags,
+    } = section;
+    let (layers, orientation) = layers_and_orientation(center, u, v, sweep, size)?;
+    if !(0. < inner && inner < outer && outer.is_finite() && orientation > 0.)
+        || !seam_angles.iter().all(|a| a.is_finite())
+    {
+        return Err(
+            "expected a right-handed annulus frame and 0 < inner radius < outer radius".into(),
+        );
+    }
+    let sectors = (std::f64::consts::TAU * outer / size).ceil().max(24.) as usize;
+    let rings = ((outer - inner) / size).ceil().max(1.) as usize;
+    if max_tetrahedra / 6 / layers / rings < sectors {
+        return Err("CAD annulus exceeds max_tetrahedra".into());
+    }
+    let step = std::f64::consts::TAU / sectors as f64;
+    // Match the closest angular columns across the two file seams. This keeps both
+    // original seam vertices even when the CAD exporter chose different start angles.
+    let delta = seam_angles[1] - seam_angles[0];
+    let twist = delta - step * (delta / step).round();
+    let mut base = Vec::with_capacity((rings + 1) * sectors);
+    let mut triangles = Vec::with_capacity(2 * rings * sectors);
+    let mut sides = Vec::with_capacity(2 * sectors);
+    for i in 0..=rings {
+        let t = i as f64 / rings as f64;
+        let r = inner + t * (outer - inner);
+        for j in 0..sectors {
+            let (sin, cos) = (seam_angles[0] + t * twist + j as f64 * step).sin_cos();
+            base.push(std::array::from_fn(|axis| {
+                center[axis] + r * (cos * u[axis] + sin * v[axis])
+            }));
+            let a = i * sectors + j;
+            let b = i * sectors + (j + 1) % sectors;
+            if i < rings {
+                triangles.extend([[a, a + sectors, b + sectors], [a, b + sectors, b]]);
+            }
+            if i == 0 {
+                sides.push((b, a, wall_tags[0]));
+            }
+            if i == rings {
+                sides.push((a, b, wall_tags[1]));
+            }
+        }
     }
     sweep_triangles(base, &triangles, &sides, sweep, layers, cap_tags)
 }

@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from itertools import combinations, pairwise
+from operator import itemgetter
 from typing import TYPE_CHECKING
 
 from OCP.BRep import BRep_Tool
@@ -61,6 +62,7 @@ _Profile = tuple[
 _LINEAR_MM = 1e-5
 _ANGULAR_RAD = 1e-9
 _MIN_CIRCLE_SEGMENTS = 24
+_ANNULAR_WALLS = 2
 
 
 def _index(shape: TopoDS_Shape, kind: TopAbs_ShapeEnum) -> TopTools_IndexedMapOfShape:
@@ -372,5 +374,59 @@ def read_profile(path: Path, size: float, max_tetrahedra: int) -> _Profile:
         xy,
         segments,
         side_tags,
+        caps,
+    )
+
+
+def read_annulus(
+    path: Path,
+) -> tuple[
+    _Vector,
+    _Vector,
+    _Vector,
+    _Vector,
+    tuple[float, float],
+    tuple[float, float],
+    tuple[int, int],
+    tuple[int, int],
+]:
+    """Return the frame, radii, seam angles and imported face tags of a circular tube.
+
+    Raises:
+        ValueError: The imported prism has no concentric circular bore.
+    """
+    frame, walls, sweep, caps = _prism(_solid_faces(_read_shape(path)))
+    if len(walls) != _ANNULAR_WALLS or any(radius is None for _, radius, _ in walls):
+        msg = "Annular meshing requires two concentric full cylindrical walls"
+        raise ValueError(msg)
+    u = gp_Vec(frame.XDirection())
+    v = gp_Vec(frame.YDirection())
+    circles = []
+    for edge, _, tag in walls:
+        circle = gp_Circ()
+        vertex = TopExp.FirstVertex_s(edge)
+        if not vertex.IsSame(TopExp.LastVertex_s(edge)) or not ShapeAnalysis_CanonicalRecognition(
+            edge,
+        ).IsCircle(_LINEAR_MM, circle):
+            msg = "Annular meshing requires two complete circular profile edges"
+            raise ValueError(msg)
+        center = circle.Location()
+        spoke = gp_Vec(center, BRep_Tool.Pnt_s(vertex))
+        circles.append((circle.Radius(), center, math.atan2(spoke.Dot(v), spoke.Dot(u)), tag))
+    inner, outer = sorted(circles, key=itemgetter(0))
+    # The structured grid uses one axis. Allow only roundoff at the scale of the
+    # section when comparing reconstructed centres, including at a distant origin.
+    tolerance = min(_LINEAR_MM, 64 * math.ulp(max(outer[0], *(abs(c) for c in outer[1].Coord()))))
+    if inner[1].Distance(outer[1]) > tolerance or inner[0] >= outer[0]:
+        msg = "Annular meshing requires concentric circles of distinct radii"
+        raise ValueError(msg)
+    return (
+        outer[1].Coord(),
+        u.Coord(),
+        v.Coord(),
+        sweep.Coord(),
+        (inner[0], outer[0]),
+        (inner[2], outer[2]),
+        (inner[3], outer[3]),
         caps,
     )

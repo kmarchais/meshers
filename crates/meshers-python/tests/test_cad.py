@@ -74,3 +74,38 @@ def test_cad_boundary_export(tmp_path):
             np.testing.assert_array_equal(reopened.cell_data["BoundaryTag"], mesh.boundary_tags)
         else:
             assert reopened.cell_data["Volume"].sum() == pytest.approx(mesh.diagnostics["volume"])
+
+
+@pytest.mark.parametrize("suffix", ["step", "iges"])
+def test_annular_mesh_uses_imported_circular_faces(suffix):
+    pytest.importorskip("OCP")
+    mesh = meshers.generate_cad(FIXTURES / f"tube.{suffix}", size=0.5, method="annular")
+    sectors = 63
+    polygon_area = sectors / 2 * np.sin(2 * np.pi / sectors) * (5**2 - 3**2)
+    assert mesh.diagnostics["volume"] == pytest.approx(4 * polygon_area)
+    assert len(mesh.tetrahedra) == 6 * sectors * 4 * 8
+    tri = mesh.points[mesh.surface]
+    for tag, radius in [(1, 5), (4, 3)]:
+        np.testing.assert_allclose(
+            np.linalg.norm(tri[mesh.boundary_tags == tag, :, :2], axis=2),
+            radius,
+        )
+    for tag, z in [(2, 4), (3, 0)]:
+        np.testing.assert_allclose(tri[mesh.boundary_tags == tag, :, 2], z)
+
+
+def test_annular_requires_concentric_walls():
+    pytest.importorskip("OCP")
+    with pytest.raises(ValueError, match="cylindrical walls"):
+        meshers.generate_cad(FIXTURES / "plate.step", size=0.5, method="annular")
+
+
+def test_annular_budget():
+    pytest.importorskip("OCP")
+    with pytest.raises(meshers.MeshingError, match="max_tetrahedra"):
+        meshers.generate_cad(
+            FIXTURES / "tube.step",
+            size=1e-14,
+            max_tetrahedra=50,
+            method="annular",
+        )

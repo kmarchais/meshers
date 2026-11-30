@@ -1,4 +1,4 @@
-use meshers_core::cad::{PrismProfile, mesh_prism};
+use meshers_core::cad::{Annulus, CadMesh, PrismProfile, mesh_annulus, mesh_prism};
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{prelude::*, types::PyDict};
 
@@ -30,6 +30,41 @@ pub(crate) fn mesh_cad_prism<'py>(
     let result = py
         .detach(|| mesh_prism(profile, size, max_tetrahedra))
         .map_err(crate::MeshingFailure::new_err)?;
+    mesh_dict(py, result)
+}
+
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn mesh_cad_annulus<'py>(
+    py: Python<'py>,
+    center: [f64; 3],
+    u: [f64; 3],
+    v: [f64; 3],
+    sweep: [f64; 3],
+    radii: [f64; 2],
+    seam_angles: [f64; 2],
+    wall_tags: [u32; 2],
+    cap_tags: [u32; 2],
+    size: f64,
+    max_tetrahedra: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let section = Annulus {
+        center,
+        u,
+        v,
+        sweep,
+        radii,
+        seam_angles,
+        wall_tags,
+        cap_tags,
+    };
+    let result = py
+        .detach(|| mesh_annulus(section, size, max_tetrahedra))
+        .map_err(crate::MeshingFailure::new_err)?;
+    mesh_dict(py, result)
+}
+
+fn mesh_dict(py: Python<'_>, result: CadMesh) -> PyResult<Bound<'_, PyDict>> {
     let output = PyDict::new(py);
     let points = result.mesh.points;
     let cells = result.mesh.tets;

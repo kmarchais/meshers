@@ -182,3 +182,15 @@ def mesh_cad_prism(
     size: float,
     max_tetrahedra: int,
 ) -> _CadResult: ...
+def mesh_cad_annulus(
+    center: Sequence[float],
+    u: Sequence[float],
+    v: Sequence[float],
+    sweep: Sequence[float],
+    radii: Sequence[float],
+    seam_angles: Sequence[float],
+    wall_tags: Sequence[int],
+    cap_tags: Sequence[int],
+    size: float,
+    max_tetrahedra: int,
+) -> _CadResult: ...

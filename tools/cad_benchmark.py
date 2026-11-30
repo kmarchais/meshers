@@ -142,11 +142,15 @@ def _worker(route: str, filename: str, size: float, output: Path, *, tube_fea: b
         raise ValueError(msg)
     memory = importlib.import_module("psutil" if sys.platform == "win32" else "resource")
     cold_start = time.perf_counter()
-    if route == "meshers":
+    if route in {"meshers", "meshers-annular"}:
         generate = importlib.import_module("meshers").generate_cad
         importlib.import_module("OCP")
         started = time.perf_counter()
-        mesh = generate(path, size=size)
+        mesh = generate(
+            path,
+            size=size,
+            method="annular" if route == "meshers-annular" else "prism",
+        )
         arrays = (mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
     else:
         gmsh = importlib.import_module("gmsh")
@@ -385,7 +389,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", nargs="+", choices=CASES, default=list(CASES))
     parser.add_argument("--format", nargs="+", choices=("step", "iges"), default=["step", "iges"])
-    parser.add_argument("--route", nargs="+", choices=ROUTES, default=list(ROUTES))
+    parser.add_argument(
+        "--route",
+        nargs="+",
+        choices=(*ROUTES, "meshers-annular"),
+        default=list(ROUTES),
+    )
     parser.add_argument("--size", nargs="+", type=_positive, default=[2.0], metavar="MM")
     parser.add_argument(
         "--tube-fea",
