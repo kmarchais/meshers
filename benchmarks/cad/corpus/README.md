@@ -67,3 +67,53 @@ checks above. The timings are single import-to-array observations on the Ryzen
 python -m tools.cad_corpus --input frustum-step.step benchmarks/cad/fixtures/box.step \
   --divisions 12 --route meshers-mapped meshers-polyhedral gmsh-hxt --output mapped-grid.json
 ```
+
+## B-spline component and four-face control
+
+At the smoke record's 3.0792 mm target, all five native CAD methods reject the
+component before returning cells. Prism and annular reject the supports,
+revolution rejects the first B-spline support, and mapped and polyhedral reach
+the eight-face limit. The earlier Gmsh meshes above remain the fixed-spacing
+reference. The [probe record](2026-11-30-bspline.json) includes the exact errors,
+installed package hashes, and the per-face measurements.
+
+OCC finds one valid closed shell with 28 vertices, 48 edges and 22 wires.
+Face 1 has two wires. The other 20 faces each have one. The shell's Euler
+characteristic is zero. Seven patches have degree (1, 1), twelve have one
+linear and one quadratic direction, and faces 4 and 21 are biquadratic.
+The paired bore faces 17 and 18 extend between the two chamfer bands.
+
+To test a boundary-first volume construction, the probe tessellates the original
+trimmed faces with OCC at 0.1 mm absolute deflection and 0.25 radians angular
+deflection. It rounds coordinates to seven decimal places in millimetres to
+identify shared vertices. All 1,842 skin edges have two incident triangles.
+SciPy/Qhull tetrahedralizes the 614 distinct points. All 436 patch boundary
+segments occur among its tetrahedron edges, but 60 of 1,228 original triangles
+are absent even before removing exterior tetrahedra. Faces 4 and 21 each lose
+six triangles, and bore faces 17 and 18 lose 22 and 26 respectively.
+Filtering tetrahedra alone cannot return this fixed skin. A volume constructor
+using that skin needs to recover missing facets, or permit retriangulation
+within each trimmed face and validate the resulting exterior. Edge incidence
+alone does not measure distance to CAD.
+
+A smaller replay uses the repository's four-face tube. Native annular meshing
+returns 3,420 Tet4s on its analytic STEP. Converting its surfaces and curves to
+NURBS and round-tripping through STEP preserves the four faces and changes OCC
+volume by 0.000029 mm³. The same native call then rejects its circular-profile
+test. Recovering circles from rational spline trims is a first recognition
+test for this control. For the boundary-first approach, the converted tube
+reproduces the facet problem with 226 vertices and 106 missing triangles out
+of 452. This provides a small test before attempting the component's mixed
+supports. Volume accuracy, labeled distance and solver cost for a native
+component mesh remain unmeasured.
+
+Run from the repository root in the CAD benchmark environment with SciPy:
+
+```sh
+OPENBLAS_NUM_THREADS=1 python -m tools.cad_bspline_probe --output bspline-probe.json
+```
+
+The wheel carries Gmsh's GPL v2-or-later license. The component's STEP header
+has empty author and organization fields, and the tutorial imports it without
+a separate asset license. The probe resolves the digest-pinned installed
+example. The smaller control derives from the repository fixture at run time.
