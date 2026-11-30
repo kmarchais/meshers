@@ -336,16 +336,7 @@ pub fn curve_torus(
     {
         return Err("Expected one tagged ring-torus wall".into());
     }
-    let edges: HashSet<_> = linear
-        .mesh
-        .surface
-        .iter()
-        .flat_map(|&[a, b, c]| [[a, b], [b, c], [c, a]].map(ordered))
-        .collect();
-    let project = |edge, midpoint| {
-        if !edges.contains(&edge) {
-            return None;
-        }
+    curve_boundary(linear, |_, midpoint| {
         let offset = crate::sub(midpoint, origin);
         let z = dot(offset, axis);
         let spoke: Point = std::array::from_fn(|i| offset[i] - z * axis[i]);
@@ -356,6 +347,61 @@ pub fn curve_torus(
         Some(std::array::from_fn(|i| {
             midpoint[i] + correction * (dr * spoke[i] / rho + dz * axis[i])
         }))
+    })
+}
+
+/// Elevate a sleeve already verified to have straight meridian segments.
+///
+/// # Errors
+/// Returns an error if full boundary projection would invalidate a Tet10.
+pub fn curve_sleeve(
+    linear: &CadMesh,
+    origin: Point,
+    axis: Point,
+) -> Result<crate::quadratic::Quadratic, String> {
+    let spoke = |p| {
+        let v = crate::sub(p, origin);
+        let z = dot(v, axis);
+        std::array::from_fn(|i| v[i] - z * axis[i])
+    };
+    let q = curve_boundary(linear, |[a, b], midpoint| {
+        // The midpoint in (radius, height) lies on the same straight generator.
+        // On circular rims both endpoints have identical radius and height.
+        let radius = (norm(spoke(linear.mesh.points[a])) + norm(spoke(linear.mesh.points[b]))) / 2.;
+        let direction = spoke(midpoint);
+        let length = norm(direction);
+        if (radius - length).abs() <= 16. * f64::EPSILON * radius {
+            return None;
+        }
+        let correction = (radius - length) / length;
+        Some(std::array::from_fn(|i| {
+            midpoint[i] + correction * direction[i]
+        }))
+    })?;
+    if q.partially_curved_edges + q.straightened_edges > 0 {
+        return Err(
+            "Sleeve projection requires finer angular spacing for a valid Tet10 mapping".into(),
+        );
+    }
+    Ok(q)
+}
+
+fn curve_boundary(
+    linear: &CadMesh,
+    target: impl Fn([usize; 2], Point) -> Option<Point>,
+) -> Result<crate::quadratic::Quadratic, String> {
+    let edges: HashSet<_> = linear
+        .mesh
+        .surface
+        .iter()
+        .flat_map(|&[a, b, c]| [[a, b], [b, c], [c, a]].map(ordered))
+        .collect();
+    let project = |edge, midpoint| {
+        if edges.contains(&edge) {
+            target(edge, midpoint)
+        } else {
+            None
+        }
     };
     crate::quadratic::elevate_with(&linear.mesh, project, |edge, _| edge, || Ok(()))
 }

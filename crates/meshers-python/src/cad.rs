@@ -75,7 +75,7 @@ pub(crate) fn mesh_cad_annulus<'py>(
     mesh_dict(py, result)
 }
 
-#[pyfunction(signature=(origin, axis, radial, rz, segments, side_tags, seam_angles, size, max_tetrahedra, minimum_sectors, torus=None))]
+#[pyfunction(signature=(origin, axis, radial, rz, segments, side_tags, seam_angles, size, max_tetrahedra, minimum_sectors, torus=None, quadratic_sleeve=false))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mesh_cad_revolution<'py>(
     py: Python<'py>,
@@ -90,6 +90,7 @@ pub(crate) fn mesh_cad_revolution<'py>(
     max_tetrahedra: usize,
     minimum_sectors: usize,
     torus: Option<[f64; 3]>,
+    quadratic_sleeve: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     let meridian = Meridian {
         origin,
@@ -106,6 +107,12 @@ pub(crate) fn mesh_cad_revolution<'py>(
     if let Some(parameters) = torus {
         let q = py
             .detach(|| meshers_core::cad::curve_torus(&result, origin, axis, parameters))
+            .map_err(crate::MeshingFailure::new_err)?;
+        return quadratic_dict(py, result, q);
+    }
+    if quadratic_sleeve {
+        let q = py
+            .detach(|| meshers_core::cad::curve_sleeve(&result, origin, axis))
             .map_err(crate::MeshingFailure::new_err)?;
         return quadratic_dict(py, result, q);
     }

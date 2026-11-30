@@ -270,7 +270,7 @@ def test_torus_chord_sag_in_both_directions(tmp_path):
 
 
 @pytest.mark.parametrize("ext", [".step", ".iges"])
-def test_quadratic_torus_and_sleeve_rejection(tmp_path, ext):
+def test_quadratic_torus(ext):
     path = Path(__file__).resolve().parents[3] / "benchmarks/cad/corpus" / ("tilted-torus" + ext)
     frame = gp.gp_Ax2(gp.gp_Pnt(3, 5, -12), gp.gp_Dir(1, 2, -3))
     mesh = meshers.generate_cad(path, method="revolution", size=1, order=2)
@@ -283,7 +283,50 @@ def test_quadratic_torus_and_sleeve_rejection(tmp_path, ext):
     radius = np.linalg.norm(wall - height[:, None] * axis, axis=1)
     np.testing.assert_allclose(np.hypot(radius - 3.2, height), 0.7, atol=1e-7)
     assert mesh.diagnostics["volume"] == pytest.approx(2 * math.pi**2 * 3.2 * 0.7**2, rel=1e-3)
-    path = tmp_path / ("sleeve" + ext)
-    _write(_sleeve(), path)
-    with pytest.raises(ValueError, match="full ring torus"):
-        meshers.generate_cad(path, method="revolution", size=1, order=2)
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+def test_quadratic_tilted_stepped_sleeve(tmp_path, ext):
+    path = tmp_path / ("tilted-sleeve" + ext)
+    turn = gp.gp_Trsf()
+    if ext == ".iges":
+        # Use exactly representable direction cosines in the inch-based IGES export.
+        turn.SetRotation(gp.gp_Ax1(gp.gp_Pnt(), gp.gp_Dir(1, 0, 0)), math.pi / 2)
+    else:
+        turn.SetRotation(gp.gp_Ax1(gp.gp_Pnt(3, -1, 2), gp.gp_Dir(1, 2, -3)), 0.81)
+    _write(builders.BRepBuilderAPI_Transform(_sleeve(), turn, theCopyGeom=True).Shape(), path)
+    mesh = meshers.generate_cad(path, method="revolution", size=1, order=2)
+    assert mesh.tetrahedra.shape[1] == 10
+    assert mesh.surface.shape[1] == 6
+    assert mesh.diagnostics["minimum_jacobian_ratio"] > 0
+    exact = math.pi * (32 + (3.5**2 + 3.5 * 3 + 9) / 3 + 18 - 20)
+    assert mesh.diagnostics["volume"] == pytest.approx(exact, rel=1e-4)
+    assert set(mesh.boundary_tags) == set(range(1, 8))
+    for tag, face in enumerate(_faces_in_file(path), 1):
+        ids = np.unique(mesh.surface[mesh.boundary_tags == tag])
+        assert max(_distance(p, face) for p in mesh.points[ids]) < 1e-5
+    # Recover the original meridian half-plane after the rigid transform.
+    inverse = turn.Inverted()
+    local = np.array([gp.gp_Pnt(*p).Transformed(inverse).Coord() for p in mesh.points])
+    on_seam = (abs(local[:, 1]) < 1e-6) & (local[:, 0] > 0)
+    links = set()
+    for tri in mesh.surface:
+        for i in range(3):
+            a, mid, b = tri[i], tri[3 + i], tri[(i + 1) % 3]
+            if on_seam[[a, mid, b]].all():
+                links.update((tuple(sorted((a, mid))), tuple(sorted((mid, b)))))
+    degree = Counter(node for edge in links for node in edge)
+    assert set(degree.values()) == {2}
+    assert set(degree) == set(np.unique(mesh.surface)[on_seam[np.unique(mesh.surface)]])
+    perimeter = 5 + 2 + 2 + 0.5 + math.hypot(0.5, 1) + 2 + 1
+    assert sum(np.linalg.norm(local[a] - local[b]) for a, b in links) == pytest.approx(perimeter)
+
+
+def test_thin_sleeve_requires_full_projection(tmp_path):
+    path = tmp_path / "thin.step"
+    _write(_revolve([(2, 0), (2.05, 0), (2.05, 1), (2, 1)]), path)
+    with pytest.raises(meshers.MeshingError, match="finer angular spacing"):
+        meshers.generate_cad(path, method="revolution", order=2, size=2, chord_tolerance=0.1)
+    mesh = meshers.generate_cad(path, method="revolution", order=2, size=2, chord_tolerance=0.001)
+    assert mesh.diagnostics["volume"] == pytest.approx(math.pi * (2.05**2 - 2**2), rel=1e-5)
+    assert mesh.diagnostics["minimum_jacobian_ratio"] > 0

@@ -44,6 +44,13 @@ def distances(points, faces, major, minor):
     )
     rho = major + minor * np.cos(v)
     cad = np.stack((rho * np.cos(u), rho * np.sin(u), minor * np.sin(v)), axis=-1).reshape(-1, 3)
+    return float(forward), reverse_distance(points, faces, bary, samples, cad)
+
+
+def reverse_distance(
+    points: np.ndarray, faces: np.ndarray, bary: np.ndarray, samples: np.ndarray, cad: np.ndarray
+) -> float:
+    """Return a sampled upper bound using witnesses constrained to curved triangles."""
     _, nearest = cKDTree(samples.reshape(-1, 3)).query(cad, k=16)
     cad = np.repeat(cad, nearest.shape[1], axis=0)
     nearest = nearest.ravel()
@@ -59,7 +66,7 @@ def distances(points, faces, major, minor):
         np.maximum(b, 0, out=b)
         b /= b.sum(axis=1)[:, None]
     witness = np.einsum("ni,nij->nj", _shape(b, TRI_EDGES)[0], patches)
-    return float(forward), float(
+    return float(
         np.linalg.norm(cad - witness, axis=1).reshape(-1, 16).min(axis=1).max()
     )
 
@@ -92,6 +99,32 @@ def evaluate(path, holdout, route, spacing, sag):
     split = [[0, 3, 5], [1, 4, 3], [2, 5, 4], [3, 4, 5]]
     seams = seam_checks(normalized, faces[:, split].reshape(-1, 3))
     forward, reverse = distances(xyz, faces, major, minor)
+    volume = 2 * np.pi**2 * major * minor**2
+    norm = 2 * SCALE * np.sqrt(volume * (2 * (major**2 + 3 * minor**2 / 4) + minor**2 / 4))
+    metrics = elasticity(xyz, cells, skin, tags, norm)
+    energy = metrics["energy_error"]
+    volume_error = abs(metrics["signed_solid_volume_mm3"] / volume - 1)
+    accepted = (
+        max(forward, reverse) <= 0.002
+        and volume_error <= 0.01
+        and energy <= 0.01
+        and all(s["closed"] for s in seams.values())
+    )
+    return dict(
+        status="accepted" if accepted else "missed_target",
+        seams=seams,
+        **metrics,
+        forward_mm=forward,
+        reverse_upper_bound_mm=reverse,
+        relative_volume_error=volume_error,
+        generation_s=generation,
+    )
+
+
+def elasticity(
+    xyz: np.ndarray, cells: np.ndarray, skin: np.ndarray, tags: np.ndarray, norm: float
+) -> dict[str, float]:
+    """Return manufactured-solution energy error, costs and curved cell diagnostics."""
     mesh = meshers.Mesh(xyz, cells, skin, tags, (), {})
     start = perf_counter()
     # E=2.5 and nu=1/4 give the reference Lamé parameters lambda=mu=1.
@@ -132,30 +165,14 @@ def evaluate(path, holdout, route, spacing, sag):
         error += np.sum(
             weights * (np.trace(eps, axis1=-1, axis2=-2) ** 2 + 2 * (eps**2).sum(axis=(-1, -2)))
         )
-    volume = 2 * np.pi**2 * major * minor**2
-    norm = 2 * SCALE * np.sqrt(volume * (2 * (major**2 + 3 * minor**2 / 4) + minor**2 / 4))
-    energy = float(np.sqrt(error) / norm)
-    volume_error = abs(geo["signed_solid_volume_mm3"] / volume - 1)
-    accepted = (
-        max(forward, reverse) <= 0.002
-        and volume_error <= 0.01
-        and energy <= 0.01
-        and all(s["closed"] for s in seams.values())
-    )
     return dict(
-        status="accepted" if accepted else "missed_target",
-        seams=seams,
-        energy_error=energy,
-        forward_mm=forward,
-        reverse_upper_bound_mm=reverse,
-        relative_volume_error=volume_error,
+        energy_error=float(np.sqrt(error) / norm),
         **geo,
         cells=len(cells),
         nodes=len(xyz),
         free_dofs=free,
         iterations=iterations,
         residual=residual,
-        generation_s=generation,
         assembly_s=assembled - start,
         solve_s=solved - assembled,
         peak_rss_bytes=worker_peak_bytes(),

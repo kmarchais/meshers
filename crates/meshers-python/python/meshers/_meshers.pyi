@@ -208,4 +208,5 @@ def mesh_cad_revolution(
     max_tetrahedra: int,
     minimum_sectors: int,
     torus: tuple[float, float, float] | None = None,
+    quadratic_sleeve: bool = False,
 ) -> _CadResult: ...

@@ -40,7 +40,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
             24 segments per full turn.
             The target spacing still limits arc length. Imported CAD modeling
             tolerances also contribute to the distance from the original surface.
-        order: Use 2 for curved quadratic tetrahedra on an annulus or a full ring torus.
+        order: Use 2 for curved quadratic tetrahedra on an annulus, ring torus, or supported sleeve.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"annular"`` uses radial rows between concentric circular walls.
             ``"revolution"`` sweeps the meridian of a complete ring torus or a
@@ -81,7 +81,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
     if order not in {1, QUADRATIC_ORDER} or (
         order == QUADRATIC_ORDER and method not in {"annular", "revolution"}
     ):
-        msg = "CAD order must be 1, or 2 on an annulus or a full ring torus"
+        msg = "CAD order must be 1, or 2 on an annulus, ring torus, or supported sleeve"
         raise ValueError(msg)
     try:
         if method in {"polyhedral", "mapped"}:
@@ -112,14 +112,16 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
         from ._cad_revolution import read_revolution  # ruff: ignore[import-outside-top-level] - optional OCP.
 
         meridian, torus = read_revolution(path, size, max_tetrahedra, chord_tolerance)
-        if order == QUADRATIC_ORDER and torus is None:
-            msg = "Quadratic revolution requires a full ring torus"
-            raise ValueError(msg)
         outer_radius = max(r for r, _ in meridian[3])
         sectors = circle_sectors(outer_radius, chord_tolerance, max_tetrahedra)
         imported = perf_counter()
         result = _meshers.mesh_cad_revolution(
-            *meridian, size, max_tetrahedra, sectors, torus if order == QUADRATIC_ORDER else None
+            *meridian,
+            size,
+            max_tetrahedra,
+            sectors,
+            torus if order == QUADRATIC_ORDER else None,
+            quadratic_sleeve=order == QUADRATIC_ORDER and torus is None,
         )
     elif method == "annular":
         from ._cad_profile import read_annulus  # ruff: ignore[import-outside-top-level] - optional OCP.
