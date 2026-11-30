@@ -1,4 +1,6 @@
-use meshers_core::cad::{Annulus, CadMesh, PrismProfile, mesh_annulus, mesh_prism};
+use meshers_core::cad::{
+    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism, mesh_revolution,
+};
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{prelude::*, types::PyDict};
 
@@ -62,6 +64,36 @@ pub(crate) fn mesh_cad_annulus<'py>(
     };
     let result = py
         .detach(|| mesh_annulus(section, size, max_tetrahedra))
+        .map_err(crate::MeshingFailure::new_err)?;
+    mesh_dict(py, result)
+}
+
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn mesh_cad_revolution<'py>(
+    py: Python<'py>,
+    origin: [f64; 3],
+    axis: [f64; 3],
+    radial: [f64; 3],
+    rz: Vec<[f64; 2]>,
+    segments: Vec<[usize; 2]>,
+    side_tags: Vec<u32>,
+    seam_angles: Vec<f64>,
+    size: f64,
+    max_tetrahedra: usize,
+    minimum_sectors: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let meridian = Meridian {
+        origin,
+        axis,
+        radial,
+        rz,
+        segments,
+        side_tags,
+        seam_angles,
+    };
+    let result = py
+        .detach(|| mesh_revolution(meridian, size, max_tetrahedra, minimum_sectors))
         .map_err(crate::MeshingFailure::new_err)?;
     mesh_dict(py, result)
 }

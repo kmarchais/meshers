@@ -195,3 +195,15 @@ def mesh_cad_annulus(
     max_tetrahedra: int,
     minimum_sectors: int,
 ) -> _CadResult: ...
+def mesh_cad_revolution(
+    origin: Sequence[float],
+    axis: Sequence[float],
+    radial: Sequence[float],
+    rz: Sequence[Sequence[float]],
+    segments: Sequence[Sequence[int]],
+    side_tags: Sequence[int],
+    seam_angles: Sequence[float],
+    size: float,
+    max_tetrahedra: int,
+    minimum_sectors: int,
+) -> _CadResult: ...

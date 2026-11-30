@@ -32,13 +32,13 @@ fn ordered(mut pair: [usize; 2]) -> [usize; 2] {
     pair
 }
 
-fn layers_and_orientation(
+fn frame_height_and_orientation(
     origin: Point,
     u: Point,
     v: Point,
     sweep: Point,
     size: f64,
-) -> Result<(usize, f64), String> {
+) -> Result<(f64, f64), String> {
     let height = norm(sweep);
     let orientation = dot(cross(u, v), sweep);
     if !(size.is_finite() && size > 0. && height.is_finite() && height > 0.)
@@ -50,9 +50,9 @@ fn layers_and_orientation(
         || dot(u, sweep).abs() > 1e-10 * height
         || dot(v, sweep).abs() > 1e-10 * height
     {
-        return Err("expected a finite positive size and an orthonormal right-prism frame".into());
+        return Err("expected a finite positive size and orthogonal sweep axes".into());
     }
-    Ok(((height / size).ceil().max(1.) as usize, orientation))
+    Ok((height, orientation))
 }
 
 /// Mesh one prismatic solid using constrained Delaunay refinement on the cap.
@@ -75,8 +75,45 @@ pub fn mesh_prism(
         side_tags,
         cap_tags,
     } = profile;
-    let (layers, orientation) = layers_and_orientation(origin, u, v, sweep, size)?;
-    let max_triangles = max_tetrahedra / 3 / layers;
+    let (height, orientation) = frame_height_and_orientation(origin, u, v, sweep, size)?;
+    let layers = (height / size).ceil().max(1.) as usize;
+    let section = triangulate(
+        xy,
+        segments,
+        side_tags,
+        size,
+        max_tetrahedra / 3 / layers,
+        orientation < 0.,
+    )?;
+    let base = section
+        .xy
+        .iter()
+        .map(|&[x, y]| std::array::from_fn(|i| origin[i] + u[i] * x + v[i] * y))
+        .collect();
+    sweep_triangles(
+        base,
+        &section.triangles,
+        &section.sides,
+        sweep,
+        layers,
+        cap_tags,
+    )
+}
+
+struct Section {
+    xy: Vec<[f64; 2]>,
+    triangles: Vec<[usize; 3]>,
+    sides: Vec<(usize, usize, u32)>,
+}
+
+fn triangulate(
+    xy: Vec<[f64; 2]>,
+    segments: Vec<[usize; 2]>,
+    side_tags: Vec<u32>,
+    size: f64,
+    max_triangles: usize,
+    reverse: bool,
+) -> Result<Section, String> {
     // Any connected triangulated polygon with B boundary vertices has at least B - 2 triangles.
     if max_triangles == 0 || xy.len().saturating_sub(2) > max_triangles {
         return Err("CAD mesh exceeds max_tetrahedra".into());
@@ -133,7 +170,7 @@ pub fn mesh_prism(
         .filter(|face| !excluded.contains(&face.fix()))
     {
         let mut ids = face.vertices().map(|vertex| vertex.index());
-        if orientation < 0. {
+        if reverse {
             ids.swap(1, 2);
         }
         let tri = ids.map(|id| {
@@ -142,7 +179,7 @@ pub fn mesh_prism(
                     .vertex(spade::handles::FixedVertexHandle::from_index(id))
                     .position();
                 index[id] = base.len();
-                base.push(std::array::from_fn(|i| origin[i] + u[i] * p.x + v[i] * p.y));
+                base.push([p.x, p.y]);
             }
             index[id]
         });
@@ -156,7 +193,11 @@ pub fn mesh_prism(
     if !tags.is_empty() {
         return Err("CAD triangulation lost a labeled boundary segment".into());
     }
-    sweep_triangles(base, &triangles, &sides, sweep, layers, cap_tags)
+    Ok(Section {
+        xy: base,
+        triangles,
+        sides,
+    })
 }
 
 /// A circular annulus cut from a plane normal to `sweep`. Angles locate the
@@ -190,7 +231,8 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
         wall_tags,
         cap_tags,
     } = section;
-    let (layers, orientation) = layers_and_orientation(center, u, v, sweep, size)?;
+    let (height, orientation) = frame_height_and_orientation(center, u, v, sweep, size)?;
+    let layers = (height / size).ceil().max(1.) as usize;
     if !(0. < inner && inner < outer && outer.is_finite() && orientation > 0.)
         || !seam_angles.iter().all(|a| a.is_finite())
     {
@@ -236,6 +278,95 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
     sweep_triangles(base, &triangles, &sides, sweep, layers, cap_tags)
 }
 
+/// Positive-radius meridian of a complete solid of revolution. The first
+/// coordinate is radial distance and the second is axial distance in millimetres.
+pub struct Meridian {
+    pub origin: Point,
+    pub axis: Point,
+    pub radial: Point,
+    pub rz: Vec<[f64; 2]>,
+    pub segments: Vec<[usize; 2]>,
+    pub side_tags: Vec<u32>,
+    pub seam_angles: Vec<f64>,
+}
+
+/// Form periodic Tet4 layers around a material section clear of the axis.
+///
+/// # Errors
+/// Rejects degenerate frames, nonpositive radii, invalid meridians, inverted
+/// cells, and grids that exceed `max_tetrahedra`.
+pub fn mesh_revolution(
+    meridian: Meridian,
+    size: f64,
+    max_tetrahedra: usize,
+    minimum_sectors: usize,
+) -> Result<CadMesh, String> {
+    use std::f64::consts::TAU;
+    let Meridian {
+        origin,
+        axis,
+        radial,
+        rz,
+        segments,
+        side_tags,
+        mut seam_angles,
+    } = meridian;
+    let tangent = cross(axis, radial);
+    // radial × axis = -tangent, so reverse the (radius, z) winding before the sweep.
+    frame_height_and_orientation(origin, radial, axis, tangent, size)?;
+    if rz.is_empty()
+        || rz.iter().any(|p| !p[0].is_finite() || p[0] <= 0.)
+        || seam_angles.iter().any(|a| !a.is_finite())
+    {
+        return Err("a meridian must have positive radii and finite seam angles".into());
+    }
+    let r_max = rz.iter().map(|p| p[0]).fold(0., f64::max);
+    let max_layers = max_tetrahedra / 3 / rz.len().saturating_sub(2).max(1);
+    let step = (size / r_max).min(TAU / minimum_sectors.max(3) as f64);
+    if TAU / step > max_layers as f64 {
+        return Err("CAD revolution exceeds max_tetrahedra".into());
+    }
+    for angle in &mut seam_angles {
+        *angle = angle.rem_euclid(TAU);
+    }
+    seam_angles.extend([0., TAU]);
+    seam_angles.sort_unstable_by(f64::total_cmp);
+    seam_angles.dedup_by(|a, b| (*a - *b).abs() <= 64. * f64::EPSILON);
+    // Retain the 2π endpoint if a near-coincident seam sorted immediately before it.
+    *seam_angles.last_mut().unwrap() = TAU;
+    let mut angles = Vec::new();
+    for pair in seam_angles.windows(2) {
+        let span = pair[1] - pair[0];
+        let count = (span / step).ceil().max(1.) as usize;
+        if count > max_layers - angles.len() {
+            return Err("CAD seam layers exceed max_tetrahedra".into());
+        }
+        angles.extend((0..count).map(|k| pair[0] + span * (k as f64 / count as f64)));
+    }
+    let layers = angles.len();
+    let section = triangulate(
+        rz,
+        segments,
+        side_tags,
+        size,
+        max_tetrahedra / 3 / layers,
+        true,
+    )?;
+    let n = section.xy.len();
+    let mut points = Vec::with_capacity(n * layers);
+    for angle in angles {
+        let (sin, cos) = angle.sin_cos();
+        let direction: Point = std::array::from_fn(|i| cos * radial[i] + sin * tangent[i]);
+        points.extend(
+            section
+                .xy
+                .iter()
+                .map(|&[r, z]| std::array::from_fn(|i| origin[i] + r * direction[i] + z * axis[i])),
+        );
+    }
+    connect_layers(points, n, &section.triangles, &section.sides, layers, None)
+}
+
 fn sweep_triangles(
     base: Vec<Point>,
     triangles: &[[usize; 3]],
@@ -253,13 +384,28 @@ fn sweep_triangles(
                 .map(|p| std::array::from_fn(|i| p[i] + f * sweep[i])),
         );
     }
+    connect_layers(points, n, triangles, sides, layers, Some(cap_tags))
+}
+
+/// The two open ends of a straight sweep have cap tags. For a full revolution
+/// the last layer references the first meridian's actual nodes.
+fn connect_layers(
+    points: Vec<Point>,
+    n: usize,
+    triangles: &[[usize; 3]],
+    sides: &[(usize, usize, u32)],
+    layers: usize,
+    cap_tags: Option<[u32; 2]>,
+) -> Result<CadMesh, String> {
     let mut tets = Vec::with_capacity(triangles.len() * layers * 3);
     let mut surface = Vec::with_capacity(2 * (triangles.len() + sides.len() * layers));
     let mut boundary_tags = Vec::with_capacity(surface.capacity());
-    let top = n * layers;
-    for &[a, b, c] in triangles {
-        surface.extend([[a, c, b], [top + a, top + b, top + c]]);
-        boundary_tags.extend(cap_tags);
+    if let Some(tags) = cap_tags {
+        let top = n * layers;
+        for &[a, b, c] in triangles {
+            surface.extend([[a, c, b], [top + a, top + b, top + c]]);
+            boundary_tags.extend(tags);
+        }
     }
     // A common ordering selects the same quad diagonal in both incident prisms.
     // Store the oriented stencil once for all layers.
@@ -284,8 +430,16 @@ fn sweep_triangles(
     let mut minimum_mmg_quality = 1_f64;
     for k in 0..layers {
         let offset = k * n;
+        let close_ring = cap_tags.is_none() && k + 1 == layers;
+        let next_offset = if close_ring { 0 } else { offset + n };
         for parent in &stencil {
-            let tet = parent.map(|i| i + offset);
+            let tet = parent.map(|i| {
+                if close_ring && i >= n {
+                    i - n
+                } else {
+                    i + offset
+                }
+            });
             let coords = tet.map(|i| points[i]);
             let det = determinant(coords);
             let q = quality(coords).powf(1.5);
@@ -298,10 +452,11 @@ fn sweep_triangles(
         }
         for &(i, j, tag) in sides {
             let (a, b) = (offset + i, offset + j);
+            let (c, d) = (next_offset + i, next_offset + j);
             let faces = if i < j {
-                [[a, b, b + n], [a, b + n, a + n]]
+                [[a, b, d], [a, d, c]]
             } else {
-                [[a, b, a + n], [b, b + n, a + n]]
+                [[a, b, c], [b, d, c]]
             };
             surface.extend(faces);
             boundary_tags.extend([tag; 2]);
@@ -318,4 +473,54 @@ fn sweep_triangles(
         minimum_mmg_quality,
         layers,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sleeve() -> Meridian {
+        Meridian {
+            origin: [13., -7., 2.],
+            axis: [1., 0., 0.],
+            radial: [0., 1., 0.],
+            rz: vec![[2., 0.], [3., 0.], [3., 1.], [2., 1.]],
+            segments: vec![[0, 1], [1, 2], [2, 3], [3, 0]],
+            side_tags: vec![1, 2, 3, 4],
+            seam_angles: vec![0., std::f64::consts::PI],
+        }
+    }
+
+    #[test]
+    fn revolved_rectangle_has_no_cut_face() {
+        let output = mesh_revolution(sleeve(), 10., 144, 24).unwrap();
+        assert_eq!(output.layers, 24);
+        assert_eq!(output.mesh.points.len(), 96);
+        assert_eq!(output.mesh.tets.len(), 144);
+        assert_eq!(output.mesh.surface.len(), 192);
+        let area = 12. * (std::f64::consts::TAU / 24.).sin() * 5.;
+        assert!((output.volume - area).abs() < 1e-12);
+        let mut faces = HashMap::<[usize; 3], i32>::new();
+        for &[a, b, c, d] in &output.mesh.tets {
+            for mut face in [[a, b, c], [a, b, d], [a, c, d], [b, c, d]] {
+                face.sort_unstable();
+                *faces.entry(face).or_default() += 1;
+            }
+        }
+        for mut face in output.mesh.surface {
+            face.sort_unstable();
+            assert_eq!(faces.remove(&face), Some(1));
+        }
+        assert!(faces.values().all(|n| *n == 2));
+    }
+
+    #[test]
+    fn revolution_rejects_axis_contact_and_over_budget_seams() {
+        let mut invalid = sleeve();
+        invalid.rz[0][0] = 0.;
+        assert!(mesh_revolution(invalid, 1., 5000, 24).is_err());
+        let mut extra = sleeve();
+        extra.seam_angles.push(0.01);
+        assert!(mesh_revolution(extra, 10., 144, 24).is_err());
+    }
 }
