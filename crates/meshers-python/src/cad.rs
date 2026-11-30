@@ -67,28 +67,7 @@ pub(crate) fn mesh_cad_annulus<'py>(
         let (linear, q) = py
             .detach(|| meshers_core::cad::mesh_quadratic_annulus(section, size, max_tetrahedra))
             .map_err(crate::MeshingFailure::new_err)?;
-        let volume: f64 = q
-            .tets
-            .iter()
-            .map(|t| meshers_core::quadratic::signed_volume(&t.map(|i| q.points[i])))
-            .sum();
-        let diagnostics = PyDict::new(py);
-        diagnostics.set_item("linear_volume", linear.volume)?;
-        diagnostics.set_item("minimum_jacobian_ratio", q.minimum_jacobian_ratio)?;
-        diagnostics.set_item("curved_edges", q.curved_edges)?;
-        diagnostics.set_item("partially_curved_edges", q.partially_curved_edges)?;
-        diagnostics.set_item("straightened_edges", q.straightened_edges)?;
-        diagnostics.set_item("volume", volume)?;
-        diagnostics.set_item("minimum_mmg_quality", linear.minimum_mmg_quality)?;
-        diagnostics.set_item("layers", linear.layers)?;
-        return arrays(
-            py,
-            q.points,
-            q.tets,
-            q.surface,
-            linear.boundary_tags,
-            diagnostics,
-        );
+        return quadratic_dict(py, linear, q);
     }
     let result = py
         .detach(|| mesh_annulus(section, size, max_tetrahedra))
@@ -96,7 +75,7 @@ pub(crate) fn mesh_cad_annulus<'py>(
     mesh_dict(py, result)
 }
 
-#[pyfunction]
+#[pyfunction(signature=(origin, axis, radial, rz, segments, side_tags, seam_angles, size, max_tetrahedra, minimum_sectors, torus=None))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mesh_cad_revolution<'py>(
     py: Python<'py>,
@@ -110,6 +89,7 @@ pub(crate) fn mesh_cad_revolution<'py>(
     size: f64,
     max_tetrahedra: usize,
     minimum_sectors: usize,
+    torus: Option<[f64; 3]>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let meridian = Meridian {
         origin,
@@ -123,7 +103,42 @@ pub(crate) fn mesh_cad_revolution<'py>(
     let result = py
         .detach(|| mesh_revolution(meridian, size, max_tetrahedra, minimum_sectors))
         .map_err(crate::MeshingFailure::new_err)?;
+    if let Some(parameters) = torus {
+        let q = py
+            .detach(|| meshers_core::cad::curve_torus(&result, origin, axis, parameters))
+            .map_err(crate::MeshingFailure::new_err)?;
+        return quadratic_dict(py, result, q);
+    }
     mesh_dict(py, result)
+}
+
+fn quadratic_dict<'py>(
+    py: Python<'py>,
+    linear: CadMesh,
+    q: meshers_core::quadratic::Quadratic,
+) -> PyResult<Bound<'py, PyDict>> {
+    let volume: f64 = q
+        .tets
+        .iter()
+        .map(|t| meshers_core::quadratic::signed_volume(&t.map(|i| q.points[i])))
+        .sum();
+    let diagnostics = PyDict::new(py);
+    diagnostics.set_item("linear_volume", linear.volume)?;
+    diagnostics.set_item("minimum_jacobian_ratio", q.minimum_jacobian_ratio)?;
+    diagnostics.set_item("curved_edges", q.curved_edges)?;
+    diagnostics.set_item("partially_curved_edges", q.partially_curved_edges)?;
+    diagnostics.set_item("straightened_edges", q.straightened_edges)?;
+    diagnostics.set_item("volume", volume)?;
+    diagnostics.set_item("minimum_mmg_quality", linear.minimum_mmg_quality)?;
+    diagnostics.set_item("layers", linear.layers)?;
+    arrays(
+        py,
+        q.points,
+        q.tets,
+        q.surface,
+        linear.boundary_tags,
+        diagnostics,
+    )
 }
 
 fn mesh_dict(py: Python<'_>, result: CadMesh) -> PyResult<Bound<'_, PyDict>> {

@@ -7,6 +7,7 @@ import math
 from collections import Counter
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, distribution
+from pathlib import Path
 
 import meshers
 import numpy as np
@@ -266,3 +267,23 @@ def test_torus_chord_sag_in_both_directions(tmp_path):
     assert 0.7 * (1 - np.cos(gaps.max() / 2)) <= sag
     assert set(mesh.boundary_tags) == {1}
     assert mesh.diagnostics["volume"] == pytest.approx(2 * math.pi**2 * 3 * 0.7**2, rel=0.01)
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+def test_quadratic_torus_and_sleeve_rejection(tmp_path, ext):
+    path = Path(__file__).resolve().parents[3] / "benchmarks/cad/corpus" / ("tilted-torus" + ext)
+    frame = gp.gp_Ax2(gp.gp_Pnt(3, 5, -12), gp.gp_Dir(1, 2, -3))
+    mesh = meshers.generate_cad(path, method="revolution", size=1, order=2)
+    assert mesh.tetrahedra.shape[1] == 10
+    assert mesh.surface.shape[1] == 6
+    assert set(mesh.boundary_tags) == {1}
+    wall = mesh.points[np.unique(mesh.surface)] - frame.Location().Coord()
+    axis = np.asarray(frame.Direction().Coord())
+    height = wall @ axis
+    radius = np.linalg.norm(wall - height[:, None] * axis, axis=1)
+    np.testing.assert_allclose(np.hypot(radius - 3.2, height), 0.7, atol=1e-7)
+    assert mesh.diagnostics["volume"] == pytest.approx(2 * math.pi**2 * 3.2 * 0.7**2, rel=1e-3)
+    path = tmp_path / ("sleeve" + ext)
+    _write(_sleeve(), path)
+    with pytest.raises(ValueError, match="full ring torus"):
+        meshers.generate_cad(path, method="revolution", size=1, order=2)

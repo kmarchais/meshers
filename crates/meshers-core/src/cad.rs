@@ -320,6 +320,46 @@ pub fn mesh_quadratic_annulus(
     Ok((linear, quadratic))
 }
 
+/// Elevate a full ring torus with a single tagged wall. Project boundary edges
+/// in the meridian plane shared by the edge midpoint and rotation axis.
+///
+/// # Errors
+/// Returns an error for an invalid torus or curved mapping.
+pub fn curve_torus(
+    linear: &CadMesh,
+    origin: Point,
+    axis: Point,
+    [major, height, minor]: [f64; 3],
+) -> Result<crate::quadratic::Quadratic, String> {
+    if !(major > minor && minor > 0. && major.is_finite() && height.is_finite())
+        || linear.boundary_tags.iter().any(|&tag| tag != 1)
+    {
+        return Err("Expected one tagged ring-torus wall".into());
+    }
+    let edges: HashSet<_> = linear
+        .mesh
+        .surface
+        .iter()
+        .flat_map(|&[a, b, c]| [[a, b], [b, c], [c, a]].map(ordered))
+        .collect();
+    let project = |edge, midpoint| {
+        if !edges.contains(&edge) {
+            return None;
+        }
+        let offset = crate::sub(midpoint, origin);
+        let z = dot(offset, axis);
+        let spoke: Point = std::array::from_fn(|i| offset[i] - z * axis[i]);
+        let rho = norm(spoke);
+        let dz = z - height;
+        let dr = rho - major;
+        let correction = minor / dr.hypot(dz) - 1.;
+        Some(std::array::from_fn(|i| {
+            midpoint[i] + correction * (dr * spoke[i] / rho + dz * axis[i])
+        }))
+    };
+    crate::quadratic::elevate_with(&linear.mesh, project, |edge, _| edge, || Ok(()))
+}
+
 /// Positive-radius meridian of a complete solid of revolution. The first
 /// coordinate is radial distance and the second is axial distance in millimetres.
 pub struct Meridian {

@@ -320,6 +320,16 @@ def read_meridian(
     Raises:
         ValueError: Unsupported solid, invalid size, or unaffordable sampling.
     """
+    return read_revolution(path, size, max_tetrahedra, chord_tolerance)[0]
+
+
+def read_revolution(
+    path: Path,
+    size: float,
+    max_tetrahedra: int,
+    chord_tolerance: float | None,
+) -> tuple[_Meridian, tuple[float, float, float] | None]:
+    """Return the sampled meridian and exact ring-torus parameters when available."""
     if not math.isfinite(size) or size <= 0 or max_tetrahedra <= 0:
         msg = "CAD size and tetrahedron budget must be positive and size must be finite"
         raise ValueError(msg)
@@ -331,6 +341,16 @@ def read_meridian(
         msg = "Revolution requires a solid without self-intersections"
         raise ValueError(msg)
     rz, segments, tags = _sample(frame, generators, counts)
+    torus = None
+    curve = generators[0][0]
+    if len(generators) == 1 and curve.GetType() == GeomAbs_Circle:
+        circle = curve.Circle()
+        center = circle.Location()
+        torus = (
+            gp_Lin(frame.Axis()).Distance(center),
+            gp_Vec(frame.Location(), center).Dot(gp_Vec(frame.Direction())),
+            circle.Radius(),
+        )
     return (
         frame.Location().Coord(),
         frame.Direction().Coord(),
@@ -339,4 +359,4 @@ def read_meridian(
         segments,
         tags,
         seams,
-    )
+    ), torus
