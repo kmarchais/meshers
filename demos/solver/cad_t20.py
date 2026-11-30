@@ -136,12 +136,6 @@ def evaluate(route, divisions, archive, level=0):
     if _digest(step) != MODELS[CASE]:
         raise ValueError("Unexpected STEP digest")
     cad = _inspect(step)
-    props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(read_solid(step)[0], props, Eps=1e-9, OnlyClosed=True)
-    inertia = props.MatrixOfInertia()
-    second = np.array([inertia.Value(i, i) for i in (1, 2, 3)])
-    moments = second.sum() / 2 - second
-    norm = 2 * SCALE * np.sqrt(moments @ [3, 1, 1])
     start = time.perf_counter()
     if route in ("fan", "fan-gmsh-refill"):
         replay = json.loads((ROOT / "benchmarks/cad/partition/2026-12-01-replay.json").read_text())
@@ -162,6 +156,16 @@ def evaluate(route, divisions, archive, level=0):
             arrays = red_refine(arrays)
     refinement = time.perf_counter() - start if level or route == "fan-gmsh-refill" else 0.0
     audit = _audit(step, cad, arrays)
+    return solve_energy(step, arrays, audit, generation, refinement)
+
+
+def solve_energy(step, arrays, audit, generation, refinement):
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(read_solid(step)[0], props, Eps=1e-9, OnlyClosed=True)
+    inertia = props.MatrixOfInertia()
+    second = np.array([inertia.Value(i, i) for i in (1, 2, 3)])
+    moments = second.sum() / 2 - second
+    norm = 2 * SCALE * np.sqrt(moments @ [3, 1, 1])
     points, tets, skin, tags = arrays
     center = props.CentreOfMass().Coord()
     mesh = meshers.Mesh(points - center, tets, skin, tags, (), {})
