@@ -6,6 +6,7 @@ import math
 from collections import Counter
 from importlib import import_module
 
+import meshers
 import numpy as np
 import pytest
 
@@ -209,3 +210,117 @@ def test_annulus_keeps_rotated_offset_seams(tmp_path, eccentric):
         rim = center.Translated(gp.gp_Vec(axis.XDirection()) * radius)
         for p in (rim, rim.Translated(gp.gp_Vec(direction) * 2.7)):
             assert np.min(np.linalg.norm(mesh.points - p.Coord(), axis=1)) < 1e-8
+
+
+def _clipped_block(offset):
+    # Intersect a 6 mm cube with x+y+z <= offset.
+    box = primitives.BRepPrimAPI_MakeBox(6.0, 6.0, 6.0).Shape()
+    plane = gp.gp_Pln(gp.gp_Pnt(offset, 0, 0), gp.gp_Dir(1, 1, 1))
+    face = builders.BRepBuilderAPI_MakeFace(plane).Face()
+    halfspace = primitives.BRepPrimAPI_MakeHalfSpace(face, gp.gp_Pnt(0, 0, 0)).Solid()
+    return ocp.BRepAlgoAPI.BRepAlgoAPI_Common(box, halfspace).Shape()
+
+
+def _frustum():
+    frame = gp.gp_Ax2(gp.gp_Pnt(14, -18, 123), gp.gp_Dir(1, 2, 3))
+    return primitives.BRepPrimAPI_MakeWedge(frame, 6, 4, 8, 1, 1, 4, 5).Shape()
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+@pytest.mark.parametrize(
+    ("make_shape", "volume"),
+    [(lambda: _clipped_block(6), 36), (lambda: _clipped_block(16), 216 - 8 / 6), (_frustum, 112)],
+    ids=["tetrahedron", "bevelled-block", "rotated-frustum"],
+)
+def test_polyhedral_solid(tmp_path, make_shape, volume, ext):
+    path = tmp_path / ("nonprism" + ext)
+    _write(make_shape(), path)
+    with pytest.raises(ValueError, match="right prism"):
+        meshers.generate_cad(path, size=1.5)
+    mesh = meshers.generate_cad(path, size=1.5, method="polyhedral")
+    assert mesh.diagnostics["backend"] == "cad-polyhedral"
+    p = mesh.points[mesh.tetrahedra]
+    signed = np.linalg.det(p[:, 1:] - p[:, :1]) / 6
+    assert signed.min() > 0
+    assert signed.sum() == pytest.approx(volume, rel=1e-7)
+    assert mesh.diagnostics["volume"] == pytest.approx(signed.sum())
+    faces = mesh.tetrahedra[:, [[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]]].reshape(-1, 3)
+    keys, inverse, counts = np.unique(
+        np.sort(faces, axis=1),
+        return_inverse=True,
+        return_counts=True,
+        axis=0,
+    )
+    a, b, c = faces.T
+    signs = np.where((a > b) ^ (a > c) ^ (b > c), -1, 1)
+    assert counts.max() == 2
+    assert np.all(np.bincount(inverse.ravel(), weights=signs)[counts == 2] == 0)
+    exterior = np.unique(np.sort(mesh.surface, axis=1), axis=0)
+    assert len(exterior) == len(mesh.surface)
+    np.testing.assert_array_equal(exterior, keys[counts == 1])
+    assert len(np.unique(mesh.points, axis=0)) == len(mesh.points)
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+def test_polyhedral_export_retains_trimmed_occ_faces(tmp_path, ext):
+    pv = pytest.importorskip("pyvista")
+    path = tmp_path / ("frustum" + ext)
+    _write(_frustum(), path)
+    mesh = meshers.generate_cad(path, size=1.5, method="polyhedral")
+    exported = tmp_path / "surface.vtkhdf"
+    mesh.write_vtkhdf(exported, surface=True)
+    skin = pv.read(exported)
+    tags = skin.cell_data["BoundaryTag"]
+    np.testing.assert_array_equal(tags, mesh.boundary_tags)
+    np.testing.assert_array_equal(skin.cell_connectivity.reshape(-1, 3), mesh.surface)
+    faces = _faces_in_file(path)
+    np.testing.assert_array_equal(np.unique(tags), np.arange(1, len(faces) + 1))
+    for tag, face in enumerate(faces, 1):
+        patch = skin.extract_cells(np.flatnonzero(tags == tag))
+        assert max(_distance(p, face) for p in patch.points) < 1e-5
+        props = ocp.GProp.GProp_GProps()
+        ocp.BRepGProp.BRepGProp.SurfaceProperties_s(face, props)
+        assert patch.compute_cell_sizes().cell_data["Area"].sum() == pytest.approx(props.Mass())
+        # Reverse direction: the original polygon corners and its centre must lie on this patch.
+        vertices = ocp.TopTools.TopTools_IndexedMapOfShape()
+        ocp.TopExp.TopExp.MapShapes_s(face, ocp.TopAbs.TopAbs_VERTEX, vertices)
+        corners = [
+            ocp.BRep.BRep_Tool.Pnt_s(ocp.TopoDS.TopoDS.Vertex_s(v)).Coord() for v in vertices
+        ]
+        probes = np.array([*corners, props.CentreOfMass().Coord()])
+        _, closest = patch.find_closest_cell(probes, return_closest_point=True)
+        assert np.linalg.norm(probes - closest, axis=1).max() < 1e-5
+
+
+@pytest.mark.parametrize(
+    ("make_shape", "message"),
+    [
+        (lambda: primitives.BRepPrimAPI_MakeCylinder(2.0, 3.0).Shape(), "straight edges"),
+        (lambda: _extrude([(0, 0), (3, 0), (1, 1), (0, 3)], (0, 0, 2)), "convex"),
+        (lambda: _extrude([(0, 0), (1, 0), (2, 0), (2, 3), (0, 3)], (0, 0, 2)), "ambiguous"),
+        (lambda: _compound(_box(), _frustum()), "one solid"),
+    ],
+    ids=["curved", "concave", "coplanar-split", "two-bodies"],
+)
+def test_polyhedral_rejection(tmp_path, make_shape, message):
+    path = tmp_path / "unsupported.step"
+    _write(make_shape(), path)
+    with pytest.raises(ValueError, match=message):
+        meshers.generate_cad(path, size=2, method="polyhedral")
+
+
+@pytest.mark.parametrize("size", [1e-320, 1.0])
+def test_polyhedral_budget_precedes_clipping(tmp_path, monkeypatch, size):
+    path = tmp_path / "tetra.step"
+    _write(_clipped_block(6), path)
+    monkeypatch.setattr("meshers._cad_polyhedral.generate_intersection", pytest.fail)
+    with pytest.raises(ValueError, match="budget"):
+        meshers.generate_cad(path, size=size, method="polyhedral", max_tetrahedra=500)
+
+
+def test_polyhedral_face_budget(tmp_path):
+    angles = np.arange(meshers.MAX_CONSTRAINTS) * math.tau / meshers.MAX_CONSTRAINTS
+    path = tmp_path / "many-faces.step"
+    _write(_extrude(zip(np.cos(angles), np.sin(angles), strict=True), (0, 0, 2)), path)
+    with pytest.raises(ValueError, match="at most"):
+        meshers.generate_cad(path, size=1, method="polyhedral")

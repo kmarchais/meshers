@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Kevin Marchais
 
-"""Mesh a single prismatic CAD solid from STEP or IGES."""
+"""Mesh a single CAD solid from STEP or IGES."""
 
 import math
 from operator import index
@@ -19,32 +19,32 @@ def generate_cad(
     *,
     size: float,
     max_tetrahedra: int = 2_000_000,
-    method: Literal["prism", "annular"] = "prism",
+    method: Literal["prism", "annular", "polyhedral"] = "prism",
 ) -> Mesh:
-    """Generate linear tetrahedra on a right prism, including through-holes.
+    """Generate linear tetrahedra on a prismatic or convex planar CAD solid.
 
     Args:
         path: STEP or IGES file containing a single watertight solid. Install
             ``meshers[cad]`` on Python 3.11 through 3.14 to use the CAD reader.
-        size: Target edge spacing in millimetres. Smaller values resolve curves
-            with shorter chords and add layers along the extrusion direction.
-        max_tetrahedra: Maximum number of returned volume cells.
-        method: ``prism`` refines the cap with constrained Delaunay triangles.
-            ``annular`` fits radial rows of triangles between concentric circular walls.
+        size: Target edge spacing in millimetres. For prisms this sets the cap
+            spacing and layer height. For polyhedra it sets the background grid spacing.
+        max_tetrahedra: Maximum number of returned volume cells. The polyhedral
+            method also applies this budget to the full background grid before clipping.
+        method: The default ``"prism"`` sweeps a right prism, including through-holes.
+            ``"annular"`` uses radial rows between concentric circular walls.
+            Experimental ``"polyhedral"`` clips a grid at the requested spacing
+            against the planes of a convex solid. Each face needs a distinct plane.
 
     Returns:
         Mesh with coordinates in millimetres and a positive integer boundary tag
         for each surface triangle. Tags index the imported Open CASCADE face map
         starting at one. Diagnostics include signed volume, minimum MMG quality
-        and the number of layers. Each CAD face retains its own boundary tag.
+        and method-specific measurements. Each CAD face retains its own boundary tag.
 
     Raises:
-        ValueError: Invalid size, budget, file type, or unsupported solid.
+        ValueError: Invalid method, size, budget, file type or unsupported solid.
         ModuleNotFoundError: The optional CAD reader is unavailable.
     """
-    if method not in {"prism", "annular"}:
-        msg = "CAD method must be prism or annular"
-        raise ValueError(msg)
     path = Path(path)
     if path.suffix.lower() not in {".step", ".stp", ".iges", ".igs"}:
         msg = "expected a STEP or IGES file"
@@ -56,7 +56,14 @@ def generate_cad(
     if not 0 < max_tetrahedra <= np.iinfo(np.intp).max:
         msg = "max_tetrahedra must be a positive platform-sized integer"
         raise ValueError(msg)
+    if method not in {"prism", "annular", "polyhedral"}:
+        msg = "CAD method must be 'prism', 'annular' or 'polyhedral'"
+        raise ValueError(msg)
     try:
+        if method == "polyhedral":
+            from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
+
+            return mesh_polyhedron(path, size, max_tetrahedra)
         from . import _cad_profile  # ruff: ignore[import-outside-top-level] - load Open CASCADE on demand.
     except ModuleNotFoundError as error:
         if error.name != "OCP":

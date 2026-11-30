@@ -1,0 +1,126 @@
+# Copyright (c) 2026 Kevin Marchais
+
+"""Import one watertight STEP or IGES solid in millimetres."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from OCP.BRep import BRep_Tool
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
+from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepLib import BRepLib
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.IGESControl import IGESControl_Reader
+from OCP.STEPControl import STEPControl_Reader
+from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
+from OCP.TopExp import TopExp
+from OCP.TopoDS import TopoDS, TopoDS_Iterator
+from OCP.TopTools import TopTools_IndexedMapOfShape
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+    from OCP.TopAbs import TopAbs_ShapeEnum
+    from OCP.TopoDS import TopoDS_Face, TopoDS_Shape, TopoDS_Solid
+
+# OCCT's IGES translator approximates some trimming curves at its default 1e-5 mm precision.
+LINEAR_MM = 1e-5
+
+
+def index_shapes(shape: TopoDS_Shape, kind: TopAbs_ShapeEnum) -> TopTools_IndexedMapOfShape:
+    """Index unique subshapes.
+
+    Returns:
+        A one-based map in Open CASCADE traversal order.
+    """
+    items = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, kind, items)
+    return items
+
+
+def _parts(shape: TopoDS_Shape) -> Iterator[TopoDS_Shape]:
+    if shape.ShapeType() == TopAbs_COMPOUND:
+        children = TopoDS_Iterator(shape)
+        while children.More():
+            yield from _parts(children.Value())
+            children.Next()
+    else:
+        yield shape
+
+
+def _read_shape(path: Path) -> TopoDS_Shape:
+    suffix = path.suffix.lower()
+    if suffix in {".igs", ".iges"}:
+        reader = IGESControl_Reader()
+    elif suffix in {".stp", ".step"}:
+        reader = STEPControl_Reader()
+    else:
+        msg = "Expected a STEP (.step, .stp) or IGES (.iges, .igs) file"
+        raise ValueError(msg)
+    if reader.ReadFile(str(path)) != IFSelect_RetDone:
+        msg = f"OpenCASCADE could not read {path}"
+        raise OSError(msg)
+    if isinstance(reader, STEPControl_Reader):
+        reader.SetSystemLengthUnit(1.0)
+    else:
+        reader.IGESModel().ChangeGlobalSection().SetCascadeUnit(1.0)
+    roots = reader.NbRootsForTransfer()
+    if not roots or reader.TransferRoots() != roots:
+        msg = "OpenCASCADE could not transfer all CAD roots"
+        raise ValueError(msg)
+
+    return reader.OneShape()
+
+
+def read_solid(path: Path) -> tuple[TopoDS_Solid, list[TopoDS_Face]]:
+    """Read the solid in millimetres and orient its shell.
+
+    Returns:
+        The validated solid and its oriented faces in the imported OCC tag order.
+
+    Raises:
+        ValueError: The file contains extra geometry or cannot form one valid closed shell.
+    """
+    shape = _read_shape(path)
+    parts = list(_parts(shape))
+    # OCC's 1-based face order is the public boundary tag, including for IGES face sets.
+    faces = [TopoDS.Face_s(face) for face in index_shapes(shape, TopAbs_FACE)]
+    if len(parts) == 1 and parts[0].ShapeType() == TopAbs_SOLID:
+        solid = TopoDS.Solid_s(parts[0])
+    elif parts and all(part.ShapeType() in {TopAbs_FACE, TopAbs_SHELL} for part in parts):
+        sew = BRepBuilderAPI_Sewing(LINEAR_MM)
+        sew.Add(shape)
+        sew.Perform()
+        shell = sew.SewedShape()
+        if (
+            shell.IsNull()
+            or shell.ShapeType() != TopAbs_SHELL
+            or sew.NbFreeEdges()
+            or sew.NbMultipleEdges()
+            or sew.NbDeletedFaces()
+        ):
+            msg = "CAD faces must sew to one watertight shell without loose geometry"
+            raise ValueError(msg)
+        solid = BRepBuilderAPI_MakeSolid(TopoDS.Shell_s(shell)).Solid()
+        faces = [TopoDS.Face_s(sew.ModifiedSubShape(face)) for face in faces]
+    else:
+        msg = "Expected one solid without loose edges, vertices, or additional bodies"
+        raise ValueError(msg)
+
+    shells = index_shapes(solid, TopAbs_SHELL)
+    if (
+        len(shells) != 1
+        or not BRep_Tool.IsClosed_s(shells.FindKey(1))
+        or not BRepLib.OrientClosedSolid_s(solid)
+        or not BRepCheck_Analyzer(solid).IsValid()
+    ):
+        msg = "Expected one valid watertight shell without internal cavities"
+        raise ValueError(msg)
+    oriented = index_shapes(solid, TopAbs_FACE)
+    order = [oriented.FindIndex(face) for face in faces]
+    if sorted(order) != list(range(1, len(oriented) + 1)):
+        msg = "Sewing changed the CAD face correspondence"
+        raise ValueError(msg)
+    return solid, [TopoDS.Face_s(oriented.FindKey(i)) for i in order]

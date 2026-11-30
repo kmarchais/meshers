@@ -109,3 +109,8 @@ def test_annular_budget():
             max_tetrahedra=50,
             method="annular",
         )
+
+
+def test_cad_unknown_method():
+    with pytest.raises(ValueError, match="method"):
+        meshers.generate_cad(FIXTURES / "box.step", size=1, method="unknown")

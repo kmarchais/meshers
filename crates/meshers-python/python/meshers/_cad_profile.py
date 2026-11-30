@@ -12,39 +12,24 @@ from typing import TYPE_CHECKING
 
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-from OCP.BRepBuilderAPI import (
-    BRepBuilderAPI_MakeSolid,
-    BRepBuilderAPI_MakeVertex,
-    BRepBuilderAPI_Sewing,
-)
-from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-from OCP.BRepLib import BRepLib
 from OCP.GCPnts import GCPnts_AbscissaPoint, GCPnts_UniformAbscissa
 from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Plane
 from OCP.gp import gp_Ax2, gp_Circ, gp_Cylinder, gp_Dir, gp_Lin, gp_Pln, gp_Vec
-from OCP.IFSelect import IFSelect_RetDone
-from OCP.IGESControl import IGESControl_Reader
 from OCP.ShapeAnalysis import ShapeAnalysis_CanonicalRecognition
-from OCP.STEPControl import STEPControl_Reader
-from OCP.TopAbs import (
-    TopAbs_COMPOUND,
-    TopAbs_EDGE,
-    TopAbs_FACE,
-    TopAbs_SHELL,
-    TopAbs_SOLID,
-    TopAbs_VERTEX,
-)
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_VERTEX
 from OCP.TopExp import TopExp
-from OCP.TopoDS import TopoDS, TopoDS_Iterator
+from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedMapOfShape
+
+from ._cad_import import LINEAR_MM, index_shapes, read_solid
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
     from OCP.gp import gp_Pnt
-    from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopoDS import TopoDS_Edge, TopoDS_Face, TopoDS_Shape
 
 _Vector = tuple[float, float, float]
@@ -58,95 +43,9 @@ _Profile = tuple[
     list[int],
     tuple[int, int],
 ]
-# OCCT's IGES translator approximates some trimming curves at its default 1e-5 mm precision.
-_LINEAR_MM = 1e-5
 _ANGULAR_RAD = 1e-9
 _MIN_CIRCLE_SEGMENTS = 24
 _ANNULAR_WALLS = 2
-
-
-def _index(shape: TopoDS_Shape, kind: TopAbs_ShapeEnum) -> TopTools_IndexedMapOfShape:
-    items = TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(shape, kind, items)
-    return items
-
-
-def _parts(shape: TopoDS_Shape) -> Iterator[TopoDS_Shape]:
-    if shape.ShapeType() == TopAbs_COMPOUND:
-        children = TopoDS_Iterator(shape)
-        while children.More():
-            yield from _parts(children.Value())
-            children.Next()
-    else:
-        yield shape
-
-
-def _read_shape(path: Path) -> TopoDS_Shape:
-    suffix = path.suffix.lower()
-    if suffix in {".igs", ".iges"}:
-        reader = IGESControl_Reader()
-    elif suffix in {".stp", ".step"}:
-        reader = STEPControl_Reader()
-    else:
-        msg = "Expected a STEP (.step, .stp) or IGES (.iges, .igs) file"
-        raise ValueError(msg)
-    if reader.ReadFile(str(path)) != IFSelect_RetDone:
-        msg = f"OpenCASCADE could not read {path}"
-        raise OSError(msg)
-    if isinstance(reader, STEPControl_Reader):
-        reader.SetSystemLengthUnit(1.0)
-    else:
-        reader.IGESModel().ChangeGlobalSection().SetCascadeUnit(1.0)
-    roots = reader.NbRootsForTransfer()
-    if not roots or reader.TransferRoots() != roots:
-        msg = "OpenCASCADE could not transfer all CAD roots"
-        raise ValueError(msg)
-
-    return reader.OneShape()
-
-
-def _solid_faces(shape: TopoDS_Shape) -> list[TopoDS_Face]:
-    parts = list(_parts(shape))
-    # OCC's 1-based face order is the public boundary tag, including for IGES face sets.
-    faces = [TopoDS.Face_s(face) for face in _index(shape, TopAbs_FACE)]
-    if len(parts) == 1 and parts[0].ShapeType() == TopAbs_SOLID:
-        solid = TopoDS.Solid_s(parts[0])
-    elif parts and all(part.ShapeType() in {TopAbs_FACE, TopAbs_SHELL} for part in parts):
-        sew = BRepBuilderAPI_Sewing(_LINEAR_MM)
-        sew.Add(shape)
-        sew.Perform()
-        shell = sew.SewedShape()
-        if (
-            shell.IsNull()
-            or shell.ShapeType() != TopAbs_SHELL
-            or sew.NbFreeEdges()
-            or sew.NbMultipleEdges()
-            or sew.NbDeletedFaces()
-        ):
-            msg = "CAD faces must sew to one watertight shell without loose geometry"
-            raise ValueError(msg)
-        solid = BRepBuilderAPI_MakeSolid(TopoDS.Shell_s(shell)).Solid()
-        faces = [TopoDS.Face_s(sew.ModifiedSubShape(face)) for face in faces]
-        sewn_faces = _index(solid, TopAbs_FACE)
-        if sorted(sewn_faces.FindIndex(face) for face in faces) != list(
-            range(1, len(sewn_faces) + 1),
-        ):
-            msg = "Sewing changed the CAD face correspondence"
-            raise ValueError(msg)
-    else:
-        msg = "Expected one solid without loose edges, vertices, or additional bodies"
-        raise ValueError(msg)
-
-    shells = _index(solid, TopAbs_SHELL)
-    if (
-        len(shells) != 1
-        or not BRep_Tool.IsClosed_s(shells.FindKey(1))
-        or not BRepLib.OrientClosedSolid_s(solid)
-        or not BRepCheck_Analyzer(solid).IsValid()
-    ):
-        msg = "Expected one valid watertight shell without internal cavities"
-        raise ValueError(msg)
-    return faces
 
 
 def _support(face: TopoDS_Face) -> gp_Pln | gp_Cylinder:
@@ -158,9 +57,9 @@ def _support(face: TopoDS_Face) -> gp_Pln | gp_Cylinder:
     # IGES can represent the same wall as a trimmed surface of revolution or extrusion.
     recognize = ShapeAnalysis_CanonicalRecognition(face)
     plane, cylinder = gp_Pln(), gp_Cylinder()
-    if recognize.IsPlane(_LINEAR_MM, plane):
+    if recognize.IsPlane(LINEAR_MM, plane):
         return plane
-    if recognize.IsCylinder(_LINEAR_MM, cylinder):
+    if recognize.IsCylinder(LINEAR_MM, cylinder):
         return cylinder
     msg = "A right prism requires planar caps and planar or cylindrical walls"
     raise ValueError(msg)
@@ -174,7 +73,7 @@ def _translated_edge(bottom: TopoDS_Edge, top: TopoDS_Edge, sweep: gp_Vec) -> bo
         t = curve.FirstParameter() + fraction * (curve.LastParameter() - curve.FirstParameter())
         point = curve.Value(t).Translated(sweep)
         dist = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(point).Vertex(), top)
-        if not dist.IsDone() or dist.Value() > _LINEAR_MM:
+        if not dist.IsDone() or dist.Value() > LINEAR_MM:
             return False
     return True
 
@@ -182,12 +81,12 @@ def _translated_edge(bottom: TopoDS_Edge, top: TopoDS_Edge, sweep: gp_Vec) -> bo
 def _parallel_rail(edge: TopoDS_Edge, sweep: gp_Vec) -> bool:
     curve = BRepAdaptor_Curve(edge)
     if curve.GetType() != GeomAbs_Line and not ShapeAnalysis_CanonicalRecognition(edge).IsLine(
-        _LINEAR_MM,
+        LINEAR_MM,
         gp_Lin(),
     ):
         return False
     delta = gp_Vec(curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter()))
-    return min((delta - sweep).Magnitude(), (delta + sweep).Magnitude()) <= _LINEAR_MM
+    return min((delta - sweep).Magnitude(), (delta + sweep).Magnitude()) <= LINEAR_MM
 
 
 def _same_wall(a: gp_Pln | gp_Cylinder, b: gp_Pln | gp_Cylinder) -> bool:
@@ -196,8 +95,8 @@ def _same_wall(a: gp_Pln | gp_Cylinder, b: gp_Pln | gp_Cylinder) -> bool:
         return a.Axis().Direction().IsParallel(b.Axis().Direction(), _ANGULAR_RAD)
     if isinstance(a, gp_Cylinder) and isinstance(b, gp_Cylinder):
         return (
-            abs(a.Radius() - b.Radius()) <= _LINEAR_MM
-            and gp_Lin(a.Axis()).Distance(b.Location()) <= _LINEAR_MM
+            abs(a.Radius() - b.Radius()) <= LINEAR_MM
+            and gp_Lin(a.Axis()).Distance(b.Location()) <= LINEAR_MM
         )
     return False
 
@@ -250,10 +149,10 @@ def _interior_points(
     curve = BRepAdaptor_Curve(edge)
     recognize = ShapeAnalysis_CanonicalRecognition(edge)
     if radius is None:
-        valid = recognize.IsLine(_LINEAR_MM, gp_Lin())
+        valid = recognize.IsLine(LINEAR_MM, gp_Lin())
         spacing, minimum = size, 1
     else:
-        valid = recognize.IsCircle(_LINEAR_MM, gp_Circ())
+        valid = recognize.IsCircle(LINEAR_MM, gp_Circ())
         spacing, minimum = min(size, math.tau * radius / _MIN_CIRCLE_SEGMENTS), 2
     if not valid:
         msg = "The CAD profile requires straight or circular edges"
@@ -321,7 +220,7 @@ def _prism(
 ]:
     supports = [_support(face) for face in faces]
     edges = TopTools_IndexedMapOfShape()
-    face_edges = [{edges.Add(edge) for edge in _index(face, TopAbs_EDGE)} for face in faces]
+    face_edges = [{edges.Add(edge) for edge in index_shapes(face, TopAbs_EDGE)} for face in faces]
     # Every wall must have exactly one edge on each cap. This also excludes blind holes
     # and pockets, whose floor and walls cannot all meet both proposed caps.
     candidates = [
@@ -337,10 +236,14 @@ def _prism(
             _ANGULAR_RAD,
         ):
             continue
-        origin = BRep_Tool.Pnt_s(TopoDS.Vertex_s(_index(faces[base], TopAbs_VERTEX).FindKey(1)))
-        opposite = BRep_Tool.Pnt_s(TopoDS.Vertex_s(_index(faces[lid], TopAbs_VERTEX).FindKey(1)))
+        origin = BRep_Tool.Pnt_s(
+            TopoDS.Vertex_s(index_shapes(faces[base], TopAbs_VERTEX).FindKey(1)),
+        )
+        opposite = BRep_Tool.Pnt_s(
+            TopoDS.Vertex_s(index_shapes(faces[lid], TopAbs_VERTEX).FindKey(1)),
+        )
         height = gp_Vec(origin, opposite).Dot(gp_Vec(normal))
-        if abs(height) <= _LINEAR_MM:
+        if abs(height) <= LINEAR_MM:
             continue
         sweep = gp_Vec(normal) * height
         walls = _walls((base, lid), supports, face_edges, edges, sweep)
@@ -364,7 +267,7 @@ def read_profile(path: Path, size: float, max_tetrahedra: int) -> _Profile:
     if not math.isfinite(size) or size <= 0 or max_tetrahedra <= 0:
         msg = "CAD size and tetrahedron budget must be positive and size must be finite"
         raise ValueError(msg)
-    frame, walls, sweep, caps = _prism(_solid_faces(_read_shape(path)))
+    frame, walls, sweep, caps = _prism(read_solid(path)[1])
     xy, segments, side_tags = _sample(frame, walls, size, max_tetrahedra)
     return (
         frame.Location().Coord(),
@@ -395,7 +298,7 @@ def read_annulus(
     Raises:
         ValueError: The imported prism has no concentric circular bore.
     """
-    frame, walls, sweep, caps = _prism(_solid_faces(_read_shape(path)))
+    frame, walls, sweep, caps = _prism(read_solid(path)[1])
     if len(walls) != _ANNULAR_WALLS or any(radius is None for _, radius, _ in walls):
         msg = "Annular meshing requires two concentric full cylindrical walls"
         raise ValueError(msg)
@@ -407,7 +310,7 @@ def read_annulus(
         vertex = TopExp.FirstVertex_s(edge)
         if not vertex.IsSame(TopExp.LastVertex_s(edge)) or not ShapeAnalysis_CanonicalRecognition(
             edge,
-        ).IsCircle(_LINEAR_MM, circle):
+        ).IsCircle(LINEAR_MM, circle):
             msg = "Annular meshing requires two complete circular profile edges"
             raise ValueError(msg)
         center = circle.Location()
@@ -416,7 +319,7 @@ def read_annulus(
     inner, outer = sorted(circles, key=itemgetter(0))
     # The structured grid uses one axis. Allow only roundoff at the scale of the
     # section when comparing reconstructed centres, including at a distant origin.
-    tolerance = min(_LINEAR_MM, 64 * math.ulp(max(outer[0], *(abs(c) for c in outer[1].Coord()))))
+    tolerance = min(LINEAR_MM, 64 * math.ulp(max(outer[0], *(abs(c) for c in outer[1].Coord()))))
     if inner[1].Distance(outer[1]) > tolerance or inner[0] >= outer[0]:
         msg = "Annular meshing requires concentric circles of distinct radii"
         raise ValueError(msg)
