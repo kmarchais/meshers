@@ -1,0 +1,222 @@
+# Copyright (c) 2026 Kevin Marchais
+
+"""Check rotational symmetry, meridian geometry, and the original face correspondence."""
+
+import hashlib
+import math
+from collections import Counter
+from importlib import import_module
+from importlib.metadata import PackageNotFoundError, distribution
+
+import numpy as np
+import pytest
+from test_cad_profile import (
+    _compound,
+    _distance,
+    _faces_in_file,
+    _write,
+    builders,
+    gp,
+    ocp,
+    primitives,
+)
+
+read_meridian = import_module("meshers._cad_revolution").read_meridian
+
+
+def _revolve(coords, angle=math.tau):
+    polygon = builders.BRepBuilderAPI_MakePolygon()
+    for r, z in coords:
+        polygon.Add(gp.gp_Pnt(r, 0, z))
+    polygon.Close()
+    face = builders.BRepBuilderAPI_MakeFace(polygon.Wire()).Face()
+    return primitives.BRepPrimAPI_MakeRevol(face, gp.gp_Ax1(), angle).Shape()
+
+
+def _sleeve(angle=math.tau):
+    return _revolve([(2, 0), (4, 0), (4, 2), (3.5, 2), (3, 3), (3, 5), (2, 5)], angle)
+
+
+def _split_sleeve():
+    half = _sleeve(math.pi)
+    turn = gp.gp_Trsf()
+    turn.SetRotation(gp.gp_Ax1(), math.pi)
+    other = builders.BRepBuilderAPI_Transform(half, turn, theCopyGeom=True).Shape()
+    return ocp.BRepAlgoAPI.BRepAlgoAPI_Fuse(half, other).Shape()
+
+
+def _check_topology(rz, segments):
+    assert len(set(map(tuple, rz))) == len(rz)
+    assert Counter(i for segment in segments for i in segment) == dict.fromkeys(range(len(rz)), 2)
+    assert len({tuple(sorted(segment)) for segment in segments}) == len(segments)
+    assert all(a != b for a, b in segments)
+
+
+def test_pinned_gmsh_torus():
+    try:
+        wheel = distribution("gmsh")
+    except PackageNotFoundError:
+        pytest.skip("install gmsh==4.15.2 for the wheel CAD example")
+    if wheel.version != "4.15.2":
+        pytest.skip("the STEP example is pinned to gmsh==4.15.2")
+    path = next(
+        wheel.locate_file(entry)
+        for entry in wheel.files
+        if entry.as_posix().endswith("/examples/api/step_header_data.stp")
+    )
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == (
+        "8bee5ce2756d42c729566724e61028fc0b6ffea1bb3e6cd8544a9f7a7c079017"
+    )
+    origin, axial, radial, rz, segments, tags, seams = read_meridian(path, 1, 2000)
+    _check_topology(rz, segments)
+    r, z = np.asarray(rz).T
+    np.testing.assert_allclose((r - 1) ** 2 + z**2, 0.2**2, atol=1e-12)
+    lengths = np.linalg.norm(np.diff(np.asarray(rz)[segments], axis=1), axis=2)
+    assert lengths.sum() == pytest.approx(math.tau * 0.2, rel=0.002)
+    assert min(r) == pytest.approx(0.8)
+    assert max(r) == pytest.approx(1.2)
+    assert tags == [1] * len(segments)
+    assert seams[0] == 0
+    # The original seam sits on the positive world X axis.
+    np.testing.assert_allclose(origin, [0, 0, 0])
+    np.testing.assert_allclose(axial, [0, 0, 1])
+    directions = [
+        math.cos(s) * np.asarray(radial) + math.sin(s) * np.cross(axial, radial) for s in seams
+    ]
+    assert min(np.linalg.norm(d - [1, 0, 0]) for d in directions) < 1e-10
+
+
+def test_transformed_torus_at_fine_spacing(tmp_path):
+    path = tmp_path / "tilted-torus.step"
+    frame = gp.gp_Ax2(gp.gp_Pnt(3, 5, -12), gp.gp_Dir(1, 2, -3))
+    _write(primitives.BRepPrimAPI_MakeTorus(frame, 3.2, 0.7).Shape(), path)
+    origin, axial, radial, rz, segments, tags, seams = read_meridian(path, 0.1, 50_000)
+    _check_topology(rz, segments)
+    np.testing.assert_allclose(origin, frame.Location().Coord())
+    np.testing.assert_allclose(axial, frame.Direction().Coord())
+    np.testing.assert_allclose(radial, frame.XDirection().Coord(), atol=1e-10)
+    r, z = np.asarray(rz).T
+    np.testing.assert_allclose((r - 3.2) ** 2 + z**2, 0.7**2, atol=1e-10)
+    lengths = np.linalg.norm(np.diff(np.asarray(rz)[segments], axis=1), axis=2)
+    assert 0 < lengths.min() <= lengths.max() <= 0.1
+    assert seams == [0.0]
+    assert set(tags) == {1}
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+def test_profile_of_stepped_tapered_sleeve(tmp_path, ext):
+    path = tmp_path / ("stepped" + ext)
+    _write(_sleeve(), path)
+    origin, axial, radial, rz, segments, tags, _ = read_meridian(path, 0.6, 50_000)
+    _check_topology(rz, segments)
+    coords = np.asarray(rz)[segments]
+    lengths = np.linalg.norm(np.diff(coords, axis=1)[:, 0], axis=1)
+    assert 0 < lengths.min() <= lengths.max() <= 0.6 + 1e-6
+    faces = _faces_in_file(path)
+    assert set(tags) == set(range(1, len(faces) + 1)) == set(range(1, 8))
+    # A straight generator sweeps area 2π times its midpoint radius times its length.
+    areas = math.tau * coords[:, :, 0].mean(axis=1) * lengths
+    for tag, face in enumerate(faces, 1):
+        props = ocp.GProp.GProp_GProps()
+        ocp.BRepGProp.BRepGProp.SurfaceProperties_s(face, props)
+        assert areas[np.asarray(tags) == tag].sum() == pytest.approx(props.Mass(), rel=1e-6)
+    for (r, z), tag in zip(coords.mean(axis=1), tags, strict=True):
+        for phi in (0.413, 3.653):
+            direction = math.cos(phi) * np.asarray(radial) + math.sin(phi) * np.cross(axial, radial)
+            point = origin + r * direction + z * np.asarray(axial)
+            assert _distance(point, faces[tag - 1]) < 1e-5
+
+
+def _offset_bore(offset):
+    center = gp.gp_Pnt(-19, 27, -16)
+    axis = gp.gp_Dir(-2, 3, 7)
+    outer_frame = gp.gp_Ax2(center, axis)
+    inner_frame = gp.gp_Ax2(
+        center,
+        axis,
+        outer_frame.XDirection().Rotated(gp.gp_Ax1(center, axis), 0.717),
+    )
+    inner_frame.Translate(gp.gp_Vec(outer_frame.XDirection()) * offset)
+    outer = primitives.BRepPrimAPI_MakeCylinder(outer_frame, 4, 3).Shape()
+    inner = primitives.BRepPrimAPI_MakeCylinder(inner_frame, 2, 3).Shape()
+    return ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, inner).Shape(), (outer_frame, inner_frame)
+
+
+def test_tilted_tube_retains_both_seam_angles(tmp_path):
+    shape, frames = _offset_bore(0)
+    path = tmp_path / "tilted.step"
+    _write(shape, path)
+    origin, axial, radial, rz, _, _, seams = read_meridian(path, 0.5, 5000)
+    assert len(seams) == 2
+    assert seams == sorted(set(seams))
+    assert seams[0] == 0
+    assert seams[-1] < math.tau
+    assert np.asarray([axial, radial]) @ np.asarray([axial, radial]).T == pytest.approx(np.eye(2))
+    directions = [
+        math.cos(s) * np.asarray(radial) + math.sin(s) * np.cross(axial, radial) for s in seams
+    ]
+    for frame, r in zip(frames, (4, 2), strict=True):
+        # Check each actual OCC seam corner at both tube ends in world coordinates.
+        base = np.asarray(frame.Location().Coord()) + r * np.asarray(frame.XDirection().Coord())
+        for height in (0, 3):
+            expected = base + height * np.asarray(frame.Direction().Coord())
+            assert (
+                min(
+                    np.linalg.norm(origin + radius * direction + z * np.asarray(axial) - expected)
+                    for radius, z in rz
+                    for direction in directions
+                )
+                < 1e-8
+            )
+
+
+def _blind_bore():
+    # The pocket ends in the wall and a section in the XZ plane misses it entirely.
+    axis = gp.gp_Ax2(gp.gp_Pnt(0, 4.5, 1.1), gp.gp_Dir(0, -1, 0))
+    bore = primitives.BRepPrimAPI_MakeCylinder(axis, 0.4, 1.1).Shape()
+    return ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(_sleeve(), bore).Shape()
+
+
+@pytest.mark.parametrize(
+    ("make_shape", "message"),
+    [
+        (_blind_bore, "rotation axis|trims|full turn"),
+        (lambda: _offset_bore(2e-6)[0], "concentric|rotation axis"),
+        (_split_sleeve, "rims|full turn|seam"),
+        (lambda: _revolve([(2, 0), (4, 5), (2, 5), (4, 0)]), "self-intersections"),
+        (lambda: primitives.BRepPrimAPI_MakeTorus(2.0, 2.0).Shape(), "clear of the axis"),
+        (lambda: primitives.BRepPrimAPI_MakeSphere(2.0).Shape(), "surface of revolution"),
+        (lambda: _sleeve(math.pi * 1.8), "rims|perpendicular|full turn|seam"),
+        (lambda: primitives.BRepPrimAPI_MakeCylinder(3, 4).Shape(), "clear of the rotation axis"),
+        (lambda: primitives.BRepPrimAPI_MakeBox(2, 4, 6).Shape(), "rotation axis"),
+        (lambda: primitives.BRepPrimAPI_MakeBox(2, 4, 6).TopFace(), "watertight"),
+        (lambda: _compound(_sleeve(), _offset_bore(0)[0]), "one solid"),
+    ],
+    ids=[
+        "blind-radial-pocket",
+        "eccentric-bore",
+        "split-face-tags",
+        "crossed-walls",
+        "horn-torus",
+        "sphere",
+        "partial-turn",
+        "solid-cylinder",
+        "box",
+        "open",
+        "two-solids",
+    ],
+)
+def test_rejects_unsupported_geometry(tmp_path, make_shape, message):
+    path = tmp_path / "rejected.step"
+    _write(make_shape(), path)
+    with pytest.raises(ValueError, match=message):
+        read_meridian(path, 1, 10_000)
+
+
+@pytest.mark.parametrize("size", [1e-320, 0.4])
+def test_preflights_sampling_budget(tmp_path, size, monkeypatch):
+    path = tmp_path / "budget.step"
+    _write(_sleeve(), path)
+    monkeypatch.setattr("meshers._cad_revolution._sample", pytest.fail)
+    with pytest.raises(ValueError, match="budget"):
+        read_meridian(path, size, 50)
