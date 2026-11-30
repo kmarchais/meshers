@@ -47,7 +47,12 @@ def _save(path: Path, data: dict) -> None:
     temp.replace(path)
 
 
-def _peak() -> int:
+def worker_peak_bytes() -> int:
+    """Return this worker's peak resident memory after exec, in bytes."""
+    if sys.platform.startswith("linux"):
+        # Linux getrusage can carry the parent's higher pre-exec RSS into a fresh worker.
+        values = Path("/proc/self/status").read_text(encoding="ascii").splitlines()
+        return 1024 * int(next(line.split()[1] for line in values if line.startswith("VmHWM:")))
     if sys.platform == "win32":
         return psutil.Process().memory_info().peak_wset
     resource = importlib.import_module("resource")
@@ -79,7 +84,7 @@ def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff
         stage="elasticity",
         mesh_seconds=end - loaded,
         backend_load_seconds=loaded - start,
-        mesh_peak_bytes=_peak(),
+        mesh_peak_bytes=worker_peak_bytes(),
         nodes=len(arrays[0]),
         tetrahedra=len(arrays[1]),
     )
@@ -102,7 +107,7 @@ def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff
         )
     except (ValueError, RuntimeError) as error:
         row["fea_error"] = str(error)
-    row.update(stage="geometry", peak_through_fea_errors_bytes=_peak())
+    row.update(stage="geometry", peak_through_fea_errors_bytes=worker_peak_bytes())
     _save(output, row)
     audit = importlib.import_module("tools.cad_corpus")
     mesh_audit = audit._audit(path, audit._inspect(path), arrays)  # ruff: ignore[private-member-access] - independently audit trimmed OCC faces on the arrays consumed by the solver.
@@ -121,7 +126,7 @@ def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff
             or row["fea"]["relative_energy"] > RELATIVE_ENERGY
         ):
             status = "outside_fea_tolerance"
-    row.update(status=status, stage="complete", peak_through_audit_bytes=_peak())
+    row.update(status=status, stage="complete", peak_through_audit_bytes=worker_peak_bytes())
     _save(output, row)
 
 

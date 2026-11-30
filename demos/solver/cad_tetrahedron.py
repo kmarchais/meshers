@@ -13,7 +13,7 @@ import numpy as np
 from convergence import ElementQuadrature, _solve_dirichlet, exact  # ruff: ignore[import-private-name] - identical reduced solve for every CAD mesh.
 from solver_checks import require
 
-from tools.performance_worker import peak_rss_bytes
+from tools.cad_tetrahedron import worker_peak_bytes
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
@@ -89,7 +89,7 @@ def solve(  # ruff: ignore[too-many-locals] - keep timed stages on the same arra
     assembled = perf_counter()
     displacement, free, iterations, residual = _solve_dirichlet(mesh, matrix, rhs, affine=False)
     solved = perf_counter()
-    solve_peak = peak_rss_bytes()
+    solve_peak = worker_peak_bytes()
     reference = _reference_norms()
     original = quadrature.errors(displacement)
     relative = _independent_errors(quadrature, displacement) / reference
