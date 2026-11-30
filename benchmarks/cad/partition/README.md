@@ -54,7 +54,7 @@ The [tube solver](../../../demos/solver/cad_tube.py) reads the four boundary tag
 | 3 | 1,069 | 11.8 | 15.9 | 15.12% |
 | 4 | 1,593 | 18.1 | 17.6 | 10.91% |
 
-The snapshot records geometry acceptance in `status` and pressure acceptance in `tube_pressure.accepted`. These single runs cover the Mini CPU only. The tutorial component still needs a load case and a reference solution before its mesh can be assessed for FEA.
+The snapshot records geometry acceptance in `status` and pressure acceptance in `tube_pressure.accepted`. These single runs cover the Mini CPU only. The t20 study below uses a manufactured displacement field.
 
 ### Rejected partitions
 
@@ -99,3 +99,52 @@ The December 1 [partition replay](2026-12-01-replay.json) used the original
 fan executable, identified by SHA-256. It reproduced the four accepted NPZ
 files byte for byte and all four rejection reasons. The [Gmsh replay](2026-12-01-gmsh.json)
 reproduced both cell counts and the 0.14138 mm maximum sampled error.
+
+### Manufactured elasticity on t20
+
+The acceptance criterion is at most 10% relative energy-norm error, subject
+to the existing geometry and conformity checks. The solver uses linear Tet4
+displacements and isotropic elasticity with λ = μ = 1 MPa. With coordinates
+in mm relative to the STEP volume centroid, prescribe
+**u** = (k(x² + y² + z²), 0, 0), k = 0.001/mm, at nodes on all 21 source
+faces. The body force is (−10k, 0, 0) in N/mm³. Interior nodes remain free
+in all three directions. Jacobi-preconditioned CG uses relative tolerance
+1e−10 and absolute tolerance 1e−12.
+
+The numerator integrates the squared strain error over the returned
+tetrahedra. The four-point tetrahedral rule integrates this quadratic density
+exactly. The denominator comes from adaptive OCC integration of the original
+STEP solid at tolerance 1e−9. Its squared value is
+4k² ∫(3x² + y² + z²) dV for the stated Lamé constants. The central inertia
+tensor supplies all three moments independently of either mesh. This measures
+discretization error on each polyhedral domain. The separate per-face
+two-sided distance samples and volume checks quantify the geometry error.
+
+The [snapshot](2026-12-01-elasticity.json) records per-face geometry checks,
+Dirichlet node counts, oriented topology, signed volume, cell quality, CG
+residuals and peak worker memory. Generation time for the fan comes from
+the hash-matched replay, including its initial STEP inspection. Gmsh times
+start at import into Gmsh after eligibility inspection. Assembly and solve
+times exclude geometry verification. The [pilot](2026-12-01-elasticity-pilot.json)
+retains two harness failures and two completed solves. Two subsequent startup
+attempts failed before meshing, first on a metadata key and then on a progress
+reporter argument. Only the final run supplies the comparison below.
+
+From the repository root, with the Workbench progress module and repository on
+PYTHONPATH, use the replay archive as the first positional argument.
+
+```sh
+qrun -l "Compare t20 Tet4 elasticity" --progress report --interrupt restart --check-start -- \
+  env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 RAYON_NUM_THREADS=1 \
+  VTK_SMP_MAX_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python demos/solver/cad_t20.py \
+  partition-meshes/t20_data-3.npz t20-elasticity.json
+```
+
+| Route | Divisions | Tet4 | Free DOFs | Energy error | Assembly (ms) | Solve (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| fan | 3 | 1,968 | 72 | 23.65% | 22.3 | 1.5 |
+| gmsh-delaunay | 12 | 4,100 | 558 | 7.85% | 37.9 | 2.6 |
+| gmsh-hxt | 12 | 3,818 | 453 | 8.45% | 32.1 | 2.5 |
+| gmsh-delaunay | 24 | 26,810 | 7,665 | 4.01% | 208.1 | 21.3 |
+
+The fan missed the 10% target. Both Gmsh algorithms reached it at 3.0792 mm requested size. The finer Delaunay setting used 1.5396 mm. Each row is a single Ryzen 7 7730U measurement. Other machines remain pending because the study host has no configured outbound route to them.

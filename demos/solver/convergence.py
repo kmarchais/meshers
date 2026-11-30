@@ -76,7 +76,7 @@ class ElementQuadrature:
     max_edge: float
 
     @classmethod
-    def from_mesh(cls, mesh: meshers.Mesh, *, affine: bool) -> "ElementQuadrature":
+    def from_mesh(cls, mesh: meshers.Mesh, *, affine: bool, field=exact) -> "ElementQuadrature":
         """Evaluate the manufactured solution on the physical tetrahedra.
 
         Returns:
@@ -90,7 +90,7 @@ class ElementQuadrature:
         gradients[:, 1:] = np.swapaxes(np.linalg.inv(jac), 1, 2)
         gradients[:, 0] = -gradients[:, 1:].sum(axis=1)
         q = np.einsum("qi,tia->tqa", QUADRATURE, p)
-        values, exact_gradients, force = exact(q, affine=affine)
+        values, exact_gradients, force = field(q, affine=affine)
         max_edge = max(
             np.max(np.linalg.norm(p[:, i] - p[:, j], axis=1))
             for i in range(4)
@@ -153,13 +153,14 @@ def _solve_dirichlet(
     rhs: NDArray[np.float64],
     *,
     affine: bool,
+    field=exact,
 ) -> tuple[NDArray[np.float64], int, int, float]:
     boundary = np.unique(mesh.surface)
     locked = (boundary[:, None] * 3 + np.arange(3)).ravel()
     free = np.ones(len(rhs), dtype=bool)
     free[locked] = False
     require(np.any(free), "Elasticity system has no free degrees of freedom")
-    displacement = exact(mesh.points, affine=affine)[0].ravel().copy()
+    displacement = field(mesh.points, affine=affine)[0].ravel().copy()
     reduced = matrix[free][:, free]
     load = rhs[free] - matrix[free][:, locked] @ displacement[locked]
     solution, iterations, residual = _conjugate_gradient(reduced, load)
