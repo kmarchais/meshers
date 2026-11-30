@@ -148,3 +148,44 @@ qrun -l "Compare t20 Tet4 elasticity" --progress report --interrupt restart --ch
 | gmsh-delaunay | 24 | 26,810 | 7,665 | 4.01% | 208.1 | 21.3 |
 
 The fan missed the 10% target. Both Gmsh algorithms reached it at 3.0792 mm requested size. The finer Delaunay setting used 1.5396 mm. Each row is a single Ryzen 7 7730U measurement. Other machines remain pending because the study host has no configured outbound route to them.
+
+### Conforming refinement of the archived fan
+
+Run the elasticity command above with `--refine-fan` and a separate output
+file to reproduce the [refinement measurements](2026-12-01-refinement.json).
+Each level starts from the hash-verified level-zero archive. The budget allows
+two levels (125,952 cells) and 180 seconds per level, including the audit.
+An initial invocation failed at argument parsing before meshing.
+
+Meshers' seeded intersection adaptation requires implicit fields and constraint
+masks. Its interior-node refinement retains the original boundary triangles.
+This benchmark instead bisects every edge once, splits each tetrahedron into
+eight along the shortest central octahedron diagonal, and gives each of the
+four children of a boundary triangle its parent's STEP face label. The boundary
+stays faceted. Subdivision adds displacement degrees of freedom along those
+facets. Each level repeats the topology, signed-volume, cell-quality and
+two-sided trimmed-face audits on its final coordinates.
+
+The comparison uses the common 10% energy ceiling, the same CAD tolerances
+and the STEP-derived reference norm of 5.7857522072. Stage totals include
+the archived fan generation measurement, cumulative refinement from level
+zero, assembly and solve. They exclude verification and archive I/O. The
+Gmsh controls are the single runs from the preceding elasticity snapshot.
+
+| Route | Tet4 | Free DOFs | Energy error | Sampled distance (mm) | Volume error | Generate / refine / assemble / solve (s) | Total (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Fan L0 | 1,968 | 72 | 23.65% | 0.03861 | 0.131% | 0.6015 / 0.0000 / 0.0223 / 0.0015 | 0.6254 |
+| Fan L1 | 15,744 | 3,756 | 12.90% | 0.03861 | 0.131% | 0.6015 / 0.0427 / 0.1171 / 0.0167 | 0.7780 |
+| Fan L2 | 125,952 | 45,576 | 6.48% | 0.03891 | 0.131% | 0.6015 / 0.3925 / 0.9082 / 0.4161 | 2.3184 |
+| gmsh-delaunay, 12 divisions | 4,100 | 558 | 7.85% | 0.14138 | 0.519% | 0.1772 / 0.0000 / 0.0379 / 0.0026 | 0.2177 |
+| gmsh-hxt, 12 divisions | 3,818 | 453 | 8.45% | 0.14138 | 0.519% | 0.1577 / 0.0000 / 0.0321 / 0.0025 | 0.1922 |
+| gmsh-delaunay, 24 divisions | 26,810 | 7,665 | 4.01% | 0.04097 | 0.128% | 0.5058 / 0.0000 / 0.2081 / 0.0213 | 0.7352 |
+
+Level two first meets the energy target. Both refinements passed all 21 face
+audits and preserved the component volume. Denser sampling found a slightly
+larger distance on the same facets. The level-two worker peaked at 1.30 GiB.
+At the common energy ceiling HXT took 0.1922 s against 2.3184 s for the
+refined fan. Even the finer Delaunay control, with comparable sampled CAD
+distance and volume error, achieved lower energy error in 0.7352 s.
+These timings cover one run per setting on the Ryzen 7 7730U. Other
+configurations remain pending for the connectivity reason above.

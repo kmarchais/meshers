@@ -38,7 +38,50 @@ def field(points, *, affine=False):
     return u, grad, force
 
 
-def evaluate(route, divisions, archive):
+def red_refine(arrays):
+    """Split each Tet4 into eight along its shortest octahedron diagonal."""
+    points, tets, skin, tags = arrays
+    midpoints = {}
+    new_points = []
+
+    def midpoint(a, b):
+        edge = (min(a, b), max(a, b))
+        if edge not in midpoints:
+            midpoints[edge] = len(points) + len(new_points)
+            new_points.append((points[a] + points[b]) / 2)
+        return midpoints[edge]
+
+    children = []
+    for a, b, c, d in tets:
+        ab, ac, ad = midpoint(a, b), midpoint(a, c), midpoint(a, d)
+        bc, bd, cd = midpoint(b, c), midpoint(b, d), midpoint(c, d)
+        children.extend(((a, ab, ac, ad), (b, ab, bd, bc), (c, ac, bc, cd), (d, ad, cd, bd)))
+        diagonals = (
+            (ab, cd, (ac, ad, bd, bc)),
+            (ac, bd, (ab, ad, cd, bc)),
+            (ad, bc, (ab, ac, cd, bd)),
+        )
+        x, y, ring = min(
+            diagonals,
+            key=lambda pair: np.linalg.norm(
+                new_points[pair[0] - len(points)] - new_points[pair[1] - len(points)]
+            ),
+        )
+        children.extend((x, y, ring[i - 1], ring[i]) for i in range(4))
+
+    boundary = []
+    for a, b, c in skin:
+        ab, bc, ca = midpoint(a, b), midpoint(b, c), midpoint(c, a)
+        boundary.extend(((a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)))
+    points = np.vstack((points, new_points))
+    children = np.asarray(children)
+    vertices = points[children]
+    flip = np.linalg.det(vertices[:, 1:] - vertices[:, :1]) < 0
+    children[flip] = children[flip][:, [1, 0, 2, 3]]
+    return points, children, np.asarray(boundary), np.repeat(tags, 4)
+
+
+def evaluate(route, divisions, archive, level=0):
     step = _wheel_files()[0][CASE]
     if _digest(step) != MODELS[CASE]:
         raise ValueError("Unexpected STEP digest")
@@ -61,12 +104,17 @@ def evaluate(route, divisions, archive):
     else:
         arrays = _gmsh_arrays(gmsh, step, cad["max_extent_mm"] / divisions, route)
         generation = time.perf_counter() - start
+    start = time.perf_counter()
+    for _ in range(level):
+        arrays = red_refine(arrays)
+    refinement = time.perf_counter() - start if level else 0.0
     audit = _audit(step, cad, arrays)
     points, tets, skin, tags = arrays
     center = props.CentreOfMass().Coord()
     mesh = meshers.Mesh(points - center, tets, skin, tags, (), {})
     row = dict(
         geometry=audit,
+        refinement_seconds=refinement,
         generation_seconds=generation,
         centroid_mm=center,
         reference_energy_norm=norm,
@@ -87,6 +135,7 @@ def evaluate(route, divisions, archive):
         nodes_per_dirichlet_face={int(t): len(np.unique(skin[tags == t])) for t in np.unique(tags)},
         relative_energy_error=error,
         free_dofs=free,
+        generation_through_solve_seconds=generation + refinement + (solved - start),
         cg_iterations=iterations,
         relative_residual=residual,
         assembly_seconds=assembled - start,
@@ -99,9 +148,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--refine-fan", action="store_true", help="Try two red levels (125,952 cells maximum)"
+    )
     args = parser.parse_args()
     settings = [("fan", 3), ("gmsh-delaunay", 12), ("gmsh-hxt", 12), ("gmsh-delaunay", 24)]
-    labels = [f"{r} {d}" for r, d in settings]
+    settings = [(r, d, 0) for r, d in settings]
+    if args.refine_fan:
+        settings = [("fan", 3, level) for level in (1, 2)]
+    labels = [f"{r} {d} level {level}" for r, d, level in settings]
     result = dict(
         configuration=_configuration(),
         step_sha256=MODELS[CASE],
@@ -112,7 +167,7 @@ def main():
     for source in ("demos/solver/cad_t20.py", "demos/solver/convergence.py", "tools/cad_corpus.py"):
         result["configuration"]["script_sha256"][source] = _digest(ROOT / source)
     with Job(parts=labels) as job:
-        for (route, divisions), label in zip(settings, labels, strict=True):
+        for (route, divisions, level), label in zip(settings, labels, strict=True):
             with job.part(label) as part:
                 part.update(
                     0,
@@ -123,12 +178,15 @@ def main():
                 start = time.perf_counter()
                 with multiprocessing.get_context("spawn").Pool(1) as pool:
                     try:
-                        row = pool.apply_async(evaluate, (route, divisions, args.archive)).get(180)
+                        row = pool.apply_async(
+                            evaluate, (route, divisions, args.archive, level)
+                        ).get(180)
                     except Exception as exc:
                         row = dict(status="failed", reason=f"{type(exc).__name__}: {exc}")
                 result["runs"].append(
                     dict(
                         route=route,
+                        refinement_level=level,
                         divisions=divisions,
                         wall_seconds=time.perf_counter() - start,
                         **row,
@@ -136,6 +194,8 @@ def main():
                 )
                 args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
                 job.result(label, accepted=int(row["status"] == "accepted"))
+                if args.refine_fan and row["status"] != "missed_target":
+                    break
 
 
 if __name__ == "__main__":
