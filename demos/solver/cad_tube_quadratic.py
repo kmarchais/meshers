@@ -56,6 +56,12 @@ def _boundary(
     triangles: Indices,
     tags: ArrayLike,
 ) -> tuple[Indices, Indices, dict[str, int]]:
+    faces, ordered_tags = quadratic_exterior(xyz, cells, triangles, tags)
+    return linear._patches(xyz, faces, ordered_tags)
+
+
+def quadratic_exterior(xyz, cells, triangles, tags):
+    """Reconstruct oriented Tri6 faces and check all shared midside node IDs."""
     corners = cells[:, :4]
     mid = cells[:, 4:].ravel()
     require(len(np.unique(cells)) == len(xyz), "Points include unused Tet10 nodes")
@@ -79,7 +85,7 @@ def _boundary(
         "Tri6 midside differs from Tet10 edge",
     )
     oriented = keys.searchsorted(_edge_keys(faces, TRI_EDGES, len(xyz)))
-    return linear._patches(xyz, np.column_stack((faces, mids[oriented])), ordered_tags)
+    return np.column_stack((faces, mids[oriented])), ordered_tags
 
 
 def _shape(bary: Floats, edges: Indices) -> tuple[Floats, Floats]:
@@ -119,10 +125,12 @@ _TRI_BARY, _TRI_WEIGHTS = _rule([
 ])
 
 
-def _stiffness(xyz: Floats, cells: Indices) -> tuple[csr_matrix, dict[str, float]]:  # ruff: ignore[too-many-locals]
+def _stiffness(
+    xyz: Floats, cells: Indices, *, young: float = linear.YOUNG, poisson: float = linear.POISSON
+) -> tuple[csr_matrix, dict[str, float]]:  # ruff: ignore[too-many-locals]
     _, deriv = _shape(_TET_BARY, TET_EDGES)
-    mu = linear.YOUNG / (2 * (1 + linear.POISSON))
-    lam = 2 * mu * linear.POISSON / (1 - 2 * linear.POISSON)
+    mu = young / (2 * (1 + poisson))
+    lam = 2 * mu * poisson / (1 - 2 * poisson)
     # Store one 3x3 block per adjacent node pair. Limit the quadrature tensors
     # to one batch and accumulate into these blocks before expanding to CSR.
     nodes = len(xyz)
@@ -300,13 +308,18 @@ def gmsh_tube(
     Returns:
         Points, Tet10 and Tri6 in VTK order, and original CAD face tags.
     """
-    gmsh = importlib.import_module("gmsh")
     require(file_format in {"step", "iges"}, "Expected STEP or IGES")
     fixture = cad_benchmark.FIXTURES / f"tube.{file_format}"
     require(
         cad_benchmark._digest(fixture) == cad_benchmark._hashes()[fixture.name],
         "STEP tube hash differs from pinned fixture",
     )
+    return gmsh_quadratic(fixture, size, chord_tolerance)
+
+
+def gmsh_quadratic(fixture: Path, size: float, chord_tolerance: float | None = None):
+    """Mesh one exchange file with the pinned quadratic Delaunay settings."""
+    gmsh = importlib.import_module("gmsh")
     require(np.isfinite(size) and size > 0, "Expected a positive finite Gmsh size")
     if chord_tolerance is not None:
         require(np.isfinite(chord_tolerance) and chord_tolerance > 0, "Invalid chord tolerance")
