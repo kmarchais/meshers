@@ -21,6 +21,19 @@ Use `meshers` alone for NumPy arrays. Meshers 0.3.0 requires Python 3.11+. Insta
 - [Python API](https://kmarchais.github.io/meshers/api/python/) · [Rust API](https://kmarchais.github.io/meshers/rust/meshers_core/)
 - [Quality and limits](docs/site/quality.md) · [FEA verification](docs/site/solver-verification.md) · [Performance checks](docs/site/performance.md)
 
+## STEP and IGES on this branch
+
+Install this checkout with `python -m pip install "./crates/meshers-python[cad]"` on Python 3.11 through 3.14. The experimental CAD route reads a single right prism with planar or cylindrical walls. It triangulates the cap in Rust, then sweeps it into conforming tetrahedra. Curved walls use straight chords. The surface tags in VTKHDF reference the imported CAD faces.
+
+```python
+import meshers
+
+mesh = meshers.generate_cad("part.step", size=0.5)
+mesh.write_vtkhdf("part.vtkhdf")  # Install the io extra for VTKHDF.
+```
+
+[CAD benchmark and exchange files](benchmarks/cad/README.md) · [Thick-cylinder FEA results](benchmarks/cad/2026-11-30/tube.md)
+
 ## Develop
 
 Use uv, Python 3.11+ and Rust 1.95+.
