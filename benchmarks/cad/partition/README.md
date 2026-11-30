@@ -94,3 +94,8 @@ for the kernel, and the Rust example for the Tet4 fan. The comparison uses
 Gmsh's surface mesh and its Delaunay or HXT volume algorithm. These are
 single-host observations at common geometry acceptance limits and different
 element counts. The production CAD dispatcher does not expose the fan.
+
+The December 1 [partition replay](2026-12-01-replay.json) used the original
+fan executable, identified by SHA-256. It reproduced the four accepted NPZ
+files byte for byte and all four rejection reasons. The [Gmsh replay](2026-12-01-gmsh.json)
+reproduced both cell counts and the 0.14138 mm maximum sampled error.
