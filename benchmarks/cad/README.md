@@ -71,3 +71,18 @@ All 18 runs passed the orientation, topology and face-label checks at a requeste
 | Offset plate | Meshers | 1164 | 0.084 | 0.0128 | 0.090 |
 
 At this spacing the tube misses one target on each route. Meshers misses the volume target. Both Gmsh routes miss the distance target. On the offset plate Meshers meets both geometry targets and has the lowest minimum cell quality of the three routes.
+
+
+## Configuration coverage on November 30, 2026
+
+The pressure and geometry snapshots record the CPU, logical processors, physical RAM, architecture, OS and library versions reported by the running process. Measurements used a single numerical thread in each backend.
+
+| Configuration | CAD study |
+| --- | --- |
+| Ryzen 7 7730U, Linux x86-64, 16 logical processors, 30.25 GiB RAM | Source fixture geometry and matched-accuracy pressure studies on both formats. |
+| Core Ultra 9 285K, Windows | Pending. |
+| Core i7-12700H, Windows | Pending. |
+| Core i7-10750H, Linux | Pending. |
+| Apple M4, macOS | Pending. |
+
+The Linux benchmark host has no authorized outbound compute link to the other four configurations.
