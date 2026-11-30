@@ -235,3 +235,57 @@ to a child-connectivity indexing error and were rejected before solving.
 An earlier invocation failed at argument parsing. All tabulated refills use
 the corrected implementation. Timings are single runs on the Ryzen 7 7730U.
 Other machines remain pending because this host has no configured route to them.
+
+### Native radial subdivision
+
+The [Rust example](../../../crates/meshers-core/examples/cad_radial_fan.rs)
+reads the archived fan, where the first vertex of each Tet4 identifies its
+piece anchor. Each shell subdivision splits every triangle into four and
+reuses each edge midpoint across both pieces and CAD tags. Each child
+exterior triangle inherits its parent's winding and label. Inside each
+piece the driver interpolates rings of points along the anchor-to-vertex
+rays. Sorting the three outer vertex indices fixes each prism diagonal
+consistently across adjacent prisms. The innermost triangle joins the anchor.
+
+The [radial study](2026-12-01-radial.json) repeats the elasticity and pressure
+controls above. Each row includes hash-matched archived STEP-to-fan time,
+measured subdivision including the Rust JSON exchange, assembly and solve.
+Geometry checks and archive reads are timed outside those stages. The t20
+reference norm and Dirichlet conditions are identical to the red-refinement
+study. Each row represents one run on the Ryzen 7 7730U. Other configurations
+remain pending because this machine has no configured outbound route.
+
+| t20 shell level | Inner radii (fraction of ray) | Tet4 | Free DOFs | Energy error | MMG min / p05 / median | Total (s) |
+|---:|---|---:|---:|---:|---|---:|
+| 0 | none | 1,968 | 72 | 23.65% | 0.00293 / 0.0371 / 0.145 | 0.625 |
+| 0 | 0.32, 0.60, 0.82 | 19,680 | 9,360 | 19.14% | 0.00293 / 0.0252 / 0.178 | 0.818 |
+| 1 | 0.50 | 31,488 | 12,612 | 13.89% | 0.00072 / 0.0122 / 0.083 | 0.953 |
+| 1 | 0.32, 0.60, 0.82 | 78,720 | 36,516 | 11.26% | 0.00072 / 0.0218 / 0.141 | 1.598 |
+| 2 | 0.38, 0.72 | 220,416 | 98,568 | 9.91% | 0.00018 / 0.0046 / 0.056 | 4.083 |
+
+The [fine run](2026-12-01-radial-fine.json) meets the 10% energy target.
+The archived level-two red refinement achieves 6.48% in 2.318 s with
+45,576 free DOFs. Direct HXT achieves 8.45% in 0.192 s with 453 free DOFs.
+Every radial t20 mesh retained all 21 face tags and their adjacencies, with
+zero inconsistent interior faces. Signed volume error stayed at 0.131%.
+Across these settings the maximum sampled CAD distance was 0.03891 mm.
+
+On the division-four tube, adding three radial shells reduced the 1 MPa
+bore-expansion error from 10.91% to 7.79%. Both exceed the 1% target.
+All subdivided skins passed the analytic label check, with zero mislabelled
+triangles, but the pressure solver rejected their wall vertices before
+assembly. Subdividing a circular chord places its midpoint inside the
+cylinder, outside the solver's 0.000001 mm vertex tolerance. These cases
+have no measured pressure error.
+
+Build the Rust example with `cargo build --locked --release --example cad_radial_fan`.
+From the repository root, with the Workbench progress module and repository
+on PYTHONPATH, run the following against the hash-verified replay meshes.
+Add `--fine` and choose a different output file for the last row.
+
+```sh
+qrun -l "Compare native radial fans" --progress report --interrupt restart --check-start -- \
+  env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 RAYON_NUM_THREADS=1 \
+  VTK_SMP_MAX_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python demos/solver/cad_radial.py \
+  partition-meshes target/release/examples/cad_radial_fan radial.json
+```
