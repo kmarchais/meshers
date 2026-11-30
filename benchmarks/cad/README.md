@@ -27,6 +27,8 @@ qrun -l "Compare STEP and IGES at three mesh sizes" --progress report --check-st
 
 Use `--case`, `--format` and `--route` to select runs. The default worker budget is 300 seconds including the audit. Missing HXT support, meshing errors, invalid meshes and timeouts stay in the results. The snapshot field `complete` means every requested run has a record.
 
+Use `--chord-tolerance-mm` to set the maximum sag on circular profile edges in both meshers. The Gmsh reference fixes the number of segments on each circular CAD edge. Its surface algorithm also chooses nodes between the edges of an unstructured cylindrical wall. Check the measured wall distance. Use `--minimum-mmg-quality` to require every tetrahedron to meet a shape threshold in every repeat.
+
 ### Compare structured extrusions
 
 Select `gmsh-sweep` and `meshers` to compare Gmsh's layered extrusion with the Rust prism mesher on the box, tube and offset plate. Run the tube separately to include the Rust annular mesher and the pressure solve.

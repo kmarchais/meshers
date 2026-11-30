@@ -20,6 +20,7 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import] - isolate each n
 import sys
 import tempfile
 import time
+from dataclasses import asdict, dataclass
 from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -133,7 +134,33 @@ def _prepare_gmsh_sweep(gmsh: ModuleType, volume: int, layers: int) -> dict[int,
     return face_tags
 
 
-def _gmsh_arrays(gmsh: ModuleType, path: Path, size: float, route: str) -> tuple[NDArray, ...]:
+def _size_circle_edges(gmsh: ModuleType, size: float, sag: float) -> None:
+    for _, tag in gmsh.model.getEntities(1):
+        kind = gmsh.model.getType(1, tag)
+        if kind == "Line":
+            continue
+        if kind != "Circle":
+            msg = f"The chord-control reference requires line or circle edges, found {kind}"
+            raise ValueError(msg)
+        lo, hi = gmsh.model.getParametrizationBounds(1, tag)
+        curvature = gmsh.model.getCurvature(1, tag, (lo + hi) / 2)[0]
+        radius = 1 / float(curvature)
+        angle = 4 * math.asin(math.sqrt(min(0.25, 0.5 * (sag / radius))))
+        arc_length = gmsh.model.occ.getMass(1, tag)
+        count = arc_length / min(size, radius * angle) if angle else math.inf
+        if count >= 2**31 - 1:
+            msg = "Requested chord tolerance exceeds the Gmsh curve discretization limit"
+            raise ValueError(msg)
+        gmsh.model.mesh.setTransfiniteCurve(tag, math.ceil(count) + 1)
+
+
+def _gmsh_arrays(
+    gmsh: ModuleType,
+    path: Path,
+    size: float,
+    route: str,
+    chord_tolerance: float | None = None,
+) -> tuple[NDArray, ...]:
     import numpy as np  # ruff: ignore[import-outside-top-level] - import only in the worker.
 
     gmsh.initialize(readConfigFiles=False)
@@ -164,6 +191,8 @@ def _gmsh_arrays(gmsh: ModuleType, path: Path, size: float, route: str) -> tuple
             if route == "gmsh-sweep"
             else {tag: tag for _, tag in gmsh.model.getEntities(2)}
         )
+        if chord_tolerance is not None:
+            _size_circle_edges(gmsh, size, chord_tolerance)
         gmsh.model.mesh.generate(3)
         node_ids, coordinates, _ = gmsh.model.mesh.getNodes()
         # Node tags need not be consecutive or arrive in sorted order.
@@ -192,22 +221,32 @@ def _gmsh_arrays(gmsh: ModuleType, path: Path, size: float, route: str) -> tuple
         gmsh.finalize()
 
 
-def _worker(route: str, filename: str, size: float, output: Path, *, tube_fea: bool) -> None:
-    path = (FIXTURES / filename).relative_to(ROOT)
+@dataclass(frozen=True)
+class _Trial:
+    route: str
+    filename: str
+    size: float
+    tube_fea: bool
+    chord_tolerance: float | None
+
+
+def _worker(trial: _Trial, output: Path) -> None:
+    path = (FIXTURES / trial.filename).relative_to(ROOT)
     actual_hash = _digest(path)
-    if actual_hash != _hashes()[filename]:
-        msg = f"Fixture SHA-256 mismatch for {filename}"
+    if actual_hash != _hashes()[trial.filename]:
+        msg = f"Fixture SHA-256 mismatch for {trial.filename}"
         raise ValueError(msg)
     memory = importlib.import_module("psutil" if sys.platform == "win32" else "resource")
     cold_start = time.perf_counter()
-    if route in {"meshers", "meshers-annular"}:
+    if trial.route in {"meshers", "meshers-annular"}:
         generate = importlib.import_module("meshers").generate_cad
         importlib.import_module("OCP")
         started = time.perf_counter()
         mesh = generate(
             path,
-            size=size,
-            method="annular" if route == "meshers-annular" else "prism",
+            size=trial.size,
+            method="annular" if trial.route == "meshers-annular" else "prism",
+            chord_tolerance=trial.chord_tolerance,
         )
         arrays = (mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
     else:
@@ -217,7 +256,7 @@ def _worker(route: str, filename: str, size: float, output: Path, *, tube_fea: b
             msg = f"Expected Gmsh {GMSH_VERSION}, found {gmsh.__version__}"
             raise ValueError(msg)
         started = time.perf_counter()
-        arrays = _gmsh_arrays(gmsh, path, size, route)
+        arrays = _gmsh_arrays(gmsh, path, trial.size, trial.route, trial.chord_tolerance)
     finished = time.perf_counter()
     elapsed = finished - started
     peak = (
@@ -233,7 +272,7 @@ def _worker(route: str, filename: str, size: float, output: Path, *, tube_fea: b
     }
     # A native exception during a subsequent audit still leaves the measured time and peak.
     output.write_text(json.dumps(row), encoding="utf-8")
-    if tube_fea and path.stem == "tube":
+    if trial.tube_fea and path.stem == "tube":
         # Run before the geometry audit so the solve peak excludes VTK and its search trees.
         try:
             row["fea"] = importlib.import_module("demos.solver.cad_tube").solve_tube(*arrays)
@@ -312,7 +351,7 @@ def _configuration() -> dict:
     }
 
 
-def _run(route: str, filename: str, size: float, timeout: float, *, tube_fea: bool) -> dict:
+def _run(trial: _Trial, timeout: float) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         result = Path(folder) / "sample.json"
         command = [
@@ -320,11 +359,8 @@ def _run(route: str, filename: str, size: float, timeout: float, *, tube_fea: bo
             "-m",
             "tools.cad_benchmark",
             "_worker",
-            route,
-            filename,
-            str(size),
+            json.dumps(asdict(trial)),
             str(result),
-            "fea" if tube_fea else "mesh",
         ]
         start = time.perf_counter()
         try:
@@ -359,6 +395,7 @@ def _summary(
     distance: float,
     volume: float,
     repeats: int,
+    minimum_quality: float = 0.0,
 ) -> tuple[list[dict], list[dict]]:
     fixed_size = []
     fastest = {}
@@ -373,6 +410,7 @@ def _summary(
         eligible = len(good) == len(runs) == repeats and all(
             row["metrics"]["two_sided_max_mm"] <= distance
             and row["metrics"]["relative_volume_error"] <= volume
+            and row["metrics"]["mmg_quality"]["min"] >= minimum_quality
             for row in good
         )
         item = {
@@ -448,8 +486,8 @@ def _positive(value: str) -> float:
 def main() -> None:
     """Run fresh worker processes and retain each result in the configuration snapshot."""
     if sys.argv[1:2] == ["_worker"]:
-        route, filename, size, output, mode = sys.argv[2:]
-        _worker(route, filename, float(size), Path(output), tube_fea=mode == "fea")
+        encoded, output = sys.argv[2:]
+        _worker(_Trial(**json.loads(encoded)), Path(output))
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", nargs="+", choices=CASES, default=list(CASES))
@@ -467,6 +505,12 @@ def main() -> None:
         help="Solve the tube under internal pressure and require 1%% bore expansion accuracy.",
     )
     parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument(
+        "--chord-tolerance-mm",
+        type=_positive,
+        help="Set the circular edge sag requested from each mesher.",
+    )
+    parser.add_argument("--minimum-mmg-quality", type=float, default=0.0)
     parser.add_argument("--distance-mm", type=_positive, default=0.1)
     parser.add_argument("--relative-volume-error", type=_positive, default=0.01)
     parser.add_argument("--timeout-seconds", type=_positive, default=300.0)
@@ -474,6 +518,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.repeats < 1:
         parser.error("--repeats must be at least one")
+    if not 0 <= args.minimum_mmg_quality <= 1:
+        parser.error("--minimum-mmg-quality must be between 0 and 1")
     hashes = _hashes()
     runs = [
         (f"{case}.{ext}", route, size, rep + 1)
@@ -489,6 +535,7 @@ def main() -> None:
         "target": {
             "distance_mm": args.distance_mm,
             "relative_volume_error": args.relative_volume_error,
+            "minimum_mmg_quality": args.minimum_mmg_quality,
         },
         "requested": {
             "cases": args.case,
@@ -497,6 +544,7 @@ def main() -> None:
             "sizes_mm": args.size,
             "repeats": args.repeats,
             "tube_fea": args.tube_fea,
+            "chord_tolerance_mm": args.chord_tolerance_mm,
             "worker_timeout_seconds": args.timeout_seconds,
         },
         "runs": rows,
@@ -517,7 +565,8 @@ def main() -> None:
             with part as sample:
                 if sample:
                     sample.update(0, label, size_mm=size, force=True)
-                data = _run(route, filename, size, args.timeout_seconds, tube_fea=args.tube_fea)
+                trial = _Trial(route, filename, size, args.tube_fea, args.chord_tolerance_mm)
+                data = _run(trial, args.timeout_seconds)
                 if sample:
                     sample.update(
                         1,
@@ -545,6 +594,7 @@ def main() -> None:
                 args.distance_mm,
                 args.relative_volume_error,
                 args.repeats,
+                args.minimum_mmg_quality,
             )
             tmp = args.output.with_suffix(args.output.suffix + ".tmp")
             tmp.write_text(json.dumps(snapshot, indent=2, allow_nan=False) + "\n", encoding="utf-8")
