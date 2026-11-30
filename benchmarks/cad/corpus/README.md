@@ -35,7 +35,7 @@ A prism geometry rejection, a worker error, a timeout, an invalid returned mesh,
 
 ## Smoke record, 2026-11-30
 
-On the Ryzen 7 7730U configuration, Open CASCADE transferred all four distinct models. The [smoke snapshot](2026-11-30-smoke.json) covers the tutorial component and the assembly guard. Three-route comparisons for the colored cube and torus remain pending, as do measurements on other hardware. A separate Meshers check on the cube returned 18,576 tetrahedra and met both geometry tolerances.
+On the Ryzen 7 7730U configuration, Open CASCADE transferred all four distinct models. The [smoke snapshot](2026-11-30-smoke.json) covers the tutorial component and the assembly guard. The [cube and torus comparison](2026-12-01-cube-torus.json) covers five routes at 12 divisions. Meshers prism and mapped and both Gmsh routes passed on the cube. All three routes that generated a torus mesh missed the 1% volume tolerance. Meshers revolution first passed at [16 tested divisions](2026-12-01-torus-div16.json). Gmsh Delaunay and HXT missed the tolerance at [24](2026-12-01-torus-div24.json) and [32 divisions](2026-12-01-torus-div32.json) and passed at [48 divisions](2026-12-01-torus-div48.json). These comparisons measure geometry on one CPU configuration.
 
 At 3.0792 mm requested spacing, Gmsh Delaunay returned 4,100 tetrahedra on the tutorial component and HXT returned 3,818. Both covered all 21 faces. The maximum sampled boundary distance was 0.1414 mm for each mesh. Their signed volumes were 0.519% above the OCC reference of 18,384.50 mm³. Meshers rejected the component at the planar-or-cylindrical support check.
 
