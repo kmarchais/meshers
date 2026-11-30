@@ -38,3 +38,14 @@ A prism geometry rejection, a worker error, a timeout, an invalid returned mesh,
 On the Ryzen 7 7730U configuration, Open CASCADE transferred all four distinct models. The [smoke snapshot](2026-11-30-smoke.json) covers the tutorial component and the assembly guard. Three-route comparisons for the colored cube and torus remain pending, as do measurements on other hardware. A separate Meshers check on the cube returned 18,576 tetrahedra and met both geometry tolerances.
 
 At 3.0792 mm requested spacing, Gmsh Delaunay returned 4,100 tetrahedra on the tutorial component and HXT returned 3,818. Both covered all 21 faces. The maximum sampled boundary distance was 0.1414 mm for each mesh. Their signed volumes were 0.519% above the OCC reference of 18,384.50 mm³. Meshers rejected the component at the planar-or-cylindrical support check.
+
+## Benchmark a local STEP or IGES file
+
+Pass one or more files with distinct basenames to `--input`. The output records each basename, SHA-256 digest, units, CAD topology and original face count. Inventory and meshing each have a separate 120-second worker budget. For an IGES face set, the inventory records whether the faces sew to a single closed reference solid. Each mesher still reads the original exchange file.
+
+```sh
+python -m tools.cad_corpus --input sleeve.iges --divisions 16 \
+  --route gmsh-hxt meshers-revolution --output sleeve-comparison.json
+```
+
+The `meshers` route uses the default prism method. Select `meshers-annular`, `meshers-revolution` or `meshers-polyhedral` to test their shape coverage. A rejected input keeps the reader's reason. The face-by-face distance and original label checks use the same criteria as the wheel examples.

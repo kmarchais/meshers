@@ -23,7 +23,7 @@ import time
 from dataclasses import asdict, dataclass
 from importlib.util import find_spec
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if __package__:
     from .benchmark_hardware import hardware_snapshot
@@ -265,7 +265,7 @@ def _worker(trial: _Trial, output: Path) -> None:
         else memory.getrusage(memory.RUSAGE_SELF).ru_maxrss
         * (1 if sys.platform == "darwin" else 1024)
     )
-    row = {
+    row: dict = {
         "import_to_array_seconds": elapsed,
         "backend_load_to_array_seconds": finished - cold_start,
         "peak_process_bytes": peak,
@@ -276,7 +276,7 @@ def _worker(trial: _Trial, output: Path) -> None:
         # Run before the geometry audit so the solve peak excludes VTK and its search trees.
         try:
             row["fea"] = importlib.import_module("demos.solver.cad_tube").solve_tube(*arrays)
-            row["mesh_and_fea_seconds"] = elapsed + row["fea"]["fea_seconds"]
+            row["mesh_and_fea_seconds"] = elapsed + cast("float", row["fea"]["fea_seconds"])
         except (ValueError, RuntimeError) as error:
             row["fea"] = {"accepted": False, "error": str(error)}
         output.write_text(json.dumps(row, allow_nan=False), encoding="utf-8")
@@ -398,8 +398,8 @@ def _summary(
     minimum_quality: float = 0.0,
 ) -> tuple[list[dict], list[dict]]:
     fixed_size = []
-    fastest = {}
-    fastest_fea = {}
+    fastest: dict[tuple, dict | None] = {}
+    fastest_fea: dict[tuple, dict | None] = {}
     keys = ("fixture", "route", "size_mm")
     for group, samples in itertools.groupby(
         sorted(rows, key=lambda x: tuple(x[k] for k in keys)),
@@ -420,7 +420,7 @@ def _summary(
             "meets_geometry_target_every_repeat": eligible,
         }
         key = group[:2]
-        fastest.setdefault(key, None)
+        previous = fastest.setdefault(key, None)
         if good:
             item.update(
                 median_import_to_array_seconds=statistics.median(
@@ -439,7 +439,7 @@ def _summary(
         if any("fea" in row for row in good):
             fea_ok = eligible and all(row.get("fea", {}).get("accepted") for row in good)
             item["meets_geometry_and_fea_targets_every_repeat"] = fea_ok
-            fastest_fea.setdefault(key, None)
+            previous_fea = fastest_fea.setdefault(key, None)
             if all("mesh_and_fea_seconds" in row for row in good):
                 item["median_mesh_and_fea_seconds"] = statistics.median(
                     row["mesh_and_fea_seconds"] for row in good
@@ -448,16 +448,15 @@ def _summary(
                     row["fea"]["relative_error"] for row in good
                 )
                 if fea_ok and (
-                    fastest_fea[key] is None
+                    previous_fea is None
                     or item["median_mesh_and_fea_seconds"]
-                    < fastest_fea[key]["median_mesh_and_fea_seconds"]
+                    < previous_fea["median_mesh_and_fea_seconds"]
                 ):
                     fastest_fea[key] = item
         fixed_size.append(item)
         if eligible and (
-            fastest[key] is None
-            or item["median_import_to_array_seconds"]
-            < fastest[key]["median_import_to_array_seconds"]
+            previous is None
+            or item["median_import_to_array_seconds"] < previous["median_import_to_array_seconds"]
         ):
             fastest[key] = item
     return fixed_size, [
@@ -551,9 +550,7 @@ def main() -> None:
     }
     progress = contextlib.nullcontext()
     if os.getenv("PUEUE_WORKER_ID"):
-        from pueue_progress import Job  # ruff: ignore[import-outside-top-level] - queue hosts only.
-
-        progress = Job(
+        progress = importlib.import_module("pueue_progress").Job(
             parts=[f"{name} {route} {size:g} mm repeat {rep}" for name, route, size, rep in runs],
         )
 

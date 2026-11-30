@@ -1,11 +1,12 @@
 # Copyright (c) 2026 Kevin Marchais
 
-"""Compare single-solid STEP examples shipped in the Gmsh 4.15.2 wheel."""
+"""Compare STEP and IGES solids against their trimmed Open CASCADE faces."""
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib
 import json
 import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - isolate each native backend.
@@ -19,7 +20,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from meshers import generate_cad
-from meshers._cad_import import _parts, _read_shape, index_shapes  # ruff: ignore[import-private-name] - same STEP reader and face numbering as generate_cad.
+from meshers._cad_import import _parts, _read_shape, index_shapes, read_solid  # ruff: ignore[import-private-name] - same STEP reader and face numbering as generate_cad.
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
@@ -45,11 +46,12 @@ from OCP.TopoDS import TopoDS
 
 from benchmarks.cad.metrics import EDGES, _percentiles, _reverse_distance, _topology  # ruff: ignore[import-private-name] - same topology, quality and distance tests as the fixture study.
 from tools import cad_benchmark as benchmark
-from tools.cad_benchmark import _configuration, _digest, _gmsh_arrays
+from tools.cad_benchmark import _configuration, _digest, _gmsh_arrays, _positive
 
 if TYPE_CHECKING:
+    from meshers.cad import CadMethod
     from numpy.typing import NDArray
-    from OCP.TopoDS import TopoDS_Face
+    from OCP.TopoDS import TopoDS_Face, TopoDS_Shape
 
 MANIFEST = benchmark.CAD / "corpus" / "SHA256SUMS"
 MODELS = {
@@ -58,6 +60,12 @@ MODELS = {
     for digest, name in [line.split()]
 }
 ROUTES = ("gmsh-delaunay", "gmsh-hxt", "meshers")
+METHODS: dict[str, CadMethod] = {
+    "meshers": "prism",
+    "meshers-annular": "annular",
+    "meshers-polyhedral": "polyhedral",
+    "meshers-revolution": "revolution",
+}
 DIVISIONS = 12
 RELATIVE_VOLUME_LIMIT = 0.01
 RELATIVE_DISTANCE_LIMIT = 0.01
@@ -78,7 +86,7 @@ def _wheel_files() -> tuple[dict[str, Path], dict[str, list[str]]]:
     for entry in wheel.files or ():
         _, marker, name = entry.as_posix().partition("share/doc/gmsh/")
         if marker and entry.suffix.lower() in {".step", ".stp"}:
-            path = Path(wheel.locate_file(entry))
+            path = Path(str(wheel.locate_file(entry)))
             digest = _digest(path)
             names.setdefault(digest, []).append(name)
             if name in MODELS and digest == MODELS[name]:
@@ -91,6 +99,24 @@ def _wheel_files() -> tuple[dict[str, Path], dict[str, list[str]]]:
 
 def _inspect(path: Path) -> dict:
     shape = _read_shape(path)
+    input_parts = Counter(part.ShapeType().name.removeprefix("TopAbs_") for part in _parts(shape))
+    sewn = False
+    sewing_error = None
+    if input_parts and input_parts.keys() <= {"FACE", "SHELL"}:
+        try:
+            shape, _ = read_solid(path)
+            sewn = True
+        except ValueError as exc:
+            sewing_error = str(exc)
+    return {
+        "input_parts": dict(input_parts),
+        "sewn_for_reference": sewn,
+        "sewing_error": sewing_error,
+        **_inspect_shape(shape),
+    }
+
+
+def _inspect_shape(shape: TopoDS_Shape) -> dict:
     solids = index_shapes(shape, TopAbs_SOLID)
     shells = index_shapes(shape, TopAbs_SHELL)
     faces = [TopoDS.Face_s(face) for face in index_shapes(shape, TopAbs_FACE)]
@@ -106,12 +132,14 @@ def _inspect(path: Path) -> dict:
     BRepBndLib.AddOptimal_s(shape, bounds, useTriangulation=False, useShapeTolerance=False)
     box = np.array(bounds.Get()).reshape(2, 3)
     vertices = len(index_shapes(shape, TopAbs_VERTEX))
-    edges = len(index_shapes(shape, TopAbs_EDGE))
+    edges = index_shapes(shape, TopAbs_EDGE)
+    degenerate = sum(BRep_Tool.Degenerated_s(TopoDS.Edge_s(edge)) for edge in edges)
     face_wires = [len(index_shapes(face, TopAbs_WIRE)) for face in faces]
     return {
         "parts": dict(parts),
         "vertices": vertices,
-        "edges": edges,
+        "edges": len(edges),
+        "degenerate_edges": degenerate,
         "wires": len(index_shapes(shape, TopAbs_WIRE)),
         "faces": len(faces),
         "shells": len(shells),
@@ -127,7 +155,9 @@ def _inspect(path: Path) -> dict:
         "bounding_box_mm": box.tolist(),
         "max_extent_mm": float(np.max(box[1] - box[0])),
         # Each trimmed parameter-space face contributes one disk minus its interior holes.
-        "boundary_euler_characteristic": vertices - edges + sum(2 - n for n in face_wires),
+        "boundary_euler_characteristic": vertices
+        - (len(edges) - degenerate)
+        + sum(2 - n for n in face_wires),
         "eligible": bool(
             parts == {"SOLID": 1}
             and len(volumes) == 1
@@ -141,14 +171,19 @@ def _inspect(path: Path) -> dict:
 
 def _cad_probes(face: TopoDS_Face) -> NDArray:
     patch = BRepAdaptor_Surface(face)
-    probes = []
+    probes = [
+        BRep_Tool.Pnt_s(TopoDS.Vertex_s(v)).Coord() for v in index_shapes(face, TopAbs_VERTEX)
+    ]
     for u in np.linspace(patch.FirstUParameter(), patch.LastUParameter(), 9):
         for v in np.linspace(patch.FirstVParameter(), patch.LastVParameter(), 9):
             state = BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-8).State()
             if state in {TopAbs_IN, TopAbs_ON}:
                 probes.append(patch.Value(u, v).Coord())
-    for edge in index_shapes(face, TopAbs_EDGE):
-        curve = BRepAdaptor_Curve(TopoDS.Edge_s(edge))
+    for item in index_shapes(face, TopAbs_EDGE):
+        edge = TopoDS.Edge_s(item)
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        curve = BRepAdaptor_Curve(edge)
         probes.extend(
             curve.Value(t).Coord()
             for t in np.linspace(curve.FirstParameter(), curve.LastParameter(), 9)
@@ -187,8 +222,8 @@ def _face_errors(face: TopoDS_Face, points: NDArray, surface: NDArray) -> dict:
     }
 
 
-def _audit(path: Path, cad: dict, arrays: tuple) -> dict:  # ruff: ignore[too-many-locals] - keep measurements beside their acceptance criteria.
-    points, tets, skin, tags = map(np.asarray, arrays)
+def _audit(path: Path, cad: dict, arrays: tuple[NDArray, ...]) -> dict:  # ruff: ignore[too-many-locals] - keep measurements beside their acceptance criteria.
+    points, tets, skin, tags = arrays
     if (
         points.shape[1:] != (3,)
         or not np.isfinite(points).all()
@@ -260,28 +295,31 @@ def _audit(path: Path, cad: dict, arrays: tuple) -> dict:  # ruff: ignore[too-ma
     }
 
 
-def _worker(model: str, route: str, output: Path) -> None:
-    paths, _ = _wheel_files()
-    path = paths[model]
+def _worker(path: Path, expected_digest: str, route: str, output: Path, divisions: float) -> None:
+    if _digest(path) != expected_digest:
+        msg = "CAD file changed after it was inventoried"
+        raise ValueError(msg)
     cad = _inspect(path)
+    if route == "inventory":
+        output.write_text(json.dumps({"status": "ok", **cad}, allow_nan=False), encoding="utf-8")
+        return
     if not cad["eligible"]:
         msg = "Comparison requires one valid closed solid with no loose geometry"
         raise ValueError(msg)
-    size = cad["max_extent_mm"] / DIVISIONS
-    if route == "meshers":
+    size = cad["max_extent_mm"] / divisions
+    if route in METHODS:
         start = time.perf_counter()
         try:
-            mesh = generate_cad(path, size=size, method="prism")
+            mesh = generate_cad(path, size=size, method=METHODS[route])
         except ValueError as exc:
-            if str(exc) not in UNSUPPORTED_PRISM:
-                raise
+            status = "unsupported" if str(exc) in UNSUPPORTED_PRISM else "rejected"
             output.write_text(
-                json.dumps({"status": "unsupported", "reason": str(exc)}),
+                json.dumps({"status": status, "reason": str(exc)}),
                 encoding="utf-8",
             )
             return
-        if mesh.diagnostics.get("backend") != "cad-prism":
-            msg = "Expected the Meshers prismatic backend"
+        if mesh.diagnostics.get("backend") != f"cad-{METHODS[route]}":
+            msg = "Unexpected Meshers CAD backend"
             raise ValueError(msg)
         arrays = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
     else:
@@ -294,12 +332,22 @@ def _worker(model: str, route: str, output: Path) -> None:
     output.write_text(json.dumps(row, allow_nan=False), encoding="utf-8")
 
 
-def _run(model: str, route: str) -> dict:
+def _run(path: Path, digest: str, route: str, divisions: float) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         result = Path(folder) / "row.json"
         try:
             completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed interpreter and separate arguments.
-                [sys.executable, "-m", "tools.cad_corpus", "_worker", model, route, str(result)],
+                [
+                    sys.executable,
+                    "-m",
+                    "tools.cad_corpus",
+                    "_worker",
+                    str(path),
+                    digest,
+                    route,
+                    str(result),
+                    str(divisions),
+                ],
                 cwd=benchmark.ROOT,
                 env={**os.environ, **benchmark.THREADS},
                 timeout=TIMEOUT_SECONDS,
@@ -316,35 +364,72 @@ def _run(model: str, route: str) -> dict:
             return {
                 "status": "error",
                 "exit_code": completed.returncode,
-                "reason": error.replace(str(Path.home()), "<home>").replace(sys.prefix, "<env>"),
+                "reason": error
+                .replace(str(path), path.name)
+                .replace(sys.prefix, "<env>")
+                .replace(str(Path.home()), "<home>"),
             }
         return json.loads(result.read_text(encoding="utf-8"))
 
 
-def _inventory() -> dict:
-    paths, names = _wheel_files()
-    models = {}
-    for name, digest in MODELS.items():
-        try:
-            geometry = _inspect(paths[name])
-        except (ValueError, RuntimeError, OSError) as exc:
-            geometry = {"eligible": False, "import_error": str(exc).replace(str(paths[name]), name)}
-        models[name] = {"sha256": digest, "wheel_paths": sorted(names[digest]), **geometry}
-    return models
+def _inventory(path: Path, names: dict[str, list[str]]) -> dict:
+    digest = _digest(path)
+    geometry = _run(path, digest, "inventory", DIVISIONS)
+    geometry["inventory_status"] = geometry.pop("status")
+    if geometry["inventory_status"] != "ok":
+        geometry["import_error"] = geometry.pop("reason", "CAD inventory timed out")
+        geometry["eligible"] = False
+    return {"sha256": digest, "wheel_paths": sorted(names.get(digest, [])), **geometry}
 
 
-def main() -> None:
-    """Inventory the whole wheel, then run each selected route in a fresh process."""
-    if sys.argv[1:2] == ["_worker"]:
-        _worker(sys.argv[2], sys.argv[3], Path(sys.argv[4]))
-        return
+def _arguments() -> tuple[argparse.Namespace, dict[str, Path], dict[str, list[str]]]:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", nargs="+", choices=list(MODELS), default=list(MODELS))
-    parser.add_argument("--route", nargs="+", choices=ROUTES, default=ROUTES)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--case", nargs="+", choices=list(MODELS))
+    source.add_argument(
+        "--input",
+        nargs="+",
+        type=Path,
+        help="Local STEP or IGES files, recorded by basename and SHA-256.",
+    )
+    parser.add_argument(
+        "--divisions",
+        type=_positive,
+        default=DIVISIONS,
+        help="Set the target spacing to the longest CAD extent divided by this value.",
+    )
+    parser.add_argument("--route", nargs="+", choices=(*ROUTES[:2], *METHODS), default=ROUTES)
     parser.add_argument("--inventory-only", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    models = _inventory()
+    if args.input:
+        if any(not p.is_file() for p in args.input):
+            parser.error("every --input must be a readable file")
+        paths = {p.name: p.resolve() for p in args.input}
+        if len(paths) != len(args.input):
+            parser.error("--input files must have distinct basenames")
+        names = {}
+    else:
+        paths, names = _wheel_files()
+    return args, paths, names
+
+
+def _compare(path: Path, model: dict, route: str, divisions: float) -> dict:
+    if "import_error" in model:
+        return {"status": "import_error", "reason": model["import_error"]}
+    if not model["eligible"]:
+        return {"status": "outside_single_solid_scope"}
+    return _run(path, model["sha256"], route, divisions)
+
+
+def main() -> None:
+    """Inventory the inputs, then run each selected route in a fresh process."""
+    if sys.argv[1:2] == ["_worker"]:
+        _worker(Path(sys.argv[2]), sys.argv[3], sys.argv[4], Path(sys.argv[5]), float(sys.argv[6]))
+        return
+    args, paths, names = _arguments()
+    selected = args.case or list(paths)
+    models: dict[str, dict] = {}
     config = _configuration()
     config["script_sha256"] = {
         str(path.relative_to(benchmark.ROOT).as_posix()): _digest(path)
@@ -361,12 +446,12 @@ def main() -> None:
         "models": models,
         "runs": rows,
         "requested": {
-            "models": args.case,
+            "models": selected,
             "routes": args.route,
             "inventory_only": args.inventory_only,
             "worker_timeout_seconds": TIMEOUT_SECONDS,
         },
-        "size_divisions_of_max_extent": DIVISIONS,
+        "size_divisions_of_max_extent": args.divisions,
         "relative_volume_limit": RELATIVE_VOLUME_LIMIT,
         "distance_limit_fraction_of_max_extent": RELATIVE_DISTANCE_LIMIT,
     }
@@ -378,28 +463,31 @@ def main() -> None:
 
     args.output.parent.mkdir(exist_ok=True, parents=True)
     save()
-    if args.inventory_only:
-        return
-    cases = [(name, route) for name in args.case for route in args.route]
+    cases = [(name, route) for name in selected for route in args.route if not args.inventory_only]
     progress = contextlib.nullcontext()
     if os.getenv("PUEUE_WORKER_ID"):
-        from pueue_progress import Job  # ruff: ignore[import-outside-top-level] - queue hosts only.
-
-        progress = Job(parts=[f"{name} {route}" for name, route in cases])
+        progress = importlib.import_module("pueue_progress").Job(
+            parts=[
+                *(f"Inventory {name}" for name in paths),
+                *(f"{name} {route}" for name, route in cases),
+            ],
+        )
     with progress as job:
+        for name, path in paths.items():
+            label = f"Inventory {name}"
+            with job.part(label) if job else contextlib.nullcontext() as part:
+                if part:
+                    part.update(0, label, force=True)
+                models[name] = _inventory(path, names)
+            save()
         for name, route in cases:
             label = f"{name} {route}"
             model = models[name]
-            size = model.get("max_extent_mm", 0) / DIVISIONS
+            size = model.get("max_extent_mm", 0) / args.divisions
             with job.part(label) if job else contextlib.nullcontext() as part:
                 if part:
                     part.update(0, label, size_mm=size, force=True)
-                if "import_error" in model:
-                    record = {"status": "import_error", "reason": model["import_error"]}
-                elif not model["eligible"]:
-                    record = {"status": "outside_single_solid_scope"}
-                else:
-                    record = _run(name, route)
+                record = _compare(paths[name], model, route, args.divisions)
             rows.append({"model": name, "route": route, "size_mm": size, **record})
             save()
             if job:

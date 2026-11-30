@@ -13,6 +13,8 @@ import numpy as np
 from . import _meshers
 from .mesh import Mesh
 
+CadMethod = Literal["prism", "annular", "polyhedral", "revolution"]
+
 
 def generate_cad(
     path: str | Path,
@@ -20,7 +22,7 @@ def generate_cad(
     size: float,
     max_tetrahedra: int = 2_000_000,
     chord_tolerance: float | None = None,
-    method: Literal["prism", "annular", "polyhedral", "revolution"] = "prism",
+    method: CadMethod = "prism",
 ) -> Mesh:
     """Generate linear tetrahedra on a single STEP or IGES solid.
 
