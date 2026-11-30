@@ -196,6 +196,7 @@ def _gmsh_arrays(  # ruff: ignore[complex-structure, too-many-arguments] - share
     route: str,
     chord_tolerance: float | None = None,
     *,
+    curvature_segments: int = 0,
     repair: dict | None = None,
 ) -> tuple[NDArray, ...]:
     import numpy as np  # ruff: ignore[import-outside-top-level] - import only in the worker.
@@ -215,7 +216,8 @@ def _gmsh_arrays(  # ruff: ignore[complex-structure, too-many-arguments] - share
         ):
             msg = "HXT is unavailable in this Gmsh build"
             raise RuntimeError(msg)
-        gmsh.option.setNumber("Mesh.MeshSizeMin", size)
+        gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", curvature_segments)
+        gmsh.option.setNumber("Mesh.MeshSizeMin", 0 if curvature_segments else size)
         gmsh.option.setNumber("Mesh.MeshSizeMax", size)
         gmsh.model.occ.importShapes(str(path))
         repaired_tags = _sew_frustum(gmsh, repair) if repair is not None else None

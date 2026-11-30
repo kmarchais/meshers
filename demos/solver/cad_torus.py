@@ -5,7 +5,6 @@
 import argparse
 import json
 import multiprocessing
-import tempfile
 import time
 from pathlib import Path
 
@@ -17,7 +16,6 @@ from convergence import ElementQuadrature, _solve_dirichlet
 from meshers._cad_import import read_solid
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
-from OCP.IGESControl import IGESControl_Writer
 from pueue_progress import Job
 
 from tools.cad_benchmark import _configuration, _digest, _gmsh_arrays
@@ -68,16 +66,18 @@ def seam_checks(points, skin):
     return checks
 
 
-def evaluate(path, route, divisions):
+def evaluate(path, route, divisions, chord, curvature):
     cad = _inspect(path)
     ref = reference(path)
     size = 2.4 / divisions
     start = time.perf_counter()
     if route == "meshers-revolution":
-        generated = meshers.generate_cad(path, size=size, method="revolution")
+        generated = meshers.generate_cad(
+            path, size=size, method="revolution", chord_tolerance=chord
+        )
         arrays = generated.points, generated.tetrahedra, generated.surface, generated.boundary_tags
     else:
-        arrays = _gmsh_arrays(gmsh, path, size, route)
+        arrays = _gmsh_arrays(gmsh, path, size, route, curvature_segments=curvature)
     generation = time.perf_counter() - start
     audit = _audit(path, cad, arrays)
     seams = seam_checks(arrays[0], arrays[2])
@@ -122,6 +122,7 @@ def evaluate(path, route, divisions):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--curvature", action="store_true")
     args = parser.parse_args()
     step = _wheel_files()[0][CASE]
     if _digest(step) != MODELS[CASE]:
@@ -134,44 +135,64 @@ def main():
         "tools/cad_corpus.py",
     ):
         result["configuration"]["script_sha256"][source] = _digest(ROOT / source)
-    with tempfile.TemporaryDirectory() as folder:
-        iges = Path(folder) / "torus.iges"
-        writer = IGESControl_Writer("MM", 1)
-        if not writer.AddShape(read_solid(step)[0]) or not writer.Write(str(iges)):
-            raise ValueError("IGES B-rep export failed")
-        cases = []
-        for fmt, path in (("STEP", step), ("IGES", iges)):
-            result["inputs"][fmt] = dict(sha256=_digest(path), cad=_inspect(path))
-            for route, divisions in (
-                ("meshers-revolution", 12),
-                ("meshers-revolution", 16),
-                ("gmsh-delaunay", 32),
-                ("gmsh-delaunay", 48),
-            ):
-                cases.append((fmt, path, route, divisions))
-        labels = [f"{fmt} {route} {d}" for fmt, _, route, d in cases]
-        with Job(parts=labels) as job:
-            for (fmt, path, route, d), label in zip(cases, labels, strict=True):
-                with job.part(label) as part:
-                    part.update(0, "Generate, audit torus and solve", divisions=d, force=True)
-                    start = time.perf_counter()
-                    with multiprocessing.get_context("spawn").Pool(1) as pool:
+    iges = ROOT / "benchmarks/cad/corpus/torus.iges"
+    if _digest(iges) != "9f0a63ae06ee4a558b5d0bf558798d72f39764bc9ff4b06ed30d85b94e1333f2":
+        raise ValueError("Unexpected IGES digest")
+    if args.curvature:
+        settings = [
+            ("meshers-revolution", d, chord, 0)
+            for d, chord in ((8, 0.002), (10, 0.0015), (12, 0.0015), (12, 0.001))
+        ] + [
+            (route, 10, None, n)
+            for route in ("gmsh-delaunay", "gmsh-hxt")
+            for n in (20, 22, 24, 26)
+        ]
+    else:
+        settings = [
+            (route, d, None, 0)
+            for route, sizes in (("meshers-revolution", (12, 16)), ("gmsh-delaunay", (32, 48)))
+            for d in sizes
+        ]
+    cases = []
+    for fmt, path in (("STEP", step), ("IGES", iges)):
+        result["inputs"][fmt] = dict(sha256=_digest(path), cad=_inspect(path))
+        for repeat in range(1, 4 if args.curvature else 2):
+            for route, d, chord, curvature in settings:
+                label = f"{fmt} {route} d={d} chord={chord} curvature={curvature} #{repeat}"
+                cases.append((label, fmt, path, route, d, chord, curvature, repeat))
+    with Job(parts=[case[0] for case in cases]) as job:
+        for label, fmt, path, route, d, chord, curvature, repeat in cases:
+            with job.part(label) as part:
+                part.update(0, "Spawn worker", divisions=d, force=True)
+                start = time.perf_counter()
+                with multiprocessing.get_context("spawn").Pool(1) as pool:
+                    for phase in ("cold", "warm") if args.curvature else ("cold",):
                         try:
-                            row = pool.apply_async(evaluate, (path, route, d)).get(240)
+                            row = pool.apply_async(
+                                evaluate, (path, route, d, chord, curvature)
+                            ).get(240)
                         except Exception as exc:
                             row = dict(status="failed", reason=f"{type(exc).__name__}: {exc}")
-                    result["runs"].append(
-                        dict(
-                            format=fmt,
-                            route=route,
-                            divisions=d,
-                            size_mm=2.4 / d,
-                            wall_seconds=time.perf_counter() - start,
-                            **row,
+                        result["runs"].append(
+                            dict(
+                                format=fmt,
+                                route=route,
+                                divisions=d,
+                                size_mm=2.4 / d,
+                                chord_tolerance_mm=chord,
+                                curvature_segments=curvature,
+                                repeat=repeat,
+                                phase=phase,
+                                wall_seconds=time.perf_counter() - start,
+                                **row,
+                            )
                         )
-                    )
-                    args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
-                    job.result(label, accepted=int(row["status"] == "accepted"))
+                        args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+                        if row["status"] == "failed":
+                            break
+                        part.update(0.5, "Repeat in worker", divisions=d)
+                        start = time.perf_counter()
+                job.result(label, accepted=int(row["status"] == "accepted"))
 
 
 if __name__ == "__main__":
