@@ -88,7 +88,8 @@ def solve(  # ruff: ignore[too-many-locals, too-many-arguments] - keep timed sta
         mesh = meshers.Mesh((points - [10, -18, 120]) / LENGTH_MM, tets, surface, tags, (), {})
     else:
         require(
-            np.array_equal(np.unique(tags), [1, 2, 3, 4]), "Expected four original CAD face tags"
+            np.array_equal(np.unique(tags), [1, 2, 3, 4]),
+            "Expected four original CAD face tags",
         )
         patches = [surface[tags == tag] for tag in range(1, 5)]
         # Check physical planes because the tilted face carries nonzero displacement.

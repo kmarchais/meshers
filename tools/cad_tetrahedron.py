@@ -243,7 +243,10 @@ def main() -> None:
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--format", nargs="+", choices=("step", "iges", "frustum-step"), default=["step", "iges"]
+        "--format",
+        nargs="+",
+        choices=("step", "iges", "frustum-step"),
+        default=["step", "iges"],
     )
     parser.add_argument("--route", nargs="+", choices=(*ROUTES, "mapped"), default=ROUTES)
     parser.add_argument("--divisions", nargs="+", type=int, choices=DIVISIONS, default=DIVISIONS)
