@@ -1,0 +1,54 @@
+# CAD meshing benchmark
+
+The three routes read the same STEP or IGES file and return linear tetrahedra with a triangle tag for each CAD face. Gmsh 4.15.2 uses its Open CASCADE reader and either Delaunay or HXT for the volume mesh. Meshers uses `generate_cad(path, size=h)`. Each worker verifies the input against the [pinned SHA-256 digests](fixtures/SHA256SUMS).
+
+| Solid | Geometry in mm | Exact volume in mm³ |
+| --- | --- | ---: |
+| Box | 12 × 8 × 4, minimum corner at the origin | 384 |
+| Tube | Radii 3 and 5, height 4, axis along z through the origin | 64π |
+| Offset plate (holdout) | Same box with a through-bore of radius 1.5 centred at (4, 3) | 384 − 9π |
+
+The [fixture generator](fixtures/generate.py) uses `cadquery-ocp-novtk==7.9.3.1.1` to write STEP AP214 and IGES manifold solid B-rep (entity 186). Each file contains one solid with millimetre units. All six imported face maps have been checked against the analytic face names in [metrics.py](metrics.py).
+
+## Replay
+
+From the repository root, use a Python environment with this branch's Meshers CAD extra, Gmsh 4.15.2, NumPy, SciPy and VTK. Windows workers also use psutil. On Linux, the Gmsh wheel needs the GLU runtime. The dated snapshot records the package versions and hashes of the installed Meshers implementation.
+
+```sh
+python -m tools.cad_benchmark --size 2 --output cad-smoke.json
+```
+
+For a geometry-error comparison, run several sizes and repeats in the shared compute queue. The command below uses three fresh processes per setting. The driver reverses the order of the routes on alternate repeats and checkpoints the output after each worker. The queue host must make `pueue_progress` importable.
+
+```sh
+qrun -l "Compare STEP and IGES at three mesh sizes" --progress report --check-start \
+  python -m tools.cad_benchmark --size 2 1 0.5 --repeats 3 --output cad-comparison.json
+```
+
+Use `--case`, `--format` and `--route` to select runs. The default worker budget is 300 seconds including the audit. Missing HXT support, meshing errors, invalid meshes and timeouts stay in the results. The snapshot field `complete` means every requested run has a record.
+
+## Measurements
+
+- The fixed-size table compares the same requested spacing. Each mesher chooses its connectivity and node count. Gmsh uses Frontal-Delaunay on the surface, fixes minimum and maximum size to the request, enables its default tetrahedron optimization, disables Netgen optimization and uses seed 1. Both routes run with one numerical thread.
+- Each worker returns arrays of nodes, Tet4 cells, Tri3 boundary facets and their original 1-based face tags. The clock for `import_to_array_seconds` starts with the CAD libraries loaded and includes file reading, meshing and array extraction. Gmsh initialization and finalization are inside the interval. `backend_load_to_array_seconds` also includes the first Python and native backend imports. Peak process memory includes imports and stops before the audit. It uses peak RSS on Unix and peak working set on Windows.
+- The audit checks every signed tetrahedron volume, interior face incidence and orientation, boundary connectivity and winding, boundary edge incidence, Euler characteristic and face-connected solid volume. It checks for coincident or unused nodes. The shape distributions include MMG quality and minimum and maximum dihedral angles per tetrahedron. A regular tetrahedron has MMG quality 1.
+- The forward distance uses all vertices, edge midpoints and centroids of each triangle against its trimmed analytic CAD face. The reverse distance uses VTK closest points on triangles with the corresponding tag. Each flat rectangle has a 17 × 17 probe grid. Cylinders and annular caps use 128 azimuths and 17 axial or radial samples. Plate caps omit grid points in the bore and add 128 points on the rim. Both directions are sampled. Per-face areas, counts and a vertex-distance check on the labels help identify missing or swapped faces.
+- The fixed-geometry-error table takes the fastest median among the tested sizes where every requested repeat passes topology and face-label checks, the sampled two-sided distance limit (default 0.1 mm), and the relative signed-volume error limit (default 1%). A null result means no tested setting qualified. The raw rows retain time, mesh quality and degrees of geometric error for each run. These tolerances measure geometry. A solver study needs its own load, boundary conditions and solution-error target.
+
+## Coarse smoke results, 2026-11-30
+
+All 18 runs passed the orientation, topology and face-label checks at a requested spacing of 2 mm. The table gives STEP results. IGES matched the counts and the displayed geometric errors for each route. Each timing in the [Ryzen 7 7730U smoke snapshot](2026-11-30/linux-ryzen-7-7730u-smoke.json) comes from one process per setting.
+
+| Solid | Route | Tetrahedra | Minimum MMG quality | Two-sided distance (mm) | Volume error (%) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Box | Gmsh Delaunay | 335 | 0.318 | 0 | 0 |
+| Box | Gmsh HXT | 328 | 0.348 | 0 | 0 |
+| Box | Meshers | 468 | 0.382 | 0 | 0 |
+| Tube | Gmsh Delaunay | 231 | 0.299 | 0.1480 | 0.110 |
+| Tube | Gmsh HXT | 230 | 0.365 | 0.1480 | 0.110 |
+| Tube | Meshers | 576 | 0.324 | 0.0428 | 1.138 |
+| Offset plate | Gmsh Delaunay | 444 | 0.284 | 0.1605 | 0.728 |
+| Offset plate | Gmsh HXT | 426 | 0.238 | 0.1605 | 0.728 |
+| Offset plate | Meshers | 1164 | 0.084 | 0.0128 | 0.090 |
+
+At this spacing the tube misses one target on each route. Meshers misses the volume target. Both Gmsh routes miss the distance target. On the offset plate Meshers meets both geometry targets and has the lowest minimum cell quality of the three routes.

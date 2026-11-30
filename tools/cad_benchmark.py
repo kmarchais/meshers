@@ -1,0 +1,423 @@
+# Copyright (c) 2026 Kevin Marchais
+
+"""Compare CAD-to-Tet4 routes on the same serialized STEP and IGES geometry."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import datetime as dt
+import hashlib
+import importlib
+import importlib.metadata
+import itertools
+import json
+import math
+import os
+import platform
+import statistics
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - isolate each native mesher.
+import sys
+import tempfile
+import time
+from importlib.util import find_spec
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+if __package__:
+    from .benchmark_hardware import hardware_snapshot
+    from .commands import run_command
+else:
+    from benchmark_hardware import hardware_snapshot
+    from commands import run_command
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+    from numpy.typing import NDArray
+
+ROOT = Path(__file__).resolve().parents[1]
+CAD = ROOT / "benchmarks" / "cad"
+FIXTURES = CAD / "fixtures"
+GMSH_VERSION = "4.15.2"
+ROUTES = ("gmsh-delaunay", "gmsh-hxt", "meshers")
+CASES = ("box", "tube", "plate")
+THREADS = dict.fromkeys(
+    (
+        "OMP_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "RAYON_NUM_THREADS",
+        "VTK_SMP_MAX_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+    ),
+    "1",
+)
+OPTIONS = {
+    "General.Terminal": 0,
+    "General.NumThreads": 1,
+    "Mesh.RandomSeed": 1,
+    "Mesh.Algorithm": 6,
+    "Mesh.ElementOrder": 1,
+    "Mesh.Optimize": 1,
+    "Mesh.OptimizeNetgen": 0,
+    "Mesh.MeshSizeFromCurvature": 0,
+    "Mesh.MeshSizeFromPoints": 1,
+    "Mesh.MeshSizeExtendFromBoundary": 1,
+    "Geometry.OCCSewFaces": 0,
+}
+
+
+def _digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _hashes() -> dict[str, str]:
+    return {
+        name: digest
+        for line in (FIXTURES / "SHA256SUMS").read_text().splitlines()
+        for digest, name in [line.split()]
+    }
+
+
+def _gmsh_arrays(gmsh: ModuleType, path: Path, size: float, route: str) -> tuple[NDArray, ...]:
+    import numpy as np  # ruff: ignore[import-outside-top-level] - import only in the worker.
+
+    gmsh.initialize(readConfigFiles=False)
+    try:
+        version = gmsh.option.getString("General.Version")
+        if version != GMSH_VERSION:
+            msg = f"Expected libgmsh {GMSH_VERSION}, found {version}"
+            raise ValueError(msg)
+        for option, value in OPTIONS.items():
+            gmsh.option.setNumber(option, value)
+        gmsh.option.setNumber("Mesh.Algorithm3D", 10 if route == "gmsh-hxt" else 1)
+        if (
+            route == "gmsh-hxt"
+            and "Hxt" not in gmsh.option.getString("General.BuildOptions").split()
+        ):
+            msg = "HXT is unavailable in this Gmsh build"
+            raise RuntimeError(msg)
+        gmsh.option.setNumber("Mesh.MeshSizeMin", size)
+        gmsh.option.setNumber("Mesh.MeshSizeMax", size)
+        gmsh.model.occ.importShapes(str(path))
+        gmsh.model.occ.synchronize()
+        if len(gmsh.model.getEntities(3)) != 1:
+            msg = "Expected one imported CAD volume"
+            raise ValueError(msg)
+        gmsh.model.mesh.generate(3)
+        node_ids, coordinates, _ = gmsh.model.mesh.getNodes()
+        # Node tags need not be consecutive or arrive in sorted order.
+        order = np.argsort(node_ids)
+        ordered_ids = node_ids[order]
+
+        def indices(dim: int, entity: int, kind: int, width: int) -> NDArray:
+            types, _, nodes = gmsh.model.mesh.getElements(dim, entity)
+            if list(types) != [kind]:
+                msg = f"Expected Gmsh element type {kind}, got {list(types)}"
+                raise ValueError(msg)
+            local = np.searchsorted(ordered_ids, nodes[0])
+            if not np.array_equal(ordered_ids[local], nodes[0]):
+                msg = "Gmsh element references an unknown node"
+                raise ValueError(msg)
+            return local.reshape(-1, width)
+
+        tets = indices(3, -1, 4, 4)
+        boundary, tags = [], []
+        for _, tag in gmsh.model.getEntities(2):
+            triangles = indices(2, tag, 2, 3)
+            boundary.append(triangles)
+            tags.append(np.full(len(triangles), tag, dtype=np.int64))
+        return coordinates.reshape(-1, 3)[order], tets, np.vstack(boundary), np.concatenate(tags)
+    finally:
+        gmsh.finalize()
+
+
+def _worker(route: str, filename: str, size: float, output: Path) -> None:
+    path = (FIXTURES / filename).relative_to(ROOT)
+    actual_hash = _digest(path)
+    if actual_hash != _hashes()[filename]:
+        msg = f"Fixture SHA-256 mismatch for {filename}"
+        raise ValueError(msg)
+    memory = importlib.import_module("psutil" if sys.platform == "win32" else "resource")
+    cold_start = time.perf_counter()
+    if route == "meshers":
+        generate = importlib.import_module("meshers").generate_cad
+        importlib.import_module("OCP")
+        started = time.perf_counter()
+        mesh = generate(path, size=size)
+        arrays = (mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
+    else:
+        gmsh = importlib.import_module("gmsh")
+
+        if gmsh.__version__ != GMSH_VERSION:
+            msg = f"Expected Gmsh {GMSH_VERSION}, found {gmsh.__version__}"
+            raise ValueError(msg)
+        started = time.perf_counter()
+        arrays = _gmsh_arrays(gmsh, path, size, route)
+    finished = time.perf_counter()
+    elapsed = finished - started
+    peak = (
+        memory.Process().memory_info().peak_wset
+        if sys.platform == "win32"
+        else memory.getrusage(memory.RUSAGE_SELF).ru_maxrss
+        * (1 if sys.platform == "darwin" else 1024)
+    )
+    row = {
+        "import_to_array_seconds": elapsed,
+        "backend_load_to_array_seconds": finished - cold_start,
+        "peak_process_bytes": peak,
+    }
+    # A native exception during a subsequent audit still leaves the measured time and peak.
+    output.write_text(json.dumps(row), encoding="utf-8")
+    metrics = importlib.import_module("benchmarks.cad.metrics").measure(path.stem, *arrays)
+    row.update(status="ok" if metrics["valid"] else "invalid_mesh", metrics=metrics)
+    output.write_text(json.dumps(row, allow_nan=False), encoding="utf-8")
+
+
+def _version(name: str) -> str | None:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def _configuration() -> dict:
+    git_head = None
+    if (ROOT / ".git").exists():
+        git_head = run_command(
+            "git",
+            "rev-parse",
+            "HEAD",
+            cwd=ROOT,
+            stdout_encoding="utf-8",
+        ).stdout.strip()
+
+    code_hashes = {
+        str(path.relative_to(ROOT).as_posix()): _digest(path)
+        for path in (Path(__file__).resolve(), CAD / "metrics.py", FIXTURES / "SHA256SUMS")
+    }
+    # Identify the installed implementation even for an editable, uncommitted build.
+    spec = find_spec("meshers")
+    installed = {}
+    if spec and spec.origin:
+        package = Path(spec.origin).parent
+        for pattern in ("*.py", "*.so", "*.pyd"):
+            for path in sorted(package.glob(pattern)):
+                installed[path.name] = _digest(path)
+    return {
+        "utc": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "hardware": hardware_snapshot(),
+        "python": platform.python_version(),
+        "versions": {
+            name: _version(name)
+            for name in (
+                "gmsh",
+                "cadquery-ocp-novtk",
+                "numpy",
+                "scipy",
+                "vtk",
+                "meshers",
+            )
+        },
+        "git_head": git_head,
+        "script_sha256": code_hashes,
+        "installed_meshers_sha256": installed,
+        "thread_environment": THREADS,
+        "gmsh_options": OPTIONS,
+        "gmsh_algorithm_3d": {"gmsh-delaunay": 1, "gmsh-hxt": 10},
+    }
+
+
+def _run(route: str, filename: str, size: float, timeout: float) -> dict:
+    with tempfile.TemporaryDirectory() as folder:
+        result = Path(folder) / "sample.json"
+        command = [
+            sys.executable,
+            "-m",
+            "tools.cad_benchmark",
+            "_worker",
+            route,
+            filename,
+            str(size),
+            str(result),
+        ]
+        start = time.perf_counter()
+        try:
+            completed = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed interpreter, separate arguments.
+                command,
+                cwd=ROOT,
+                env={**os.environ, **THREADS},
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return {"status": "timeout", "timeout_seconds": timeout}
+        record = json.loads(result.read_text(encoding="utf-8")) if result.exists() else {}
+        if completed.returncode or "status" not in record:
+            error = completed.stderr.strip().splitlines()
+            record.update(
+                status="error",
+                exit_code=completed.returncode,
+                error=error[-1].replace(str(ROOT), "<repo>").replace(str(Path.home()), "<home>")
+                if error
+                else "Worker exited before writing a complete result",
+            )
+        record["worker_wall_seconds"] = time.perf_counter() - start
+        return record
+
+
+def _summary(
+    rows: list[dict],
+    distance: float,
+    volume: float,
+    repeats: int,
+) -> tuple[list[dict], list[dict]]:
+    fixed_size = []
+    fastest = {}
+    keys = ("fixture", "route", "size_mm")
+    for group, samples in itertools.groupby(
+        sorted(rows, key=lambda x: tuple(x[k] for k in keys)),
+        key=lambda x: tuple(x[k] for k in keys),
+    ):
+        runs = list(samples)
+        good = [row for row in runs if row["status"] == "ok"]
+        eligible = len(good) == len(runs) == repeats and all(
+            row["metrics"]["two_sided_max_mm"] <= distance
+            and row["metrics"]["relative_volume_error"] <= volume
+            for row in good
+        )
+        item = {
+            **dict(zip(keys, group, strict=True)),
+            "runs": len(runs),
+            "valid_runs": len(good),
+            "meets_geometry_target_every_repeat": eligible,
+        }
+        key = group[:2]
+        fastest.setdefault(key, None)
+        if good:
+            item.update(
+                median_import_to_array_seconds=statistics.median(
+                    r["import_to_array_seconds"] for r in good
+                ),
+                median_peak_process_bytes=statistics.median(r["peak_process_bytes"] for r in good),
+                median_nodes=statistics.median(r["metrics"]["nodes"] for r in good),
+                median_tetrahedra=statistics.median(r["metrics"]["tetrahedra"] for r in good),
+                worst_min_mmg_quality=min(r["metrics"]["mmg_quality"]["min"] for r in good),
+                worst_p05_mmg_quality=min(r["metrics"]["mmg_quality"]["p05"] for r in good),
+                worst_two_sided_mm=max(r["metrics"]["two_sided_max_mm"] for r in good),
+                worst_relative_volume_error=max(
+                    r["metrics"]["relative_volume_error"] for r in good
+                ),
+            )
+        fixed_size.append(item)
+        if eligible and (
+            fastest[key] is None
+            or item["median_import_to_array_seconds"]
+            < fastest[key]["median_import_to_array_seconds"]
+        ):
+            fastest[key] = item
+    return fixed_size, [
+        {"fixture": file, "route": route, "fastest_qualifying_tested_setting": item}
+        for (file, route), item in fastest.items()
+    ]
+
+
+def _positive(value: str) -> float:
+    x = float(value)
+    if not math.isfinite(x) or x <= 0:
+        msg = "expected a finite positive value"
+        raise argparse.ArgumentTypeError(msg)
+    return x
+
+
+def main() -> None:
+    """Run fresh worker processes and retain each result in the configuration snapshot."""
+    if sys.argv[1:2] == ["_worker"]:
+        route, filename, size, output = sys.argv[2:]
+        _worker(route, filename, float(size), Path(output))
+        return
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", nargs="+", choices=CASES, default=list(CASES))
+    parser.add_argument("--format", nargs="+", choices=("step", "iges"), default=["step", "iges"])
+    parser.add_argument("--route", nargs="+", choices=ROUTES, default=list(ROUTES))
+    parser.add_argument("--size", nargs="+", type=_positive, default=[2.0], metavar="MM")
+    parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--distance-mm", type=_positive, default=0.1)
+    parser.add_argument("--relative-volume-error", type=_positive, default=0.01)
+    parser.add_argument("--timeout-seconds", type=_positive, default=300.0)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if args.repeats < 1:
+        parser.error("--repeats must be at least one")
+    hashes = _hashes()
+    runs = [
+        (f"{case}.{ext}", route, size, rep + 1)
+        for rep in range(args.repeats)
+        for case, ext, size in itertools.product(args.case, args.format, args.size)
+        for route in (args.route if rep % 2 == 0 else reversed(args.route))
+    ]
+    rows = []
+    snapshot = {
+        "configuration": _configuration(),
+        "fixtures_sha256": hashes,
+        "holdout": "plate",
+        "target": {
+            "distance_mm": args.distance_mm,
+            "relative_volume_error": args.relative_volume_error,
+        },
+        "requested": {
+            "cases": args.case,
+            "formats": args.format,
+            "routes": args.route,
+            "sizes_mm": args.size,
+            "repeats": args.repeats,
+            "worker_timeout_seconds": args.timeout_seconds,
+        },
+        "runs": rows,
+    }
+    progress = contextlib.nullcontext()
+    if os.getenv("PUEUE_WORKER_ID"):
+        from pueue_progress import Job  # ruff: ignore[import-outside-top-level] - queue hosts only.
+
+        progress = Job()
+
+    args.output.parent.mkdir(exist_ok=True, parents=True)
+    with progress as job:
+        for i, (filename, route, size, repeat) in enumerate(runs):
+            label = f"{filename} {route} {size:g} mm repeat {repeat}"
+            if job:
+                job.update(i / len(runs), label, completed=i, total=len(runs), force=True)
+            data = _run(route, filename, size, args.timeout_seconds)
+            rows.append({
+                "fixture": filename,
+                "fixture_sha256": hashes[filename],
+                "route": route,
+                "size_mm": size,
+                "repeat": repeat,
+                **data,
+            })
+            if job:
+                job.result(
+                    label,
+                    measured=int(data["status"] == "ok"),
+                    seconds=data.get("import_to_array_seconds", 0),
+                )
+            snapshot["complete"] = len(rows) == len(runs)
+            snapshot["fixed_size"], snapshot["fixed_geometry_error"] = _summary(
+                rows,
+                args.distance_mm,
+                args.relative_volume_error,
+                args.repeats,
+            )
+            tmp = args.output.with_suffix(args.output.suffix + ".tmp")
+            tmp.write_text(json.dumps(snapshot, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+            tmp.replace(args.output)
+
+
+if __name__ == "__main__":
+    main()
