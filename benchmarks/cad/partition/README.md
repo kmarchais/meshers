@@ -1,0 +1,65 @@
+# Tetrahedral fans for partitioned STEP solids
+
+This experiment targets the 21 trimmed B-spline faces of the Gmsh tutorial component. The [corpus study](../corpus/README.md) records the source hash, the prism rejection and two Gmsh volume meshes on the same STEP file. The second input is the pinned STEP tube with a 3 mm inner radius, a 5 mm outer radius and a 4 mm height.
+
+## How the mesh is built
+
+Open CASCADE cuts the original solid with axis-aligned planes. All pieces share one triangulation of each cut face. Each external triangle inherits the one-based source face index from OCC's split history. Vertices match across faces by OCC vertex ID or by position in the same OCC edge polygon. A coordinate check detects discrepancies before assembly.
+
+For each piece, a four-variable linear program finds the point with the greatest minimum inward distance to the planes of its oriented triangles. The piece must have a positive distance to every plane. Meshers' Rust research driver joins that point to each triangle and checks the signed tetrahedron determinants. Around each anchor, every shell edge must have two opposite uses, and the sum of the oriented solid angles must be 4π. The driver rejects pieces without a visibility kernel. The experiment also checks each piece against its partition planes.
+
+The ordinary scalar implicit cutter represents the entire wall with one field. That field has no way to identify a triangle spanning two trimmed faces. Partitioning keeps each triangle attached to its source face before generating tetrahedra.
+
+## What qualifies
+
+The [corpus audit](../../../tools/cad_corpus.py) rereads the original STEP file to measure both sampled distances separately on each trimmed face. Its topology and orientation checks apply to the final tetrahedra. The acceptance limits are 1% relative volume error and a maximum sampled boundary distance of 1% of the longest CAD extent.
+
+The experiment compares the pairs of face tags meeting along boundary edges to OCC's edge-to-face adjacency. It also measures the shortest distance between the surface triangles and the entire line through the centre of the hole. OCC computes the reference distance between the solid and a segment extending past both ends. The tutorial uses the Y axis, and the tube uses the Z axis. For the tube, the [analytic fixture checks](../metrics.py) also test each triangle's tag and both boundary distances against the exact annulus.
+
+## Replay
+
+Install the repository development environment, the Meshers CAD extra and the pinned Gmsh 4.15.2 wheel used by the corpus. Gmsh supplies the STEP bytes. OCC generates the surface fragments and the Rust example generates the volume cells. From the repository root, build the private example and run the benchmark in the shared compute queue.
+
+```sh
+cargo build --locked --release --example cad_partition_fan
+qrun -l "Audit partitioned STEP volumes" --progress report --interrupt restart --check-start -- \
+  python -m tools.cad_partition --output partition.json --mesh-dir partition-meshes
+```
+
+If Cargo uses a custom target directory, set `CAD_PARTITION_FAN` to the compiled executable. On queue hosts, make the Workbench `pueue_progress` module available to Python. Each accepted mesh archive contains float64 `points` in millimetres, zero-based `tetrahedra` and `surface` connectivity, and one integer `boundary_tags` value per surface triangle. Each worker has a 120-second limit. Linux reports the peak resident memory of the Python worker and its children separately.
+
+## Results on the Ryzen 7 7730U
+
+The 3 × 3 × 3 grid cut the tutorial component into 24 occupied cells. The resulting mesh has 788 nodes, 1,968 Tet4 cells and 1,528 exterior triangles. All 21 tags and all 44 distinct CAD face adjacencies survived. Each half of the long bore wall, faces 17 and 18, has 136 triangles. The full-axis clearance is 9.6100 mm in the mesh and 9.6469 mm in OCC. The signed volume is 18,408.53 mm³ against 18,384.50 mm³ in OCC. The mesh has one component and Euler characteristic zero. The [snapshot](2026-11-30.json) includes the sample counts, errors per face, hardware, software versions and source hashes.
+
+| Tutorial route | Tet4 | Maximum sampled two-sided error (mm) | Volume error | MMG quality, minimum / median | STEP to arrays (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Meshers partition, 3 divisions per axis | 1,968 | 0.03861 | 0.131% | 0.00293 / 0.145 | 0.500 |
+| Gmsh Delaunay, 3.0792 mm requested | 4,100 | 0.14138 | 0.519% | 0.133 / 0.721 | 0.211 |
+| Gmsh HXT, 3.0792 mm requested | 3,818 | 0.14138 | 0.519% | 0.133 / 0.688 | 0.166 |
+
+The native run took 0.603 s including the initial STEP eligibility and bounding-box inspection. Once generation started, the timer included the second import, all partition and meshing work, and the JSON transfer to the Rust example. The full generation, geometry audit and archive write took 3.49 s after input inspection. The auditing worker reached 438 MiB peak RSS.
+
+The Gmsh observations come from the [pinned corpus snapshot](../corpus/2026-11-30-smoke.json). Each route passes the same geometry thresholds at its own discretization. In the fan mesh many small exterior triangles share a distant interior anchor. The bottom 5% of its tetrahedra have MMG quality at or below 0.0371.
+
+On the analytic tube, grids with two, three and four divisions per axis passed every geometry check. The four-division mesh has 2,048 tetrahedra and zero mislabelled triangles. Its maximum analytic boundary error is 0.00804 mm and its signed volume error is 0.0935%.
+
+### Tube pressure check
+
+The [tube solver](../../../demos/solver/cad_tube.py) reads the four boundary tags and applies 1 MPa on the bore. Both ends slide in their planes, the outer wall is traction-free and three in-plane constraints remove rigid motion. The Tet4 formulation uses linear isotropic elasticity with Young's modulus 1,000 MPa and Poisson’s ratio 0.25. The Lamé plane-strain solution predicts a 0.521308 mm³ bore volume increase. All three conjugate-gradient solves converged. All missed the 1% bore-expansion target.
+
+| Divisions per axis | Free displacement DOFs | Assembly (ms) | Solve (ms) | Expansion error |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 665 | 6.7 | 12.9 | 20.23% |
+| 3 | 1,069 | 11.8 | 15.9 | 15.12% |
+| 4 | 1,593 | 18.1 | 17.6 | 10.91% |
+
+The snapshot records geometry acceptance in `status` and pressure acceptance in `tube_pressure.accepted`. These single runs cover the Mini CPU only. The tutorial component still needs a load case and a reference solution before its mesh can be assessed for FEA.
+
+### Rejected partitions
+
+A single fan cannot fill either hollow solid. The best minimum altitude for an anchor was −9.6340 mm on the tutorial and −2.9903 mm on the tube. The tutorial's two- and four-division grids also failed the partition-plane check. In the first rejected cell, a tessellation node extended past the Z bound by 0.00000602 mm and 0.0000646 mm, respectively. Both exceed the 0.000001 mm allowance. The experiment keeps these failures because a fan extending into a neighbouring cell can overlap it.
+
+An earlier pilot used infinite cutting planes. At three divisions on the tutorial, OCC produced eight pieces. Coning those shells produced 40 tetrahedral faces with more than two incident cells and 54.3% excess volume. At four divisions, OCC lost the history for source face 2. None of the four pilot settings produced a usable tube. Bounded tools and the cell-containment check caught these failure modes. The archived results above use rectangular cutting tools that extend one bounding-box diagonal on either side of the solid centre in each plane.
+
+The experiment accepts these two pinned, single-shell STEP files. Each occupied cell must contain one solid with a visibility kernel. The method has no edge-length or shape-quality target. It runs before any adaptation and exposes its arrays through the research driver.
