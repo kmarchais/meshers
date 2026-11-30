@@ -5,6 +5,7 @@
 import math
 from collections import Counter
 from importlib import import_module
+from pathlib import Path
 
 import meshers
 import numpy as np
@@ -182,8 +183,18 @@ def test_rejects_unaffordable_sampling_before_allocating(tmp_path):
         read_profile(path, 1e-320, 1000)
 
 
-@pytest.mark.parametrize("eccentric", [False, True])
-def test_annulus_keeps_rotated_offset_seams(tmp_path, eccentric):
+def test_round_tripped_nurbs_tube(tmp_path):
+    tube = Path(__file__).resolve().parents[3] / "benchmarks/cad/fixtures/tube.step"
+    solid, _ = import_module("meshers._cad_import").read_solid(tube)
+    path = tmp_path / "nurbs.step"
+    _write(builders.BRepBuilderAPI_NurbsConvert(solid, Copy=True).Shape(), path)
+    mesh = meshers.generate_cad(path, size=0.8, method="annular")
+    assert set(mesh.boundary_tags) == {1, 2, 3, 4}
+    assert mesh.diagnostics["volume"] == pytest.approx(64 * math.pi, rel=0.005)
+
+
+@pytest.mark.parametrize("offset_mm", [0.0, 1e-6, 0.18])
+def test_annulus_keeps_rotated_offset_seams(tmp_path, offset_mm):
     import meshers  # ruff: ignore[import-outside-top-level] - exercise the complete adapter here.
 
     center = gp.gp_Pnt(-19, 27, -16)
@@ -194,13 +205,13 @@ def test_annulus_keeps_rotated_offset_seams(tmp_path, eccentric):
         direction,
         outer_axis.XDirection().Rotated(gp.gp_Ax1(center, direction), 0.717),
     )
-    if eccentric:
-        inner_axis.Translate(gp.gp_Vec(outer_axis.XDirection()) * 0.18)
+    if offset_mm:
+        inner_axis.Translate(gp.gp_Vec(outer_axis.XDirection()) * offset_mm)
     outer = primitives.BRepPrimAPI_MakeCylinder(outer_axis, 3.8, 2.7).Shape()
     inner = primitives.BRepPrimAPI_MakeCylinder(inner_axis, 2.1, 2.7).Shape()
     path = tmp_path / "rotated-tube.step"
     _write(ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, inner).Shape(), path)
-    if eccentric:
+    if offset_mm:
         with pytest.raises(ValueError, match="concentric"):
             meshers.generate_cad(path, size=0.55, method="annular")
         return

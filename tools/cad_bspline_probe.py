@@ -78,6 +78,22 @@ def _surface_probe(faces: list[TopoDS_Face], solid: TopoDS_Solid) -> dict:  # ru
     }
 
 
+def write_nurbs_tube(tube: Path, output: Path) -> None:
+    """Write the canonical tube control as trimmed NURBS for independent meshing.
+
+    Raises:
+        RuntimeError: STEP transfer or export failed.
+    """
+    converted = BRepBuilderAPI_NurbsConvert(read_solid(tube)[0], Copy=True).Shape()
+    writer = STEPControl_Writer()
+    if (
+        writer.Transfer(converted, STEPControl_AsIs) != IFSelect_RetDone
+        or writer.Write(str(output)) != IFSelect_RetDone
+    ):
+        message = "Could not export NURBS tube"
+        raise RuntimeError(message)
+
+
 def _run() -> dict:
     path = _wheel_files()[0]["tutorials/t20_data.step"]
     solid, faces = read_solid(path)
@@ -88,17 +104,7 @@ def _run() -> dict:
     tube = Path(__file__).resolve().parents[1] / "benchmarks/cad/fixtures/tube.step"
     with TemporaryDirectory() as folder:
         nurbs = Path(folder) / "tube-nurbs.step"
-        writer = STEPControl_Writer()
-        converted = BRepBuilderAPI_NurbsConvert(read_solid(tube)[0], Copy=True).Shape()
-        if (
-            writer.Transfer(converted, STEPControl_AsIs) != IFSelect_RetDone
-            or writer.Write(
-                str(nurbs),
-            )
-            != IFSelect_RetDone
-        ):
-            message = "Could not export NURBS tube"
-            raise RuntimeError(message)
+        write_nurbs_tube(tube, nurbs)
         for model in (path, tube, nurbs):
             cad = _inspect(model)
             row = {"inventory": cad, "routes": {}}

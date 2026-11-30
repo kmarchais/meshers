@@ -294,6 +294,31 @@ def read_profile(
     )
 
 
+def _rim(
+    edge: TopoDS_Edge,
+    tag: int,
+    u: gp_Vec,
+    v: gp_Vec,
+) -> tuple[float, gp_Pnt, float, int, float]:
+    circle = gp_Circ()
+    recognition = ShapeAnalysis_CanonicalRecognition(edge)
+    if not TopExp.FirstVertex_s(edge).IsSame(TopExp.LastVertex_s(edge)) or not recognition.IsCircle(
+        LINEAR_MM,
+        circle,
+    ):
+        msg = "Annular meshing requires two complete circular profile edges"
+        raise ValueError(msg)
+    center = circle.Location()
+    spoke = gp_Vec(center, BRep_Tool.Pnt_s(TopExp.FirstVertex_s(edge)))
+    return (
+        circle.Radius(),
+        center,
+        math.atan2(spoke.Dot(v), spoke.Dot(u)),
+        tag,
+        recognition.GetGap(),
+    )
+
+
 def read_annulus(
     path: Path,
 ) -> tuple[
@@ -317,22 +342,12 @@ def read_annulus(
         raise ValueError(msg)
     u = gp_Vec(frame.XDirection())
     v = gp_Vec(frame.YDirection())
-    circles = []
-    for edge, _, tag in walls:
-        circle = gp_Circ()
-        vertex = TopExp.FirstVertex_s(edge)
-        if not vertex.IsSame(TopExp.LastVertex_s(edge)) or not ShapeAnalysis_CanonicalRecognition(
-            edge,
-        ).IsCircle(LINEAR_MM, circle):
-            msg = "Annular meshing requires two complete circular profile edges"
-            raise ValueError(msg)
-        center = circle.Location()
-        spoke = gp_Vec(center, BRep_Tool.Pnt_s(vertex))
-        circles.append((circle.Radius(), center, math.atan2(spoke.Dot(v), spoke.Dot(u)), tag))
+    circles = [_rim(edge, tag, u, v) for edge, _, tag in walls]
     inner, outer = sorted(circles, key=itemgetter(0))
-    # The structured grid uses one axis. Allow only roundoff at the scale of the
-    # section when comparing reconstructed centres, including at a distant origin.
-    tolerance = min(LINEAR_MM, 64 * math.ulp(max(outer[0], *(abs(c) for c in outer[1].Coord()))))
+    # Independent circle fits can shift both centres. Credit their measured gaps
+    # up to one extra roundoff allowance so poor fits cannot mask eccentricity.
+    roundoff = 64 * math.ulp(max(outer[0], *(abs(c) for c in outer[1].Coord())))
+    tolerance = min(LINEAR_MM, roundoff + min(roundoff, inner[4] + outer[4]))
     if inner[1].Distance(outer[1]) > tolerance or inner[0] >= outer[0]:
         msg = "Annular meshing requires concentric circles of distinct radii"
         raise ValueError(msg)

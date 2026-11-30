@@ -117,3 +117,43 @@ The wheel carries Gmsh's GPL v2-or-later license. The component's STEP header
 has empty author and organization fields, and the tutorial imports it without
 a separate asset license. The probe resolves the digest-pinned installed
 example. The smaller control derives from the repository fixture at run time.
+
+### Native volume on the four-face NURBS control
+
+OCC recognized both complete NURBS rims as circles. Their fitted centres
+were 7.1e-14 mm apart. The circle-fit gaps were 2.25e-13 and 3.66e-13 mm.
+The opt-in annular method now credits the sum of those gaps when checking
+concentricity, up to one additional 64-ulp allowance. The import tolerance
+still caps the total. The straight rails, matching caps and cylindrical
+supports pass the existing right-prism checks.
+
+At 0.8333 mm requested spacing, both meshes passed the corpus audit on the
+round-tripped STEP. The native mesh enclosed 200.1470 mm³ in one component
+against OCC's 201.0619 mm³. Its 1,216 labeled triangles matched the oriented
+exterior and every tetrahedron had positive signed volume.
+
+| Tube route | Nodes | Tet4s | Max sampled two-sided distance (mm) | Relative volume error | Minimum MMG quality | Import to arrays (s, one run) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Meshers annular | 912 | 3,420 | 0.01708 | 0.4550% | 0.492 | 0.0141 |
+| Gmsh HXT | 639 | 1,949 | 0.03617 | 0.0124% | 0.301 | 0.0586 |
+
+At 3.0792 mm spacing, the annular method rejected the 21-face holdout at
+support recognition. HXT returned 3,818 tetrahedra with a 0.1414 mm sampled
+boundary error and 0.519% volume error. The [run record](2026-12-01-nurbs-annulus.json)
+includes the rejection, per-face distances, quality distributions, input digests
+and machine configuration. These are fixed-spacing geometry measurements on
+one Linux CPU configuration.
+
+Replay with the pinned Gmsh wheel in the CAD benchmark environment. The STEP
+exporter timestamps its header, so a fresh tube export gets a different file digest.
+
+```sh
+python - <<'PY'
+from pathlib import Path
+from tools.cad_bspline_probe import write_nurbs_tube
+write_nurbs_tube(Path("benchmarks/cad/fixtures/tube.step"), Path("meshers-nurbs-fit.step"))
+PY
+holdout=$(python -c 'from tools.cad_corpus import _wheel_files; print(_wheel_files()[0]["tutorials/t20_data.step"])')
+python -m tools.cad_corpus --input meshers-nurbs-fit.step "$holdout" \
+  --divisions 12 --route meshers-annular gmsh-hxt --output nurbs-annulus.json
+```
