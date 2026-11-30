@@ -194,6 +194,7 @@ def mesh_cad_annulus(
     size: float,
     max_tetrahedra: int,
     minimum_sectors: int,
+    quadratic: bool,
 ) -> _CadResult: ...
 def mesh_cad_revolution(
     origin: Sequence[float],

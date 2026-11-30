@@ -13,18 +13,20 @@ import numpy as np
 from . import _meshers
 from .mesh import Mesh
 
+QUADRATIC_ORDER = 2
 CadMethod = Literal["prism", "annular", "polyhedral", "revolution"]
 
 
-def generate_cad(
+def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
     path: str | Path,
     *,
     size: float,
     max_tetrahedra: int = 2_000_000,
     chord_tolerance: float | None = None,
+    order: Literal[1, 2] = 1,
     method: CadMethod = "prism",
 ) -> Mesh:
-    """Generate linear tetrahedra on a single STEP or IGES solid.
+    """Generate tetrahedra on a single STEP or IGES solid.
 
     Args:
         path: STEP or IGES file containing a single watertight solid. Install
@@ -38,6 +40,7 @@ def generate_cad(
             24 segments per full turn.
             The target spacing still limits arc length. Imported CAD modeling
             tolerances also contribute to the distance from the original surface.
+        order: Use 2 for curved quadratic tetrahedra with the annular method.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"annular"`` uses radial rows between concentric circular walls.
             ``"revolution"`` sweeps the meridian of a complete ring torus or a
@@ -72,12 +75,15 @@ def generate_cad(
     if method not in {"prism", "annular", "polyhedral", "revolution"}:
         msg = "CAD method must be 'prism', 'annular', 'polyhedral' or 'revolution'"
         raise ValueError(msg)
+    if order not in {1, QUADRATIC_ORDER} or (order == QUADRATIC_ORDER and method != "annular"):
+        msg = "CAD order must be 1, or 2 with the annular method"
+        raise ValueError(msg)
     try:
         if method == "polyhedral":
             from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
 
             return mesh_polyhedron(path, size, max_tetrahedra)
-        return _sweep(path, size, max_tetrahedra, chord_tolerance, method)
+        return _sweep(path, size, max_tetrahedra, chord_tolerance, method, order=order)
     except ModuleNotFoundError as error:
         if error.name != "OCP":
             raise
@@ -85,12 +91,14 @@ def generate_cad(
         raise ModuleNotFoundError(msg, name="OCP") from error
 
 
-def _sweep(
+def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
     path: Path,
     size: float,
     max_tetrahedra: int,
     chord_tolerance: float | None,
     method: str,
+    *,
+    order: int,
 ) -> Mesh:
     from ._cad_import import circle_sectors  # ruff: ignore[import-outside-top-level] - optional OCP.
 
@@ -114,6 +122,7 @@ def _sweep(
             size,
             max_tetrahedra,
             sectors,
+            order == QUADRATIC_ORDER,
         )
     else:
         from ._cad_profile import read_profile  # ruff: ignore[import-outside-top-level] - optional OCP.

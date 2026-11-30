@@ -278,6 +278,48 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
     sweep_triangles(base, &triangles, &sides, sweep, layers, cap_tags)
 }
 
+/// Generate conforming Tet10 and Tri6 elements on a concentric annulus. Each
+/// wall edge uses its original face tag to select the cylinder. Projection
+/// preserves the axial coordinate, including on both cap rims.
+///
+/// # Errors
+/// Returns an error when the linear mesh or its curved mapping is invalid.
+pub fn mesh_quadratic_annulus(
+    section: Annulus,
+    size: f64,
+    max_tetrahedra: usize,
+) -> Result<(CadMesh, crate::quadratic::Quadratic), String> {
+    let center = section.center;
+    let axis = cross(section.u, section.v);
+    let radii = section.radii;
+    let tags = section.wall_tags;
+    let linear = mesh_annulus(section, size, max_tetrahedra)?;
+    let mut wall_edges = HashMap::new();
+    for (tri, tag) in linear.mesh.surface.iter().zip(&linear.boundary_tags) {
+        if let Some(i) = tags.iter().position(|t| t == tag) {
+            for [a, b] in [[0, 1], [1, 2], [2, 0]] {
+                wall_edges.insert(ordered([tri[a], tri[b]]), radii[i]);
+            }
+        }
+    }
+    let project = |edge, midpoint| {
+        let radius = *wall_edges.get(&edge)?;
+        let offset = crate::sub(midpoint, center);
+        let height = dot(offset, axis);
+        let spoke: Point = std::array::from_fn(|i| offset[i] - height * axis[i]);
+        let length = norm(spoke);
+        // Vertical edges of a cylinder are already straight.
+        if (radius - length).abs() <= 16. * f64::EPSILON * radius {
+            return None;
+        }
+        let correction = (radius - length) / length;
+        Some(std::array::from_fn(|i| midpoint[i] + correction * spoke[i]))
+    };
+    let quadratic =
+        crate::quadratic::elevate_with(&linear.mesh, project, |edge, _| edge, || Ok(()))?;
+    Ok((linear, quadratic))
+}
+
 /// Positive-radius meridian of a complete solid of revolution. The first
 /// coordinate is radial distance and the second is axial distance in millimetres.
 pub struct Meridian {

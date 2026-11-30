@@ -50,6 +50,7 @@ pub(crate) fn mesh_cad_annulus<'py>(
     size: f64,
     max_tetrahedra: usize,
     minimum_sectors: usize,
+    quadratic: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     let section = Annulus {
         center,
@@ -62,6 +63,33 @@ pub(crate) fn mesh_cad_annulus<'py>(
         wall_tags,
         cap_tags,
     };
+    if quadratic {
+        let (linear, q) = py
+            .detach(|| meshers_core::cad::mesh_quadratic_annulus(section, size, max_tetrahedra))
+            .map_err(crate::MeshingFailure::new_err)?;
+        let volume: f64 = q
+            .tets
+            .iter()
+            .map(|t| meshers_core::quadratic::signed_volume(&t.map(|i| q.points[i])))
+            .sum();
+        let diagnostics = PyDict::new(py);
+        diagnostics.set_item("linear_volume", linear.volume)?;
+        diagnostics.set_item("minimum_jacobian_ratio", q.minimum_jacobian_ratio)?;
+        diagnostics.set_item("curved_edges", q.curved_edges)?;
+        diagnostics.set_item("partially_curved_edges", q.partially_curved_edges)?;
+        diagnostics.set_item("straightened_edges", q.straightened_edges)?;
+        diagnostics.set_item("volume", volume)?;
+        diagnostics.set_item("minimum_mmg_quality", linear.minimum_mmg_quality)?;
+        diagnostics.set_item("layers", linear.layers)?;
+        return arrays(
+            py,
+            q.points,
+            q.tets,
+            q.surface,
+            linear.boundary_tags,
+            diagnostics,
+        );
+    }
     let result = py
         .detach(|| mesh_annulus(section, size, max_tetrahedra))
         .map_err(crate::MeshingFailure::new_err)?;
@@ -99,10 +127,29 @@ pub(crate) fn mesh_cad_revolution<'py>(
 }
 
 fn mesh_dict(py: Python<'_>, result: CadMesh) -> PyResult<Bound<'_, PyDict>> {
+    let diagnostics = PyDict::new(py);
+    diagnostics.set_item("volume", result.volume)?;
+    diagnostics.set_item("minimum_mmg_quality", result.minimum_mmg_quality)?;
+    diagnostics.set_item("layers", result.layers)?;
+    arrays(
+        py,
+        result.mesh.points,
+        result.mesh.tets,
+        result.mesh.surface,
+        result.boundary_tags,
+        diagnostics,
+    )
+}
+
+fn arrays<'py, const N: usize, const F: usize>(
+    py: Python<'py>,
+    points: Vec<[f64; 3]>,
+    cells: Vec<[usize; N]>,
+    surface: Vec<[usize; F]>,
+    tags: Vec<u32>,
+    diagnostics: Bound<'py, PyDict>,
+) -> PyResult<Bound<'py, PyDict>> {
     let output = PyDict::new(py);
-    let points = result.mesh.points;
-    let cells = result.mesh.tets;
-    let surface = result.mesh.surface;
     output.set_item(
         "points",
         Array2::from_shape_vec((points.len(), 3), points.into_flattened())
@@ -112,7 +159,7 @@ fn mesh_dict(py: Python<'_>, result: CadMesh) -> PyResult<Bound<'_, PyDict>> {
     output.set_item(
         "tetrahedra",
         Array2::from_shape_vec(
-            (cells.len(), 4),
+            (cells.len(), N),
             cells
                 .into_flattened()
                 .into_iter()
@@ -125,7 +172,7 @@ fn mesh_dict(py: Python<'_>, result: CadMesh) -> PyResult<Bound<'_, PyDict>> {
     output.set_item(
         "surface",
         Array2::from_shape_vec(
-            (surface.len(), 3),
+            (surface.len(), F),
             surface
                 .into_flattened()
                 .into_iter()
@@ -135,11 +182,7 @@ fn mesh_dict(py: Python<'_>, result: CadMesh) -> PyResult<Bound<'_, PyDict>> {
         .unwrap()
         .into_pyarray(py),
     )?;
-    output.set_item("boundary_tags", result.boundary_tags.into_pyarray(py))?;
-    let diagnostics = PyDict::new(py);
-    diagnostics.set_item("volume", result.volume)?;
-    diagnostics.set_item("minimum_mmg_quality", result.minimum_mmg_quality)?;
-    diagnostics.set_item("layers", result.layers)?;
+    output.set_item("boundary_tags", tags.into_pyarray(py))?;
     output.set_item("diagnostics", diagnostics)?;
     Ok(output)
 }

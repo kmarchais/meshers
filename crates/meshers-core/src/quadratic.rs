@@ -139,6 +139,45 @@ pub(crate) fn elevate(
     periodic: [bool; 3],
 ) -> Result<Quadratic, String> {
     let [lo, hi] = g.bounds();
+    let mut wall = HashSet::new();
+    for (f, &tag) in mesh.surface.iter().zip(tags) {
+        if tag == 0 {
+            for k in 0..3 {
+                wall.insert(key(f[k], f[(k + 1) % 3]));
+            }
+        }
+    }
+    // Periodic copies of a box-plane edge share one canonical straight midpoint.
+    let canonical = |_: usize, p: Point| -> [i64; 3] {
+        std::array::from_fn(|c| {
+            let x = if periodic[c] && p[c] == hi[c] {
+                lo[c]
+            } else {
+                p[c]
+            };
+            ((x - lo[c]) / (hi[c] - lo[c]) * 1e11).round() as i64
+        })
+    };
+    let target = |[a, b]: [usize; 2], midpoint: Point| {
+        if !wall.contains(&[a, b]) {
+            return None;
+        }
+        let (pa, pb) = (mesh.points[a], mesh.points[b]);
+        let locked = std::array::from_fn(|c| pa[c] == pb[c] && (pa[c] == lo[c] || pa[c] == hi[c]));
+        let level = g.level(g.value(pa), threshold);
+        project(g, midpoint, level, locked, 0.5 * norm(crate::sub(pa, pb)))
+    };
+    elevate_with(mesh, target, canonical, || g.check())
+}
+
+/// Share one mid-edge node across incident elements and limit each proposed
+/// displacement until all affected quadratic Jacobians pass the whole-cell bound.
+pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
+    mesh: &Mesh,
+    target: impl Fn([usize; 2], Point) -> Option<Point>,
+    group: impl Fn(usize, Point) -> K,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<Quadratic, String> {
     let mut index = HashMap::<[usize; 2], usize>::new();
     let mut ends = Vec::new();
     let mut tets = Vec::with_capacity(mesh.tets.len());
@@ -159,42 +198,15 @@ pub(crate) fn elevate(
         .iter()
         .map(|&[a, b]| std::array::from_fn(|c| 0.5 * (mesh.points[a][c] + mesh.points[b][c])))
         .collect();
-    let mut wall = HashSet::new();
-    for (f, &tag) in mesh.surface.iter().zip(tags) {
-        if tag == 0 {
-            for k in 0..3 {
-                wall.insert(key(f[k], f[(k + 1) % 3]));
-            }
-        }
-    }
     let mut mid = straight.clone();
     let mut curved = vec![false; ends.len()];
-    g.check()?;
-    for (e, &[a, b]) in ends.iter().enumerate() {
-        if !wall.contains(&[a, b]) {
-            continue;
-        }
-        let (pa, pb) = (mesh.points[a], mesh.points[b]);
-        let locked: [bool; 3] =
-            std::array::from_fn(|c| pa[c] == pb[c] && (pa[c] == lo[c] || pa[c] == hi[c]));
-        let level = g.level(g.value(pa), threshold);
-        let reach = 0.5 * norm(crate::sub(pa, pb));
-        if let Some(p) = project(g, straight[e], level, locked, reach) {
+    check()?;
+    for (e, &edge) in ends.iter().enumerate() {
+        if let Some(p) = target(edge, straight[e]) {
             mid[e] = p;
             curved[e] = true;
         }
     }
-    // Periodic copies of a box-plane edge share one canonical straight midpoint.
-    let canonical = |p: Point| -> [i64; 3] {
-        std::array::from_fn(|c| {
-            let x = if periodic[c] && p[c] == hi[c] {
-                lo[c]
-            } else {
-                p[c]
-            };
-            ((x - lo[c]) / (hi[c] - lo[c]) * 1e11).round() as i64
-        })
-    };
     let points_of = |q: &[usize; 10], mid: &[Point]| -> [Point; 10] {
         std::array::from_fn(|n| {
             if n < 4 {
@@ -209,7 +221,7 @@ pub(crate) fn elevate(
     let mut reductions = vec![0u8; ends.len()];
     let mut minimum_ratio;
     loop {
-        g.check()?;
+        check()?;
         minimum_ratio = f64::INFINITY;
         let mut bad = HashSet::new();
         for q in &tets {
@@ -234,7 +246,7 @@ pub(crate) fn elevate(
                 for &node in &q[4..] {
                     let e = node - mesh.points.len();
                     if curved[e] {
-                        bad.insert(canonical(straight[e]));
+                        bad.insert(group(e, straight[e]));
                     }
                 }
             }
@@ -243,7 +255,7 @@ pub(crate) fn elevate(
             break;
         }
         for e in 0..ends.len() {
-            if curved[e] && bad.contains(&canonical(straight[e])) {
+            if curved[e] && bad.contains(&group(e, straight[e])) {
                 if reductions[e] < 8 {
                     mid[e] = std::array::from_fn(|axis| 0.5 * (mid[e][axis] + straight[e][axis]));
                     reductions[e] += 1;
