@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from OCP.BRep import BRep_Tool
@@ -27,6 +28,35 @@ if TYPE_CHECKING:
 
 # OCCT's IGES translator approximates some trimming curves at its default 1e-5 mm precision.
 LINEAR_MM = 1e-5
+_MIN_CIRCLE_SEGMENTS = 24
+
+
+def circle_angle(radius: float, chord_tolerance: float | None) -> float:
+    """Return the maximum central angle per chord on a circular CAD edge.
+
+    Returns:
+        Angle in radians, capped at one third of a full turn.
+    """
+    if chord_tolerance is None:
+        return math.tau / _MIN_CIRCLE_SEGMENTS
+    # Sag = 2 R sin²(angle / 4). This inversion retains precision for small sag.
+    return 4 * math.asin(math.sqrt(min(0.25, 0.5 * (chord_tolerance / radius))))
+
+
+def circle_sectors(radius: float, chord_tolerance: float | None, budget: int) -> int:
+    """Set the minimum number of columns around a circular CAD section.
+
+    Returns:
+        The number of sectors required by the requested sag.
+
+    Raises:
+        ValueError: The arc alone would exceed the tetrahedron budget.
+    """
+    angle = circle_angle(radius, chord_tolerance)
+    if angle == 0 or math.tau / angle > budget:
+        msg = "Requested chord tolerance exceeds the tetrahedron budget"
+        raise ValueError(msg)
+    return math.ceil(math.tau / angle)
 
 
 def index_shapes(shape: TopoDS_Shape, kind: TopAbs_ShapeEnum) -> TopTools_IndexedMapOfShape:

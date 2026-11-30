@@ -23,7 +23,7 @@ Use `meshers` alone for NumPy arrays. Meshers 0.3.0 requires Python 3.11+. Insta
 
 ## STEP and IGES on this branch
 
-Install this checkout with `python -m pip install "./crates/meshers-python[cad]"` on Python 3.11 through 3.14. The experimental CAD route reads a single right prism with planar or cylindrical walls. It triangulates the cap in Rust, then sweeps it into conforming tetrahedra. Curved walls use straight chords. The surface tags in VTKHDF reference the imported CAD faces.
+Install this checkout with `python -m pip install "./crates/meshers-python[cad]"` on Python 3.11 through 3.14. Meshers reads one watertight solid in millimetres and returns linear tetrahedra. The default method sweeps a right prism with planar or cylindrical walls. For a concentric tube, use `method="annular"`. Ring tori and coaxial sleeves can use `"revolution"`. Convex solids with planar faces can use `"polyhedral"`. Curved walls use straight chords. The surface tags reference the imported CAD faces.
 
 ```python
 import meshers
@@ -32,7 +32,7 @@ mesh = meshers.generate_cad("part.step", size=0.5)
 mesh.write_vtkhdf("part.vtkhdf")  # Install the io extra for VTKHDF.
 ```
 
-[CAD benchmark and exchange files](benchmarks/cad/README.md) · [Thick-cylinder FEA results](benchmarks/cad/2026-11-30/tube.md)
+[CAD shape limits and face tags](docs/site/api/python.md#cad-solids) · [CAD benchmark and exchange files](benchmarks/cad/README.md) · [Thick-cylinder FEA results](benchmarks/cad/2026-11-30/tube.md)
 
 ## Develop
 

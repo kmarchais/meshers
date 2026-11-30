@@ -26,7 +26,16 @@ The default wheel exposes volume meshing, field compilation and cancellation. `F
 
 ## CAD solids
 
-Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in millimetres. For the VTKHDF export below, install `meshers[cad,io]`. The default `prism` method accepts right prisms, including parts with through-holes. For a concentric cylindrical tube, `annular` aligns the mesh with the bore. For a bevelled block, tetrahedron or frustum, select the experimental polyhedral method.
+Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in millimetres. For the VTKHDF export below, install `meshers[cad,io]`. Choose a method for the solid in the exchange file.
+
+| Method | Supported geometry |
+| --- | --- |
+| `prism` (default) | A right prism with planar or cylindrical walls, including through-holes. |
+| `annular` | A concentric cylindrical tube. Radial rows follow the inner and outer walls. |
+| `revolution` | A ring torus or full-turn coaxial sleeve with straight meridian segments. Every wall spans a full turn. The meridian must clear the axis. |
+| `polyhedral` | A convex solid with a distinct plane per face, such as a tetrahedron, bevelled block or frustum. |
+
+All four methods produce Tet4 elements. `size` sets the target spacing in millimetres. On circular profiles and sweeps, `chord_tolerance` limits the sag of an individual chord in each curved direction. A triangle spanning two curved directions can deviate further. Original one-based CAD face indices identify the boundary triangles. The full-turn sweep shares nodes across its angular seam.
 
 ```python
 import meshers

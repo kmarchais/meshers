@@ -20,9 +20,9 @@ def generate_cad(
     size: float,
     max_tetrahedra: int = 2_000_000,
     chord_tolerance: float | None = None,
-    method: Literal["prism", "annular", "polyhedral"] = "prism",
+    method: Literal["prism", "annular", "polyhedral", "revolution"] = "prism",
 ) -> Mesh:
-    """Generate linear tetrahedra on a prismatic or convex planar CAD solid.
+    """Generate linear tetrahedra on a single STEP or IGES solid.
 
     Args:
         path: STEP or IGES file containing a single watertight solid. Install
@@ -32,11 +32,14 @@ def generate_cad(
         max_tetrahedra: Maximum number of returned volume cells. The polyhedral
             method also applies this budget to the full background grid before clipping.
         chord_tolerance: Maximum chord sag in millimetres on analytic circular
-            profile edges. The default uses at least 24 segments per full turn.
+            edges and in each circular sweep direction. The default uses at least
+            24 segments per full turn.
             The target spacing still limits arc length. Imported CAD modeling
             tolerances also contribute to the distance from the original surface.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"annular"`` uses radial rows between concentric circular walls.
+            ``"revolution"`` sweeps the meridian of a complete ring torus or a
+            coaxial sleeve with straight generators. The solid must clear its axis.
             Experimental ``"polyhedral"`` clips a grid at the requested spacing
             against the planes of a convex solid. Each face needs a distinct plane.
 
@@ -64,25 +67,46 @@ def generate_cad(
     if not 0 < max_tetrahedra <= np.iinfo(np.intp).max:
         msg = "max_tetrahedra must be a positive platform-sized integer"
         raise ValueError(msg)
-    if method not in {"prism", "annular", "polyhedral"}:
-        msg = "CAD method must be 'prism', 'annular' or 'polyhedral'"
+    if method not in {"prism", "annular", "polyhedral", "revolution"}:
+        msg = "CAD method must be 'prism', 'annular', 'polyhedral' or 'revolution'"
         raise ValueError(msg)
     try:
         if method == "polyhedral":
             from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
 
             return mesh_polyhedron(path, size, max_tetrahedra)
-        from . import _cad_profile  # ruff: ignore[import-outside-top-level] - load Open CASCADE on demand.
+        return _sweep(path, size, max_tetrahedra, chord_tolerance, method)
     except ModuleNotFoundError as error:
         if error.name != "OCP":
             raise
         msg = "STEP and IGES import requires meshers[cad] on Python 3.11 through 3.14"
         raise ModuleNotFoundError(msg, name="OCP") from error
+
+
+def _sweep(
+    path: Path,
+    size: float,
+    max_tetrahedra: int,
+    chord_tolerance: float | None,
+    method: str,
+) -> Mesh:
+    from ._cad_import import circle_sectors  # ruff: ignore[import-outside-top-level] - optional OCP.
+
     start = perf_counter()
-    if method == "annular":
-        annulus = _cad_profile.read_annulus(path)
+    if method == "revolution":
+        from ._cad_revolution import read_meridian  # ruff: ignore[import-outside-top-level] - optional OCP.
+
+        meridian = read_meridian(path, size, max_tetrahedra, chord_tolerance)
+        outer_radius = max(r for r, _ in meridian[3])
+        sectors = circle_sectors(outer_radius, chord_tolerance, max_tetrahedra)
         imported = perf_counter()
-        sectors = _cad_profile.annular_sectors(annulus[4][1], chord_tolerance, max_tetrahedra)
+        result = _meshers.mesh_cad_revolution(*meridian, size, max_tetrahedra, sectors)
+    elif method == "annular":
+        from ._cad_profile import read_annulus  # ruff: ignore[import-outside-top-level] - optional OCP.
+
+        annulus = read_annulus(path)
+        imported = perf_counter()
+        sectors = circle_sectors(annulus[4][1], chord_tolerance, max_tetrahedra)
         result = _meshers.mesh_cad_annulus(
             *annulus,
             size,
@@ -90,7 +114,9 @@ def generate_cad(
             sectors,
         )
     else:
-        profile = _cad_profile.read_profile(path, size, max_tetrahedra, chord_tolerance)
+        from ._cad_profile import read_profile  # ruff: ignore[import-outside-top-level] - optional OCP.
+
+        profile = read_profile(path, size, max_tetrahedra, chord_tolerance)
         imported = perf_counter()
         result = _meshers.mesh_cad_prism(*profile, size, max_tetrahedra)
     result["diagnostics"].update({

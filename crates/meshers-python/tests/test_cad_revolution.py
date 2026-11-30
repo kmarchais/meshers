@@ -8,6 +8,7 @@ from collections import Counter
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, distribution
 
+import meshers
 import numpy as np
 import pytest
 from test_cad_profile import (
@@ -220,3 +221,48 @@ def test_preflights_sampling_budget(tmp_path, size, monkeypatch):
     monkeypatch.setattr("meshers._cad_revolution._sample", pytest.fail)
     with pytest.raises(ValueError, match="budget"):
         read_meridian(path, size, 50)
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+def test_periodic_sleeve_volume_and_labels(tmp_path, ext):
+    path = tmp_path / ("stepped" + ext)
+    _write(_sleeve(), path)
+    mesh = meshers.generate_cad(path, method="revolution", size=0.8, chord_tolerance=0.02)
+
+    # Integrate the three axial sections of the sleeve independently of OCC.
+    annular_sections = 2 * 4**2 + (3.5**2 + 3.5 * 3 + 3**2) / 3 + 2 * 3**2 - 5 * 2**2
+    n = mesh.diagnostics["layers"]
+    polygon_volume = n / 2 * math.sin(math.tau / n) * annular_sections
+    corners = mesh.points[mesh.tetrahedra]
+    volumes = np.linalg.det(corners[:, 1:] - corners[:, :1]) / 6
+    assert volumes.min() > 0
+    assert volumes.sum() == pytest.approx(polygon_volume, rel=1e-7)
+    assert mesh.diagnostics["volume"] == pytest.approx(volumes.sum())
+    assert len(np.unique(mesh.points, axis=0)) == len(mesh.points)
+    assert set(mesh.boundary_tags) == set(range(1, 8))
+    # Every corner on each wall must lie on its original trimmed CAD face.
+    for tag, face in enumerate(_faces_in_file(path), 1):
+        ids = np.unique(mesh.surface[mesh.boundary_tags == tag])
+        assert max(_distance(p, face) for p in mesh.points[ids]) < 1e-5
+
+
+def test_torus_chord_sag_in_both_directions(tmp_path):
+    path = tmp_path / "torus.step"
+    _write(primitives.BRepPrimAPI_MakeTorus(3.0, 0.7).Shape(), path)
+    sag = 0.004
+    mesh = meshers.generate_cad(path, method="revolution", size=2, chord_tolerance=sag)
+    triangles = mesh.points[mesh.surface]
+    mid = (triangles + np.roll(triangles, 1, axis=1)) / 2
+    radii = np.linalg.norm(mid[:, :, :2], axis=2)
+    tube_radius = np.hypot(radii - 3, mid[:, :, 2])
+    # Diagonals cross both a meridian arc and an azimuthal arc.
+    assert abs(tube_radius - 0.7).max() <= 2 * sag
+    n = mesh.diagnostics["layers"]
+    assert 3.7 * (1 - math.cos(math.pi / n)) <= sag
+    seam = mesh.points[np.unique(mesh.surface)]
+    seam = seam[(abs(seam[:, 1]) < 1e-9) & (seam[:, 0] > 0)]
+    angles = np.sort(np.arctan2(seam[:, 2], seam[:, 0] - 3))
+    gaps = np.diff(angles, append=angles[0] + math.tau)
+    assert 0.7 * (1 - np.cos(gaps.max() / 2)) <= sag
+    assert set(mesh.boundary_tags) == {1}
+    assert mesh.diagnostics["volume"] == pytest.approx(2 * math.pi**2 * 3 * 0.7**2, rel=0.01)

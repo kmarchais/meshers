@@ -23,7 +23,7 @@ from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
-from ._cad_import import LINEAR_MM, index_shapes, read_solid
+from ._cad_import import LINEAR_MM, circle_angle, index_shapes, read_solid
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -44,7 +44,6 @@ _Profile = tuple[
     tuple[int, int],
 ]
 _ANGULAR_RAD = 1e-9
-_MIN_CIRCLE_SEGMENTS = 24
 _ANNULAR_WALLS = 2
 
 
@@ -140,34 +139,6 @@ def _walls(
     return walls if covered == face_edges[base] | face_edges[lid] else None
 
 
-def _circle_angle(radius: float, chord_tolerance: float | None) -> float:
-    """Return the maximum central angle per chord on a circular CAD edge.
-
-    Returns:
-        Angle in radians, capped at one third of a full turn.
-    """
-    if chord_tolerance is None:
-        return math.tau / _MIN_CIRCLE_SEGMENTS
-    # Sag = 2 R sin²(angle / 4). This inversion retains precision for small sag.
-    return 4 * math.asin(math.sqrt(min(0.25, 0.5 * (chord_tolerance / radius))))
-
-
-def annular_sectors(radius: float, chord_tolerance: float | None, budget: int) -> int:
-    """Set the minimum number of columns around a cylindrical wall.
-
-    Returns:
-        The number of sectors required by the requested sag.
-
-    Raises:
-        ValueError: The arc alone would exceed the tetrahedron budget.
-    """
-    angle = _circle_angle(radius, chord_tolerance)
-    if angle == 0 or math.tau / angle > budget:
-        msg = "Requested chord tolerance exceeds the tetrahedron budget"
-        raise ValueError(msg)
-    return math.ceil(math.tau / angle)
-
-
 def _interior_points(
     edge: TopoDS_Edge,
     radius: float | None,
@@ -182,11 +153,7 @@ def _interior_points(
         spacing, minimum = size, 1
     else:
         valid = recognize.IsCircle(LINEAR_MM, gp_Circ())
-        arc_spacing = (
-            math.tau * radius / _MIN_CIRCLE_SEGMENTS
-            if chord_tolerance is None
-            else radius * _circle_angle(radius, chord_tolerance)
-        )
+        arc_spacing = radius * circle_angle(radius, chord_tolerance)
         spacing, minimum = min(size, arc_spacing), 2
     if not valid:
         msg = "The CAD profile requires straight or circular edges"

@@ -29,7 +29,7 @@ from OCP.TopAbs import TopAbs_EDGE
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
-from ._cad_import import LINEAR_MM, index_shapes, read_solid
+from ._cad_import import LINEAR_MM, circle_sectors, index_shapes, read_solid
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -229,7 +229,12 @@ def _generators(
     return frame, curves, seams
 
 
-def _sample_counts(generators: list[_Generator], size: float, budget: int) -> list[int]:
+def _sample_counts(
+    generators: list[_Generator],
+    size: float,
+    budget: int,
+    chord_tolerance: float | None,
+) -> list[int]:
     # B boundary vertices need at least B-2 section triangles. A full turn needs
     # at least three angular sectors, each with three tetrahedra per triangle.
     remaining = 2 + budget // 9
@@ -239,7 +244,11 @@ def _sample_counts(generators: list[_Generator], size: float, budget: int) -> li
         minimum = 1
         if curve.GetType() == GeomAbs_Circle:
             length *= curve.Circle().Radius()
-            minimum = _CIRCLE_SEGMENTS
+            minimum = (
+                _CIRCLE_SEGMENTS
+                if chord_tolerance is None
+                else circle_sectors(curve.Circle().Radius(), chord_tolerance, budget)
+            )
         count = max(minimum, length / size)
         if count > remaining:
             msg = "Sampling the CAD meridian would exceed the tetrahedron budget"
@@ -290,7 +299,12 @@ def _sample(
     return rz, segments, tags
 
 
-def read_meridian(path: Path, size: float, max_tetrahedra: int) -> _Meridian:
+def read_meridian(
+    path: Path,
+    size: float,
+    max_tetrahedra: int,
+    chord_tolerance: float | None = None,
+) -> _Meridian:
     """Read one full ring torus or piecewise straight sleeve in millimetres.
 
     Each curved wall must be one full-period face. A planar face must be a
@@ -311,7 +325,7 @@ def read_meridian(path: Path, size: float, max_tetrahedra: int) -> _Meridian:
         raise ValueError(msg)
     solid, faces = read_solid(path)
     frame, generators, seams = _generators(faces, index_shapes(solid, TopAbs_EDGE))
-    counts = _sample_counts(generators, size, max_tetrahedra)
+    counts = _sample_counts(generators, size, max_tetrahedra, chord_tolerance)
     # Shell topology alone can pass a sleeve whose two conical faces cross.
     if not BRepAlgoAPI_Check(solid, bTestSE=False, bTestSI=True).IsValid():
         msg = "Revolution requires a solid without self-intersections"
