@@ -1,0 +1,76 @@
+use meshers_core::cad::{PrismProfile, mesh_prism};
+use numpy::{IntoPyArray, ndarray::Array2};
+use pyo3::{prelude::*, types::PyDict};
+
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn mesh_cad_prism<'py>(
+    py: Python<'py>,
+    origin: [f64; 3],
+    u: [f64; 3],
+    v: [f64; 3],
+    sweep: [f64; 3],
+    xy: Vec<[f64; 2]>,
+    segments: Vec<[usize; 2]>,
+    side_tags: Vec<u32>,
+    cap_tags: [u32; 2],
+    size: f64,
+    max_tetrahedra: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let profile = PrismProfile {
+        origin,
+        u,
+        v,
+        sweep,
+        xy,
+        segments,
+        side_tags,
+        cap_tags,
+    };
+    let result = py
+        .detach(|| mesh_prism(profile, size, max_tetrahedra))
+        .map_err(crate::MeshingFailure::new_err)?;
+    let output = PyDict::new(py);
+    let points = result.mesh.points;
+    let cells = result.mesh.tets;
+    let surface = result.mesh.surface;
+    output.set_item(
+        "points",
+        Array2::from_shape_vec((points.len(), 3), points.into_flattened())
+            .unwrap()
+            .into_pyarray(py),
+    )?;
+    output.set_item(
+        "tetrahedra",
+        Array2::from_shape_vec(
+            (cells.len(), 4),
+            cells
+                .into_flattened()
+                .into_iter()
+                .map(|i| i as i64)
+                .collect(),
+        )
+        .unwrap()
+        .into_pyarray(py),
+    )?;
+    output.set_item(
+        "surface",
+        Array2::from_shape_vec(
+            (surface.len(), 3),
+            surface
+                .into_flattened()
+                .into_iter()
+                .map(|i| i as i64)
+                .collect(),
+        )
+        .unwrap()
+        .into_pyarray(py),
+    )?;
+    output.set_item("boundary_tags", result.boundary_tags.into_pyarray(py))?;
+    let diagnostics = PyDict::new(py);
+    diagnostics.set_item("volume", result.volume)?;
+    diagnostics.set_item("minimum_mmg_quality", result.minimum_mmg_quality)?;
+    diagnostics.set_item("layers", result.layers)?;
+    output.set_item("diagnostics", diagnostics)?;
+    Ok(output)
+}

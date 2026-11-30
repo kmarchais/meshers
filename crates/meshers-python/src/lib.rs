@@ -1,3 +1,4 @@
+mod cad;
 mod compiled;
 mod intersection;
 #[cfg(feature = "experimental-surfaces")]
@@ -898,6 +899,7 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
         meshers_core::implicit::intersection::MAX_CONSTRAINTS,
     )?;
     m.add_function(wrap_pyfunction!(available_threads, m)?)?;
+    m.add_function(wrap_pyfunction!(cad::mesh_cad_prism, m)?)?;
     m.add_function(wrap_pyfunction!(face_components, m)?)?;
     m.add_function(wrap_pyfunction!(quadratic_volumes, m)?)?;
     m.add_function(wrap_pyfunction!(_periodic_affine_traces, m)?)?;

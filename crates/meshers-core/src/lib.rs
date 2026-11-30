@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::TAU;
 
 pub mod accelerator;
+pub mod cad;
 mod error;
 mod geometry;
 pub mod implicit;
