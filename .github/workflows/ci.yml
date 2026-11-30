@@ -60,7 +60,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv pip install --system maturin
       - run: maturin build --locked --release --interpreter python --out dist
-      - run: 'uv pip install --system --only-binary :all: dist/*.whl "meshers[test]"'
+      - run: 'uv pip install --system --only-binary :all: dist/*.whl "meshers[test,cad]"'
       - name: Verify periodic Tet4 and Tet10 cap connectivity
         if: runner.os == 'Windows' && matrix.python == '3.11'
         working-directory: .
@@ -89,6 +89,7 @@ jobs:
         working-directory: .
         run: |
           uv pip install --system scipy
+          python -m pytest -q tools/tests/test_cad_tube.py
           reference=.local-work/coverage-reference/benchmarks/microgen
           mkdir coverage-results
           status=0
