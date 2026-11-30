@@ -189,3 +189,49 @@ refined fan. Even the finer Delaunay control, with comparable sampled CAD
 distance and volume error, achieved lower energy error in 0.7352 s.
 These timings cover one run per setting on the Ryzen 7 7730U. Other
 configurations remain pending for the connectivity reason above.
+
+### Refilling the tagged fan skin
+
+Run the elasticity command with `--refill-fan` and a separate output file to
+reproduce the [refill measurements](2026-12-01-refill.json). The input is the
+same division-3 partition fan. The refill discards its interior tetrahedra.
+At surface levels one and two, it bisects each distinct surface edge once
+per level, including edges shared by STEP faces. Each of the four child
+triangles inherits its parent's winding and face label.
+
+External Gmsh 4.15.2 fills the closed discrete surface with Delaunay Tet4s.
+The prescribed size is the STEP maximum extent divided by the listed
+division count. Gmsh uses one thread, random seed 1 and its standard
+tetrahedral optimizer. The harness restores the tagged triangles by exact
+vertex coordinates and checks that they form the complete oriented boundary
+of the returned tetrahedra. It repeats the same 21 trimmed-face audits and
+elasticity solve as the fixed-boundary study.
+
+Meshers' Rust vertex optimizer uses implicit geometry constraints. The
+Schwarz workflow invokes the external MMG executable supplied by mmgpy.
+The CAD benchmark environment had Gmsh available and no MMG executable on
+its path. MMG quality in the table denotes the tetrahedron shape metric.
+The remeshing time includes boundary subdivision, Gmsh and label recovery.
+
+| Route and surface level, divisions | Tet4 | Free DOFs | Energy error | MMG quality min / p05 / median | Generate / remesh / assemble / solve (s) | Total (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| fan-gmsh-refill L0, 12 | 2,302 | 174 | 20.62% | 0.00135 / 0.072 / 0.299 | 0.6015 / 0.0436 / 0.0242 / 0.0019 | 0.6713 |
+| fan-gmsh-refill L0, 24 | 20,598 | 8,907 | 76.52% | 0.00004 / 0.114 / 0.669 | 0.6015 / 0.5157 / 0.1623 / 0.0242 | 1.3038 |
+| fan-gmsh-refill L1, 12 | 10,293 | 1,038 | 12.55% | 0.00090 / 0.100 / 0.335 | 0.6015 / 0.2401 / 0.0774 / 0.0043 | 0.9234 |
+| fan-gmsh-refill L1, 18 | 15,858 | 3,525 | 7.57% | 0.00149 / 0.134 / 0.467 | 0.6015 / 0.3241 / 0.1224 / 0.0094 | 1.0575 |
+| fan-gmsh-refill L2, 18 | 51,994 | 8,601 | 5.45% | 0.00001 / 0.117 / 0.425 | 0.6015 / 1.5995 / 0.4223 / 0.0254 | 2.6487 |
+
+Level one at 18 divisions used 92.3% fewer free DOFs than the passing red
+refinement and reduced total time from 2.3184 s to 1.0575 s. The fifth
+percentile of MMG quality rose from 0.034 to 0.134 while the minimum fell
+from 0.00197 to 0.00149. The sampled boundary distance was 0.03861 mm and
+the volume error was 0.131%. Direct HXT at 12 divisions still met the same
+geometry and energy ceilings with 453 free DOFs in 0.1922 s.
+
+The level-zero 24-division refill had a higher median quality than either
+red refinement but missed the energy ceiling by 66.52 percentage points.
+Three preliminary subdivided-skin attempts produced overlapping facets due
+to a child-connectivity indexing error and were rejected before solving.
+An earlier invocation failed at argument parsing. All tabulated refills use
+the corrected implementation. Timings are single runs on the Ryzen 7 7730U.
+Other machines remain pending because this host has no configured route to them.

@@ -17,7 +17,7 @@ from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
 from pueue_progress import Job
 
-from tools.cad_benchmark import _configuration, _digest, _gmsh_arrays
+from tools.cad_benchmark import GMSH_VERSION, OPTIONS, _configuration, _digest, _gmsh_arrays
 from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
 from tools.cad_tetrahedron import worker_peak_bytes
 
@@ -81,6 +81,56 @@ def red_refine(arrays):
     return points, children, np.asarray(boundary), np.repeat(tags, 4)
 
 
+def refill_skin(arrays, size, level):
+    """Refill the archived oriented triangles with external Gmsh Delaunay."""
+    points, _, skin, tags = arrays
+    used, compact = np.unique(skin, return_inverse=True)
+    boundary = points[used]
+    triangles = compact.reshape(-1, 3)
+    for _ in range(level):
+        edges = triangles[:, [[0, 1], [1, 2], [2, 0]]]
+        edges, inverse = np.unique(
+            np.sort(edges.reshape(-1, 2), axis=1), axis=0, return_inverse=True
+        )
+        ab, bc, ca = (inverse.reshape(-1, 3) + len(boundary)).T
+        a, b, c = triangles.T
+        triangles = np.stack(((a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)), axis=-1)
+        triangles = triangles.transpose(1, 2, 0).reshape(-1, 3)
+        boundary = np.vstack((boundary, boundary[edges].mean(axis=1)))
+        tags = np.repeat(tags, 4)
+    gmsh.initialize(readConfigFiles=False)
+    try:
+        if gmsh.option.getString("General.Version") != GMSH_VERSION:
+            raise ValueError("Unexpected Gmsh version")
+        for option, value in OPTIONS.items():
+            gmsh.option.setNumber(option, value)
+        gmsh.option.setNumber("Mesh.Algorithm3D", 1)
+        gmsh.option.setNumber("Mesh.MeshOnlyEmpty", 1)
+        gmsh.option.setNumber("Mesh.MeshSizeMin", size)
+        gmsh.option.setNumber("Mesh.MeshSizeMax", size)
+        surface = gmsh.model.addDiscreteEntity(2)
+        mesh = gmsh.model.mesh
+        mesh.addNodes(2, surface, np.arange(1, len(boundary) + 1), boundary.ravel())
+        mesh.addElementsByType(surface, 2, [], triangles.ravel() + 1)
+        loop = gmsh.model.geo.addSurfaceLoop([surface])
+        volume = gmsh.model.geo.addVolume([loop])
+        gmsh.model.geo.synchronize()
+        mesh.generate(3)
+        ids, coords, _ = mesh.getNodes()
+        order = np.argsort(ids)
+        coords = coords.reshape(-1, 3)[order]
+        ids = ids[order]
+        _, connectivity = mesh.getElementsByType(4, volume)
+        tets = np.searchsorted(ids, connectivity).reshape(-1, 4)
+        # Exact coordinates identify the original oriented, tagged triangles.
+        # The topology audit checks that these triangles form the full skin.
+        lookup = {tuple(x): i for i, x in enumerate(coords)}
+        original = np.array([lookup[tuple(x)] for x in boundary])
+        return coords, tets, original[triangles], tags
+    finally:
+        gmsh.finalize()
+
+
 def evaluate(route, divisions, archive, level=0):
     step = _wheel_files()[0][CASE]
     if _digest(step) != MODELS[CASE]:
@@ -93,9 +143,9 @@ def evaluate(route, divisions, archive, level=0):
     moments = second.sum() / 2 - second
     norm = 2 * SCALE * np.sqrt(moments @ [3, 1, 1])
     start = time.perf_counter()
-    if route == "fan":
+    if route in ("fan", "fan-gmsh-refill"):
         replay = json.loads((ROOT / "benchmarks/cad/partition/2026-12-01-replay.json").read_text())
-        row = next(r for r in replay["runs"] if r["case"] == CASE and r["divisions"] == divisions)
+        row = next(r for r in replay["runs"] if r["case"] == CASE and r["divisions"] == 3)
         if _digest(archive) != row["archive"]["sha256"]:
             raise ValueError("Unexpected archived fan digest")
         with np.load(archive) as data:
@@ -105,9 +155,12 @@ def evaluate(route, divisions, archive, level=0):
         arrays = _gmsh_arrays(gmsh, step, cad["max_extent_mm"] / divisions, route)
         generation = time.perf_counter() - start
     start = time.perf_counter()
-    for _ in range(level):
-        arrays = red_refine(arrays)
-    refinement = time.perf_counter() - start if level else 0.0
+    if route == "fan-gmsh-refill":
+        arrays = refill_skin(arrays, cad["max_extent_mm"] / divisions, level)
+    else:
+        for _ in range(level):
+            arrays = red_refine(arrays)
+    refinement = time.perf_counter() - start if level or route == "fan-gmsh-refill" else 0.0
     audit = _audit(step, cad, arrays)
     points, tets, skin, tags = arrays
     center = props.CentreOfMass().Coord()
@@ -148,14 +201,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--refine-fan", action="store_true", help="Try two red levels (125,952 cells maximum)"
+    )
+    mode.add_argument(
+        "--refill-fan", action="store_true", help="Refill the tagged fan skin with Gmsh"
     )
     args = parser.parse_args()
     settings = [("fan", 3), ("gmsh-delaunay", 12), ("gmsh-hxt", 12), ("gmsh-delaunay", 24)]
     settings = [(r, d, 0) for r, d in settings]
     if args.refine_fan:
         settings = [("fan", 3, level) for level in (1, 2)]
+    if args.refill_fan:
+        settings = [
+            ("fan-gmsh-refill", d, level)
+            for level, d in ((0, 12), (0, 24), (1, 12), (1, 18), (2, 18))
+        ]
     labels = [f"{r} {d} level {level}" for r, d, level in settings]
     result = dict(
         configuration=_configuration(),
