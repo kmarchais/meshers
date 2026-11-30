@@ -37,3 +37,11 @@ The [dated observations](2026-12-01-torus-elasticity.json) record one fresh work
 | IGES | gmsh-delaunay | 0.050 | 9,198 | 0.765% | 1.928% | accepted |
 
 All eight meshes preserved both closed seam loops and passed the energy limit. The coarser spacing for each route failed the volume limit in both formats.
+
+## Curvature sizing
+
+For the curvature study, add `--curvature` to the replay command and use a separate output file. The driver checks the wheel STEP and a checked-in IGES export by SHA-256. Every route reads the same bytes for a given format. Meshers combines the specified spacing with a maximum sag on analytic circles. Gmsh uses the stated elements per full circle in `Mesh.MeshSizeFromCurvature`, a zero minimum size and a 0.24 mm maximum. The snapshot's Gmsh options list the shared defaults, and each row records the curvature override.
+
+Each setting runs in three fresh workers per format. Cold wall time starts before spawning Python and ends when the parent receives the first result. Warm wall time covers a second complete evaluation in that worker. Both include import of the CAD solid, reference integration, generation, geometry and seam checks, assembly, solve, error integration and result transfer. Generation, assembly and solve also have separate timers. Gmsh initializes and finalizes on each evaluation. The operating system may cache files across all runs. Timing excludes fixture preparation, JSON output and worker shutdown. Peak RSS is the worker's lifetime high-water mark.
+
+Across the [144 evaluations](2026-12-01-torus-curvature.json), 60 passed and 84 missed a target. Ranking settings that passed every evaluation by the median warm generation, assembly and solve total, Meshers revolution took 151 ms on STEP and 152 ms on IGES at 0.20 mm spacing and 0.001 mm chord tolerance. Both Gmsh routes were fastest at 24 elements per circle among their passing settings. HXT took 385 ms on STEP and 382 ms on IGES. Delaunay took 684 ms and 692 ms respectively. These stage totals exclude audit and import startup overhead. The snapshot also records cold and warm wall times including verification.
