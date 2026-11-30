@@ -1,0 +1,178 @@
+# Copyright (c) 2026 Kevin Marchais
+
+"""Measure manufactured Tet4 elasticity on the Gmsh wheel's toroidal solid."""
+
+import argparse
+import json
+import multiprocessing
+import tempfile
+import time
+from pathlib import Path
+
+import gmsh
+import meshers
+import numpy as np
+from cad_t20 import ROOT, SCALE, field
+from convergence import ElementQuadrature, _solve_dirichlet
+from meshers._cad_import import read_solid
+from OCP.BRepGProp import BRepGProp
+from OCP.GProp import GProp_GProps
+from OCP.IGESControl import IGESControl_Writer
+from pueue_progress import Job
+
+from tools.cad_benchmark import _configuration, _digest, _gmsh_arrays
+from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
+from tools.cad_tetrahedron import worker_peak_bytes
+
+CASE = "examples/api/step_header_data.stp"
+TARGET = 0.10
+
+
+def reference(path):
+    # For a uniform circular disk revolved about z, the measure includes radius rho.
+    radius, tube = 1.0, 0.2
+    volume = 2 * np.pi**2 * radius * tube**2
+    xx = volume * (radius**2 + 3 * tube**2 / 4) / 2
+    zz = volume * tube**2 / 4
+    norm = 2 * SCALE * np.sqrt(4 * xx + zz)
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(read_solid(path)[0], props, Eps=1e-10, OnlyClosed=True)
+    inertia = props.MatrixOfInertia()
+    diagonal = np.array([inertia.Value(i, i) for i in (1, 2, 3)])
+    moments = diagonal.sum() / 2 - diagonal
+    np.testing.assert_allclose(props.CentreOfMass().Coord(), 0, atol=1e-8)
+    np.testing.assert_allclose([props.Mass(), *moments], [volume, xx, xx, zz], rtol=1e-7)
+    return dict(analytic_energy_norm=norm, occ_energy_norm=2 * SCALE * np.sqrt(moments @ [3, 1, 1]))
+
+
+def seam_checks(points, skin):
+    edges = {
+        tuple(edge) for edge in np.sort(skin[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    }
+    x, y, z = points.T
+    rho = np.hypot(x, y)
+    checks = {}
+    for name, distance, angle in (
+        ("outer_equator", np.hypot(rho - 1.2, z), np.arctan2(y, x)),
+        ("positive_x_meridian", np.hypot(np.hypot(x - 1, z) - 0.2, y), np.arctan2(z, x - 1)),
+    ):
+        nodes = np.intersect1d(skin, np.flatnonzero(distance < 1e-8))
+        ordered = nodes[np.argsort(angle[nodes])]
+        missing = sum(
+            tuple(sorted((a, b))) not in edges
+            for a, b in zip(ordered, np.roll(ordered, 1), strict=True)
+        )
+        checks[name] = dict(
+            nodes=len(nodes), missing_edges=missing, closed=len(nodes) >= 3 and missing == 0
+        )
+    return checks
+
+
+def evaluate(path, route, divisions):
+    cad = _inspect(path)
+    ref = reference(path)
+    size = 2.4 / divisions
+    start = time.perf_counter()
+    if route == "meshers-revolution":
+        generated = meshers.generate_cad(path, size=size, method="revolution")
+        arrays = generated.points, generated.tetrahedra, generated.surface, generated.boundary_tags
+    else:
+        arrays = _gmsh_arrays(gmsh, path, size, route)
+    generation = time.perf_counter() - start
+    audit = _audit(path, cad, arrays)
+    seams = seam_checks(arrays[0], arrays[2])
+    row = dict(reference=ref, geometry=audit, seams=seams, generation_seconds=generation)
+    if audit["status"] == "invalid_mesh":
+        return dict(row, status="invalid_mesh", peak_rss_bytes=worker_peak_bytes())
+    mesh = meshers.Mesh(*arrays, (), {})
+    # The nodal trace on a flat Tri3 interpolates the quadratic boundary value.
+    triangles = mesh.points[mesh.surface]
+    trace_error = SCALE * (np.sum(triangles.var(axis=1), axis=1))
+    centers = triangles.mean(axis=1)
+    rho = np.hypot(centers[:, 0], centers[:, 1])
+    tube_distance = np.hypot(rho - 1, centers[:, 2])
+    projected_rho = 1 + 0.2 * (rho - 1) / tube_distance
+    projected_z = 0.2 * centers[:, 2] / tube_distance
+    trace_on_cad = SCALE * (projected_rho**2 + projected_z**2)
+    projected_trace_error = np.abs(SCALE * (triangles**2).sum(axis=2).mean(axis=1) - trace_on_cad)
+    start = time.perf_counter()
+    q = ElementQuadrature.from_mesh(mesh, affine=False, field=field)
+    matrix, rhs = q.assemble()
+    assembled = time.perf_counter()
+    u, free, iterations, residual = _solve_dirichlet(mesh, matrix, rhs, affine=False, field=field)
+    solved = time.perf_counter()
+    error = q.errors(u)["energy_error"] / ref["analytic_energy_norm"]
+    return dict(
+        row,
+        relative_energy_error=error,
+        free_dofs=free,
+        cg_iterations=iterations,
+        relative_residual=residual,
+        assembly_seconds=assembled - start,
+        solve_seconds=solved - assembled,
+        peak_rss_bytes=worker_peak_bytes(),
+        max_projected_centroid_trace_error_mm=float(projected_trace_error.max()),
+        max_centroid_trace_error_mm=float(trace_error.max()),
+        status="accepted"
+        if audit["status"] == "ok" and all(v["closed"] for v in seams.values()) and error <= TARGET
+        else "missed_target",
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    step = _wheel_files()[0][CASE]
+    if _digest(step) != MODELS[CASE]:
+        raise ValueError("Unexpected wheel STEP digest")
+    result = dict(configuration=_configuration(), relative_energy_limit=TARGET, inputs={}, runs=[])
+    for source in (
+        "demos/solver/cad_torus.py",
+        "demos/solver/cad_t20.py",
+        "demos/solver/convergence.py",
+        "tools/cad_corpus.py",
+    ):
+        result["configuration"]["script_sha256"][source] = _digest(ROOT / source)
+    with tempfile.TemporaryDirectory() as folder:
+        iges = Path(folder) / "torus.iges"
+        writer = IGESControl_Writer("MM", 1)
+        if not writer.AddShape(read_solid(step)[0]) or not writer.Write(str(iges)):
+            raise ValueError("IGES B-rep export failed")
+        cases = []
+        for fmt, path in (("STEP", step), ("IGES", iges)):
+            result["inputs"][fmt] = dict(sha256=_digest(path), cad=_inspect(path))
+            for route, divisions in (
+                ("meshers-revolution", 12),
+                ("meshers-revolution", 16),
+                ("gmsh-delaunay", 32),
+                ("gmsh-delaunay", 48),
+            ):
+                cases.append((fmt, path, route, divisions))
+        labels = [f"{fmt} {route} {d}" for fmt, _, route, d in cases]
+        with Job(parts=labels) as job:
+            for (fmt, path, route, d), label in zip(cases, labels, strict=True):
+                with job.part(label) as part:
+                    part.update(0, "Generate, audit torus and solve", divisions=d, force=True)
+                    start = time.perf_counter()
+                    with multiprocessing.get_context("spawn").Pool(1) as pool:
+                        try:
+                            row = pool.apply_async(evaluate, (path, route, d)).get(240)
+                        except Exception as exc:
+                            row = dict(status="failed", reason=f"{type(exc).__name__}: {exc}")
+                    result["runs"].append(
+                        dict(
+                            format=fmt,
+                            route=route,
+                            divisions=d,
+                            size_mm=2.4 / d,
+                            wall_seconds=time.perf_counter() - start,
+                            **row,
+                        )
+                    )
+                    args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+                    job.result(label, accepted=int(row["status"] == "accepted"))
+
+
+if __name__ == "__main__":
+    main()

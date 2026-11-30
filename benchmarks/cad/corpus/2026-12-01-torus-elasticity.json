@@ -1,0 +1,746 @@
+{
+  "configuration": {
+    "utc": "2026-11-30T23:27:04+00:00",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "python": "3.12.16",
+    "versions": {
+      "gmsh": "4.15.2",
+      "cadquery-ocp-novtk": "7.9.3.1.1",
+      "numpy": "2.5.3",
+      "scipy": "1.18.1",
+      "vtk": "9.7.2",
+      "meshers": "0.3.0"
+    },
+    "git_head": "73ce2e5ed048b49f582ebfd8cfd0f92c7a6e73d4",
+    "script_sha256": {
+      "tools/cad_benchmark.py": "9301fd71f9e97e69a6cebfb2dec588bfe559ca9c0dada93005dc7c63afb65f57",
+      "benchmarks/cad/metrics.py": "e39beaaab0227ada070092a414d684e30dd477a4189b97cc03606f3f67c40941",
+      "benchmarks/cad/fixtures/SHA256SUMS": "d982e0bb9c1cdd5f6adb444025503e67ec99cb0c47a5f51572af60e866727c48",
+      "demos/solver/cad_tube.py": "e58b5ca4fd316d9098ae9b8c60a13b84ac714787f1b8406a45fff0751dfb30ca",
+      "demos/solver/cad_torus.py": "eb7f28882a296807b2737b68b2aed298a908ca610ec573887128ff3e92274d79",
+      "demos/solver/cad_t20.py": "73aae245f5c2ec028d9feca59c65f2c55c2b27ce862e0e2786f1ddc99609e3b2",
+      "demos/solver/convergence.py": "958de0418db79c2fc8a8c7be5ac4476e4d7ca8f721ed57f359d6fd9879dbbd44",
+      "tools/cad_corpus.py": "f75d832bb5ab4f9792bc2a77211975470675703f6df3231e574036148bdce69a"
+    },
+    "installed_meshers_sha256": {
+      "__init__.py": "080b44a899c8a4a52f01b1fd094a0a5ee6f2b42daff42586e470b0ea21265d28",
+      "_cad_hex_grid.py": "9069b9b6de11d958da379f0b6f018967a79fe83a862d671b47b0ac2b43f74cc3",
+      "_cad_import.py": "719b41fd61abfa85491de6c0cf41b52601ae765f670e6c4afa7614c084e5f0dc",
+      "_cad_polyhedral.py": "a8300f8c641ca8c4f35778cb2158029609239e5ec932c3bab47cc38233b86e73",
+      "_cad_profile.py": "db79c7fba15e99c519c76cabfef71ae650d4f8f4da7a359ffb165720f68cb512",
+      "_cad_revolution.py": "3955f4f4ec2ce40f7957c709654b63c011c3844162d34706abed3cde0d6fd251",
+      "_options.py": "c59ce68ff2bdeaa57e79b2fb7cba26ed4b90ed13625d0718dd9631f25af57b72",
+      "_vtkhdf.py": "f5a592472ca0a2f48031237a075054735c1bc4750c337a7adbb9b052eb27b8fc",
+      "cad.py": "2aa8c5fc7e46bc88a6ac0869f9635479928f99a2727e4bffdefdeeda2d6a8e2f",
+      "compiler.py": "36e6853c7909fdad1cc1ddc7daeb949b78dad06cff3c52d1310b3316e06df735",
+      "expression.py": "70bcafdb9a0b34b7fc4b203a7bfb75b01a6042e9c1ce093adf038c9f834d9735",
+      "intersection.py": "c4730aaeb52071e77b0329fa110e65cb91f5e5466ae51577a593cb8dc5e3fd34",
+      "mesh.py": "23148a20c4bae4bac108ba8ddc6413296effb6cd44712d41a6ead1c7818e3ff0",
+      "surface.py": "5991f269c3638ddbd0c33fe6504a361c7edb30d34ce1f6b26f261e53c0bdf762",
+      "volume.py": "63415205b4b6fcc5c95a24303b2e95931e73e44b9da60b2e31a9836fcafe4f4b",
+      "_meshers.abi3.so": "55a118cf2ade143d5b17432003c99697d87107e8caa20226ec78880dd077112e"
+    },
+    "thread_environment": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1",
+      "VTK_SMP_MAX_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "gmsh_options": {
+      "General.Terminal": 0,
+      "General.NumThreads": 1,
+      "Mesh.RandomSeed": 1,
+      "Mesh.Algorithm": 6,
+      "Mesh.ElementOrder": 1,
+      "Mesh.Optimize": 1,
+      "Mesh.OptimizeNetgen": 0,
+      "Mesh.MeshSizeFromCurvature": 0,
+      "Mesh.MeshSizeFromPoints": 1,
+      "Mesh.MeshSizeExtendFromBoundary": 1,
+      "Geometry.OCCSewFaces": 0
+    },
+    "gmsh_algorithm_3d": {
+      "gmsh-delaunay": 1,
+      "gmsh-hxt": 10,
+      "gmsh-sweep": 1
+    },
+    "gmsh_sweep": {
+      "cap_z_mm": 0.0,
+      "translation_mm": [
+        0.0,
+        0.0,
+        4.0
+      ],
+      "layers": "ceil(translation_length_mm / size_mm)",
+      "recombine": false,
+      "cad_absolute_tolerance": 1e-06
+    }
+  },
+  "relative_energy_limit": 0.1,
+  "inputs": {
+    "STEP": {
+      "sha256": "8bee5ce2756d42c729566724e61028fc0b6ffea1bb3e6cd8544a9f7a7c079017",
+      "cad": {
+        "input_parts": {
+          "SOLID": 1
+        },
+        "sewn_for_reference": false,
+        "sewing_error": null,
+        "parts": {
+          "SOLID": 1
+        },
+        "vertices": 1,
+        "edges": 2,
+        "degenerate_edges": 0,
+        "wires": 1,
+        "faces": 1,
+        "shells": 1,
+        "closed_shells": 1,
+        "solids": 1,
+        "valid_brep": true,
+        "surface_types": {
+          "Torus": 1
+        },
+        "occ_signed_volumes_mm3": [
+          0.7895683520871485
+        ],
+        "bounding_box_mm": [
+          [
+            -1.2000001,
+            -1.2000001,
+            -0.20000010000000001
+          ],
+          [
+            1.2000001,
+            1.2000001,
+            0.20000010000000001
+          ]
+        ],
+        "max_extent_mm": 2.4000002,
+        "boundary_euler_characteristic": 0,
+        "eligible": true
+      }
+    },
+    "IGES": {
+      "sha256": "f1a11681f0f03f9038a9567eb1ddca4c981d2c29e550693dd0afede98e811033",
+      "cad": {
+        "input_parts": {
+          "SOLID": 1
+        },
+        "sewn_for_reference": false,
+        "sewing_error": null,
+        "parts": {
+          "SOLID": 1
+        },
+        "vertices": 1,
+        "edges": 2,
+        "degenerate_edges": 0,
+        "wires": 1,
+        "faces": 1,
+        "shells": 1,
+        "closed_shells": 1,
+        "solids": 1,
+        "valid_brep": true,
+        "surface_types": {
+          "Torus": 1
+        },
+        "occ_signed_volumes_mm3": [
+          0.7895683520871482
+        ],
+        "bounding_box_mm": [
+          [
+            -1.2000001,
+            -1.2000001,
+            -0.20000010000000001
+          ],
+          [
+            1.2000001,
+            1.2000001,
+            0.20000010000000001
+          ]
+        ],
+        "max_extent_mm": 2.4000002,
+        "boundary_euler_characteristic": 0,
+        "eligible": true
+      }
+    }
+  },
+  "runs": [
+    {
+      "format": "STEP",
+      "route": "meshers-revolution",
+      "divisions": 12,
+      "size_mm": 0.19999999999999998,
+      "wall_seconds": 1.5687555799959227,
+      "reference": {
+        "analytic_energy_norm": 0.002556878165904976,
+        "occ_energy_norm": 0.0025568781677725726
+      },
+      "geometry": {
+        "status": "outside_tolerance",
+        "nodes": 2166,
+        "tetrahedra": 9120,
+        "boundary_triangles": 2432,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 2432,
+            "mesh_samples": 7296,
+            "cad_samples": 100,
+            "mesh_to_cad_max_mm": 0.005034972877091792,
+            "cad_to_mesh_max_mm": 0.004098608391996272
+          }
+        },
+        "mmg_quality": {
+          "min": 0.10064604312402285,
+          "p05": 0.12701843562116102,
+          "median": 0.25441225839391884,
+          "p95": 0.5275426559523192,
+          "max": 0.6257875797298097
+        },
+        "relative_volume_error": 0.010934345920004307,
+        "sampled_two_sided_max_mm": 0.005034972877091792,
+        "component_signed_volumes_mm3": [
+          0.7809349385979404
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "seams": {
+        "outer_equator": {
+          "nodes": 38,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 32,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "generation_seconds": 0.005726410003262572,
+      "relative_energy_error": 0.05128406060800017,
+      "free_dofs": 2850,
+      "cg_iterations": 49,
+      "relative_residual": 9.173717422721536e-11,
+      "assembly_seconds": 0.07547607600281481,
+      "solve_seconds": 0.008328975003678352,
+      "peak_rss_bytes": 502362112,
+      "max_projected_centroid_trace_error_mm": 6.133166666578288e-06,
+      "max_centroid_trace_error_mm": 9.05638410500308e-06,
+      "status": "missed_target"
+    },
+    {
+      "format": "STEP",
+      "route": "meshers-revolution",
+      "divisions": 16,
+      "size_mm": 0.15,
+      "wall_seconds": 1.7295208280120278,
+      "reference": {
+        "analytic_energy_norm": 0.002556878165904976,
+        "occ_energy_norm": 0.0025568781677725726
+      },
+      "geometry": {
+        "status": "ok",
+        "nodes": 2907,
+        "tetrahedra": 12240,
+        "boundary_triangles": 3264,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 3264,
+            "mesh_samples": 9792,
+            "cad_samples": 100,
+            "mesh_to_cad_max_mm": 0.0032243418647299148,
+            "cad_to_mesh_max_mm": 0.002276005515547075
+          }
+        },
+        "mmg_quality": {
+          "min": 0.16968922747273377,
+          "p05": 0.20687854776878156,
+          "median": 0.38421922635791944,
+          "p95": 0.6579390263598682,
+          "max": 0.7508325521747669
+        },
+        "relative_volume_error": 0.00892471357626512,
+        "sampled_two_sided_max_mm": 0.0032243418647299148,
+        "component_signed_volumes_mm3": [
+          0.7825216806959163
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "seams": {
+        "outer_equator": {
+          "nodes": 51,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 32,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "generation_seconds": 0.005225889006396756,
+      "relative_energy_error": 0.04014110252146875,
+      "free_dofs": 3825,
+      "cg_iterations": 51,
+      "relative_residual": 9.573768798092028e-11,
+      "assembly_seconds": 0.09091007200186141,
+      "solve_seconds": 0.00962072898983024,
+      "peak_rss_bytes": 524861440,
+      "max_projected_centroid_trace_error_mm": 3.4582663519268624e-06,
+      "max_centroid_trace_error_mm": 5.184701476676757e-06,
+      "status": "accepted"
+    },
+    {
+      "format": "STEP",
+      "route": "gmsh-delaunay",
+      "divisions": 32,
+      "size_mm": 0.075,
+      "wall_seconds": 1.954814961005468,
+      "reference": {
+        "analytic_energy_norm": 0.002556878165904976,
+        "occ_energy_norm": 0.0025568781677725726
+      },
+      "geometry": {
+        "status": "outside_tolerance",
+        "nodes": 2426,
+        "tetrahedra": 9237,
+        "boundary_triangles": 3398,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 3398,
+            "mesh_samples": 10194,
+            "cad_samples": 100,
+            "mesh_to_cad_max_mm": 0.005812526586308138,
+            "cad_to_mesh_max_mm": 0.004244758252106842
+          }
+        },
+        "mmg_quality": {
+          "min": 0.24511849065089045,
+          "p05": 0.4501784306586627,
+          "median": 0.7502863732263605,
+          "p95": 0.9163401654732625,
+          "max": 0.9990946763623861
+        },
+        "relative_volume_error": 0.01707238789589094,
+        "sampled_two_sided_max_mm": 0.005812526586308138,
+        "component_signed_volumes_mm3": [
+          0.7760885349099976
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "seams": {
+        "outer_equator": {
+          "nodes": 101,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 17,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "generation_seconds": 0.20327577900025062,
+      "relative_energy_error": 0.02889365970481793,
+      "free_dofs": 2181,
+      "cg_iterations": 54,
+      "relative_residual": 1.4934818003416674e-10,
+      "assembly_seconds": 0.07373848499264568,
+      "solve_seconds": 0.0067798119998769835,
+      "peak_rss_bytes": 519905280,
+      "max_projected_centroid_trace_error_mm": 7.1915961482090646e-06,
+      "max_centroid_trace_error_mm": 2.6982166571248404e-06,
+      "status": "missed_target"
+    },
+    {
+      "format": "STEP",
+      "route": "gmsh-delaunay",
+      "divisions": 48,
+      "size_mm": 0.049999999999999996,
+      "wall_seconds": 3.5831630190077703,
+      "reference": {
+        "analytic_energy_norm": 0.002556878165904976,
+        "occ_energy_norm": 0.0025568781677725726
+      },
+      "geometry": {
+        "status": "ok",
+        "nodes": 6912,
+        "tetrahedra": 30174,
+        "boundary_triangles": 7676,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 7676,
+            "mesh_samples": 23028,
+            "cad_samples": 100,
+            "mesh_to_cad_max_mm": 0.0027435503966935114,
+            "cad_to_mesh_max_mm": 0.0014573623737608303
+          }
+        },
+        "mmg_quality": {
+          "min": 0.24622456686715577,
+          "p05": 0.45520350632869133,
+          "median": 0.7753048439499215,
+          "p95": 0.9327464468267621,
+          "max": 0.9998267142472025
+        },
+        "relative_volume_error": 0.007597483185533438,
+        "sampled_two_sided_max_mm": 0.0027435503966935114,
+        "component_signed_volumes_mm3": [
+          0.7835696198083358
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "seams": {
+        "outer_equator": {
+          "nodes": 151,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 26,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "generation_seconds": 0.6120700869942084,
+      "relative_energy_error": 0.019239936707739977,
+      "free_dofs": 9222,
+      "cg_iterations": 77,
+      "relative_residual": 1.4251636860327452e-10,
+      "assembly_seconds": 0.2639814900030615,
+      "solve_seconds": 0.028763362002791837,
+      "peak_rss_bytes": 686501888,
+      "max_projected_centroid_trace_error_mm": 3.6168018285589673e-06,
+      "max_centroid_trace_error_mm": 1.366623683620052e-06,
+      "status": "accepted"
+    },
+    {
+      "format": "IGES",
+      "route": "meshers-revolution",
+      "divisions": 12,
+      "size_mm": 0.19999999999999998,
+      "wall_seconds": 1.4772049519961001,
+      "reference": {
+        "analytic_energy_norm": 0.002556878165904976,
+        "occ_energy_norm": 0.002556878167772571
+      },
+      "geometry": {
+        "status": "outside_tolerance",
+        "nodes": 2204,
+        "tetrahedra": 9348,
+        "boundary_triangles": 2432,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 2432,
+            "mesh_samples": 7296,
+            "cad_samples": 91,
+            "mesh_to_cad_max_mm": 0.00503497287709175,
+            "cad_to_mesh_max_mm": 0.004098608391996272
+          }
+        },
+        "mmg_quality": {
+          "min": 0.09249634645462418,
+          "p05": 0.13908892446149226,
+          "median": 0.2624191500469718,
+          "p95": 0.4841833369488397,
+          "max": 0.6376035046490065
+        },
+        "relative_volume_error": 0.010934345920004085,
+        "sampled_two_sided_max_mm": 0.00503497287709175,
+        "component_signed_volumes_mm3": [
+          0.7809349385979427
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "seams": {
+        "outer_equator": {
+          "nodes": 38,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 32,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "generation_seconds": 0.0047259889979613945,
+      "relative_energy_error": 0.051378051689242525,
+      "free_dofs": 2964,
+      "cg_iterations": 50,
+      "relative_residual": 9.591616334390389e-11,
+      "assembly_seconds": 0.07219925000390504,
+      "solve_seconds": 0.00854134900146164,
+      "peak_rss_bytes": 502628352,
+      "max_projected_centroid_trace_error_mm": 6.133166666578288e-06,
+      "max_centroid_trace_error_mm": 9.056384105003042e-06,
+      "status": "missed_target"
+    },
+    {
+      "format": "IGES",
+      "route": "meshers-revolution",
+      "divisions": 16,
+      "size_mm": 0.15,
+      "wall_seconds": 1.6989743389858631,
+      "reference": {
+        "analytic_energy_norm": 0.002556878165904976,
+        "occ_energy_norm": 0.002556878167772571
+      },
+      "geometry": {
+        "status": "ok",
+        "nodes": 2958,
+        "tetrahedra": 12546,
+        "boundary_triangles": 3264,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 3264,
+            "mesh_samples": 9792,
+            "cad_samples": 91,
+            "mesh_to_cad_max_mm": 0.0032243418647297786,
+            "cad_to_mesh_max_mm": 0.002276005515547075
+          }
+        },
+        "mmg_quality": {
+          "min": 0.15621206986268185,
+          "p05": 0.226273057481985,
+          "median": 0.38742388927722426,
+          "p95": 0.617177341392061,
+          "max": 0.7631710076668867
+        },
+        "relative_volume_error": 0.008924713576265009,
+        "sampled_two_sided_max_mm": 0.0032243418647297786,
+        "component_signed_volumes_mm3": [
+          0.7825216806958935
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "seams": {
+        "outer_equator": {
+          "nodes": 51,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 32,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "generation_seconds": 0.0049891189992194995,
+      "relative_energy_error": 0.040263453828778,
+      "free_dofs": 3978,
+      "cg_iterations": 52,
+      "relative_residual": 9.144823780058534e-11,
+      "assembly_seconds": 0.09760408000147436,
+      "solve_seconds": 0.010189901004196145,
+      "peak_rss_bytes": 526458880,
+      "max_projected_centroid_trace_error_mm": 3.4582663519264287e-06,
+      "max_centroid_trace_error_mm": 5.184701476676716e-06,
+      "status": "accepted"
+    },
+    {
+      "format": "IGES",
+      "route": "gmsh-delaunay",
+      "divisions": 32,
+      "size_mm": 0.075,
+      "wall_seconds": 1.951500593990204,
+      "reference": {
+        "analytic_energy_norm": 0.002556878165904976,
+        "occ_energy_norm": 0.002556878167772571
+      },
+      "geometry": {
+        "status": "outside_tolerance",
+        "nodes": 2424,
+        "tetrahedra": 9228,
+        "boundary_triangles": 3398,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 3398,
+            "mesh_samples": 10194,
+            "cad_samples": 91,
+            "mesh_to_cad_max_mm": 0.005812526586126022,
+            "cad_to_mesh_max_mm": 0.0042447582521490095
+          }
+        },
+        "mmg_quality": {
+          "min": 0.24511849065068816,
+          "p05": 0.4499320276598805,
+          "median": 0.7496494425223978,
+          "p95": 0.9159725005380974,
+          "max": 0.9990946763623793
+        },
+        "relative_volume_error": 0.01707239167593133,
+        "sampled_two_sided_max_mm": 0.005812526586126022,
+        "component_signed_volumes_mm3": [
+          0.7760885319253973
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "seams": {
+        "outer_equator": {
+          "nodes": 101,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 17,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "generation_seconds": 0.22196727299888153,
+      "relative_energy_error": 0.02891013634767941,
+      "free_dofs": 2175,
+      "cg_iterations": 54,
+      "relative_residual": 1.4020898423384813e-10,
+      "assembly_seconds": 0.08266057699802332,
+      "solve_seconds": 0.008405280008446425,
+      "peak_rss_bytes": 518787072,
+      "max_projected_centroid_trace_error_mm": 7.1915961482090646e-06,
+      "max_centroid_trace_error_mm": 2.698216657125244e-06,
+      "status": "missed_target"
+    },
+    {
+      "format": "IGES",
+      "route": "gmsh-delaunay",
+      "divisions": 48,
+      "size_mm": 0.049999999999999996,
+      "wall_seconds": 3.4936815119872335,
+      "reference": {
+        "analytic_energy_norm": 0.002556878165904976,
+        "occ_energy_norm": 0.002556878167772571
+      },
+      "geometry": {
+        "status": "ok",
+        "nodes": 6879,
+        "tetrahedra": 30081,
+        "boundary_triangles": 7626,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 7626,
+            "mesh_samples": 22878,
+            "cad_samples": 91,
+            "mesh_to_cad_max_mm": 0.002718994557867131,
+            "cad_to_mesh_max_mm": 0.0017843666347286092
+          }
+        },
+        "mmg_quality": {
+          "min": 0.24753368268775325,
+          "p05": 0.45449542001139465,
+          "median": 0.7757861324462607,
+          "p95": 0.9310281470741627,
+          "max": 0.9992692649678107
+        },
+        "relative_volume_error": 0.0076493599058805595,
+        "sampled_two_sided_max_mm": 0.002718994557867131,
+        "component_signed_volumes_mm3": [
+          0.7835286595917373
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "seams": {
+        "outer_equator": {
+          "nodes": 151,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 26,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "generation_seconds": 0.5827022469893564,
+      "relative_energy_error": 0.019282771901904597,
+      "free_dofs": 9198,
+      "cg_iterations": 76,
+      "relative_residual": 1.4849391303802562e-10,
+      "assembly_seconds": 0.2529708899965044,
+      "solve_seconds": 0.028336800998658873,
+      "peak_rss_bytes": 684683264,
+      "max_projected_centroid_trace_error_mm": 3.7427414628892885e-06,
+      "max_centroid_trace_error_mm": 1.2445724692404888e-06,
+      "status": "accepted"
+    }
+  ]
+}
