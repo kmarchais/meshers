@@ -36,7 +36,7 @@ Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in mill
 | `polyhedral` | A convex solid with a distinct plane per face, such as a tetrahedron, bevelled block or frustum. |
 | `mapped` | Experimental Tet4 grid for a convex solid bounded by six planar quadrilaterals. Subdivisions follow the mean CAD edge length in each of the three grid directions. |
 
-All four methods produce Tet4 elements. `size` sets the target spacing in millimetres. On circular profiles and sweeps, `chord_tolerance` limits the sag of an individual chord in each curved direction. A triangle spanning two curved directions can deviate further. Original one-based CAD face indices identify the boundary triangles. The full-turn sweep shares nodes across its angular seam.
+All methods return four-node tetrahedra (Tet4) by default. For a concentric tube, set `method="annular", order=2` to return ten-node tetrahedra (Tet10) and tagged six-node boundary triangles (Tri6). The annular method projects wall-edge midpoints onto the inner and outer cylinders. `size` sets the target spacing in millimetres. On circular profiles and sweeps, `chord_tolerance` limits the sag of an individual chord in each curved direction. A triangle spanning two curved directions can deviate further. Original one-based CAD face indices identify the boundary triangles. The full-turn sweep shares nodes across its angular seam.
 
 ```python
 import meshers
