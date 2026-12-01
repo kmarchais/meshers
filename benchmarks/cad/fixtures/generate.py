@@ -16,7 +16,7 @@ from OCP.TCollection import TCollection_HAsciiString
 
 
 def main() -> None:
-    """Write all six files, normalizing the dates in the exchange headers.
+    """Write the exchange files, normalizing the dates in the exchange headers.
 
     Raises:
         RuntimeError: Open CASCADE failed to export a solid.
@@ -28,7 +28,9 @@ def main() -> None:
     ).Shape()
     axis = gp_Ax2(gp_Pnt(4.0, 3.0, 0.0), gp_Dir(0.0, 0.0, 1.0))
     plate = BRepAlgoAPI_Cut(box, BRepPrimAPI_MakeCylinder(axis, 1.5, 4.0).Shape()).Shape()
-    for name, solid in {"box": box, "tube": tube, "plate": plate}.items():
+    axis.SetLocation(gp_Pnt(4.0, 0.0, 0.0))
+    notch = BRepAlgoAPI_Cut(box, BRepPrimAPI_MakeCylinder(axis, 1.5, 4.0).Shape()).Shape()
+    for name, solid in {"box": box, "tube": tube, "plate": plate, "notch": notch}.items():
         target = Path(__file__).with_name(name)
         step = STEPControl_Writer()
         stream = io.BytesIO()

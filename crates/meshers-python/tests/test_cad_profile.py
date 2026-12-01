@@ -73,8 +73,24 @@ def _check_quadratic_nodes(path, faces):
     quadratic = meshers.generate_cad(path, size=1.3, order=2)
     for tag in range(1, len(faces) + 1):
         ids = np.unique(quadratic.surface[quadratic.boundary_tags == tag])
+        assert len(ids) > 0
         for point in quadratic.points[ids]:
-            assert _distance(point, faces[tag - 1]) < 1e-5
+            face = ocp.TopoDS.TopoDS.Face_s(faces[tag - 1])
+            if _distance(point, face) < 1e-5:
+                continue
+            # Extrema can return the distance to a rim for a point on an IGES
+            # surface of revolution. Check its support and trimming wires separately.
+            p = gp.gp_Pnt(*point)
+            cylinder = gp.gp_Cylinder()
+            assert ocp.ShapeAnalysis.ShapeAnalysis_CanonicalRecognition(face).IsCylinder(
+                1e-5,
+                cylinder,
+            )
+            assert abs(gp.gp_Lin(cylinder.Axis()).Distance(p) - cylinder.Radius()) < 1e-5
+            state = ocp.BRepClass.BRepClass_FaceClassifier(face, p, 1e-5).State()
+            assert state in {ocp.TopAbs.TopAbs_IN, ocp.TopAbs.TopAbs_ON}
+
+    return quadratic
 
 
 @pytest.mark.parametrize("ext", [".step", ".iges"])
@@ -118,10 +134,39 @@ def test_coarse_major_circular_arc_uses_angular_sampling(tmp_path):
     _, _, _, _, xy, segments, tags, _ = read_profile(path, 1000, 1000)
     assert sorted(Counter(tags).values())[:2] == [1, 1]
     assert max(Counter(tags).values()) >= 18
-    with pytest.raises(ValueError, match="complete circular rims"):
-        meshers.generate_cad(path, size=1, order=2)
+    _check_quadratic_nodes(path, _faces_in_file(path))
     lengths = np.linalg.norm(np.diff(np.asarray(xy)[segments], axis=1), axis=2)
     assert lengths.sum() == pytest.approx(4 + 3 * math.pi, rel=0.003)
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+def test_rotated_quadratic_edge_notch(tmp_path, ext):
+    axis = gp.gp_Ax2(gp.gp_Pnt(4, 0, -1), gp.gp_Dir(0, 0, 1))
+    cutter = primitives.BRepPrimAPI_MakeCylinder(axis, 2.0, 6.0).Shape()
+    notch = ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(_box(), cutter).Shape()
+    rotation = gp.gp_Trsf()
+    rotation.SetRotation(gp.gp_Ax1(gp.gp_Pnt(1, 2, 3), gp.gp_Dir(1, 2, 3)), 0.63)
+    path = tmp_path / ("notch" + ext)
+    _write(builders.BRepBuilderAPI_Transform(notch, rotation, theCopyGeom=True).Shape(), path)
+    faces = _faces_in_file(path)
+    assert len(faces) == 8
+    mesh = _check_quadratic_nodes(path, faces)
+    caps = read_profile(path, 1.3, 10_000)[-1]
+    wall_edges = {}
+    seams = 0
+    for tri, tag in zip(mesh.surface, mesh.boundary_tags, strict=True):
+        if tag in caps:
+            continue
+        for a, b, mid in ((0, 1, 3), (1, 2, 4), (2, 0, 5)):
+            edge = tuple(sorted((tri[a], tri[b])))
+            prior = wall_edges.setdefault(edge, (tag, tri[mid]))
+            if prior[0] != tag:
+                assert prior[1] == tri[mid]
+                midpoint = mesh.points[list(edge)].mean(0)
+                np.testing.assert_array_equal(mesh.points[tri[mid]], midpoint)
+                seams += 1
+    # Six profile corners swept through ceil(4 / 1.3) layers.
+    assert seams == 24
 
 
 def _split_wall():

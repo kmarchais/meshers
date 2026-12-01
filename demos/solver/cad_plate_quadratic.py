@@ -13,9 +13,12 @@ from types import ModuleType
 import meshers
 import numpy as np
 from cad_torus_quadratic import reverse_distance
-from meshers._cad_import import read_solid
+from meshers._cad_import import index_shapes, read_solid
 from meshers._cad_profile import _support
+from OCP.BRep import BRep_Tool
 from OCP.gp import gp_Cylinder
+from OCP.TopAbs import TopAbs_VERTEX
+from OCP.TopoDS import TopoDS
 from pueue_progress import Job
 from scipy.sparse.linalg import spsolve
 
@@ -45,12 +48,18 @@ def _boundary_geometry(  # ruff: ignore[too-many-locals]
     faces: np.ndarray,
     tags: np.ndarray,
     supports: list,
+    *,
+    notch_bounds: dict | None = None,
 ) -> tuple:
     bary = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
     basis, _ = tet._shape(bary, tet.TRI_EDGES)
     reverse = {}
+    notch = notch_bounds is not None
+    center = [4, 0 if notch else 3]
     angle = (np.arange(37) + 0.31) * 2 * np.pi / 37
-    rim = np.column_stack((4 + 1.5 * np.cos(angle), 3 + 1.5 * np.sin(angle)))
+    if notch:
+        angle = np.linspace(0, np.pi, 37)
+    rim = center + RADIUS * np.column_stack((np.cos(angle), np.sin(angle)))
     errors = {}
     caps = {}
     for tag, support in enumerate(supports, 1):
@@ -61,7 +70,10 @@ def _boundary_geometry(  # ruff: ignore[too-many-locals]
             targets = np.vstack([
                 np.column_stack((rim, np.full(len(rim), z))) for z in np.linspace(0, 4, 7)
             ])
-            error = np.linalg.norm(samples[..., :2] - [4, 3], axis=-1) - 1.5
+            error = np.linalg.norm(samples[..., :2] - center, axis=-1) - RADIUS
+            if notch:
+                x, y = samples[..., 0] - center[0], samples[..., 1]
+                error = np.where(y < 0, np.hypot(abs(x) - RADIUS, y), error)
         else:
             normal = np.array(support.Axis().Direction().Coord())
             error = (samples - support.Location().Coord()) @ normal
@@ -69,8 +81,15 @@ def _boundary_geometry(  # ruff: ignore[too-many-locals]
             grid = [np.linspace(0, extent, 9) for extent in (12, 8, 4)]
             grid[axis] = [support.Location().Coord()[axis]]
             targets = np.stack(np.meshgrid(*grid), axis=-1).reshape(-1, 3)
+            if notch_bounds is not None and axis == 1 and np.isclose(grid[axis][0], 0):
+                # The notch splits the front face into two separate rectangles.
+                low, high = notch_bounds[tag]
+                grid[0] = np.linspace(low, high, 9)
+                targets = np.stack(np.meshgrid(*grid), axis=-1).reshape(-1, 3)
+                x = samples[..., 0]
+                error = np.hypot(error, x - np.clip(x, low, high))
             if axis == Z_AXIS:
-                targets = targets[np.linalg.norm(targets[:, :2] - [4, 3], axis=1) >= RADIUS]
+                targets = targets[np.linalg.norm(targets[:, :2] - center, axis=1) >= RADIUS]
                 targets = np.vstack((
                     targets,
                     np.column_stack((rim, np.full(len(rim), grid[2][0]))),
@@ -78,7 +97,7 @@ def _boundary_geometry(  # ruff: ignore[too-many-locals]
                 # A cap sample inside the analytic bore also misses the trimmed cap.
                 penetration = np.maximum(
                     0,
-                    1.5 - np.linalg.norm(samples[..., :2] - [4, 3], axis=-1),
+                    1.5 - np.linalg.norm(samples[..., :2] - center, axis=-1),
                 )
                 error = np.hypot(error, penetration)
                 caps[round(support.Location().Z())] = np.unique(tri)
@@ -94,7 +113,18 @@ def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-m
         Mesh, geometry and elasticity measurements.
     """
     xyz, cells, faces, tags, supports, generation = plate_mesh(path, route, size)
-    errors, reverse, caps = _boundary_geometry(xyz, faces, tags, supports)
+    notch = path.stem == "notch"
+    area = 96 - 0.5 * np.pi * RADIUS**2 if notch else AREA
+    bounds = None
+    if notch:
+        bounds = {}
+        for tag, face in enumerate(read_solid(path)[1], 1):
+            xs = [
+                BRep_Tool.Pnt_s(TopoDS.Vertex_s(vertex)).X()
+                for vertex in index_shapes(face, TopAbs_VERTEX)
+            ]
+            bounds[tag] = min(xs), max(xs)
+    errors, reverse, caps = _boundary_geometry(xyz, faces, tags, supports, notch_bounds=bounds)
     start = perf_counter()
     matrix, quality = tet._stiffness(xyz, cells, young=YOUNG, poisson=0.0)
     assembly = perf_counter() - start
@@ -109,8 +139,8 @@ def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-m
     u[free] = spsolve(matrix[free][:, free], -(matrix @ u)[free])
     solve = perf_counter() - start
     reaction = (matrix @ u).reshape(-1, 3)[caps[4], 2].sum()
-    reaction_error = abs(reaction / (AREA * YOUNG * STRAIN) - 1)
-    volume_error = abs(quality["signed_solid_volume_mm3"] / (4 * AREA) - 1)
+    reaction_error = abs(reaction / (area * YOUNG * STRAIN) - 1)
+    volume_error = abs(quality["signed_solid_volume_mm3"] / (4 * area) - 1)
     accepted = (
         max(*errors.values(), *reverse.values()) <= DISTANCE_TOL
         and max(reaction_error, volume_error) <= RELATIVE_TOL
@@ -193,10 +223,14 @@ def main() -> None:
     """Write all attempted settings and hardware to a JSON snapshot."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--fixture", choices=("plate", "notch"), default="plate")
     args = parser.parse_args()
     result = {
         "configuration": cad._configuration(),
-        "inputs": {f"plate.{ext}": cad._hashes()[f"plate.{ext}"] for ext in ("step", "iges")},
+        "inputs": {
+            f"{args.fixture}.{ext}": cad._hashes()[f"{args.fixture}.{ext}"]
+            for ext in ("step", "iges")
+        },
         "gmsh_version": cad.GMSH_VERSION,
         "gmsh_options": {
             **cad.OPTIONS,
@@ -215,7 +249,7 @@ def main() -> None:
             script,
         )
     cases = [
-        (cad.FIXTURES / f"plate.{ext}", route, size)
+        (cad.FIXTURES / f"{args.fixture}.{ext}", route, size)
         for ext in ("step", "iges")
         for route in ("prism", "gmsh", "gmsh-sewn")
         if ext == "iges" or route != "gmsh-sewn"

@@ -276,16 +276,21 @@ def read_profile(
     if not math.isfinite(size) or size <= 0 or max_tetrahedra <= 0:
         msg = "CAD size and tetrahedron budget must be positive and size must be finite"
         raise ValueError(msg)
-    frame, walls, sweep, caps = _prism(read_solid(path)[1])
+    _, faces = read_solid(path)
+    frame, walls, sweep, caps = _prism(faces)
     if cylinders is not None:
         for edge, radius, tag in walls:
             if radius is None:
                 continue
             circle = gp_Circ()
-            if not TopExp.FirstVertex_s(edge).IsSame(
-                TopExp.LastVertex_s(edge),
-            ) or not ShapeAnalysis_CanonicalRecognition(edge).IsCircle(LINEAR_MM, circle):
-                msg = "Quadratic prism walls require complete circular rims"
+            if not ShapeAnalysis_CanonicalRecognition(edge).IsCircle(LINEAR_MM, circle):
+                msg = "Quadratic prism walls require circular rims"
+                raise ValueError(msg)
+            wall = _support(faces[tag - 1])
+            if abs(circle.Radius() - radius) > LINEAR_MM or (
+                gp_Lin(wall.Axis()).Distance(circle.Location()) > LINEAR_MM
+            ):
+                msg = "Quadratic prism rim and wall must share a cylinder"
                 raise ValueError(msg)
             cylinders.append((tag, circle.Location().Coord(), radius))
     ratio = sweep.Magnitude() / size

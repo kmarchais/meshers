@@ -298,7 +298,7 @@ pub fn mesh_quadratic_annulus(
     Ok((linear, quadratic))
 }
 
-/// Elevate edges on full cylindrical walls, retaining the midpoint's axial height on rims.
+/// Elevate edges on cylindrical prism walls, retaining the midpoint's axial height on rims.
 ///
 /// # Errors
 /// Returns an error when the quadratic mapping cannot be certified.
@@ -311,11 +311,17 @@ pub fn curve_cylinders(
         .iter()
         .map(|&(tag, center, radius)| (tag, (center, radius)))
         .collect();
+    let layer_width = linear.mesh.points.len() / (linear.layers + 1);
     let mut wall_edges = HashMap::new();
     for (tri, tag) in linear.mesh.surface.iter().zip(&linear.boundary_tags) {
         if let Some(&support) = by_tag.get(tag) {
             for [a, b] in [[0, 1], [1, 2], [2, 0]] {
-                wall_edges.insert(ordered([tri[a], tri[b]]), support);
+                // Equal base indices on successive layers identify a straight rail.
+                // Its midpoint belongs to both incident walls even if the imported
+                // trimming vertex differs slightly from the fitted cylinder.
+                if tri[a].abs_diff(tri[b]) != layer_width {
+                    wall_edges.insert(ordered([tri[a], tri[b]]), support);
+                }
             }
         }
     }
@@ -325,7 +331,6 @@ pub fn curve_cylinders(
         let height = dot(offset, axis);
         let spoke: Point = std::array::from_fn(|i| offset[i] - height * axis[i]);
         let length = norm(spoke);
-        // Vertical edges of a cylinder are already straight.
         if (radius - length).abs() <= 16. * f64::EPSILON * radius {
             return None;
         }
