@@ -47,3 +47,9 @@ For plate use the same size and the existing solver worker with the solver demos
 ```sh
 python -c 'from cad_cubic import evaluate; import json,sys; print(json.dumps(evaluate("plate."+sys.argv[1], sys.argv[2]+"10", 0, 0, frame_study=True, size_mm=float(sys.argv[3]))))' "$EXT" "$ROUTE" "$SIZE"
 ```
+
+## Adopted default arc count
+
+On the pinned cbf87792 reader, the independent IGES export reproduced 13 notch intervals and 299 cap triangles. The corrected reader allows eight ULPs on the default angular subdivision count and still enforces the requested size and any explicit sag. Rust consumes the sampled segments directly. The cap coordinates and triangulation algorithm use the original path.
+
+A fresh run on the configuration above used the same independent IGES hash, 1.125 mm size and three layers. The solver read all eight boundary labels. With 12 notch intervals it used 2,538 Tet10 cells and 7,755 free DOFs. The minimum corner tet mean ratio rose from 0.27753 to 0.29623, while the minimum cap mean ratio fell from 0.52181 to 0.51110. The minimum sampled curved Jacobian ratio was 0.71332. The relative energy error was 0.45535%, sampled boundary distance was 0.00001497 mm and signed volume was 369.862971 mm³. Assembly took 0.522 s and solve took 0.057 s in this single run. Other machines remain pending.

@@ -163,6 +163,9 @@ def _interior_points(
         count = max(1, straight_size_ratio(length, size))
     else:
         count = max(minimum, length / spacing) if spacing else math.inf
+        if chord_tolerance is None and spacing < size and math.isfinite(count):
+            # Exchange roundoff can put a semicircle a few ULPs above 12 default intervals.
+            count = max(minimum, length / size, count - 8 * math.ulp(count))
     if count > remaining:
         msg = "Sampling the CAD boundary would exceed the tetrahedron budget"
         raise ValueError(msg)

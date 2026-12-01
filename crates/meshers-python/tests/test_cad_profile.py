@@ -554,3 +554,26 @@ def test_prism_invalid_layer_count(layers):
 def test_explicit_layers_require_prism(method):
     with pytest.raises(ValueError, match="axial_layers requires"):
         meshers.generate_cad("unused.step", size=1, method=method, axial_layers=1)
+
+
+def test_default_arc_intervals_and_budget():
+    # Exercise exact per-edge budgets before the cap triangulation consumes them.
+    sample = import_module("meshers._cad_profile")._interior_points  # ruff: ignore[private-member-access]
+    radius = 2.75
+    circle = gp.gp_Circ(gp.gp_Ax2(gp.gp_Pnt(1, -3, 5), gp.gp_Dir(3, -2, 1)), radius)
+    for angle, expected in (
+        (math.pi + 2 * math.ulp(math.pi), 12),
+        (math.pi + 1e-10, 13),
+        (math.tau, 24),
+    ):
+        edge = builders.BRepBuilderAPI_MakeEdge(circle, 0, angle).Edge()
+        assert len(list(sample(edge, radius, 2, expected, None))) + 1 == expected
+        with pytest.raises(ValueError, match="budget"):
+            list(sample(edge, radius, 2, expected - 1, None))
+
+    # An explicit size or sag just below the twelve-interval value still requires thirteen.
+    edge = builders.BRepBuilderAPI_MakeEdge(circle, 0, math.pi).Edge()
+    spacing = radius * math.pi / 12
+    sag = 2 * radius * math.sin(math.pi / 48) ** 2
+    for size, tolerance in ((spacing - 4 * math.ulp(spacing), None), (2, sag - 8 * math.ulp(sag))):
+        assert len(list(sample(edge, radius, size, 13, tolerance))) + 1 == 13
