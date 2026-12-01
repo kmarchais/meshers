@@ -5,8 +5,10 @@
 import argparse
 import json
 import multiprocessing
+from itertools import starmap
 from pathlib import Path
 from time import perf_counter
+from types import ModuleType
 
 import meshers
 import numpy as np
@@ -16,6 +18,7 @@ from cad_tube_quadratic import TRI_EDGES, _shape, gmsh_quadratic, quadratic_exte
 from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
 from pueue_progress import Job
 
+from demos.solver.solver_checks import require
 from tools.cad_benchmark import _configuration, _digest  # ruff: ignore[import-private-name] - same benchmark provenance.
 
 PROFILE = np.array([(2, 0), (4, 0), (4, 2), (3.5, 2), (3, 3), (3, 5), (2, 5)])
@@ -43,6 +46,90 @@ def reference() -> tuple[float, float]:
     return volume, 2 * SCALE * np.sqrt(moment)
 
 
+SEW_TOL_MM = 1e-5
+CENTER_TOL_MM = 1e-7
+TRACES_PER_SEAM = 2
+
+
+def sew_sleeve(gmsh: ModuleType, report: dict) -> dict:
+    """Sew the seven imported patches.
+
+    Returns:
+        Original straight trim endpoints, keyed by face tag.
+    """
+    model = gmsh.model
+    occ = model.occ
+    faces = model.getEntities(2)
+    centers = np.array(list(starmap(occ.getCenterOfMass, faces)))
+    report["raw_entities"] = [len(model.getEntities(i)) for i in range(4)]
+    # Each periodic patch imports with two coincident straight meridian trims.
+    trims = {}
+    for face in faces:
+        for _, tag in model.getBoundary([face], combined=False, oriented=False):
+            if model.getType(1, tag) == "Line":
+                bounds = model.getParametrizationBounds(1, tag)
+                trims.setdefault(face[1], []).append(
+                    model.getValue(1, tag, np.ravel(bounds)).reshape(2, 3),
+                )
+    start = perf_counter()
+    occ.healShapes(
+        tolerance=SEW_TOL_MM, fixDegenerated=False, fixSmallEdges=False, fixSmallFaces=False,
+    )
+    occ.synchronize()
+    report["repair_s"] = perf_counter() - start
+    report["sewn_entities"] = [len(model.getEntities(i)) for i in range(4)]
+    require(
+        faces == model.getEntities(2) and report["sewn_entities"] == [7, 11, 7, 1],
+        "Unexpected sewn sleeve topology",
+    )
+    moved = np.linalg.norm(
+        [occ.getCenterOfMass(*face) - centers[i] for i, face in enumerate(faces)], axis=1,
+    )
+    report["max_face_center_shift_mm"] = float(max(moved))
+    require(max(moved) <= CENTER_TOL_MM, "Sewn face tags no longer match the original centers")
+
+    return trims
+
+
+def check_seams(gmsh: ModuleType, report: dict, trims: dict) -> None:
+    """Check that both Tri6 traces use each Line3 seam segment and its midpoint."""
+    model = gmsh.model
+    counts = {}
+    worst = 0.0
+    for face in model.getEntities(2):
+        boundary = [tag for _, tag in model.getBoundary([face], combined=False, oriented=True)]
+        for seam in [tag for tag in boundary if tag > 0 and -tag in boundary]:
+            lines = model.mesh.getElementsByType(8, seam)[1].reshape(-1, 3)
+            tris = model.mesh.getElementsByType(9, face[1])[1].reshape(-1, 6)
+            points = np.array([model.mesh.getNode(int(node))[0] for node in np.unique(lines)])
+            require(len(trims[face[1]]) == TRACES_PER_SEAM, "Expected two original meridian trims")
+            for a, b in trims[face[1]]:
+                delta = b - a
+                u = np.clip((points - a) @ delta / (delta @ delta), 0, 1)
+                worst = max(
+                    worst, float(np.linalg.norm(points - a - u[:, None] * delta, axis=1).max()),
+                )
+            for a, b, mid in lines:
+                matches = sum(
+                    np.count_nonzero(
+                        (
+                            ((tris[:, i] == a) & (tris[:, j] == b))
+                            | ((tris[:, i] == b) & (tris[:, j] == a))
+                        )
+                        & (tris[:, k] == mid),
+                    )
+                    for i, j, k in ((0, 1, 3), (1, 2, 4), (2, 0, 5))
+                )
+                require(matches == TRACES_PER_SEAM, "Sewn seam has inconsistent quadratic traces")
+            counts[face[1]] = len(lines)
+    require(
+        set(counts) == {2, 4, 5, 7} and min(counts.values()) > 0, "Missing sleeve meridian seam",
+    )
+    require(worst <= SEW_TOL_MM, "Sewn seam moved beyond the sewing tolerance")
+    report["max_seam_node_to_original_trim_mm"] = worst
+    report["seam_segments_per_face"] = counts
+
+
 def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> dict[str, object]:  # ruff: ignore[too-many-locals]
     """Measure one imported mesh in a fresh worker.
 
@@ -50,7 +137,16 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> d
         Geometry, elasticity, timing and acceptance measurements.
     """
     start = perf_counter()
-    if route == "gmsh":
+    repair = {}
+    if route == "gmsh-sewn":
+        trims = {}
+        xyz, cells, skin, tags = gmsh_quadratic(
+            path,
+            size,
+            prepare=lambda g: trims.update(sew_sleeve(g, repair)),
+            audit=lambda g: check_seams(g, repair, trims),
+        )
+    elif route == "gmsh":
         xyz, cells, skin, tags = gmsh_quadratic(path, size)
     else:
         mesh = meshers.generate_cad(path, method="revolution", order=2, size=size)
@@ -79,6 +175,8 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> d
             t = np.clip((rz - a) @ d / (d @ d), 0, 1)
             errors.append(np.linalg.norm(rz - a - t[..., None] * d, axis=-1).max())
         face = int(np.argmin(errors))
+        if repair:
+            require(face + 1 == tag, "Sewn face label differs from original profile order")
         labels.add(face)
         forward = max(forward, errors[face])
         a, b = segments[face]
@@ -92,7 +190,18 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> d
             axis=-1,
         ).reshape(-1, 3)
         reverse = max(reverse, reverse_distance(xyz, patch, BARY, samples, cad))
-    metrics = elasticity(xyz, cells, faces, tags, norm)
+    try:
+        metrics = elasticity(xyz, cells, faces, tags, norm)
+    except (ValueError, RuntimeError) as exc:
+        return dict(
+            status="failed",
+            reason=str(exc),
+            generation_s=generation,
+            matched_faces=len(labels),
+            forward_mm=forward,
+            reverse_upper_bound_mm=reverse,
+            **repair,
+        )
     volume_error = abs(metrics["signed_solid_volume_mm3"] / volume - 1)
     passed = (
         len(labels) == len(np.unique(tags)) == len(PROFILE)
@@ -107,6 +216,7 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> d
         reverse_upper_bound_mm=reverse,
         matched_faces=len(labels),
         relative_volume_error=volume_error,
+        **repair,
         **metrics,
     )
 
@@ -121,7 +231,14 @@ def main() -> None:
         action="store_true",
         help="Use the obliquely rotated sleeve fixtures",
     )
+    parser.add_argument(
+        "--sewing-study",
+        action="store_true",
+        help="Repeat the oblique IGES grid with explicit sewing",
+    )
     args = parser.parse_args()
+    if args.sewing_study and not args.oblique:
+        parser.error("--sewing-study requires --oblique")
     stem = "oblique-stepped-sleeve" if args.oblique else "stepped-sleeve"
     fixtures = [args.folder / f"{stem}.{ext}" for ext in ("step", "iges")]
     result = {
@@ -150,6 +267,12 @@ def main() -> None:
         for route in ("revolution", "gmsh")
         for size in (3.0, 2.5, 2.0, 1.5, 1.0, 0.65, 0.4)
     ]
+    if args.sewing_study:
+        cases = [
+            (p, "gmsh-sewn", size)
+            for p, route, size in cases
+            if p.suffix == ".iges" and route == "gmsh"
+        ]
     labels = [f"{p.name} {route} h={size}" for p, route, size in cases]
     with Job(parts=labels) as job:
         for label, (fixture, route, size) in zip(labels, cases, strict=True):

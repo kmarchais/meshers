@@ -31,6 +31,9 @@ from tools.benchmark_hardware import hardware_snapshot
 from tools.performance_worker import cell_geometry
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from types import ModuleType
+
     from numpy.typing import ArrayLike, NDArray
     from scipy.sparse import csr_matrix
 
@@ -317,7 +320,14 @@ def gmsh_tube(
     return gmsh_quadratic(fixture, size, chord_tolerance)
 
 
-def gmsh_quadratic(fixture: Path, size: float, chord_tolerance: float | None = None):
+def gmsh_quadratic(
+    fixture: Path,
+    size: float,
+    chord_tolerance: float | None = None,
+    *,
+    prepare: Callable[[ModuleType], None] | None = None,
+    audit: Callable[[ModuleType], None] | None = None,
+):
     """Mesh one exchange file with the pinned quadratic Delaunay settings."""
     gmsh = importlib.import_module("gmsh")
     require(np.isfinite(size) and size > 0, "Expected a positive finite Gmsh size")
@@ -337,10 +347,14 @@ def gmsh_quadratic(fixture: Path, size: float, chord_tolerance: float | None = N
             gmsh.option.setNumber(option, value)
         gmsh.model.occ.importShapes(str(fixture))
         gmsh.model.occ.synchronize()
+        if prepare is not None:
+            prepare(gmsh)
         if chord_tolerance is not None:
             cad_benchmark._size_circle_edges(gmsh, size, chord_tolerance)
         mesh = gmsh.model.mesh
         mesh.generate(3)
+        if audit is not None:
+            audit(gmsh)
         ids, coords, _ = mesh.getNodes()
         order = np.argsort(ids)
         ids = ids[order]
