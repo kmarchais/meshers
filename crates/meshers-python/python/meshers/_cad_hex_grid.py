@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Kevin Marchais
 
-"""Split a trilinearly mapped hexahedral grid into conforming Tet4 cells."""
+"""Generate mapped Hex8 cells or split their grid into conforming Tet4 cells."""
 
 import math
 from itertools import combinations, permutations, product
@@ -9,7 +9,7 @@ import numpy as np
 
 from . import _meshers
 from ._cad_import import LINEAR_MM
-from .mesh import Mesh
+from .mesh import HexMesh, Mesh
 
 _CORNERS, _FACES, _QUAD_VERTICES = 8, 6, 4
 
@@ -49,17 +49,18 @@ def _grid(
     corners: np.ndarray,
     size: float,
     budget: int,
+    cells_per_block: int = 6,
 ) -> tuple[np.ndarray, np.ndarray, list[int]]:
     # Size each axis by the mean length of its four CAD edges.
     counts = []
     for axis in range(3):
         ratio = float(np.linalg.norm(np.diff(corners, axis=axis), axis=-1).mean()) / size
         if not ratio <= budget:
-            msg = "Mapped grid exceeds the tetrahedron budget"
+            msg = "Mapped grid exceeds the cell budget"
             raise ValueError(msg)
         counts.append(max(1, math.ceil(ratio)))
-    if 6 * math.prod(counts) > budget:
-        msg = "Mapped grid exceeds the tetrahedron budget"
+    if cells_per_block * math.prod(counts) > budget:
+        msg = "Mapped grid exceeds the cell budget"
         raise ValueError(msg)
     weights = []
     for count in counts:
@@ -127,20 +128,112 @@ def _surface(
     return np.concatenate(faces), masks.ravel()
 
 
-def mapped_grid(
+# VTK_HEXAHEDRON ordering on the reference unit cube.
+HEX_CORNERS = np.array([
+    (0, 0, 0),
+    (1, 0, 0),
+    (1, 1, 0),
+    (0, 1, 0),
+    (0, 0, 1),
+    (1, 0, 1),
+    (1, 1, 1),
+    (0, 1, 1),
+])
+
+
+def hex_metrics(points: np.ndarray, cells: np.ndarray) -> tuple[np.ndarray, float]:
+    """Certify the triquadratic determinant and integrate signed cell volumes.
+
+    Returns:
+        Integrated volumes and the lowest Bernstein coefficient over all cells.
+
+    Raises:
+        MeshingError: A cell lacks a strictly positive determinant certificate.
+    """
+    volumes = np.empty(len(cells))
+    minimum = math.inf
+    for start in range(0, len(cells), 2048):
+        coords = points[cells[start : start + 2048]]
+        coords -= coords[:, :1].copy()
+        coeff = np.empty((len(coords), 3, 3, 3))
+        for index in product(range(3), repeat=3):
+            t = np.array(index) / 2
+            weights = np.where(HEX_CORNERS, t, 1 - t)
+            deriv = (
+                (2 * HEX_CORNERS - 1) * np.roll(weights, 1, axis=1) * np.roll(weights, 2, axis=1)
+            )
+            coeff[slice(None), *index] = np.linalg.det(coords.transpose(0, 2, 1) @ deriv)
+        # Convert tensor-product midpoint samples to degree-two Bernstein coefficients.
+        for axis in (1, 2, 3):
+            line = coeff.swapaxes(0, axis)
+            line[1] = 2 * line[1] - (line[0] + line[2]) / 2
+        if not np.all(coeff > 0):
+            msg = "Could not certify a positive Hex8 Jacobian"
+            raise _meshers.MeshingError(msg)
+        minimum = min(minimum, float(coeff.min()))
+        volumes[start : start + len(coords)] = coeff.mean(axis=(1, 2, 3))
+    return volumes, minimum
+
+
+def _hex_mesh(
+    points: np.ndarray,
+    ids: np.ndarray,
+    counts: list[int],
+    pairs: list[tuple[int, int]],
+    normals: np.ndarray,
+) -> HexMesh:
+    a, b, c = np.array(ids.strides) // ids.itemsize
+    base = ids[:-1, :-1, :-1].ravel()
+    cells = base[:, None] + HEX_CORNERS @ [a, b, c]
+    p = points[cells[0]]
+    if np.linalg.det(p[[1, 3, 4]] - p[0]) < 0:
+        cells = cells[:, [0, 3, 2, 1, 4, 7, 6, 5]]
+    volumes, minimum = hex_metrics(points, cells)
+    masks = np.zeros(len(points), dtype=np.uint32)
+    faces = []
+    tags = []
+    for axis, pair in enumerate(pairs):
+        for side, tag in zip((0, -1), pair, strict=True):
+            grid = ids.take(side, axis=axis)
+            masks[grid] |= 1 << tag
+            quad = np.column_stack([
+                x.ravel() for x in (grid[:-1, :-1], grid[1:, :-1], grid[1:, 1:], grid[:-1, 1:])
+            ])
+            p = points[quad[0]]
+            if np.cross(p[1] - p[0], p[3] - p[0]) @ normals[tag] < 0:
+                quad = quad[:, [0, 3, 2, 1]]
+            faces.append(quad)
+            tags.append(np.full(len(quad), tag + 1, dtype=np.uint32))
+    return HexMesh(
+        points,
+        cells,
+        np.concatenate(faces),
+        np.concatenate(tags),
+        (),
+        {"volume": float(volumes.sum()), "minimum_jacobian_bound": minimum, "grid_cells": counts},
+        masks,
+        tuple(f"face{i + 1}" for i in range(6)),
+    )
+
+
+def mapped_grid(  # ruff: ignore[too-many-arguments] - shared CAD controls.
     xyz: np.ndarray,
     origins: np.ndarray,
     normals: np.ndarray,
     size: float,
     budget: int,
-) -> Mesh:
-    """Generate an oriented Tet4 mesh with CAD face membership at boundary nodes.
+    *,
+    hex8: bool = False,
+) -> Mesh | HexMesh:
+    """Generate an oriented volume mesh with CAD face membership at boundary nodes.
 
     Returns:
         Mesh with signed volume and minimum MMG quality on its final coordinates.
     """
     corners, pairs = _corners(xyz, origins, normals)
-    points, ids, counts = _grid(corners, size, budget)
+    points, ids, counts = _grid(corners, size, budget, 1 if hex8 else 6)
+    if hex8:
+        return _hex_mesh(points, ids, counts, pairs, normals)
     tets, diagnostics = _tetrahedra(points, ids)
     diagnostics["grid_cells"] = counts
     surface, masks = _surface(ids, points, normals, pairs)

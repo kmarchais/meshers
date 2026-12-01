@@ -11,13 +11,13 @@ from typing import Literal
 import numpy as np
 
 from . import _meshers
-from .mesh import Mesh
+from .mesh import HexMesh, Mesh
 
 QUADRATIC_ORDER = 2
-CadMethod = Literal["prism", "annular", "polyhedral", "mapped", "revolution"]
+CadMethod = Literal["prism", "annular", "polyhedral", "mapped", "mapped-hex8", "revolution"]
 
 
-def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
+def generate_cad(  # ruff: ignore[too-many-arguments, complex-structure] - public CAD controls.
     path: str | Path,
     *,
     size: float,
@@ -25,8 +25,8 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
     chord_tolerance: float | None = None,
     order: Literal[1, 2] = 1,
     method: CadMethod = "prism",
-) -> Mesh:
-    """Generate tetrahedra on a single STEP or IGES solid.
+) -> Mesh | HexMesh:
+    """Mesh a single STEP or IGES solid.
 
     Args:
         path: STEP or IGES file containing a single watertight solid. Install
@@ -50,13 +50,13 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
             against the planes of a convex solid. Each face needs a distinct plane.
             Experimental ``"mapped"`` partitions a convex six-quadrilateral solid
             along its three families of edges. The mean edge length in each
-            family sets the subdivision count.
+            family sets the subdivision count. Use "mapped-hex8" to keep each block
+            as one trilinear hexahedron with four-node boundary faces.
 
     Returns:
         Mesh with coordinates in millimetres and a positive integer boundary tag
-        for each surface triangle. Tags index the imported Open CASCADE face map
-        starting at one. Diagnostics include signed volume, minimum MMG quality
-        and method-specific measurements. Each CAD face retains its own boundary tag.
+        for each boundary facet. Tags index the imported Open CASCADE face map
+        starting at one. Diagnostics include signed volume and a cell-shape measure.
 
     Raises:
         ValueError: Invalid method, size, budget, file type or unsupported solid.
@@ -76,21 +76,24 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
     if not 0 < max_tetrahedra <= np.iinfo(np.intp).max:
         msg = "max_tetrahedra must be a positive platform-sized integer"
         raise ValueError(msg)
-    if method not in {"prism", "annular", "polyhedral", "mapped", "revolution"}:
-        msg = "CAD method must be 'prism', 'annular', 'polyhedral', 'mapped' or 'revolution'"
+    if method not in {"prism", "annular", "polyhedral", "mapped", "mapped-hex8", "revolution"}:
+        msg = f"Unsupported CAD method: {method!r}"
         raise ValueError(msg)
     if order not in {1, QUADRATIC_ORDER}:
         msg = "CAD order must be 1 or 2"
         raise ValueError(msg)
+    if method == "mapped-hex8" and order != 1:
+        msg = "mapped-hex8 requires order=1"
+        raise ValueError(msg)
     try:
-        if method in {"polyhedral", "mapped"}:
+        if method in {"polyhedral", "mapped", "mapped-hex8"}:
             from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
 
             return mesh_polyhedron(
                 path,
                 size,
                 max_tetrahedra,
-                mapped=method == "mapped",
+                method=method,
                 order=order,
             )
         return _sweep(path, size, max_tetrahedra, chord_tolerance, method, order=order)

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Kevin Marchais
 
-"""Array-backed tetrahedral meshes and their boundary metadata."""
+"""Array-backed volume meshes and their boundary metadata."""
 
 from dataclasses import dataclass
 from importlib import import_module
@@ -10,8 +10,63 @@ import numpy as np
 import numpy.typing as npt
 
 
+class _BoundaryMethods:
+    def surface_for(self, name: str) -> npt.NDArray[np.int64]:
+        """Return boundary faces assigned to a named intersection constraint.
+
+        Returns:
+            Face connectivity referencing ``points``.
+
+        Raises:
+            ValueError: The mesh has no constraint with this name.
+        """
+        if name not in self.constraint_names or self.constraint_masks is None:
+            msg = f"Unknown constraint: {name}"
+            raise ValueError(msg)
+        bit = 1 << self.constraint_names.index(name)
+        masks = self.constraint_masks[self.surface]
+        corners = 4 if isinstance(self, HexMesh) else 3
+        labels = np.bitwise_and.reduce(masks[:, :corners], axis=1)
+        return self.surface[(labels & bit) != 0]
+
+    @property
+    def feature_edges(self) -> npt.NDArray[np.int64]:
+        """Boundary edges shared by at least two named constraints."""
+        if self.constraint_masks is None:
+            return np.empty((0, 2), dtype=np.int64)
+        corners = 4 if isinstance(self, HexMesh) else 3
+        edges = np.unique(
+            np.sort(
+                np.concatenate([self.surface[:, [i, (i + 1) % corners]] for i in range(corners)]),
+                axis=1,
+            ),
+            axis=0,
+        )
+        common = self.constraint_masks[edges[:, 0]] & self.constraint_masks[edges[:, 1]]
+        return edges[(common & (common - np.uint8(1))) != 0]
+
+    def write_vtkhdf(self, path: str | Path, *, surface: bool = False) -> None:
+        """Write a VTKHDF unstructured grid, with physical periodic shifts. Requires meshers[io].
+
+        Quadratic cell Volume integrates the current curved mapping.
+        CornerVolume and CornerMMGQuality identify the linear parent measures.
+        Tet4 cells retain Volume and MMGQuality. Hex8 cells carry integrated Volume.
+
+        Raises:
+            ModuleNotFoundError: The optional VTK writer is unavailable.
+        """
+        try:
+            writer = import_module("._vtkhdf", __package__)
+        except ModuleNotFoundError as error:
+            if (error.name or "").partition(".")[0] != "vtkmodules":
+                raise
+            msg = "VTKHDF export requires the meshers[io] extra"
+            raise ModuleNotFoundError(msg, name=error.name) from error
+        writer.write_grid(self, path, surface=surface)
+
+
 @dataclass(frozen=True)
-class Mesh:
+class Mesh(_BoundaryMethods):
     """Owned arrays and diagnostics for a tetrahedral mesh.
 
     Attributes:
@@ -50,57 +105,18 @@ class Mesh:
     constraint_names: tuple[str, ...] = ()
     periodic_transforms: npt.NDArray[np.float64] | None = None
 
-    def surface_for(self, name: str) -> npt.NDArray[np.int64]:
-        """Return boundary triangles assigned to a named intersection constraint.
 
-        Returns:
-            Triangle connectivity referencing ``points``.
+@dataclass(frozen=True)
+class HexMesh(_BoundaryMethods):
+    """Trilinear cells and oriented boundary quads in VTK node order."""
 
-        Raises:
-            ValueError: The mesh has no constraint with this name.
-        """
-        if name not in self.constraint_names or self.constraint_masks is None:
-            msg = f"Unknown constraint: {name}"
-            raise ValueError(msg)
-        bit = 1 << self.constraint_names.index(name)
-        masks = self.constraint_masks[self.surface]
-        labels = masks[:, 0] & masks[:, 1] & masks[:, 2]
-        return self.surface[(labels & bit) != 0]
-
-    @property
-    def feature_edges(self) -> npt.NDArray[np.int64]:
-        """Boundary edges shared by at least two named constraints."""
-        if self.constraint_masks is None:
-            return np.empty((0, 2), dtype=np.int64)
-        edges = np.unique(
-            np.sort(
-                np.concatenate([
-                    self.surface[:, [0, 1]],
-                    self.surface[:, [1, 2]],
-                    self.surface[:, [2, 0]],
-                ]),
-                axis=1,
-            ),
-            axis=0,
-        )
-        common = self.constraint_masks[edges[:, 0]] & self.constraint_masks[edges[:, 1]]
-        return edges[(common & (common - np.uint8(1))) != 0]
-
-    def write_vtkhdf(self, path: str | Path, *, surface: bool = False) -> None:
-        """Write a VTKHDF unstructured grid, with physical periodic shifts. Requires meshers[io].
-
-        Quadratic cell Volume integrates the current curved mapping.
-        CornerVolume and CornerMMGQuality identify the linear parent measures.
-        Linear cells retain the Volume and MMGQuality arrays.
-
-        Raises:
-            ModuleNotFoundError: The optional VTK writer is unavailable.
-        """
-        try:
-            writer = import_module("._vtkhdf", __package__)
-        except ModuleNotFoundError as error:
-            if (error.name or "").partition(".")[0] != "vtkmodules":
-                raise
-            msg = "VTKHDF export requires the meshers[io] extra"
-            raise ModuleNotFoundError(msg, name=error.name) from error
-        writer.write_grid(self, path, surface=surface)
+    points: np.ndarray
+    hexahedra: np.ndarray
+    surface: np.ndarray
+    boundary_tags: np.ndarray
+    periodic_pairs: tuple[np.ndarray, ...]
+    diagnostics: dict
+    constraint_masks: np.ndarray
+    constraint_names: tuple[str, ...]
+    parameters: None = None
+    periodic_transforms: None = None

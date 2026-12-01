@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
     from OCP.TopoDS import TopoDS_Face, TopoDS_Solid
 
-    from .mesh import Mesh
+    from .mesh import HexMesh, Mesh
     from .volume import Field
 
 
@@ -105,15 +105,14 @@ def _grid(xyz: np.ndarray, size: float, budget: int) -> tuple[list[float], list[
     return np.column_stack((lo - pad, hi + pad)).ravel().tolist(), cells
 
 
-def _boundary_tags(mesh: Mesh, origins: np.ndarray, normals: np.ndarray) -> np.ndarray:
+def _boundary_tags(mesh: Mesh | HexMesh, origins: np.ndarray, normals: np.ndarray) -> np.ndarray:
     if mesh.constraint_masks is None:
         msg = "Polyhedral cutter returned no face labels"
         raise _meshers.MeshingError(msg)
-    a, b, c = mesh.constraint_masks[mesh.surface].T
-    masks = a & b & c
+    masks = np.bitwise_and.reduce(mesh.constraint_masks[mesh.surface], axis=1)
     bits = np.left_shift(np.uint32(1), np.arange(len(normals), dtype=np.uint32))
     if not np.array_equal(np.unique(masks), bits):
-        msg = "Every surface triangle must belong to one CAD face and all faces must be present"
+        msg = "Every surface face must belong to one CAD face and all faces must be present"
         raise _meshers.MeshingError(msg)
     indices = np.searchsorted(bits, masks)
     boundary = mesh.points[np.unique(mesh.surface)]
@@ -125,7 +124,7 @@ def _boundary_tags(mesh: Mesh, origins: np.ndarray, normals: np.ndarray) -> np.n
     residual = np.einsum("ijk,ik->ij", triangles - origins[indices, None, :], n)
     winding = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
     if not np.all(abs(residual) <= LINEAR_MM) or not np.all(np.einsum("ij,ij->i", n, winding) > 0):
-        msg = "Surface triangles do not match their oriented CAD planes"
+        msg = "Surface faces do not match their oriented CAD planes"
         raise _meshers.MeshingError(msg)
     return (indices + 1).astype(np.uint32)
 
@@ -135,13 +134,13 @@ def mesh_polyhedron(
     size: float,
     budget: int,
     *,
-    mapped: bool = False,
+    method: str,
     order: int = 1,
-) -> Mesh:
+) -> Mesh | HexMesh:
     """Import one convex polyhedron and clip its oriented face halfspaces.
 
     Returns:
-        A Tet4 or straight-sided Tet10 mesh with original one-based CAD face labels.
+        A Tet4, straight-sided Tet10 or trilinear Hex8 mesh with original one-based CAD face labels.
 
     Raises:
         ValueError: The solid or the requested background grid cannot be admitted.
@@ -157,8 +156,8 @@ def mesh_polyhedron(
         msg = "Expected a positive signed CAD volume"
         raise ValueError(msg)
     imported = perf_counter()
-    if mapped:
-        mesh = mapped_grid(xyz, origins, normals, size, budget)
+    if method in {"mapped", "mapped-hex8"}:
+        mesh = mapped_grid(xyz, origins, normals, size, budget, hex8=method == "mapped-hex8")
     else:
         bounds, cells = _grid(xyz, size, budget)
         fields = {
@@ -176,11 +175,16 @@ def mesh_polyhedron(
         msg = "Signed mesh volume disagrees with the convex CAD solid"
         raise _meshers.MeshingError(msg)
     mesh.diagnostics.update(
-        backend="cad-mapped" if mapped else "cad-polyhedral",
+        backend=f"cad-{method}",
         cad_import_seconds=imported - start,
         cad_volume=cad_volume,
         polyhedral_constraints=len(faces),
     )
+    if method == "mapped-hex8":
+        if not np.array_equal(mesh.boundary_tags, _boundary_tags(mesh, origins, normals)):
+            msg = "Mapped quad tags disagree with their CAD supports"
+            raise _meshers.MeshingError(msg)
+        return mesh
     mesh = replace(
         mesh,
         boundary_tags=_boundary_tags(mesh, origins, normals),

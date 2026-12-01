@@ -15,7 +15,7 @@ from .expression import compile_field
 from .intersection import ADAPTIVE_MAPPED_INTERSECTIONS as ADAPTIVE_MAPPED_INTERSECTIONS
 from .intersection import CLOSED_MAPPED_SEAMS as CLOSED_MAPPED_SEAMS
 from .intersection import adapt_intersection, generate_intersection
-from .mesh import Mesh
+from .mesh import HexMesh, Mesh
 from .surface import SURFACE_MESHING_AVAILABLE, SurfaceMesh, generate_surface
 from .volume import Field, generate
 
@@ -26,6 +26,7 @@ __all__ = [
     "CancelledError",
     "CompiledField",
     "Field",
+    "HexMesh",
     "Mesh",
     "MeshingError",
     "SurfaceMesh",

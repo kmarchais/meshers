@@ -133,3 +133,25 @@ checked-in single-thread settings and no repair. Other hosts remain unmeasured.
 python -m timeit -n 1 -r 3 -v -s 'import meshers, meshers._cad_polyhedral' \
   "meshers.generate_cad('benchmarks/cad/frustum/distorted.step', method='mapped', size=0.2, order=1, max_tetrahedra=500000)"
 ```
+
+## Mapped Hex8 elasticity, 2026-12-01
+
+Use `method="mapped-hex8"` to keep each mapped block as a trilinear cell. Each cell's Jacobian determinant is triquadratic on the reference cube. The generator converts its 27 tensor-product samples to Bernstein coefficients, requires every coefficient to be positive, and integrates their mean for signed volume. This sufficient test can reject a valid cell when the coefficients straddle zero.
+
+The solver reads the Hex8 and tagged Quad4 VTKHDF files. It checks VTK cell types, coordinates, connectivity, face tags and integrated volumes, then compares the scikit-fem exterior with the exported quads. It applies the manufactured displacement on all six faces and uses the same load, material and CG reduction as the Tet4 study. Hex8 assembly uses two Gauss points per axis. The error integral uses four per axis. The trimmed-face distance audit splits planar quads into triangles for sampling in both directions. The largest sampled distance across 36 runs was below 8 × 10⁻⁸ mm. Eighteen runs met the 5% displacement and 20% energy limits. All three fixtures missed at 1.5 and 1 mm and passed at 0.75 and 0.6 mm. [Measurements and configuration](2026-12-01-hex8.json)
+
+| Fixture at 0.75 mm | Cells | Nodes | Free DOFs | L² error | Energy error | Mesh (ms) | Assemble (ms) | Solve (ms) | Total (ms) | Peak RSS (MiB) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Frustum STEP | 336 | 504 | 630 | 3.72% | 17.70% | 13.0 | 85.4 | 3.8 | 101.9 | 429 |
+| Frustum IGES | 336 | 504 | 630 | 3.72% | 17.70% | 13.4 | 94.0 | 3.9 | 111.3 | 428 |
+| Distorted STEP holdout | 324 | 500 | 576 | 3.70% | 16.43% | 15.0 | 93.5 | 3.8 | 113.1 | 429 |
+
+At 0.75 mm, VTK's per-cell scaled Jacobian had minimum, fifth percentile, median and maximum of 0.743, 0.781, 0.900 and 0.985 on both frustum exports. The distorted holdout gave 0.680, 0.696, 0.790 and 0.902. These sampled shape scores supplement the whole-cell determinant bound. The signed volumes were 112.000000 mm³ on the frustum and 85.000000 mm³ on the holdout to six decimal places.
+
+The entries are three-run medians on the Ryzen 7 7730U. Each total sums mesh, assembly and solve time within a worker before taking the median. Export, readback, exterior verification, imports and post-solve audits are excluded from that time. Peak RSS includes imported libraries and readback. The same-host controls above met the same two accuracy limits in 60.2/61.3 ms for mapped Tet4, 43.6/43.0 ms for mapped Tet10 and 51.2/44.7 ms for Gmsh Delaunay Tet10 (STEP/IGES). Hex8 used fewer free DOFs than mapped Tet4 (1,512) or mapped Tet10 (735). Its scikit-fem assembly took longer. The timings include differences between assembly implementations. OMEN, Lenovo, G3 and MacBook runs remain pending.
+
+To replay, install the CAD, VTK and solver dependencies, scikit-fem 12.0.2 and meshio 5.3.5. Run from the repository root with the root on the Python import path.
+
+```sh
+qrun -l 'Repeat mapped Hex8 elasticity' --progress report --interrupt restart --check-start --wait -- python demos/solver/cad_hex8.py benchmarks/cad/frustum/2026-12-01-hex8.json
+```

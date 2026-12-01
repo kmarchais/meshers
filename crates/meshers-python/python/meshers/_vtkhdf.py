@@ -13,6 +13,7 @@ from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkFieldData, vtkUnstruc
 from vtkmodules.vtkIOHDF import vtkHDFWriter
 
 from . import _meshers
+from .mesh import HexMesh
 
 if TYPE_CHECKING:
     from .mesh import Mesh
@@ -29,7 +30,7 @@ def add_arrays(attributes: vtkFieldData, arrays: dict[str, np.ndarray]) -> None:
         attributes.AddArray(array)
 
 
-def periodic_masters(mesh: "Mesh") -> np.ndarray:
+def periodic_masters(mesh: "Mesh | HexMesh") -> np.ndarray:
     """Return the lowest point ID in each periodic equivalence class."""
     parent = np.arange(len(mesh.points), dtype=np.int64)
 
@@ -46,8 +47,12 @@ def periodic_masters(mesh: "Mesh") -> np.ndarray:
     return np.array([root(i) for i in range(len(mesh.points))], dtype=np.int64)
 
 
-def volume_data(mesh: "Mesh") -> dict[str, np.ndarray]:
-    """Return volume and shape measures on the final tetrahedra."""
+def volume_data(mesh: "Mesh | HexMesh") -> dict[str, np.ndarray]:
+    """Return volume and shape measures on the final cell coordinates."""
+    if isinstance(mesh, HexMesh):
+        from ._cad_hex_grid import hex_metrics  # ruff: ignore[import-outside-top-level] - optional CAD dependency.
+
+        return {"Volume": hex_metrics(mesh.points, mesh.hexahedra)[0]}
     points, cells = mesh.points, mesh.tetrahedra
     p = points[cells]
     determinant = np.einsum(
@@ -68,13 +73,17 @@ def volume_data(mesh: "Mesh") -> dict[str, np.ndarray]:
     }
 
 
-def write_grid(mesh: "Mesh", path: str | Path, *, surface: bool) -> None:
+def write_grid(mesh: "Mesh | HexMesh", path: str | Path, *, surface: bool) -> None:
     """Write either the boundary or the volume with its solver metadata.
 
     Raises:
         OSError: VTK could not write the file.
     """
-    cells = mesh.surface if surface else mesh.tetrahedra
+    cells = (
+        mesh.surface
+        if surface
+        else (mesh.hexahedra if isinstance(mesh, HexMesh) else mesh.tetrahedra)
+    )
     points = mesh.points
     # Keep all points in surface exports so periodic master IDs still index the same nodes.
     grid = vtkUnstructuredGrid()
@@ -87,7 +96,7 @@ def write_grid(mesh: "Mesh", path: str | Path, *, surface: bool) -> None:
         numpy_to_vtkIdTypeArray(offsets, deep=True),
         numpy_to_vtkIdTypeArray(cells.ravel(), deep=True),
     )
-    vtk_type = {3: 5, 4: 10, 6: 22, 10: 24}[cells.shape[1]]
+    vtk_type = ({3: 5, 4: 9, 6: 22} if surface else {4: 10, 8: 12, 10: 24})[cells.shape[1]]
     grid.SetCells(vtk_type, topology)
 
     add_arrays(

@@ -347,8 +347,10 @@ def test_mapped_frustum_quality_and_budget(tmp_path):
 
 
 @pytest.mark.parametrize("ext", [".step", ".iges"])
-@pytest.mark.parametrize("method", ["polyhedral", "mapped"])
-@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize(
+    ("method", "order"),
+    [("polyhedral", 1), ("polyhedral", 2), ("mapped", 1), ("mapped", 2), ("mapped-hex8", 1)],
+)
 def test_polyhedral_export_retains_trimmed_occ_faces(tmp_path, ext, method, order):
     pv = pytest.importorskip("pyvista")
     path = tmp_path / ("frustum" + ext)
@@ -445,3 +447,47 @@ def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path, order):
         corners = t[wall, :3]
         mid = (corners + np.roll(corners, 1, axis=1)) * 0.5
         assert np.max(radius - np.linalg.norm(mid[:, :, :2] - [x, y], axis=2)) <= 0.035 + 1e-8
+
+
+def test_mapped_hex8_budget_labels_and_rejections(tmp_path):
+    path = tmp_path / "frustum.step"
+    _write(_frustum(), path)
+    mesh = meshers.generate_cad(path, method="mapped-hex8", size=100, max_tetrahedra=1)
+    assert isinstance(mesh, meshers.HexMesh)
+    assert mesh.hexahedra.shape == (1, 8)
+    assert mesh.feature_edges.shape == (12, 2)
+    assert mesh.diagnostics["volume"] == pytest.approx(112)
+    for tag in range(1, 7):
+        np.testing.assert_array_equal(
+            mesh.surface_for(f"face{tag}"),
+            mesh.surface[mesh.boundary_tags == tag],
+        )
+    with pytest.raises(ValueError, match="order=1"):
+        meshers.generate_cad(path, method="mapped-hex8", size=1, order=2)
+    with pytest.raises(ValueError, match="budget"):
+        meshers.generate_cad(path, method="mapped-hex8", size=1, max_tetrahedra=1)
+    tetrahedron = (
+        Path(__file__).resolve().parents[3] / "benchmarks/cad/tetrahedron/tetrahedron.step"
+    )
+    with pytest.raises(ValueError, match="six quadrilateral"):
+        meshers.generate_cad(tetrahedron, method="mapped-hex8", size=1)
+
+
+def test_hex8_rejects_an_interior_fold():
+    grid = import_module("meshers._cad_hex_grid")
+    # Positive corner determinants, negative at the centre.
+    points = np.array(
+        [
+            [1, 0, 1],
+            [0, -1, 2],
+            [1, 3, 2],
+            [2, -1, 1],
+            [1, -2, 3],
+            [2, 2, -1],
+            [2, 2, 0],
+            [0, 3, -1],
+        ],
+        dtype=float,
+    )
+    with pytest.raises(meshers.MeshingError, match="Jacobian"):
+        grid.hex_metrics(points, np.arange(8)[None, :])
