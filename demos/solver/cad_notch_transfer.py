@@ -35,8 +35,8 @@ SETTINGS = [
 ]
 
 
-def measure(shape, ext, index, holdout):
-    route, size, setting = SETTINGS[index]
+def measure(shape, ext, index, holdout, *, settings=SETTINGS, solve=stress.solve_mesh):
+    route, size, setting = settings[index]
     stem = "notch" if shape == "original" else "rotated-notch"
     path = (holdout if shape == "holdout" else cad.FIXTURES) / f"{stem}.{ext}"
     digest = cad._digest(path)
@@ -108,9 +108,10 @@ def measure(shape, ext, index, holdout):
         read_tags = vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag"))
         np.testing.assert_array_equal(read_faces, faces)
         np.testing.assert_array_equal(read_tags, tags)
-        row = stress.solve_mesh(xyz, cells, read_faces, read_tags, supports, generation, bounds)
+        row = solve(xyz, cells, read_faces, read_tags, supports, generation, bounds)
     row["pipeline_s"] = perf_counter() - start
-    stress._assess(row, json.loads(REFERENCE.read_text())["reference"])
+    if solve is stress.solve_mesh:
+        stress._assess(row, json.loads(REFERENCE.read_text())["reference"])
     return dict(sha256=digest, **row)
 
 
