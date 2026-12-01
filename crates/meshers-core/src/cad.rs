@@ -232,7 +232,9 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
         cap_tags,
     } = section;
     let (height, orientation) = frame_height_and_orientation(center, u, v, sweep, size)?;
-    let layers = (height / size).ceil().max(1.) as usize;
+    // Imported cap coordinates can straddle an exact multiple of the requested
+    // size. Allow 1e-10 of a layer in sizing only; sweep the full CAD height.
+    let layers = (height / size - 1e-10).ceil().max(1.) as usize;
     if !(0. < inner && inner < outer && outer.is_finite() && orientation > 0.)
         || !seam_angles.iter().all(|a| a.is_finite())
     {

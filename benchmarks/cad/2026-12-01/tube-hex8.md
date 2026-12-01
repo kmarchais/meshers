@@ -97,3 +97,26 @@ At the same work, volume and boundary-distance tolerances, a 4 mm Tet10 size red
 The Tet10 solve uses the readback coordinates and connectivity. It reconstructs the oriented Tri6 exterior, checks shared midside node identities, classifies both caps and walls in the local tube frame and applies the same cap constraints and in-plane pins as Hex8. It integrates the body load with the 14-point volume rule and wall traction with a 5 × 5 transformed Gauss rule. The geometry check integrates signed volume, certifies positive curved Jacobians by Bernstein subdivision and samples each tagged Tri6 as 16 linear facets in the two-sided CAD distance audit. The largest sampled distance was 0.0264 mm across both tested sizes.
 
 To replay a worker, run `python demos/solver/cad_annular_tet10.py benchmarks/cad/fixtures/tube.step meshers 4` in the benchmark environment. Substitute `gmsh` for the pinned Gmsh 4.15.2 quadratic Delaunay route (seed 1, no sewing). Sizes 2 and 4 mm both passed in all 32 workers. Each repeat reproduced its work value. All fixture hashes and hardware snapshots match the Hex8 archive. Other machines remain pending because the Mini has no configured outbound access. [Tet10 worker results](tube-axial-tet10.json)
+
+### Why the 4 mm native Tet10 count varied
+
+On baseline `e4f78709`, both straight files imported at 4 mm. The tilted STEP
+sweep measured 4.000000000003652 mm and the tilted IGES sweep measured
+3.999999999994 mm. Rounding the height-to-size ratio upward gave STEP two axial
+layers and IGES one. All four had one radial cell and 24 sectors. The independently
+placed wall seams turn the radial columns slightly but add no columns.
+
+The annular tetrahedral mesher now allows a sizing discrepancy of 1e-10 of a layer
+before rounding upward. It sweeps through the full imported height. All four
+4 mm cases used 144 Tet10 cells, 432 nodes and 1,005 free DOFs. A 3.999999 mm
+size still required two layers in each file.
+
+For a holdout, we regenerated the tilted STEP with the bore seam rotated by
+1.193 radians in the fixture generator instead of 0.717. Across all five meshes,
+the largest distance from an original seam endpoint to a mesh node was
+2.47e-10 mm. All four face labels passed, the maximum sampled two-sided boundary
+distance was 0.002706 mm, and the maximum relative signed-volume and axial-work
+errors were both below 0.00098%. Lamé bore-expansion errors ranged from 0.358%
+to 0.415%, within the 1% pressure tolerance. The follow-up ran on the Ryzen 7
+7730U Linux configuration. The table above reports the original timings.
+[Corrected sizing, geometry and both solver results](tube-axial-sizing.json)

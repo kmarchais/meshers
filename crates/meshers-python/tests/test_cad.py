@@ -131,3 +131,13 @@ def test_circular_chord_error_on_returned_walls(method, sag):
 def test_invalid_cad_chord_tolerance(sag):
     with pytest.raises(ValueError, match="chord_tolerance"):
         meshers.generate_cad(FIXTURES / "plate.iges", size=1, chord_tolerance=sag)
+
+
+@pytest.mark.parametrize(
+    "filename", ["tube.step", "tube.iges", "tilted-offset-tube.step", "tilted-offset-tube.iges"]
+)
+def test_quadratic_annular_axial_sizing(filename):
+    pytest.importorskip("OCP")
+    for size, layers in ((4.0, 1), (3.999999, 2), (2.0, 2)):
+        mesh = meshers.generate_cad(FIXTURES / filename, size=size, method="annular", order=2)
+        assert mesh.diagnostics["layers"] == layers
