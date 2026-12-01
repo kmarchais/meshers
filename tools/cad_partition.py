@@ -274,7 +274,10 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     pieces = index_shapes(shape, TopAbs_SOLID)
     row["pieces"] = len(pieces)
     row["import_and_split_seconds"] = time.perf_counter() - start
+    tess_start = time.perf_counter()
     face_ids, facets, tags, points = _tessellate(shape, history, deflection)
+    row["tessellate_seconds"] = time.perf_counter() - tess_start
+    anchor_seconds = 0.0
     anchors, cells, skin, boundary_tags, altitudes = [], [], [], [], []
     row["partition_triangles"] = sum(len(f) for f in facets)
     occupied = {}
@@ -294,7 +297,9 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
                 boundary_tags.append(np.full(len(tri), tags[i]))
         shell = np.vstack(shell)
         try:
+            anchor_start = time.perf_counter()
             anchor, altitude = _anchor(points, shell)
+            anchor_seconds += time.perf_counter() - anchor_start
             cell = _cell(grid, anchor, points[shell])
         except ValueError as exc:
             msg = f"Piece {piece_number}/{len(pieces)}: {exc}"
@@ -328,6 +333,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     if not np.all(counts == np.where(tags, 1, 2)):
         msg = "CAD face history disagrees with partition interface incidence"
         raise ValueError(msg)
+    row["anchor_seconds"] = anchor_seconds
     row["cooccupied_cell_pairs"] = pair_checks
     row["minimum_kernel_altitude_mm"] = min(altitudes)
     return (
