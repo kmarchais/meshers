@@ -55,6 +55,11 @@ fn frame_height_and_orientation(
     Ok((height, orientation))
 }
 
+// Imported caps can straddle a size multiple. Sweep the full CAD height.
+fn axial_layers(height: f64, size: f64) -> usize {
+    (height / size - 1e-10).ceil().max(1.) as usize
+}
+
 /// Mesh one prismatic solid using constrained Delaunay refinement on the cap.
 ///
 /// # Errors
@@ -76,7 +81,7 @@ pub fn mesh_prism(
         cap_tags,
     } = profile;
     let (height, orientation) = frame_height_and_orientation(origin, u, v, sweep, size)?;
-    let layers = (height / size).ceil().max(1.) as usize;
+    let layers = axial_layers(height, size);
     let section = triangulate(
         xy,
         segments,
@@ -232,9 +237,7 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
         cap_tags,
     } = section;
     let (height, orientation) = frame_height_and_orientation(center, u, v, sweep, size)?;
-    // Imported cap coordinates can straddle an exact multiple of the requested
-    // size. Allow 1e-10 of a layer in sizing only; sweep the full CAD height.
-    let layers = (height / size - 1e-10).ceil().max(1.) as usize;
+    let layers = axial_layers(height, size);
     if !(0. < inner && inner < outer && outer.is_finite() && orientation > 0.)
         || !seam_angles.iter().all(|a| a.is_finite())
     {

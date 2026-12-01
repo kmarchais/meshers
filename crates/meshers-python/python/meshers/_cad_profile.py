@@ -23,7 +23,7 @@ from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
-from ._cad_import import LINEAR_MM, circle_angle, index_shapes, read_solid
+from ._cad_import import AXIAL_LAYER_TOLERANCE, LINEAR_MM, circle_angle, index_shapes, read_solid
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -293,7 +293,7 @@ def read_profile(
                 msg = "Quadratic prism rim and wall must share a cylinder"
                 raise ValueError(msg)
             cylinders.append((tag, circle.Location().Coord(), radius))
-    ratio = sweep.Magnitude() / size
+    ratio = sweep.Magnitude() / size - AXIAL_LAYER_TOLERANCE
     if ratio > max_tetrahedra // 3:
         msg = "Requested layer count exceeds the tetrahedron budget"
         raise ValueError(msg)

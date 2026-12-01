@@ -134,10 +134,15 @@ def test_invalid_cad_chord_tolerance(sag):
 
 
 @pytest.mark.parametrize(
-    "filename", ["tube.step", "tube.iges", "tilted-offset-tube.step", "tilted-offset-tube.iges"]
+    "filename",
+    ["tube.step", "tube.iges", "tilted-offset-tube.step", "tilted-offset-tube.iges"],
 )
-def test_quadratic_annular_axial_sizing(filename):
+@pytest.mark.parametrize(("method", "order"), [("annular", 2), ("annular-hex8", 1), ("prism", 1)])
+def test_imported_axial_sizing(filename, method, order):
     pytest.importorskip("OCP")
     for size, layers in ((4.0, 1), (3.999999, 2), (2.0, 2)):
-        mesh = meshers.generate_cad(FIXTURES / filename, size=size, method="annular", order=2)
-        assert mesh.diagnostics["layers"] == layers
+        mesh = meshers.generate_cad(FIXTURES / filename, size=size, method=method, order=order)
+        if method == "annular-hex8":
+            assert mesh.diagnostics["grid_cells"][2] == layers
+        else:
+            assert mesh.diagnostics["layers"] == layers
