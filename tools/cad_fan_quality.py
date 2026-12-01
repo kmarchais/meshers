@@ -52,3 +52,37 @@ def diagnose(points, cells):
         tail_median_factors=np.median(tail, axis=0).tolist(),
         tail_smallest_factor_counts=np.bincount(tail.argmin(axis=1), minlength=3).tolist(),
     )
+
+
+def improve_interface(points, triangles):
+    """Try one pass of disjoint interior-edge flips on one planar CAD face."""
+    edges = {}
+    for index, (a, b, c) in enumerate(triangles):
+        for u, v, opposite in ((a, b, c), (b, c, a), (c, a, b)):
+            edges.setdefault(tuple(sorted((u, v))), []).append((index, u, v, opposite))
+
+    def shape(pair):
+        a, b, c = points[pair].transpose(1, 0, 2)
+        return np.linalg.norm(np.cross(b - a, c - a), axis=1) / (
+            (b - a) ** 2 + (c - b) ** 2 + (a - c) ** 2
+        ).sum(axis=1)
+
+    touched = set()
+    added = set()
+    for incident in edges.values():
+        if len(incident) != 2:
+            continue
+        (i, u, v, a), (j, w, x, b) = incident
+        diagonal = tuple(sorted((a, b)))
+        if (w, x) != (v, u) or i in touched or j in touched or diagonal in edges or diagonal in added:
+            continue
+        replacement = np.array([[a, u, b], [a, b, v]])
+        vertices = points[replacement]
+        normals = np.cross(vertices[:, 1] - vertices[:, 0], vertices[:, 2] - vertices[:, 0])
+        if np.dot(*normals) <= 0:
+            continue
+        if shape(replacement).min() > shape(triangles[[i, j]]).min() + 1e-12:
+            triangles[[i, j]] = replacement
+            touched.update((i, j))
+            added.add(diagonal)
+    return len(added)

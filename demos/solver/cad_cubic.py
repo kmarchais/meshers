@@ -126,7 +126,7 @@ def correspondence(path, reference):
     )
 
 
-def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False):
+def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False):
     reference = _wheel_files()[0][CASE] if case == CASE or case in IGES else FIXTURES / case
     path = FIXTURES.parent / "partition" / case if case in IGES else reference
     digest = _digest(path)
@@ -161,6 +161,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             partition,
             centroid_trial,
             normal_trial,
+            flip_trial,
         )
         for _ in range(level):
             arrays = red_refine(arrays)
@@ -269,6 +270,7 @@ def main():
     trials = parser.add_mutually_exclusive_group()
     trials.add_argument("--centroid-trial", action="store_true")
     trials.add_argument("--normal-trial", action="store_true")
+    trials.add_argument("--flip-trial", action="store_true")
     args = parser.parse_args()
     settings = [
         (case, route, n, level)
@@ -290,9 +292,10 @@ def main():
             for route, divisions in (("fan10", 5), ("gmsh10", 12))
         ]
         settings.append(("tube.step", "fan10", 4, 0))
-    if args.normal_trial:
+    if args.normal_trial or args.flip_trial:
         settings = [s for s in settings if s[1] == "fan10"]
     result = dict(
+        flip_trial=args.flip_trial,
         normal_trial=args.normal_trial,
         centroid_trial=args.centroid_trial,
         configuration=_configuration(),
@@ -322,7 +325,7 @@ def main():
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
                         recovered = args.recovered if setting[0] == "t20.iges" else None
                         row = pool.apply_async(
-                            evaluate, (*setting, recovered, args.centroid_trial, args.normal_trial)
+                            evaluate, (*setting, recovered, args.centroid_trial, args.normal_trial, args.flip_trial)
                         ).get(180)
                 except Exception as exc:
                     row = dict(

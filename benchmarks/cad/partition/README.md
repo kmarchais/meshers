@@ -712,3 +712,33 @@ solve times, worker peak memory, component volumes and failed rows.
 [Reference and Gmsh](2026-12-01-quality-reference.json) ·
 [Centroid trial](2026-12-01-quality-centroid.json) ·
 [Facet normal trial](2026-12-01-quality-normal.json)
+
+### Can an interface diagonal flip improve the tube's shell triangles?
+
+Of the 104 four-division tube cells at or below MMG p05, 26 had a tagged
+exterior triangle. The other 78 had an interior diagonal on a planar
+partition face that could be flipped within a convex quadrilateral.
+In every case the alternative failed to improve the worse triangle's
+area-to-squared-edge-length ratio. Counts are by tetrahedron. Two cells
+can share the same interface triangle.
+
+The opt-in `--flip-trial` visits each untagged planar CAD face once,
+before either incident piece uses it. It tries disjoint interior-edge
+flips and retains a flip only if the smaller of the two ratios increases
+by more than 1e-12. The reference anchor and visibility checks run on the
+resulting shells. No flip passed anywhere in the three completed meshes.
+
+| Input | MMG p05 | Tet10 energy error | Generation seconds, baseline / trial | Total seconds, baseline / trial |
+|---|---:|---:|---:|---:|
+| t20 STEP | 0.02390 | 1.2955% | 1.127 / 1.196 | 4.757 / 4.799 |
+| Recovered IGES | 0.02391 | 1.2844% | 1.106 / 1.152 | 4.957 / 5.060 |
+| Tube STEP, four divisions | 0.16420 | 1.4409% | 0.231 / 0.252 | 0.636 / 0.658 |
+
+Times average two runs on the Ryzen 7 7730U. Each completed run matched
+the baseline MMG distribution, energy error, component volumes, sampled
+two-sided boundary distances, incidence checks and solver-read face counts.
+Both five-division tube attempts failed the same zero-clearance check.
+Other configurations remain unmeasured.
+
+Replay the cell-pieces driver with the recovered input and `--flip-trial`.
+[Baseline](2026-12-01-quality-reference.json) · [Flip trial](2026-12-01-quality-flips.json)

@@ -50,7 +50,9 @@ from tools.cad_corpus import (
     _wheel_files,
 )
 
-from tools.cad_fan_quality import centroid_candidate
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.GeomAbs import GeomAbs_Plane
+from tools.cad_fan_quality import centroid_candidate, improve_interface
 
 TUTORIAL = "tutorials/t20_data.step"
 BORE_AXIS = {TUTORIAL: 1, "tube.step": 2}
@@ -290,6 +292,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     row: dict,
     centroid_trial: bool = False,
     normal_trial: bool = False,
+    flip_trial: bool = False,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
@@ -302,6 +305,12 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     tess_start = time.perf_counter()
     face_ids, facets, tags, points = _tessellate(shape, history, deflection)
     row["tessellate_seconds"] = time.perf_counter() - tess_start
+    if flip_trial:
+        row["interface_flips"] = sum(
+            improve_interface(points, tri)
+            for face, tri, tag in zip(face_ids, facets, tags, strict=True)
+            if not tag and BRepAdaptor_Surface(TopoDS.Face_s(face)).GetType() == GeomAbs_Plane
+        )
     anchor_seconds = 0.0
     anchors, cells, skin, boundary_tags, altitudes = [], [], [], [], []
     row["partition_triangles"] = sum(len(f) for f in facets)
