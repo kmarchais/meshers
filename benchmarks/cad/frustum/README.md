@@ -155,3 +155,29 @@ To replay, install the CAD, VTK and solver dependencies, scikit-fem 12.0.2 and m
 ```sh
 qrun -l 'Repeat mapped Hex8 elasticity' --progress report --interrupt restart --check-start --wait -- python demos/solver/cad_hex8.py benchmarks/cad/frustum/2026-12-01-hex8.json
 ```
+
+## Direct Gmsh transfinite Hex8 reference, 2026-12-01
+
+Gmsh 4.15.2 meshed the imported STEP solid directly for both the rotated frustum and the distorted holdout. The IGES import produced six faces and zero solids. Sewing at 10⁻⁵ mm produced one solid. Matching face centroids restored original tags 2 and 3 after Gmsh interchanged them. The other four tags retained their numbers. Mesh time includes CAD import, any sewing and relabeling, and the whole-cell Jacobian check.
+
+Each group of four opposite CAD edges uses the ceiling of its mean length divided by the requested spacing. Gmsh applies transfinite constraints to the curves, six surfaces, and volume, with recombination on every surface. The reference checks the winding of every boundary quad against the center of the convex solid. All Gmsh quads pointed outward as generated. Every cell had a positive Bernstein lower bound. The common solver checked each cell's signed volume against scikit-fem quadrature on the exported coordinates. The raw records include VTK scaled Jacobian percentiles and sampled distances in both directions for each original face.
+
+Both routes ran the Q1 elasticity problem above in fresh processes, with three repeats at each of four spacings per fixture. Each route met both error limits in 18 of 36 runs. The 1.5 and 1 mm cases missed the limits on all fixtures. At 0.75 mm, the coarsest passing spacing, the routes had the same cells, free DOFs, and errors to the precision shown in the mapped Hex8 table.
+
+The table reports three-run medians on the Ryzen 7 7730U. Each combined time sums mesh, assembly, and solve inside one worker. Fresh-process time includes startup, export, readback, verification, and shutdown. RSS is the high-water mark through the final audit. [Gmsh runs](2026-12-01-gmsh-hex8.json) · [Mapped controls](2026-12-01-mapped-hex8-control.json)
+
+| Fixture | Route | Mesh (ms) | Assemble (ms) | Solve (ms) | Combined (ms) | Fresh process (s) | RSS (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| frustum.step | Mapped | 14.00 | 93.96 | 3.95 | 112.04 | 1.48 | 457.63 |
+| frustum.step | Gmsh | 12.72 | 94.88 | 4.23 | 111.55 | 1.50 | 484.17 |
+| frustum.iges | Mapped | 11.99 | 88.33 | 3.92 | 104.73 | 1.46 | 456.72 |
+| frustum.iges | Gmsh | 13.36 | 86.90 | 3.57 | 103.74 | 1.49 | 483.66 |
+| distorted.step | Mapped | 13.11 | 83.01 | 3.34 | 99.44 | 1.44 | 456.32 |
+| distorted.step | Gmsh | 12.86 | 92.37 | 3.76 | 111.24 | 1.50 | 482.94 |
+
+Across the Gmsh sweep, the maximum sampled two-sided boundary distance was 7.76 × 10⁻⁸ mm. OMEN, Lenovo, G3, and MacBook results remain pending. To replay either route from the repository root, use the same Python environment as the mapped study.
+
+```sh
+qrun -l 'Gmsh Hex8 elasticity' --progress report --interrupt restart --check-start --wait -- python demos/solver/cad_hex8.py benchmarks/cad/frustum/2026-12-01-gmsh-hex8.json gmsh
+qrun -l 'Mapped Hex8 control' --progress report --interrupt restart --check-start --wait -- python demos/solver/cad_hex8.py benchmarks/cad/frustum/2026-12-01-mapped-hex8-control.json mapped
+```
