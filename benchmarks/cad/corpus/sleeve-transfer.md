@@ -72,3 +72,28 @@ The prototype passed the whole-cell Bernstein check, recovered tags 1–7, and a
 At 0.75 mm spacing the independent tilted STEP tube with a deliberate 1.21e-9 rad offset passed the whole-cell check on all 3264 cells. Both labelled walls had quadratic cut edges within 8.44e-12 mm of their own original trim. With a 0.717 rad bore rotation the same construction still placed the seam nodes within 8.44e-12 mm, but produced a nonpositive curved Jacobian. This failure rules out shipping the interpolated nodal rotation. The replay covers one machine and one pressure spacing. It does not establish a timing advantage or validate a general twist construction.
 
 Replay in the solver environment with the repository root and `crates/meshers-python/tests` on PYTHONPATH. Set OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and RAYON_NUM_THREADS to 1 and run `python demos/solver/cad_sleeve_phase.py`.
+
+## Nearest-sector experiment, 2026-12-01
+
+On build `3948469b`, the 0.717 rad failure occurs on the upper cap of the tilted STEP tube. Round-off puts cap nodes outside the radius-height interpolation hull. The nearest-rim fallback assigns the full bore rotation to a corner at radius 2.667 mm and zero to its edge midpoint at 3 mm. In cell 2820 the determinant at reference vertex 3 reaches −0.5314 mm³. Before rotation the minimum over all reference vertices was +0.1080 mm³. A control on the same tube interpolates the full angle by radius alone. It passes the whole-cell check and the pressure solve (0.052% Lamé error). The fallback discontinuity accounts for the observed inversion.
+
+The experimental reindexing keeps the one-cut connectivity. On each rim it chooses the closest sector, interpolates the remaining signed angles and checks that both ends of each wall use the same sector modulo the sector count. The audit checks endpoint coordinates against original trims, coverage by projected edge intervals, and the distance of each quadratic edge's three Bézier controls to the trim segment. Convexity bounds the distance along the entire edge. Shared-rim endpoint spread peaked at 9.94e-16 mm on IGES. The largest seam bound there was 1.84e-8 mm. All seven solver-read IGES labels and all four tilted tube labels passed.
+
+| Specimen and route | Cells / free DOFs | Pressure error | Residual | Seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Oblique IGES, native | 1932 / 10248 | 0.465% | 2.72e-7 (fails) | 1.22 |
+| Oblique IGES, sector | 1863 / 9882 | 0.465% | 6.13e-14 | 1.22 |
+| Oblique IGES, sewn Gmsh | 879 / 5016 | 0.915% | 3.63e-14 | 0.77 |
+| Tilted STEP, 0.717 rad, native | 3264 / 15161 | 0.0331% | 9.48e-11 N | 0.75 |
+| Tilted STEP, 0.717 rad, sector | 3264 / 15161 | 0.0336% | 9.98e-11 N | 0.80 |
+| Tilted STEP, 0.717 rad, Gmsh | 1380 / 7449 | 0.148% | 9.21e-11 N | 0.31 |
+
+IGES uses the frozen clamp problem, 1% compliance tolerance and relative residual above. The tilted tubes use a 1 MPa bore load, 1000 MPa Young's modulus, Poisson ratio 0.25, axial restraint on both caps and three in-plane gauge constraints. The quadratic solver compares the bore volume change with plane-strain Lamé elasticity at inner/outer radii 2/4 mm and height 3 mm. Limits are 1% error and 1e-8 N residual. On the deliberately close 1.21e-9 rad seam the original native residual was 0.020 N. The sector result reached 9.89e-11 N and kept the two distinct trim coordinates on their own walls.
+
+At 0.75 mm spacing the tilted tubes use 34 sectors. The 0.717 rad bore uses sector 4 and rotates by −0.02220 rad. At −2.5 sector pitches, offsets of −1e-7 and +1e-7 rad select sectors 31 and 32. The nominal tie round-trips to sector 31. At π both ends use sector 17. All six tilted sector meshes passed the whole-cell Jacobian check, accepted a budget of 3264 and rejected 3263. IGES accepted 1863 and rejected 1862.
+
+Each route ran once, single-threaded, in one shared Python process on the Ryzen 7 7730U configuration above. Tube elapsed time includes STEP export. Budget replays are excluded. Peak RSS is cumulative. Gmsh 4.15.2, OCP 7.9.3.1.1, NumPy 2.5.3, SciPy 1.18.1 and scikit-fem 12.0.2 were installed. OMEN had read-only access. Other hosts had no configured outbound SSH address or writable link. Their runs remain pending.
+
+The mapping remains experimental. It still uses the discontinuous fallback, and a half-sector bound alone gives no Jacobian guarantee for thinner walls or finer meridian rings. These trials cover straight trims and uniform sweeps. Replay with the solver environment and thread settings above, using `demos/solver/cad_sleeve_sector.py` as the queued script.
+
+[Per-route measurements and rejected trials](2026-12-01-sleeve-sector.json)

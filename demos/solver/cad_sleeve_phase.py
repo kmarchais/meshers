@@ -58,22 +58,26 @@ def inspect(path):
 generate = meshers.generate_cad
 
 
-def prototype(path, **kwargs):
+def prototype(path, *, reindex=False, radial_control=False, audit=None, **kwargs):
     frame, constraints = constraints_for(path)
     origin, axis, radial = map(
         np.array, (frame.Location().Coord(), frame.Direction().Coord(), frame.XDirection().Coord())
     )
     tangent = np.cross(axis, radial)
+    audit = {} if audit is None else audit
+    audit["walls"] = {}
     rz, phases = [], []
     for endpoints in constraints.values():
         points = np.array([point.Coord() for _, point in endpoints])
-        if np.max(np.linalg.norm(points - points[0], axis=1)) > 1e-10:
+        gap = np.linalg.norm(points - points[0], axis=1).max()
+        audit.setdefault("rim_endpoint_spread_mm", []).append(float(gap))
+        if gap > 1e-10:
             raise ValueError("Distinct trim endpoints require multiple phases on one rim")
         offset = points[0] - origin
         z = offset @ axis
         rz.append((np.linalg.norm(offset - z * axis), z))
         phases.append(math.atan2(offset @ tangent, offset @ radial))
-    if np.ptp(phases) >= math.pi:
+    if not reindex and np.ptp(phases) >= math.pi:
         raise ValueError("Prototype requires phases in a common open semicircle")
 
     read = cad.read_revolution
@@ -88,15 +92,45 @@ def prototype(path, **kwargs):
     z = offset @ axis
     spoke = offset - z[:, None] * axis
     coords = np.column_stack((np.linalg.norm(spoke, axis=1), z))
+    pitch = math.tau
+    indices = np.zeros(len(phases), dtype=int)
+    if reindex:
+        corners = np.unique(mesh.tetrahedra[:, :4])
+        theta = np.arctan2(spoke[corners] @ tangent, spoke[corners] @ radial)
+        pitch = theta[theta > 1e-8].min()
+        count = round(math.tau / pitch)
+        pitch = math.tau / count
+        if np.max(abs(theta / pitch - np.rint(theta / pitch))) > 1e-7:
+            raise ValueError("Nonuniform corner sectors")
+        indices = np.floor(np.asarray(phases) / pitch + 0.5).astype(int)
+        phases = phases - indices * pitch
+        indices %= count
+        audit.update(sectors=count, rim_residual_rad=phases.tolist())
+        print("sector count", count, "rim sectors", indices, "residuals", phases)
     angle = LinearNDInterpolator(rz, phases)(coords)
     outside = np.isnan(angle)
     if outside.any():
         angle[outside] = NearestNDInterpolator(rz, phases)(coords[outside])
+    if radial_control:
+        # Diagnostic for the two constant-radius walls of a straight tube.
+        radii = np.array(rz)[:, 0]
+        order = np.argsort(radii)
+        angle = np.interp(coords[:, 0], radii[order], np.asarray(phases)[order])
     points = origin + z[:, None] * axis + np.cos(angle[:, None]) * spoke
     points += np.sin(angle[:, None]) * np.cross(axis, spoke)
     faces, tags = quadratic_exterior(points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
-    cut = (abs(offset @ tangent) < 1e-10) & (offset @ radial > 0)
     for tag in sorted({tag for ends in constraints.values() for tag, _ in ends}):
+        sectors = {
+            int(i)
+            for i, group in zip(indices, constraints.values(), strict=True)
+            if any(label == tag for label, _ in group)
+        }
+        if len(sectors) != 1:
+            raise ValueError(f"Seam changes sector on face {tag}")
+        sector = sectors.pop()
+        theta = sector * pitch
+        along = math.cos(theta) * radial + math.sin(theta) * tangent
+        cut = (abs(offset @ np.cross(axis, along)) < 1e-9) & (offset @ along > 0)
         ends = [
             [np.array(p.Coord()) for label, p in group if label == tag]
             for group in constraints.values()
@@ -110,7 +144,7 @@ def prototype(path, **kwargs):
         chain = np.array(chain)
         if len(chain) == 0:
             raise ValueError(f"Missing solver seam on face {tag}")
-        worst = endpoint = 0.0
+        worst = endpoint = bound = 0.0
         for a, b in zip(first, last, strict=True):
             direction = b - a
             xyz = points[chain]
@@ -119,8 +153,44 @@ def prototype(path, **kwargs):
             endpoint = max(
                 endpoint, *(np.linalg.norm(xyz[:, :2] - p, axis=2).min() for p in (a, b))
             )
+            # A quadratic edge lies in the convex hull of its Bezier controls.
+            control = 2 * xyz[:, 2] - 0.5 * (xyz[:, 0] + xyz[:, 1])
+            u = np.clip((control - a) @ direction / (direction @ direction), 0, 1)
+            bound = max(
+                bound, worst, np.linalg.norm(control - a - u[:, None] * direction, axis=1).max()
+            )
+            intervals = np.sort(t[:, :2], axis=1)
+            intervals = intervals[np.argsort(intervals[:, 0])]
+            if np.any(intervals[1:, 0] > np.maximum.accumulate(intervals[:-1, 1]) + 1e-8):
+                raise ValueError(f"Gap along original seam on face {tag}")
+        audit["walls"][str(tag)] = dict(
+            sector=sector, endpoint_mm=endpoint, trace_nodes_mm=worst, trace_bound_mm=bound
+        )
         print(f"face {tag}, endpoint {endpoint:.6g} mm, Tri6 corners/midpoints {worst:.6g} mm")
-    cell_geometry(points[mesh.tetrahedra])
+        if max(endpoint, bound) > 5e-8:
+            raise ValueError(f"Original trim missed on face {tag}")
+    try:
+        cell_geometry(points[mesh.tetrahedra])
+    except RuntimeError:
+        from cad_tube_quadratic import _shape, TET_EDGES
+
+        _, derivative = _shape(np.eye(4), TET_EDGES)
+        for name, xyz in (("initial", mesh.points), ("rotated", points)):
+            vertices = xyz[mesh.tetrahedra]
+            jac = np.einsum("tni,qnj->tqij", vertices - vertices[:, :1], derivative)
+            determinants = np.linalg.det(jac)
+            audit[name + "_min_vertex_det_mm3"] = float(determinants.min())
+            if name == "rotated":
+                cell, vertex = np.unravel_index(determinants.argmin(), determinants.shape)
+                nodes = mesh.tetrahedra[cell]
+                audit["worst_vertex"] = dict(
+                    cell=int(cell),
+                    vertex=int(vertex),
+                    angle_rad=angle[nodes].tolist(),
+                    rz_mm=coords[nodes].tolist(),
+                    nearest_fallback=outside[nodes].tolist(),
+                )
+        raise
     return SimpleNamespace(
         points=points,
         tetrahedra=mesh.tetrahedra,
