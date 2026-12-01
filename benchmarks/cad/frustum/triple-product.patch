@@ -1,0 +1,7 @@
+--- a/crates/meshers-python/python/meshers/_cad_hex_grid.py
++++ b/crates/meshers-python/python/meshers/_cad_hex_grid.py
+@@ -75,3 +75,3 @@
+     u, v, w = p1 - p0, p2 - p0, p3 - p0
+-    det = np.linalg.det(np.stack((u, v, w), axis=1))
++    det = np.einsum("ij,ij->i", u, np.cross(v, w))
+     edges2 = sum(np.einsum("ij,ij->i", e, e) for e in (u, v, w, p2 - p1, p3 - p1, p3 - p2))

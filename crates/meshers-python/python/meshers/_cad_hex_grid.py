@@ -70,28 +70,39 @@ def _grid(
     return points, ids, counts
 
 
+def _cell_metrics(points: np.ndarray, block: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    p0, p1, p2, p3 = (points[column] for column in block.T)
+    u, v, w = p1 - p0, p2 - p0, p3 - p0
+    det = np.linalg.det(np.stack((u, v, w), axis=1))
+    edges2 = sum(np.einsum("ij,ij->i", e, e) for e in (u, v, w, p2 - p1, p3 - p1, p3 - p2))
+    return det, edges2
+
+
 def _tetrahedra(points: np.ndarray, ids: np.ndarray) -> tuple[np.ndarray, dict]:
     base = ids[:-1, :-1, :-1].ravel()
     steps = np.array(ids.strides) // ids.itemsize
-    cells = []
-    for a, b, c in permutations(steps):
-        cells.append(base[:, None] + [0, a, a + b, a + b + c])
-    tets = np.concatenate(cells)
-    p = points[tets]
-    det = np.linalg.det(p[:, 1:] - p[:, :1]).reshape(6, -1)
-    # Each permutation has constant orientation in parameter space.
-    parity = np.array([1, -1, -1, 1, 1, -1])
-    signs = parity * np.sign(det[0, 0])
-    if not np.all(det * signs[:, None] > 0):
-        msg = "Mapped grid produced a degenerate or inverted tetrahedron"
-        raise _meshers.MeshingError(msg)
-    for block, sign in zip(tets.reshape(6, -1, 4), signs, strict=True):
+    cells = np.empty((6, len(base), 4), dtype=np.int64)
+    volume = 0.0
+    minimum_quality = math.inf
+    orientation = 0.0
+    parity = (1, -1, -1, 1, 1, -1)
+    for i, (a, b, c) in enumerate(permutations(steps)):
+        block = cells[i]
+        np.add(base[:, None], [0, a, a + b, a + b + c], out=block)
+        det, edges2 = _cell_metrics(points, block)
+        if i == 0:
+            orientation = np.sign(det[0])
+        sign = parity[i] * orientation
+        if not np.all(det * sign > 0):
+            msg = "Mapped grid produced a degenerate or inverted tetrahedron"
+            raise _meshers.MeshingError(msg)
         if sign < 0:
             block[:, [1, 2]] = block[:, [2, 1]]
-    edges2 = sum(np.sum((p[:, a] - p[:, b]) ** 2, axis=1) for a, b in combinations(range(4), 2))
-    volumes = abs(det.ravel()) / 6
-    quality = 72 * np.sqrt(3) * volumes / edges2**1.5
-    return tets, {"volume": float(volumes.sum()), "minimum_mmg_quality": float(quality.min())}
+        volumes = abs(det) / 6
+        volume += float(volumes.sum())
+        quality = 72 * np.sqrt(3) * volumes / edges2**1.5
+        minimum_quality = min(minimum_quality, float(quality.min()))
+    return cells.reshape(-1, 4), {"volume": volume, "minimum_mmg_quality": minimum_quality}
 
 
 def _surface(

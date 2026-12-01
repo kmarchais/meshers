@@ -83,3 +83,53 @@ The table gives medians of three fresh workers at 1.5 mm on the Ryzen 7 7730U. E
 Of 108 attempts, 57 met both field targets and 36 missed at least one. All 48 supported Tet10 attempts passed, including the polyhedral and Gmsh tetrahedral holdout runs. The mapped route rejected the four-face holdout at both orders in 12 attempts. Three coarse Gmsh Tet4 holdout runs had zero free DOFs. All workers stayed within budget.
 
 Across the quadratic meshes, the maximum sampled two-sided corner-mesh distance was 9.75 × 10⁻⁸ mm. The largest displacement of a midside node from its edge midpoint was 7.58 × 10⁻⁸ mm across Gmsh and Meshers. The minimum ratio of smallest to largest quadrature-point Jacobian determinant within any cell was 0.99999963 or higher. The largest relative corner-volume error was 4.97 × 10⁻⁹. OMEN, Lenovo, G3 and MacBook results are pending.
+
+## Mapped grid temporaries at 0.2 mm
+
+A profile of public mapped generation on the distorted STEP holdout attributed
+40 ms to linear connectivity and diagnostics, including 11 ms in the determinant
+and 16 ms in the six edge-length reductions. The baseline gathered all four
+vertices of every tetrahedron at once. The revised path fills the final
+connectivity one permutation at a time and measures volume and quality on that
+block. It retains the pivoted determinant for the inversion check.
+
+The table reports median mesh generation time in milliseconds across three
+calls per fresh worker, with dependencies imported before timing. Each column
+uses the same STEP geometry and nominal size. Gmsh 4.15.2 Delaunay produced
+65,062 frustum cells and 50,313 holdout cells, compared with 103,500 and
+84,942 for the mapped route. These timings measure generation at fixed spacing.
+There was no solver run.
+
+| Fixture | Order | Baseline | Block arrays | Gmsh |
+|---|---:|---:|---:|---:|
+| Frustum | 1 | 59.5 | 37.2 | 736.7 |
+| Frustum | 2 | 106.5 | 94.4 | 1242.6 |
+| Distorted | 1 | 47.4 | 35.9 | 577.2 |
+| Distorted | 2 | 89.5 | 74.8 | 958.6 |
+
+Tet4 peak worker RSS fell by 15.2 MiB on the frustum and 12.9 MiB on the
+holdout. Tet10 RSS changed by less than 0.1 MiB. Gmsh used 119 to 145 MiB.
+SHA-256 digests of the points, cells, surface, face tags and node masks matched
+the pinned baseline at both orders. Independent signed determinants and
+quality reductions on the returned Tet4 meshes checked all cells.
+
+The faster scalar triple product prototype used a different determinant
+evaluation for nearly singular cells. Its numerical behavior on those inputs
+remains unverified, so the shipped path keeps the original determinant.
+The raw records call that prototype `candidate`. The patch reproduces its
+determinant expression on the shipped block path.
+[Measurements and configuration](2026-12-01-mapped-blocks.json) ·
+[Rejected determinant change](triple-product.patch) · [Holdout STEP](distorted.step)
+
+To repeat a mapped measurement on either checkout, install its release build,
+set OpenBLAS, OpenMP and Rayon to one thread, and run the following command
+from the repository root in the shared queue. Substitute the fixture and
+element order to replay the other rows. The Gmsh controls use
+`tools.cad_benchmark._gmsh_arrays` with `gmsh-delaunay` and
+`demos.solver.cad_tube_quadratic.gmsh_quadratic` at the same size, with the
+checked-in single-thread settings and no repair. Other hosts remain unmeasured.
+
+```sh
+python -m timeit -n 1 -r 3 -v -s 'import meshers, meshers._cad_polyhedral' \
+  "meshers.generate_cad('benchmarks/cad/frustum/distorted.step', method='mapped', size=0.2, order=1, max_tetrahedra=500000)"
+```
