@@ -664,3 +664,51 @@ reports include input and binary hashes, settings, per-run timings and
 failed attempts. [LP baseline](2026-12-01-anchor-baseline.json) ·
 [Box-center experiment](2026-12-01-anchor-candidate.json) ·
 [CAD bounds](2026-12-01-anchor-bounds.json)
+
+### What limits quality in the fan's lowest five percent?
+
+On the fixed five-division t20 mesh, the height factor was the smallest
+of the three MMG factors in 134 of 188 lower-tail STEP tetrahedra and
+136 of 189 recovered IGES tetrahedra. Median height factors were 0.107
+and 0.111, compared with 0.246 for shell shape and about 0.575 for
+lateral offset. The independent four-division tube had a different
+limitation. Shell triangle shape was the smallest factor in all 104 tail
+cells. These counts describe the returned cells. They do not predict
+how far a shared anchor can move inside a piece.
+
+The centroid trial moved the anchor to the mean of the shell vertices
+in 58 of 130 pieces on each t20 import. This raised mesh p05 by 9.2%
+but increased the cubic Tet10 relative energy error on both imports.
+On the tube it moved 19 of 64 anchors and improved both measures.
+
+To test the height finding, the second trial moved each anchor inward
+along its lowest-quality facet's normal by half the original minimum
+shell altitude. Both trials required positive clearance above the seam
+tolerance on every facet, a piece minimum quality at least as high as
+before, and a higher piece p05. The normal move passed on 64 STEP
+pieces, 65 IGES pieces and one tube piece.
+
+| Input | MMG p05, reference / centroid / normal | Energy error (%), reference / centroid / normal | Generation (s), reference / normal | Total (s), reference / normal |
+|---|---|---|---|---|
+| t20 STEP | 0.02390 / 0.02609 / 0.02538 | 1.2955 / 1.3101 / 1.2947 | 1.127 / 1.165 | 4.757 / 4.762 |
+| Recovered IGES | 0.02391 / 0.02609 / 0.02535 | 1.2844 / 1.2989 / 1.2857 | 1.106 / 1.156 | 4.957 / 5.035 |
+| Tube STEP, four divisions | 0.16420 / 0.17027 / 0.16420 | 1.4409 / 1.3797 / 1.4409 | 0.231 / 0.248 | 0.636 / 0.653 |
+
+Times are means of two runs on the Ryzen 7 7730U. The normal move
+preserved each mesh's minimum quality, incidence checks, per-face
+sampled distances, solver-read label counts and free DOFs. Relative
+solver residuals stayed below 1e-10. Both five-division tube repeats
+again failed the disjoint-piece check with zero CAD and fan-box gaps.
+
+Keep the reference anchor as the default. The normal move cost generation
+time on every completed case and gave opposite energy-error changes on
+the two t20 imports. The four-division tube gives a reason to investigate
+shell triangle shape separately. Other configurations remain unmeasured.
+
+Replay the cell-pieces command with the recovered input and
+`--normal-trial` at commit `7cb5c0ab`. The report retains assembly and
+solve times, worker peak memory, component volumes and failed rows.
+[Baseline](2026-12-01-quality-baseline.json) ·
+[Reference and Gmsh](2026-12-01-quality-reference.json) ·
+[Centroid trial](2026-12-01-quality-centroid.json) ·
+[Facet normal trial](2026-12-01-quality-normal.json)
