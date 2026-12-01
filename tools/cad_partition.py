@@ -358,6 +358,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     placement=None,
     notch_trial=False,
     radial_trial=False,
+    iterative_trial=False,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
@@ -381,6 +382,47 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
         radial_planes = radial_bisectors(shape)
         shape, history = _split(solid, faces, box, grid, radial_planes)
         row["radial_planes"] = len(radial_planes)
+    if iterative_trial:
+        from tools.cad_notch_visibility import radial_bisectors
+
+        additions = {}
+        seed_planes = radial_planes
+        initial_count = len(index_shapes(shape, TopAbs_SOLID))
+        rounds = row["visibility_rounds"] = []
+        while True:
+            pieces = index_shapes(shape, TopAbs_SOLID)
+            if len(pieces) > initial_count + 96 or time.perf_counter() - start > 10:
+                raise ValueError(f"Iterative partition budget exceeded at {len(pieces)} pieces")
+            ids, facets, tags, xyz = _tessellate(shape, history, deflection)
+            counts = np.zeros(len(ids), dtype=int)
+            previous = len(radial_planes)
+            failures = []
+            for number, piece in enumerate(pieces, 1):
+                shell = []
+                for face in index_shapes(piece, TopAbs_FACE):
+                    i = ids.FindIndex(face) - 1
+                    counts[i] += 1
+                    tri = facets[i]
+                    shell.append(tri[:, (0, 2, 1)] if face.Orientation() == TopAbs_REVERSED else tri)
+                try:
+                    _anchor(xyz, np.vstack(shell))
+                except ValueError as exc:
+                    if "visibility kernel" not in str(exc):
+                        raise
+                    failures.append([number, str(exc)])
+                    radial_bisectors(piece, additions)
+            if not np.all(counts == np.where(tags, 1, 2)):
+                raise ValueError("Iterative split incidence mismatch")
+            rounds.append(dict(pieces=len(pieces), planes=previous, shared=int(sum(counts == 2)),
+                               rejections=failures))
+            if not failures:
+                break
+            radial_planes = [*seed_planes, *additions.values()]
+            if len(radial_planes) == previous or len(rounds) >= 4 or time.perf_counter() - start >= 10:
+                failure = ValueError("Iterative radial repair stalled or exceeded budget")
+                failure.trial = rounds
+                raise failure
+            shape, history = _split(solid, faces, box, grid, radial_planes)
     pieces = index_shapes(shape, TopAbs_SOLID)
     row["pieces"] = len(pieces)
     row["import_and_split_seconds"] = time.perf_counter() - start

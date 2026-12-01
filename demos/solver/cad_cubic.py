@@ -167,7 +167,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
 
     size = cad["max_extent_mm"] / divisions
     partition = {}
-    if route in ("fan10", "frame10", "local10", "radial10"):
+    if route in ("fan10", "frame10", "local10", "radial10", "iterative10", "radial-iterative10"):
         arrays = _generate(
             path,
             repair.get("reimport", cad),
@@ -181,7 +181,8 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             route == "frame10",
             placement,
             route == "local10",
-            route == "radial10",
+            route in ("radial10", "radial-iterative10"),
+            route in ("iterative10", "radial-iterative10"),
         )
         for _ in range(level):
             arrays = red_refine(arrays)
@@ -220,7 +221,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             raise ValueError("Missing or unexpected IGES face tags")
         tags = np.array(mapping["iges_to_step"])[tags - 1]
     generated = perf_counter()
-    if route in ("fan10", "radial10") and level == 0:
+    if route in ("fan10", "radial10", "iterative10", "radial-iterative10") and level == 0:
         partition["fan_quality"] = diagnose(xyz, cells)
     if route != "gmsh4":
         np.testing.assert_allclose(
@@ -331,6 +332,7 @@ def main():
     trials.add_argument("--flip-trial", action="store_true")
     trials.add_argument("--shift-trial", action="store_true")
     parser.add_argument("--frame-study", action="store_true")
+    parser.add_argument("--iterative-study", action="store_true")
     parser.add_argument("--radial-study", action="store_true")
     parser.add_argument("--notch-study", action="store_true")
     args = parser.parse_args()
@@ -363,6 +365,8 @@ def main():
                     for route, n in (("fan10",4), ("frame10",4), ("fan10",5), ("frame10",5), ("gmsh10",12))]
         settings += [(case, route + "-straight", n, level) for case, route, n, level in settings
                      if case.startswith("tilted")]
+    if args.iterative_study:
+        args.radial_study = True
     if args.radial_study:
         args.notch_study = True
     if args.notch_study:
@@ -375,6 +379,9 @@ def main():
                          (CASE, "fan10", 5, 0)])
     if args.radial_study:
         settings.append(("tube.step", "radial10", 4, 0))
+    if args.iterative_study:
+        settings.extend((case, "iterative10", n, 0) for case, route, n, _ in settings.copy() if route == "radial10")
+        settings.extend((case, "radial-iterative10", 5, 0) for case in ("notch.step", "notch.iges"))
     result = dict(
         flip_trial=args.flip_trial,
         shift_trial=args.shift_trial,
@@ -409,13 +416,13 @@ def main():
                         recovered = args.recovered if setting[0] == "t20.iges" else None
                         row = pool.apply_async(
                             evaluate, (*setting, recovered, args.centroid_trial, args.normal_trial, args.flip_trial, args.shift_trial, args.frame_study or args.notch_study)
-                        ).get(180)
+                        ).get(30 if "iterative" in setting[1] else 180)
                 except Exception as exc:
                     row = dict(
                         status="failed", reason=repr(exc), elapsed_seconds=perf_counter() - started
                     )
                     if hasattr(exc, "trial"):
-                        row["radial_split" if setting[1] == "radial10" else "local_split"] = exc.trial
+                        row["radial_split" if setting[1] == "radial10" or "iterative" in setting[1] else "local_split"] = exc.trial
                 case, route, divisions, level = setting
                 result["runs"].append(
                     dict(

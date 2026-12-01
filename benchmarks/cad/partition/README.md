@@ -1012,3 +1012,46 @@ Energy error fell from 1.441% to 1.332% and total time rose from 0.638 to
 
 Replay the cubic driver with an output path and `--radial-study`.
 [Measurements and rejection details](2026-12-01-notch-radial.json)
+
+## Bisection of the rejected notch trims
+
+On both notch imports, the five rejected pieces in the 180-piece radial
+partition had the same best tessellated-shell altitude, −0.03126 mm.
+Their cylindrical trim midpoints selected one distinct additional plane.
+Splitting the original solid with all three radial planes and the grid
+produced 205 visible pieces with a minimum kernel altitude of 0.04106 mm.
+All 509 internal CAD faces had two owners. The exterior retained all eight
+labels and all 18 label adjacencies through the quadratic skin check and
+VTK boundary-tag readback. The sampled two-sided distance was 0.00529 mm
+and relative volume error was 0.0146%. All tetrahedra had positive volume.
+MMG quality was 0.00259 at the minimum and 0.0456 at the fifth percentile.
+
+Starting from the Cartesian grid instead took two rounds of one plane each.
+Five pieces failed at each of the first two partitions (125 and 155 pieces).
+All 180 pieces passed on the third partition. On the independent tube,
+the first visibility check passed all 64 Cartesian pieces. It added no planes
+and reproduced the plain fan's 1.441% energy error in 0.744 s versus 0.634 s.
+
+| Notch Tet10 route | Free DOFs | Cubic energy error | STEP total (s) | IGES total (s) |
+|---|---:|---:|---:|---:|
+| Four divisions, radial | 4,155 | 3.162% | 0.655 | 0.627 |
+| Four divisions, targeted from grid | 4,017 | 3.168% | 0.909 | 0.900 |
+| Five divisions, targeted from grid | 8,385 | 1.940% | 2.097 | 2.005 |
+| Five divisions, targeted from radial partition | 9,429 | 1.884% | 2.053 | 2.103 |
+| Prism, 1 mm | 13,839 | 0.243% | 0.892 | 0.831 |
+| Gmsh, 1 mm | 5,529 | 0.426% | 0.583 | 0.588 |
+
+These are single runs at fixed settings on the Ryzen 7 7730U. Other
+configurations remain pending. The study uses straight-sided Tet10 elasticity
+with E = 2.5 and Poisson ratio 0.25, manufactured displacement
+u = (0.0001 x³, 0, 0) in centered coordinates, its body force and prescribed
+displacement on every boundary node. The target relative energy error is 10%.
+Both conventional routes achieved lower energy error in less total time.
+
+Replay the opt-in cubic driver with an output path and `--iterative-study`.
+It accepts at most 96 additional pieces from the starting partition and
+checks the 10 s partition budget between OCC operations. It allows three
+additional common splits and bounds the entire iterative worker at 30 s.
+The measurements include the failed radial controls, per-round rejections,
+per-face distances, shape distributions, assembly and solve times and worker
+peak memory. [Full study](2026-12-01-notch-iterative.json)

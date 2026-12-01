@@ -78,9 +78,10 @@ def trial(piece, history, deflection):
                 repair_trial_seconds=time.perf_counter() - start)
 
 
-def radial_bisectors(shape):
+def radial_bisectors(shape, planes=None):
     """Bisect each distinct cylindrical trim of the Cartesian partition."""
-    planes = {}
+    if planes is None:
+        planes = {}
     for face in index_shapes(shape, TopAbs_FACE):
         surface = BRepAdaptor_Surface(TopoDS.Face_s(face))
         if surface.GetType() != GeomAbs_Cylinder:
