@@ -44,7 +44,7 @@ Each worker reconstructed the exact Tri6 exterior and shared midside node identi
 
 ## Replay
 
-The release build used revision a81d1c51 plus [the benchmark patch](../../../demos/solver/cad_notch_layers.patch). Apply the patch in a scratch checkout, build the release Python extension there, and use that package in the curved notch study environment. Generate the independent exchange files with the [independent rotation instructions](../2026-12-01/sweep-rss/fine-notch.md). With one OpenBLAS and one OpenMP thread, run each command from the checkout in the shared queue.
+The release build used revision a81d1c51 plus [the benchmark patch](../../../demos/solver/cad_notch_layers.patch). Current replay workers pass `axial_layers` to the release Python extension. Generate the independent exchange files with the [independent rotation instructions](../2026-12-01/sweep-rss/fine-notch.md). With one OpenBLAS and one OpenMP thread, run each command from the checkout in the shared queue.
 
 ```sh
 qrun -l 'Directional notch' --progress report --interrupt restart --check-start 12 -- python demos/solver/cad_notch_layers.py "$HOLDOUT_FIXTURES" notch-layers.json

@@ -49,7 +49,7 @@ The ranking covers nine settings and three fresh workers per exchange on one Ryz
 
 ## Replay
 
-Use the patched binding from the [cap study](notch-cap-spacing.md), the [independent rotation fixture](../2026-12-01/sweep-rss/fine-notch.md) and the [weighted stress reference](../corpus/notch-quadratic.md). Set the numerical thread counts to one as in the measurement record. From the repository root, with the CAD solver and queue dependencies on the Python path, run
+Use a release build supporting `generate_cad(axial_layers=...)`, the [independent rotation fixture](../2026-12-01/sweep-rss/fine-notch.md) and the [weighted stress reference](../corpus/notch-quadratic.md). Set the numerical thread counts to one as in the measurement record. From the repository root, with the CAD solver and queue dependencies on the Python path, run
 
 ```bash
 qrun -l 'Notch stress transfer' --progress report --interrupt restart --check-start 12 -- python demos/solver/cad_notch_transfer.py "$HOLDOUT_FIXTURES" benchmarks/cad/partition/2026-12-01-notch-transfer.json

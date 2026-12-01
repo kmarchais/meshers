@@ -268,11 +268,24 @@ def read_profile(
     *,
     cylinders: list[tuple[int, _Vector, float]] | None = None,
 ) -> _Profile:
+    """Return the sampled cap and its frame and face tags."""
+    profile, _ = read_prism(path, size, max_tetrahedra, chord_tolerance, cylinders=cylinders)
+    return profile
+
+
+def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
+    path: Path,
+    size: float,
+    max_tetrahedra: int,
+    chord_tolerance: float | None = None,
+    *,
+    axial_layers: int | None = None,
+    cylinders: list[tuple[int, _Vector, float]] | None = None,
+) -> tuple[_Profile, int]:
     """Read one right prism in millimetres and sample its cap, including through holes.
 
     Returns:
-        Origin, right-handed axes U and V, bottom-to-top sweep, local XY points,
-        zero-based boundary segments, one-based wall tags per segment, and the two cap tags.
+        Sampled profile with CAD face tags, and the layer count used for its budget.
 
     Raises:
         ValueError: Unsupported file, geometry or sampling budget.
@@ -297,12 +310,15 @@ def read_profile(
                 msg = "Quadratic prism rim and wall must share a cylinder"
                 raise ValueError(msg)
             cylinders.append((tag, circle.Location().Coord(), radius))
-    ratio = straight_size_ratio(sweep.Magnitude(), size)
+    ratio = (
+        axial_layers if axial_layers is not None else straight_size_ratio(sweep.Magnitude(), size)
+    )
     if ratio > max_tetrahedra // 3:
         msg = "Requested layer count exceeds the tetrahedron budget"
         raise ValueError(msg)
     # A polygon with b boundary points needs at least b - 2 triangles per cap.
-    budget = max_tetrahedra // (3 * max(1, math.ceil(ratio))) + 2
+    layers = max(1, math.ceil(ratio))
+    budget = max_tetrahedra // (3 * layers) + 2
     xy, segments, side_tags = _sample(frame, walls, size, budget, chord_tolerance)
     return (
         frame.Location().Coord(),
@@ -313,7 +329,7 @@ def read_profile(
         segments,
         side_tags,
         caps,
-    )
+    ), layers
 
 
 def _rim(

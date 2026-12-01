@@ -518,3 +518,39 @@ def test_genuine_excess_on_straight_sides_and_height(tmp_path, size):
     assert list(Counter(profile[-2]).values()) == [5] * 4
     mesh = meshers.generate_cad(path, method="prism", size=size)
     assert mesh.diagnostics["layers"] == 5
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_prism_explicit_layers_and_exact_budget(tmp_path, order):
+    path = tmp_path / "cube.step"
+    _write(primitives.BRepPrimAPI_MakeBox(4.0, 4.0, 4.0).Shape(), path)
+    options = {"size": 1, "order": order}
+    default = meshers.generate_cad(path, **options)
+    same = meshers.generate_cad(path, axial_layers=4, **options)
+    for field in ("points", "tetrahedra", "surface", "boundary_tags"):
+        np.testing.assert_array_equal(getattr(default, field), getattr(same, field))
+
+    count = len(default.tetrahedra) // 4
+    mesh = meshers.generate_cad(path, axial_layers=np.int64(1), max_tetrahedra=count, **options)
+    assert mesh.diagnostics["layers"] == 1
+    assert len(mesh.tetrahedra) == count
+    assert set(mesh.boundary_tags) == set(default.boundary_tags)
+    with pytest.raises(meshers.MeshingError, match="max_tetrahedra"):
+        meshers.generate_cad(path, axial_layers=1, max_tetrahedra=count - 1, **options)
+    with pytest.raises(ValueError, match="budget"):
+        meshers.generate_cad(path, axial_layers=10**100, max_tetrahedra=count, **options)
+
+
+@pytest.mark.parametrize("layers", [0, -1, True, 1.5])
+def test_prism_invalid_layer_count(layers):
+    with pytest.raises((ValueError, TypeError)):
+        meshers.generate_cad("unused.step", size=1, axial_layers=layers)
+
+
+@pytest.mark.parametrize(
+    "method",
+    ["annular", "annular-hex8", "mapped", "mapped-hex8", "polyhedral", "revolution"],
+)
+def test_explicit_layers_require_prism(method):
+    with pytest.raises(ValueError, match="axial_layers requires"):
+        meshers.generate_cad("unused.step", size=1, method=method, axial_layers=1)

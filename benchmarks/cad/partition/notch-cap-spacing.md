@@ -17,7 +17,7 @@ The four records preserve 198 workers, including 68 misses. Each release campaig
 
 ## Replay
 
-Use the patched build, independent rotation fixtures, single-thread environment and manufactured load documented in [the layer study](notch-layers.md). With that Python environment active, run from the checkout root. The JSON files preserve screen workers at repeat zero and individual timings for repeats one through three.
+Use the public prism layer option, independent rotation fixtures, single-thread environment and manufactured load documented in [the layer study](notch-layers.md). With that Python environment active, run from the checkout root. The JSON files preserve screen workers at repeat zero and individual timings for repeats one through three.
 
 ```bash
 for scope in release aligned refined-release refined-aligned; do

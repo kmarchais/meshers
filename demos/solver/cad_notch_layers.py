@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - isolated solver workers.
 import sys
 import tempfile
@@ -34,11 +33,10 @@ def measure(args: argparse.Namespace) -> None:
             setting = layers
         else:
             spacing = "0.8"
-        os.environ["NOTCH_BENCH_LAYERS"] = setting
         generate = study.meshers.generate_cad
 
         def checked(*values: object, **options: object) -> Mesh:
-            mesh = generate(*values, **options)
+            mesh = generate(*values, axial_layers=int(setting), **options)
             if mesh.diagnostics["layers"] != int(setting):
                 msg = "Native layer count differs from the requested benchmark setting"
                 raise RuntimeError(msg)

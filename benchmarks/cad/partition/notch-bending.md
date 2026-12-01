@@ -55,7 +55,7 @@ The finest curved reference gives 0.052853560 N mm and 0.18563822 MPa. We add th
 
 Each Tet10 worker meshes in the imported orientation and transforms points and CAD supports back into plate coordinates. It reconstructs the exterior, checks all eight tag IDs and round-trips the Tri6 connectivity and tags through VTKHDF. Those reader arrays identify the notch and the end nodes. The solver checks that each labelled end lies at its prescribed x and spans z = 0 to 4 mm. The audit checks positive curved-cell Jacobians, relative volume error ≤ 0.1%, and sampled distances in both directions ≤ 0.01 mm for each trimmed face. The Tet10 stiffness uses the existing 14-point rule. The stress integral uses Tri6 surface quadrature.
 
-Use the [layer-count benchmark binding](notch-layers.md) and [independent rotation fixture](../2026-12-01/sweep-rss/fine-notch.md). The numerical thread counts are one. From the repository root in the CAD solver environment, run
+Use a release build supporting `generate_cad(axial_layers=...)` and [independent rotation fixture](../2026-12-01/sweep-rss/fine-notch.md). The numerical thread counts are one. From the repository root in the CAD solver environment, run
 
 ```bash
 qrun -l 'Notch bending energy and wall stress' --progress report --interrupt restart --check-start 12 -- python demos/solver/cad_notch_bending_stress.py "$HOLDOUT_FIXTURES" benchmarks/cad/partition/2026-12-01-notch-bending-stress.json
@@ -83,3 +83,14 @@ The [worker records](2026-12-01-bending-search.json) retain the 44 release scree
 ```bash
 qrun -l 'Release-selected bending meshes' --progress report --interrupt restart --check-start 15 -- python demos/solver/cad_notch_bending_search.py "$HOLDOUT_FIXTURES" benchmarks/cad/partition/2026-12-01-bending-search.json
 ```
+
+### Public API replay, 2026-12-01
+
+Two fresh workers used `generate_cad(path, size=2, order=2, axial_layers=3)` with the load, material, curved reference, quadrature and limits above. Both reproduced the archived energy, wall stress, signed volume, sampled face distances, and free DOF count exactly. VTKHDF readback also reproduced the full Tet4 and Tet10 volume connectivity, exterior connectivity and eight CAD face labels on the holdout.
+
+| IGES | Cells / nodes / free DOFs | Energy / stress incl. allowance | Generate / assemble / solve (ms) | Pipeline (s) | Peak RSS (MiB) |
+|---|---|---|---|---:|---:|
+| Release rotation | 1206 / 2107 / 5943 | 0.2081% / 1.4953% | 8.3 / 78 / 192 | 0.455 | 485 |
+| Independent rotation | 1341 / 2324 / 6594 | 0.2085% / 1.5281% | 9.1 / 76 / 308 | 0.585 | 503 |
+
+The release pipeline took 2 ms less and the holdout took 16 ms more than their first archived workers. Each replay ran once on an AMD Ryzen 7 7730U with 16 logical CPUs and 31,715,784 KiB usable RAM, Ubuntu 26.04.1 LTS x86_64, with one numerical thread. Other configurations remain pending.

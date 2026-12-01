@@ -4,7 +4,6 @@
 import argparse
 import itertools
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -69,15 +68,12 @@ def measure(
         bounds[tag] = min(xs), max(xs)
     before = perf_counter()
     if route.startswith("prism"):
-        if route == "prism":
-            os.environ["NOTCH_BENCH_LAYERS"] = str(setting)
-        else:
-            os.environ.pop("NOTCH_BENCH_LAYERS", None)
         m = plate.meshers.generate_cad(
             path,
             method="prism",
             size=size,
             order=2,
+            axial_layers=setting if route == "prism" else None,
             chord_tolerance=setting if route == "prism-sag" else None,
         )
         if route == "prism":

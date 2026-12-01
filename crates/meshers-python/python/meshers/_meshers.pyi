@@ -187,6 +187,7 @@ def mesh_cad_prism(
     size: float,
     max_tetrahedra: int,
     cylinders: Sequence[tuple[int, Sequence[float], float]] | None = None,
+    axial_layers: int | None = None,
 ) -> _CadResult: ...
 def mesh_cad_annulus(
     center: Sequence[float],

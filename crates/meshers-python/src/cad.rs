@@ -1,10 +1,10 @@
 use meshers_core::cad::{
-    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism, mesh_revolution,
+    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_layers, mesh_revolution,
 };
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{prelude::*, types::PyDict};
 
-#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None))]
+#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mesh_cad_prism<'py>(
     py: Python<'py>,
@@ -19,6 +19,7 @@ pub(crate) fn mesh_cad_prism<'py>(
     size: f64,
     max_tetrahedra: usize,
     cylinders: Option<Vec<(u32, [f64; 3], f64)>>,
+    axial_layers: Option<usize>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let profile = PrismProfile {
         origin,
@@ -31,7 +32,7 @@ pub(crate) fn mesh_cad_prism<'py>(
         cap_tags,
     };
     let result = py
-        .detach(|| mesh_prism(profile, size, max_tetrahedra))
+        .detach(|| mesh_prism_with_layers(profile, size, max_tetrahedra, axial_layers))
         .map_err(crate::MeshingFailure::new_err)?;
     if let Some(cylinders) = cylinders {
         let height = sweep.iter().map(|x| x * x).sum::<f64>().sqrt();

@@ -70,6 +70,19 @@ pub fn mesh_prism(
     size: f64,
     max_tetrahedra: usize,
 ) -> Result<CadMesh, String> {
+    mesh_prism_with_layers(profile, size, max_tetrahedra, None)
+}
+
+/// Sweep a prism with an optional explicit axial subdivision count.
+///
+/// # Errors
+/// Returns the same errors as [`mesh_prism`], and rejects a zero count.
+pub fn mesh_prism_with_layers(
+    profile: PrismProfile,
+    size: f64,
+    max_tetrahedra: usize,
+    layers: Option<usize>,
+) -> Result<CadMesh, String> {
     let PrismProfile {
         origin,
         u,
@@ -81,7 +94,10 @@ pub fn mesh_prism(
         cap_tags,
     } = profile;
     let (height, orientation) = frame_height_and_orientation(origin, u, v, sweep, size)?;
-    let layers = axial_layers(height, size);
+    let layers = layers.unwrap_or_else(|| axial_layers(height, size));
+    if layers == 0 {
+        return Err("axial_layers must be positive".into());
+    }
     let section = triangulate(
         xy,
         segments,

@@ -25,13 +25,14 @@ CadMethod = Literal[
 ]
 
 
-def generate_cad(  # ruff: ignore[too-many-arguments, complex-structure] - public CAD controls.
+def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex-structure] - public CAD controls.
     path: str | Path,
     *,
     size: float,
     max_tetrahedra: int = 2_000_000,
     chord_tolerance: float | None = None,
     order: Literal[1, 2] = 1,
+    axial_layers: int | None = None,
     method: CadMethod = "prism",
 ) -> Mesh | HexMesh:
     """Mesh a single STEP or IGES solid.
@@ -50,6 +51,8 @@ def generate_cad(  # ruff: ignore[too-many-arguments, complex-structure] - publi
             tolerances also contribute to the distance from the original surface.
         order: Use 2 for a prism with planar or full-height cylindrical walls, an annulus,
             a ring torus, a supported sleeve, or either convex planar route.
+        axial_layers: Positive number of equal-height layers for the prism method.
+            Omit to derive the count from size. Cap spacing still follows size.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"annular"`` uses radial rows between concentric circular walls.
             Use ``"annular-hex8"`` for trilinear cells with tagged boundary quads.
@@ -102,6 +105,17 @@ def generate_cad(  # ruff: ignore[too-many-arguments, complex-structure] - publi
     if method.endswith("-hex8") and order != 1:
         msg = f"{method} requires order=1"
         raise ValueError(msg)
+    if axial_layers is not None:
+        if method != "prism":
+            msg = "axial_layers requires method='prism'"
+            raise ValueError(msg)
+        if isinstance(axial_layers, (bool, np.bool_)):
+            msg = "axial_layers must be a positive integer"
+            raise ValueError(msg)
+        axial_layers = index(axial_layers)
+        if axial_layers <= 0:
+            msg = "axial_layers must be a positive integer"
+            raise ValueError(msg)
     try:
         if method in {"polyhedral", "mapped", "mapped-hex8"}:
             from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
@@ -113,7 +127,15 @@ def generate_cad(  # ruff: ignore[too-many-arguments, complex-structure] - publi
                 method=method,
                 order=order,
             )
-        return _sweep(path, size, max_tetrahedra, chord_tolerance, method, order=order)
+        return _sweep(
+            path,
+            size,
+            max_tetrahedra,
+            chord_tolerance,
+            method,
+            order=order,
+            axial_layers=axial_layers,
+        )
     except ModuleNotFoundError as error:
         if error.name != "OCP":
             raise
@@ -129,6 +151,7 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
     method: str,
     *,
     order: int,
+    axial_layers: int | None,
 ) -> Mesh | HexMesh:
     from ._cad_import import circle_sectors  # ruff: ignore[import-outside-top-level] - optional OCP.
 
@@ -172,12 +195,19 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
             order == QUADRATIC_ORDER,
         )
     else:
-        from ._cad_profile import read_profile  # ruff: ignore[import-outside-top-level] - optional OCP.
+        from ._cad_profile import read_prism  # ruff: ignore[import-outside-top-level] - optional OCP.
 
         cylinders = [] if order == QUADRATIC_ORDER else None
-        profile = read_profile(path, size, max_tetrahedra, chord_tolerance, cylinders=cylinders)
+        profile, layers = read_prism(
+            path,
+            size,
+            max_tetrahedra,
+            chord_tolerance,
+            cylinders=cylinders,
+            axial_layers=axial_layers,
+        )
         imported = perf_counter()
-        result = _meshers.mesh_cad_prism(*profile, size, max_tetrahedra, cylinders)
+        result = _meshers.mesh_cad_prism(*profile, size, max_tetrahedra, cylinders, layers)
     result["diagnostics"].update({
         "backend": f"cad-{method}",
         "chord_tolerance_mm": chord_tolerance,
