@@ -1,0 +1,344 @@
+{
+  "notch.step/combined": {
+    "times": [
+      0.6660113690013532,
+      0.19560664999880828,
+      0.17568618900259025,
+      0.176999352988787
+    ],
+    "peak_kib": 432068,
+    "returned": [
+      "VmHWM:\t  432068 kB",
+      "VmRSS:\t  391384 kB"
+    ],
+    "geometry": {
+      "cells": 497280,
+      "nodes": 688267,
+      "minimum_det": 0.0023115651991104523,
+      "volume_mm3": 369.8628417016414,
+      "relative_volume_error": 2.336756965704012e-08
+    },
+    "hashes": {
+      "points": "79f64941927f9f86590d5b0d29984a8eee34f8128174e4dd241f1b0541ee2b56",
+      "tetrahedra": "e4a8c4ab81940812daafa7e5fb8667fa398dda7dec865b878c7071524e1ce5b9",
+      "surface": "c111a133cb74f20f014050fa41d9ecc0c690745d5b2968010af09f5e4c875c08",
+      "boundary_tags": "9a6e9afb1f032c2e05a6e380a3617fa9a73b9a1f42402954397c7c1d04450c75",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 497280,
+    "rejection": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+  },
+  "notch.step/stencil": {
+    "times": [
+      0.6726796659932006,
+      0.20101471300586127,
+      0.18421573197701946,
+      0.18393941799877211
+    ],
+    "peak_kib": 448752,
+    "returned": [
+      "VmHWM:\t  448752 kB",
+      "VmRSS:\t  393948 kB"
+    ],
+    "geometry": null,
+    "hashes": {
+      "points": "79f64941927f9f86590d5b0d29984a8eee34f8128174e4dd241f1b0541ee2b56",
+      "tetrahedra": "e4a8c4ab81940812daafa7e5fb8667fa398dda7dec865b878c7071524e1ce5b9",
+      "surface": "c111a133cb74f20f014050fa41d9ecc0c690745d5b2968010af09f5e4c875c08",
+      "boundary_tags": "9a6e9afb1f032c2e05a6e380a3617fa9a73b9a1f42402954397c7c1d04450c75",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 497280,
+    "rejection": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+  },
+  "notch.step/compact": {
+    "times": [
+      0.7330555250227917,
+      0.23019007398397662,
+      0.25717535498552024,
+      0.25944513600552455
+    ],
+    "peak_kib": 429972,
+    "returned": [
+      "VmHWM:\t  429972 kB",
+      "VmRSS:\t  403220 kB"
+    ],
+    "geometry": null,
+    "hashes": {
+      "points": "79f64941927f9f86590d5b0d29984a8eee34f8128174e4dd241f1b0541ee2b56",
+      "tetrahedra": "e4a8c4ab81940812daafa7e5fb8667fa398dda7dec865b878c7071524e1ce5b9",
+      "surface": "c111a133cb74f20f014050fa41d9ecc0c690745d5b2968010af09f5e4c875c08",
+      "boundary_tags": "9a6e9afb1f032c2e05a6e380a3617fa9a73b9a1f42402954397c7c1d04450c75",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 497280,
+    "rejection": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+  },
+  "notch.step/base": {
+    "times": [
+      0.7394480180228129,
+      0.25666397297754884,
+      0.25415546700241975,
+      0.256369693990564
+    ],
+    "peak_kib": 443496,
+    "returned": [
+      "VmHWM:\t  443496 kB",
+      "VmRSS:\t  416976 kB"
+    ],
+    "geometry": null,
+    "hashes": {
+      "points": "79f64941927f9f86590d5b0d29984a8eee34f8128174e4dd241f1b0541ee2b56",
+      "tetrahedra": "e4a8c4ab81940812daafa7e5fb8667fa398dda7dec865b878c7071524e1ce5b9",
+      "surface": "c111a133cb74f20f014050fa41d9ecc0c690745d5b2968010af09f5e4c875c08",
+      "boundary_tags": "9a6e9afb1f032c2e05a6e380a3617fa9a73b9a1f42402954397c7c1d04450c75",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 497280,
+    "rejection": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+  },
+  "tube.step/base": {
+    "times": [
+      0.5809490270039532,
+      0.09543260102509521,
+      0.10225373800494708,
+      0.10162588598905131
+    ],
+    "peak_kib": 376052,
+    "returned": [
+      "VmHWM:\t  376052 kB",
+      "VmRSS:\t  364356 kB"
+    ],
+    "geometry": null,
+    "hashes": {
+      "points": "2d630b60322882b8356e8949f96aab183e413b6880789dcd70d65e15332c3016",
+      "tetrahedra": "a4bcfc636a2d98053fcf289d27c7258a4e79bec2e394266b148877576d07f70e",
+      "surface": "437a4a9e6858916f8fb927e184ea418f98ae5e73b1ad322f0a90c45c4d90f306",
+      "boundary_tags": "5c558c634f16e3eef9dd92cde0d6656ad4e09ed5b6a659bedd1aa685174f4f21",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 189600,
+    "rejection": "CAD annulus exceeds max_tetrahedra"
+  },
+  "tube.step/compact": {
+    "times": [
+      0.5988650699728169,
+      0.10165371900075115,
+      0.10930236798594706,
+      0.10446235499694012
+    ],
+    "peak_kib": 376388,
+    "returned": [
+      "VmHWM:\t  376388 kB",
+      "VmRSS:\t  358812 kB"
+    ],
+    "geometry": null,
+    "hashes": {
+      "points": "2d630b60322882b8356e8949f96aab183e413b6880789dcd70d65e15332c3016",
+      "tetrahedra": "a4bcfc636a2d98053fcf289d27c7258a4e79bec2e394266b148877576d07f70e",
+      "surface": "437a4a9e6858916f8fb927e184ea418f98ae5e73b1ad322f0a90c45c4d90f306",
+      "boundary_tags": "5c558c634f16e3eef9dd92cde0d6656ad4e09ed5b6a659bedd1aa685174f4f21",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 189600,
+    "rejection": "CAD annulus exceeds max_tetrahedra"
+  },
+  "tube.step/stencil": {
+    "times": [
+      0.5641720979765523,
+      0.08675041899550706,
+      0.08409123701858334,
+      0.08339132799301296
+    ],
+    "peak_kib": 376576,
+    "returned": [
+      "VmHWM:\t  376576 kB",
+      "VmRSS:\t  354228 kB"
+    ],
+    "geometry": null,
+    "hashes": {
+      "points": "2d630b60322882b8356e8949f96aab183e413b6880789dcd70d65e15332c3016",
+      "tetrahedra": "a4bcfc636a2d98053fcf289d27c7258a4e79bec2e394266b148877576d07f70e",
+      "surface": "437a4a9e6858916f8fb927e184ea418f98ae5e73b1ad322f0a90c45c4d90f306",
+      "boundary_tags": "5c558c634f16e3eef9dd92cde0d6656ad4e09ed5b6a659bedd1aa685174f4f21",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 189600,
+    "rejection": "CAD annulus exceeds max_tetrahedra"
+  },
+  "tube.step/combined": {
+    "times": [
+      0.5630574309907388,
+      0.08610189697355963,
+      0.08269860199652612,
+      0.0826096230011899
+    ],
+    "peak_kib": 371092,
+    "returned": [
+      "VmHWM:\t  371092 kB",
+      "VmRSS:\t  354364 kB"
+    ],
+    "geometry": {
+      "cells": 189600,
+      "nodes": 272076,
+      "minimum_det": 0.004712301676513294,
+      "volume_mm3": 201.06192878223442,
+      "relative_volume_error": 5.209898956692882e-09
+    },
+    "hashes": {
+      "points": "2d630b60322882b8356e8949f96aab183e413b6880789dcd70d65e15332c3016",
+      "tetrahedra": "a4bcfc636a2d98053fcf289d27c7258a4e79bec2e394266b148877576d07f70e",
+      "surface": "437a4a9e6858916f8fb927e184ea418f98ae5e73b1ad322f0a90c45c4d90f306",
+      "boundary_tags": "5c558c634f16e3eef9dd92cde0d6656ad4e09ed5b6a659bedd1aa685174f4f21",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 189600,
+    "rejection": "CAD annulus exceeds max_tetrahedra"
+  },
+  "plate.step/combined": {
+    "times": [
+      0.6526968069956638,
+      0.17919796000933275,
+      0.1728353039943613,
+      0.17308876599418
+    ],
+    "peak_kib": 428896,
+    "returned": [
+      "VmHWM:\t  428896 kB",
+      "VmRSS:\t  389672 kB"
+    ],
+    "geometry": {
+      "cells": 477840,
+      "nodes": 663216,
+      "minimum_det": 0.002312581859665118,
+      "volume_mm3": 355.725683403282,
+      "relative_volume_error": 4.859247404453981e-08
+    },
+    "hashes": {
+      "points": "f73321b1365c1034e3db1ede4b1c0a1d6d37b5a5ec22bb8ffe574fb5803f5fb9",
+      "tetrahedra": "65e384d55d4221f9b6f02f363587002ffa24f6e8dbf4214fd2e1043e87436c50",
+      "surface": "d05e7d9766de06f63edc9fcdc787968a1cae08e2c9901c97ead38b4600ce3dbc",
+      "boundary_tags": "1efec09f7275e1d53d686ae079e59e52c7a69c5c78b313d3519ec57a89ee0dc7",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 477840,
+    "rejection": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+  },
+  "plate.step/stencil": {
+    "times": [
+      0.7032706569880247,
+      0.20563668297836557,
+      0.18571860599331558,
+      0.19871985301142558
+    ],
+    "peak_kib": 441876,
+    "returned": [
+      "VmHWM:\t  441876 kB",
+      "VmRSS:\t  389404 kB"
+    ],
+    "geometry": null,
+    "hashes": {
+      "points": "f73321b1365c1034e3db1ede4b1c0a1d6d37b5a5ec22bb8ffe574fb5803f5fb9",
+      "tetrahedra": "65e384d55d4221f9b6f02f363587002ffa24f6e8dbf4214fd2e1043e87436c50",
+      "surface": "d05e7d9766de06f63edc9fcdc787968a1cae08e2c9901c97ead38b4600ce3dbc",
+      "boundary_tags": "1efec09f7275e1d53d686ae079e59e52c7a69c5c78b313d3519ec57a89ee0dc7",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 477840,
+    "rejection": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+  },
+  "plate.step/compact": {
+    "times": [
+      0.7263131770014297,
+      0.22830404099659063,
+      0.2349106609763112,
+      0.25026709199300967
+    ],
+    "peak_kib": 426076,
+    "returned": [
+      "VmHWM:\t  426076 kB",
+      "VmRSS:\t  400408 kB"
+    ],
+    "geometry": null,
+    "hashes": {
+      "points": "f73321b1365c1034e3db1ede4b1c0a1d6d37b5a5ec22bb8ffe574fb5803f5fb9",
+      "tetrahedra": "65e384d55d4221f9b6f02f363587002ffa24f6e8dbf4214fd2e1043e87436c50",
+      "surface": "d05e7d9766de06f63edc9fcdc787968a1cae08e2c9901c97ead38b4600ce3dbc",
+      "boundary_tags": "1efec09f7275e1d53d686ae079e59e52c7a69c5c78b313d3519ec57a89ee0dc7",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 477840,
+    "rejection": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+  },
+  "plate.step/base": {
+    "times": [
+      0.7369165999989491,
+      0.2215881230076775,
+      0.24780570599250495,
+      0.23519800702342764
+    ],
+    "peak_kib": 439612,
+    "returned": [
+      "VmHWM:\t  439612 kB",
+      "VmRSS:\t  414052 kB"
+    ],
+    "geometry": null,
+    "hashes": {
+      "points": "f73321b1365c1034e3db1ede4b1c0a1d6d37b5a5ec22bb8ffe574fb5803f5fb9",
+      "tetrahedra": "65e384d55d4221f9b6f02f363587002ffa24f6e8dbf4214fd2e1043e87436c50",
+      "surface": "d05e7d9766de06f63edc9fcdc787968a1cae08e2c9901c97ead38b4600ce3dbc",
+      "boundary_tags": "1efec09f7275e1d53d686ae079e59e52c7a69c5c78b313d3519ec57a89ee0dc7",
+      "periodic_pairs": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "cells": 477840,
+    "rejection": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+  }
+}
