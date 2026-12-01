@@ -1,0 +1,13 @@
+diff --git a/crates/meshers-python/python/meshers/_cad_profile.py b/crates/meshers-python/python/meshers/_cad_profile.py
+index 4d38b429..34620adc 100644
+--- a/crates/meshers-python/python/meshers/_cad_profile.py
++++ b/crates/meshers-python/python/meshers/_cad_profile.py
+@@ -163,6 +163,8 @@ def _interior_points(
+         count = max(1, straight_size_ratio(length, size))
+     else:
+         count = max(minimum, length / spacing) if spacing else math.inf
++        if math.isfinite(count):
++            count -= 8 * math.ulp(count)
+     if count > remaining:
+         msg = "Sampling the CAD boundary would exceed the tetrahedron budget"
+         raise ValueError(msg)
