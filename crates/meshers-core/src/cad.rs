@@ -470,6 +470,21 @@ pub fn mesh_revolution(
     max_tetrahedra: usize,
     minimum_sectors: usize,
 ) -> Result<CadMesh, String> {
+    mesh_revolution_with_phase(meridian, size, max_tetrahedra, minimum_sectors, &[])
+}
+
+/// Sweep a uniform angular grid with continuous piecewise linear meridian phase.
+/// Input phases follow the sampled meridian vertices. Interior vertices use zero.
+///
+/// # Errors
+/// Returns the same errors as [`mesh_revolution`] and rejects incompatible phase data.
+pub fn mesh_revolution_with_phase(
+    meridian: Meridian,
+    size: f64,
+    max_tetrahedra: usize,
+    minimum_sectors: usize,
+    phases: &[f64],
+) -> Result<CadMesh, String> {
     use std::f64::consts::TAU;
     let Meridian {
         origin,
@@ -494,6 +509,19 @@ pub fn mesh_revolution(
     let step = (size / r_max).min(TAU / minimum_sectors.max(3) as f64);
     if TAU / step > max_layers as f64 {
         return Err("CAD revolution exceeds max_tetrahedra".into());
+    }
+    let mut boundary_phase = HashMap::new();
+    if !phases.is_empty() {
+        if phases.len() != rz.len() || phases.iter().any(|a| !a.is_finite()) {
+            return Err("invalid meridian phase data".into());
+        }
+        // Constraint vertices survive triangulation exactly.
+        boundary_phase.extend(
+            rz.iter()
+                .zip(phases)
+                .map(|(p, &a)| (p.map(f64::to_bits), a.sin_cos())),
+        );
+        seam_angles.clear();
     }
     for angle in &mut seam_angles {
         *angle = angle.rem_euclid(TAU);
@@ -522,10 +550,31 @@ pub fn mesh_revolution(
         true,
     )?;
     let n = section.xy.len();
+    let mut section_phase = Vec::new();
+    if !boundary_phase.is_empty() {
+        section_phase.resize(n, (0., 1.));
+        for &(a, b, _) in &section.sides {
+            for i in [a, b] {
+                section_phase[i] = *boundary_phase
+                    .get(&section.xy[i].map(f64::to_bits))
+                    .ok_or("missing phase on a constrained meridian vertex")?;
+            }
+        }
+    }
     let mut points = Vec::with_capacity(n * layers);
     for angle in angles {
         let (sin, cos) = angle.sin_cos();
         let direction: Point = std::array::from_fn(|i| cos * radial[i] + sin * tangent[i]);
+        if !section_phase.is_empty() {
+            for (&[r, z], &(s, c)) in section.xy.iter().zip(&section_phase) {
+                points.push(std::array::from_fn(|i| {
+                    origin[i]
+                        + z * axis[i]
+                        + r * ((cos * c - sin * s) * radial[i] + (sin * c + cos * s) * tangent[i])
+                }));
+            }
+            continue;
+        }
         points.extend(
             section
                 .xy

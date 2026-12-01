@@ -157,11 +157,16 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
 
     start = perf_counter()
     if method == "revolution":
-        from ._cad_revolution import read_revolution  # ruff: ignore[import-outside-top-level] - optional OCP.
+        from ._cad_revolution import close_seam_phases, read_revolution  # ruff: ignore[import-outside-top-level] - optional OCP.
 
         meridian, torus = read_revolution(path, size, max_tetrahedra, chord_tolerance)
         outer_radius = max(r for r, _ in meridian[3])
         sectors = circle_sectors(outer_radius, chord_tolerance, max_tetrahedra)
+        quadratic_sleeve = order == QUADRATIC_ORDER and torus is None
+        phases = None
+        if quadratic_sleeve:
+            step = min(size / outer_radius, math.tau / sectors)
+            phases = close_seam_phases(path, meridian, step)
         imported = perf_counter()
         result = _meshers.mesh_cad_revolution(
             *meridian,
@@ -169,7 +174,8 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
             max_tetrahedra,
             sectors,
             torus if order == QUADRATIC_ORDER else None,
-            quadratic_sleeve=order == QUADRATIC_ORDER and torus is None,
+            quadratic_sleeve=quadratic_sleeve,
+            phases=phases,
         )
     elif method in {"annular", "annular-hex8"}:
         from ._cad_profile import read_annulus  # ruff: ignore[import-outside-top-level] - optional OCP.

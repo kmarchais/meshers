@@ -1,5 +1,6 @@
 use meshers_core::cad::{
-    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_layers, mesh_revolution,
+    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_layers,
+    mesh_revolution_with_phase,
 };
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{prelude::*, types::PyDict};
@@ -91,7 +92,7 @@ pub(crate) fn mesh_cad_annulus<'py>(
     mesh_dict(py, result)
 }
 
-#[pyfunction(signature=(origin, axis, radial, rz, segments, side_tags, seam_angles, size, max_tetrahedra, minimum_sectors, torus=None, quadratic_sleeve=false))]
+#[pyfunction(signature=(origin, axis, radial, rz, segments, side_tags, seam_angles, size, max_tetrahedra, minimum_sectors, torus=None, quadratic_sleeve=false, phases=None))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mesh_cad_revolution<'py>(
     py: Python<'py>,
@@ -107,6 +108,7 @@ pub(crate) fn mesh_cad_revolution<'py>(
     minimum_sectors: usize,
     torus: Option<[f64; 3]>,
     quadratic_sleeve: bool,
+    phases: Option<Vec<f64>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let meridian = Meridian {
         origin,
@@ -118,7 +120,15 @@ pub(crate) fn mesh_cad_revolution<'py>(
         seam_angles,
     };
     let result = py
-        .detach(|| mesh_revolution(meridian, size, max_tetrahedra, minimum_sectors))
+        .detach(|| {
+            mesh_revolution_with_phase(
+                meridian,
+                size,
+                max_tetrahedra,
+                minimum_sectors,
+                phases.as_deref().unwrap_or_default(),
+            )
+        })
         .map_err(crate::MeshingFailure::new_err)?;
     if let Some(parameters) = torus {
         let q = py

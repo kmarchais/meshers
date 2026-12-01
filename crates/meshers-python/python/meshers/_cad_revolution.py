@@ -10,7 +10,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from OCP.BRep import BRep_Tool
-from OCP.BRepAdaptor import BRepAdaptor_Curve2d, BRepAdaptor_Surface
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
 from OCP.GC import GC_MakeSegment
 from OCP.GeomAbs import (
@@ -24,17 +24,17 @@ from OCP.GeomAbs import (
     GeomAbs_Torus,
 )
 from OCP.GeomAdaptor import GeomAdaptor_Curve
-from OCP.gp import gp_Ax2, gp_Dir, gp_Lin, gp_Vec
-from OCP.TopAbs import TopAbs_EDGE
+from OCP.gp import gp_Ax2, gp_Dir, gp_Lin, gp_Pnt, gp_Vec
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
-from ._cad_import import LINEAR_MM, circle_sectors, index_shapes, read_solid
+from ._cad_import import LINEAR_MM, _read_shape, circle_sectors, index_shapes, read_solid
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from OCP.gp import gp_Ax1, gp_Pnt
+    from OCP.gp import gp_Ax1
     from OCP.TopoDS import TopoDS_Face
     from OCP.TopTools import TopTools_IndexedMapOfShape
 
@@ -366,3 +366,102 @@ def read_revolution(
         tags,
         seams,
     ), torus
+
+
+def _wall_rim_points(face: TopoDS_Face, targets: list[gp_Pnt]) -> list[list[gp_Pnt]] | None:
+    """Match both ends of each original straight trim to the sewn generator.
+
+    Returns:
+        Trim endpoints in generator order, or None for an unsupported or ambiguous trim.
+    """
+    pairs = []
+    for edge in index_shapes(face, TopAbs_EDGE):
+        curve = BRepAdaptor_Curve(TopoDS.Edge_s(edge))
+        if curve.IsClosed():
+            continue
+        if curve.GetType() != GeomAbs_Line:
+            return None
+        ends = [curve.Value(t) for t in (curve.FirstParameter(), curve.LastParameter())]
+        first, last = (min(ends, key=target.Distance) for target in targets)
+        if first is last:
+            return None
+        pairs.append([first, last])
+    return pairs or None
+
+
+def _original_rim_endpoints(
+    path: Path,
+    frame: gp_Ax2,
+    rz: list[tuple[float, float]],
+    chains: dict[int, list[int]],
+) -> dict[int, gp_Pnt] | None:
+    faces = index_shapes(_read_shape(path), TopAbs_FACE)
+    endpoints: dict[int, gp_Pnt] = {}
+    for tag, chain in chains.items():
+        face = TopoDS.Face_s(faces.FindKey(tag))
+        if BRepAdaptor_Surface(face).GetType() == GeomAbs_Plane:
+            continue
+        rims = (chain[0], chain[-1])
+        targets = [
+            frame.Location().Translated(
+                gp_Vec(frame.XDirection()) * rz[i][0] + gp_Vec(frame.Direction()) * rz[i][1],
+            )
+            for i in rims
+        ]
+        pairs = _wall_rim_points(face, targets)
+        if pairs is None:
+            return None
+        for pair in pairs:
+            for i, point in zip(rims, pair, strict=True):
+                offset = gp_Vec(frame.Location(), point)
+                coords = (_spoke(frame, point).Magnitude(), offset.Dot(gp_Vec(frame.Direction())))
+                if math.dist(coords, rz[i]) > LINEAR_MM:
+                    return None
+                if endpoints.setdefault(i, point).Distance(point) > 64 * math.ulp(rz[i][0]):
+                    return None
+    return endpoints
+
+
+def close_seam_phases(path: Path, meridian: _Meridian, pitch: float) -> list[float] | None:
+    """Prescribe straight trim phases when all retained cuts occupy a millionth of a sector.
+
+    Returns:
+        One phase per sampled meridian vertex, or None to retain the original sectors.
+    """
+    origin, axis, radial, rz, segments, tags, seams = meridian
+    limit = 1e-6 * pitch
+    if len(seams) == 1 or any(abs(math.remainder(a, math.tau)) > limit for a in seams):
+        return None
+    frame = gp_Ax2(gp_Pnt(*origin), gp_Dir(*axis), gp_Dir(*radial))
+    chains: dict[int, list[int]] = {}
+    for (a, b), tag in zip(segments, tags, strict=True):
+        chains.setdefault(tag, [a]).append(b)
+    endpoints = _original_rim_endpoints(path, frame, rz, chains)
+    if endpoints is None:
+        return None
+    angles = {}
+    for i, point in endpoints.items():
+        spoke = _spoke(frame, point)
+        angle = math.atan2(
+            spoke.Dot(gp_Vec(frame.YDirection())), spoke.Dot(gp_Vec(frame.XDirection())),
+        )
+        if abs(angle) > limit:
+            return None
+        angles[i] = angle
+    return _interpolate_rim_phases(len(rz), chains, angles)
+
+
+def _interpolate_rim_phases(
+    count: int,
+    chains: dict[int, list[int]],
+    angles: dict[int, float],
+) -> list[float] | None:
+    phases = [0.0] * count
+    for chain in chains.values():
+        a, b = chain[0], chain[-1]
+        if a not in angles or b not in angles:
+            return None
+        phases[a], phases[b] = angles[a], angles[b]
+        for k, i in enumerate(chain[1:-1], 1):
+            phases[i] = angles[a] + (angles[b] - angles[a]) * k / (len(chain) - 1)
+    return phases

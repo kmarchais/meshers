@@ -216,4 +216,5 @@ def mesh_cad_revolution(
     minimum_sectors: int,
     torus: tuple[float, float, float] | None = None,
     quadratic_sleeve: bool = False,
+    phases: Sequence[float] | None = None,
 ) -> _CadResult: ...

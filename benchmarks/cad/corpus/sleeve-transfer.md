@@ -127,3 +127,24 @@ The nominal limit is 0.002 mm. The independent 0.717 rad STEP tube also runs at 
 [Per-tag samples, convergence, timings and pressure results](2026-12-01-sleeve-faces.json)
 
 All 24 returned meshes passed the two-sided face criteria and whole-cell validity. The continuous sector route passed pressure on all eight fixtures. On the stepped IGES its sampled maxima were 0.000232 mm forward and 0.000231 mm reverse. Sewn Gmsh reached 0.000537 and 0.000507 mm. Raw Gmsh produced no IGES Tet10 volume. Original native failed the pressure residual on that IGES and on both the nearly coincident and wrapped tube cases. On the 0.717 rad sector tube the worst reverse distances at half, unit and double scale were 0.00000454, 0.00000909 and 0.0000182 mm. Face audit time across returned meshes ranged from 0.40 to 1.78 seconds.
+
+## Public Tet10 sleeve sweep, 2026-12-01
+
+Starting at `5dd6d0b6`, the quadratic revolution route uses one uniform grid when all retained cuts and original straight trims lie within one millionth of the requested angular step from the cut, in either direction. The threshold limits the change to the cluster tested here. Each original trim prescribes its own rim angles. Conflicting endpoints on a shared rim select the existing global-sector route. The sweep interpolates phases along each sampled generator and sets interior meridian vertex phases to zero. Adjacent triangles share the resulting vertex values. The native sweep then computes corner quality, projects the quadratic boundary, and checks the curved mapping. This construction needs only the CAD reader and native mesher at runtime.
+
+The paired runs used the same STEP or IGES file at the same spacing. The baseline disabled the new phase selection on the same release build. All 11 public meshes passed pressure, whole-cell validity, sampled two-sided face distances, and the original face tag checks after VTKHDF read-back. The five passing controls reproduced every coordinate, Tet10, Tri6 and tag in the same order. The six baseline pressure failures are included in the measurements.
+
+| Fixed-spacing case | Shortest corner edge before / after (mm) | Pressure residual before / after |
+| --- | ---: | ---: |
+| Oblique stepped IGES | 3.02e-9 / 0.250 | 2.72e-7 / 6.12e-14 relative |
+| Tilted STEP, 1.21e-9 rad | 2.42e-9 / 0.369 | 0.01996 / 9.46e-11 N |
+| Tilted STEP, 2π − 1e-7 rad | 2.00e-7 / 0.369 | 1.64e-4 / 9.71e-11 N |
+| Tilted STEP, 0.2 mm wall, 1.21e-9 rad | 4.60e-9 / 0.200 | 0.315 / 1.01e-10 N |
+
+On IGES the sweep used 1863 cells and 9882 free DOFs, down from 1932 and 10248. The compliance error including reference allowance was 0.465%. Maximum sampled face distances were 0.000232 mm forward and 0.000231 mm reverse. The quadratic seam-edge control hulls lay within 1.84e-8 mm of the original lines. On the deliberately close STEP tube, the corresponding bound was 8.44e-12 mm. Each public case accepted its final cell count as the budget and rejected one fewer.
+
+IGES generation took 0.216 s, including a second CAD read to recover original trim edges, versus 0.179 s at baseline. Assembly took 0.107 versus 0.098 s and the solve took 0.339 versus 0.351 s. These are single runs. Peak RSS is cumulative across cases. At the thin-wall spacing the Lamé response error rose from 0.000414% to 0.00246% as the residual passed its limit. The half- and double-scale close-seam cases also passed the scaled distance and force limits.
+
+Replay with the solver environment described above using `python demos/solver/cad_sleeve_face_audit.py --public-phase`. The eleven release fixtures each ran once in a fresh process on the Ryzen 7 7730U configuration. Other configurations remain pending because this host has no configured outbound addresses for them.
+
+[Paired public mesh, trim, budget and FEA measurements](2026-12-01-sleeve-public.json) · [Release fixture samples and configuration](2026-12-01-sleeve-phase-release.json)

@@ -1,5 +1,7 @@
 """Sample both sides of finite revolved faces on solver-read quadratic grids."""
 
+import argparse
+import hashlib
 import json
 import math
 import os
@@ -226,6 +228,43 @@ def audit(world, xyz, faces, tags, profile, scale, path):
     return rows, mapped
 
 
+def seam_bounds(path, points, faces, tags, tolerance):
+    """Bound each returned quadratic seam chain against its original straight trim."""
+    raw_faces = cad_reader.index_shapes(_read_shape(path), TopAbs_FACE)
+    bounds = {}
+    for tag in np.unique(tags):
+        face = cad_reader.TopoDS.Face_s(raw_faces.FindKey(int(tag)))
+        patch_faces = faces[tags == tag]
+        edges = np.concatenate([patch_faces[:, [i, (i + 1) % 3, i + 3]] for i in range(3)])
+        xyz = points[edges].copy()
+        xyz[:, 2] = 2 * xyz[:, 2] - 0.5 * (xyz[:, 0] + xyz[:, 1])
+        for shape in cad_reader.index_shapes(face, cad_reader.TopAbs_EDGE):
+            curve = BRepAdaptor_Curve(cad_reader.TopoDS.Edge_s(shape))
+            if curve.IsClosed():
+                continue
+            a, b = [
+                np.array(curve.Value(t).Coord())
+                for t in (curve.FirstParameter(), curve.LastParameter())
+            ]
+            delta = b - a
+            t = np.clip((xyz - a) @ delta / (delta @ delta), 0, 1)
+            err = np.linalg.norm(xyz - a - t[:, :, None] * delta, axis=2).max(axis=1)
+            select = err <= tolerance
+            if not np.any(select):
+                raise ValueError(f"No quadratic seam edges on original face {tag}")
+            intervals = np.sort(t[select, :2], axis=1)
+            intervals = intervals[np.argsort(intervals[:, 0])]
+            gap = max(
+                intervals[0, 0],
+                1 - intervals[:, 1].max(),
+                np.max(intervals[1:, 0] - np.maximum.accumulate(intervals[:-1, 1]), initial=0),
+            )
+            if gap * np.linalg.norm(delta) > tolerance:
+                raise ValueError(f"Incomplete quadratic seam on original face {tag}")
+            bounds[str(tag)] = max(bounds.get(str(tag), 0.0), float(err[select].max()))
+    return bounds
+
+
 def run(folder, ext, angle, inner, scale, route, row):
     stepped = angle is None
     if stepped:
@@ -242,7 +281,8 @@ def run(folder, ext, angle, inner, scale, route, row):
             for frame, r in zip(frames, (4, inner), strict=True)
         ]
         path = folder / "tube.step"
-        _write(ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, bore).Shape(), path)
+        if route != "public":
+            _write(ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, bore).Shape(), path)
         profile = np.array([(inner, 0), (4, 0), (4, 3), (inner, 3)]) * scale
         size = 0.75 * scale
     row.update(input_sha256=_digest(path), size_mm=size, distance_limit_mm=0.002 * scale)
@@ -256,6 +296,10 @@ def run(folder, ext, angle, inner, scale, route, row):
                 audit=lambda g: sleeve.check_seams(g, repair, trims),
             )
         arrays = quad.gmsh_quadratic(path, size, **opts)
+    elif route == "baseline":
+        with patch.object(cad_reader, "close_seam_phases", return_value=None):
+            mesh = meshers.generate_cad(path, method="revolution", order=2, size=size)
+        arrays = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
     else:
         mesh = (
             prototype(path, reindex=True, audit={}, method="revolution", order=2, size=size)
@@ -265,7 +309,10 @@ def run(folder, ext, angle, inner, scale, route, row):
         arrays = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
     row["generation_s"] = perf_counter() - start
     start = perf_counter()
-    mesh = meshers.Mesh(*arrays, tuple(np.empty((0, 2), int) for _ in range(3)), {})
+    if route in {"baseline", "public"}:
+        row["native_diagnostics"] = mesh.diagnostics
+    else:
+        mesh = meshers.Mesh(*arrays, tuple(np.empty((0, 2), int) for _ in range(3)), {})
     for name in ("volume", "surface"):
         out = folder / f"{name}.vtkhdf"
         mesh.write_vtkhdf(out, surface=name == "surface")
@@ -283,6 +330,43 @@ def run(folder, ext, angle, inner, scale, route, row):
         cells=len(cells),
         io_validity_s=perf_counter() - start,
     )
+    if route in {"public", "baseline"}:
+        row["mesh_sha256"] = [
+            hashlib.sha256(array.tobytes()).hexdigest()
+            for array in (xyz, cells, connectivity, data)
+        ]
+        tetra = xyz[cells[:, :4]]
+        det = np.linalg.det(tetra[:, 1:] - tetra[:, :1])
+        edge2 = np.sum(
+            (tetra[:, quad.TET_EDGES[:, 0]] - tetra[:, quad.TET_EDGES[:, 1]]) ** 2, axis=2
+        )
+        row["minimum_corner_edge_mm"] = np.sqrt(edge2.min())
+        np.testing.assert_allclose(det.sum() / 6, mesh.diagnostics["linear_volume"], rtol=1e-12)
+        np.testing.assert_allclose(
+            ((12 / edge2.sum(axis=1)) ** 1.5 * det / 2).min(),
+            mesh.diagnostics["minimum_mmg_quality"],
+            rtol=1e-5,
+        )
+    if route == "public":
+        np.testing.assert_allclose(row["volume_mm3"], mesh.diagnostics["volume"], rtol=1e-12)
+        row["original_trim_bound_mm"] = seam_bounds(
+            path, xyz, faces, tags, 5e-8 if stepped else 1e-10 * scale
+        )
+        budget = len(cells)
+        limited = meshers.generate_cad(
+            path, method="revolution", order=2, size=size, max_tetrahedra=budget
+        )
+        np.testing.assert_array_equal(limited.tetrahedra, cells)
+        try:
+            meshers.generate_cad(
+                path, method="revolution", order=2, size=size, max_tetrahedra=budget - 1
+            )
+        except (ValueError, RuntimeError) as exc:
+            if "budget" not in str(exc) and "max_tetrahedra" not in str(exc):
+                raise
+            row["rejected_budget"] = budget - 1
+        else:
+            raise ValueError("Exceeded the final cell budget")
     world = xyz
     if stepped:
         xyz = np.array([gp_Pnt(*point).Transformed(inverse).Coord() for point in xyz])
@@ -322,9 +406,22 @@ def run(folder, ext, angle, inner, scale, route, row):
             residual_n=result["absolute_residual_n"],
             pressure_pass=result["accepted"],
         )
+    if route in {"baseline", "public"}:
+        row.update(
+            nodes=len(xyz),
+            free_dofs=result["free_dofs"],
+            assembly_s=result["assembly_s" if stepped else "assembly_seconds"],
+            solve_s=result["solve_s" if stepped else "solve_seconds"],
+            process_peak_rss_bytes=result[
+                "peak_rss_bytes" if stepped else "process_peak_rss_bytes"
+            ],
+        )
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--public-phase", action="store_true")
+    public = parser.parse_args().public_phase
     cases = [(ext, None, 2, 1) for ext in ("step", "iges")] + [
         ("step", angle, inner, scale)
         for angle, inner, scale in [
@@ -336,15 +433,20 @@ def main():
             (0.717, 2, 2),
         ]
     ]
+    if public:
+        cases.extend([("step", 1.21e-9, r, s) for r, s in [(3.8, 1), (2, 0.5), (2, 2)]])
     trials = [
         (case, route)
         for case in cases
         for route in (
-            ["native", "sector", "gmsh", "gmsh-sewn"]
+            ["baseline", "public"]
+            if public
+            else ["native", "sector", "gmsh", "gmsh-sewn"]
             if case[0] == "iges"
             else ["native", "sector", "gmsh"]
         )
     ]
+    filename = "2026-12-01-sleeve-public.json" if public else "2026-12-01-sleeve-faces.json"
     report = dict(configuration=_configuration(), runs=[])
     config = report["configuration"]
     config["thread_environment"] = {key: os.getenv(key) for key in config["thread_environment"]}
@@ -363,10 +465,24 @@ def main():
             except Exception as exc:
                 row["failure"] = str(exc)
             report["runs"].append(row)
-            (CORPUS / "2026-12-01-sleeve-faces.json").write_text(
-                json.dumps(report, indent=2) + "\n"
-            )
+            (CORPUS / filename).write_text(json.dumps(report, indent=2) + "\n")
         part.update(1, "Finished face audits", cases=len(trials), force=True)
+    if public:
+        for before, after in zip(report["runs"][::2], report["runs"][1::2], strict=True):
+            if (
+                before.get("failure")
+                or before["input_sha256"] != after["input_sha256"]
+                or after.get("failure")
+                or not after["pressure_pass"]
+                or not all(
+                    f["within_tolerance"] and f["converged"] for f in after["faces"].values()
+                )
+            ):
+                raise ValueError(
+                    f"Public fixture failed: {after['ext']} {after['angle']} {after.get('failure')}"
+                )
+            if before.get("pressure_pass") and before["mesh_sha256"] != after["mesh_sha256"]:
+                raise ValueError("A passing control changed coordinates, connectivity or tags")
 
 
 if __name__ == "__main__":
