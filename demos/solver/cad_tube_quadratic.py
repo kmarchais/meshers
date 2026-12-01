@@ -128,9 +128,20 @@ _TRI_BARY, _TRI_WEIGHTS = _rule([
 ])
 
 
+def _affine_cells(x):
+    """Certify that each stored edge node is the exact real midpoint."""
+    a, b = (x[:, TET_EDGES[:, side]] for side in (0, 1))
+    # FastTwoSum recovers the rounding error when the larger operand is first.
+    large = np.where(abs(a) >= abs(b), a, b)
+    small = np.where(abs(a) >= abs(b), b, a)
+    total = large + small
+    exact = (small - (total - large)) == 0
+    return (exact & (total == 2 * x[:, 4:]) & np.isfinite(total)).all(axis=(1, 2))
+
+
 def _stiffness(
     xyz: Floats, cells: Indices, *, young: float = linear.YOUNG, poisson: float = linear.POISSON,
-    rule=(_TET_BARY, _TET_WEIGHTS),
+    rule=(_TET_BARY, _TET_WEIGHTS), mixed=False,
 ) -> tuple[csr_matrix, dict[str, float]]:  # ruff: ignore[too-many-locals]
     bary, weights = rule
     _, deriv = _shape(bary, TET_EDGES)
@@ -148,6 +159,10 @@ def _stiffness(
     total_volume = 0.0
     min_volume = min_det = np.inf
     ratios = []
+    if mixed:
+        # Products of P2 gradients on affine tetrahedra have degree two.
+        a = (5 - np.sqrt(5)) / 20
+        _, affine_deriv = _shape(np.full((4, 4), a) + np.eye(4) * (1 - 4 * a), TET_EDGES)
     for start in range(0, len(cells), _BATCH):
         batch = slice(start, start + _BATCH)
         x = xyz[cells[batch]]
@@ -159,15 +174,26 @@ def _stiffness(
         det = np.linalg.det(jac)
         min_det = min(min_det, float(det.min()))
         ratios.extend(det.min(axis=1) / det.max(axis=1))
-        grad = deriv @ np.linalg.inv(jac)
-        flat = grad.reshape(len(x), len(deriv), TET_NODES * 3)
-        gram = flat.transpose(0, 2, 1) @ (flat * (det * weights / 6)[:, :, None])
-        gram = gram.reshape(len(x), TET_NODES, 3, TET_NODES, 3)
-        local = lam * gram + mu * gram.swapaxes(2, 4)
-        dot = mu * np.einsum("tiaja->tij", gram)
-        for axis in range(3):
-            local[:, :, axis, :, axis] += dot
-        np.add.at(blocks, inverse[batch], local.transpose(0, 1, 3, 2, 4))
+        affine = _affine_cells(x) if mixed else np.zeros(len(x), dtype=bool)
+        for mask, constant in ((~affine, False), (affine, True)):
+            if not mask.any():
+                continue
+            if constant:
+                edge_jac = (x[mask, 1:4] - x[mask, :1]).transpose(0, 2, 1)
+                grad = affine_deriv @ np.linalg.inv(edge_jac)[:, None]
+                weighted = np.linalg.det(edge_jac)[:, None] / 24
+            else:
+                curved = jac if mask.all() else jac[mask]
+                grad = deriv @ np.linalg.inv(curved)
+                weighted = (det if mask.all() else det[mask]) * weights / 6
+            flat = grad.reshape(len(grad), grad.shape[1], TET_NODES * 3)
+            gram = flat.transpose(0, 2, 1) @ (flat * weighted[:, :, None])
+            gram = gram.reshape(len(grad), TET_NODES, 3, TET_NODES, 3)
+            local = lam * gram + mu * gram.swapaxes(2, 4)
+            dot = mu * np.einsum("tiaja->tij", gram)
+            for axis in range(3):
+                local[:, :, axis, :, axis] += dot
+            np.add.at(blocks, inverse[batch] if mask.all() else inverse[batch][mask], local.transpose(0, 1, 3, 2, 4))
     indices = keys % nodes
     indptr = np.searchsorted(keys, np.arange(nodes + 1) * nodes)
     matrix = bsr_matrix((blocks, indices, indptr), shape=(3 * nodes, 3 * nodes))

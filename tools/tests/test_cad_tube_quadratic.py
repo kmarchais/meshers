@@ -26,3 +26,16 @@ def test_quadratic_annular_pressure(extension):
     broken[0, [3, 4]] = broken[0, [4, 3]]
     with pytest.raises(ValueError, match="Tri6 midside"):
         solve_tube(mesh.points, mesh.tetrahedra, broken, mesh.boundary_tags)
+
+
+def test_affine_certificate_rejects_rounded_midpoint():
+    from demos.solver.cad_tube_quadratic import TET_EDGES, _affine_cells
+
+    corners = np.array([[1., 0, 0], [2., 0, 0], [1., 1, 0], [1., 0, 1]])
+    edges = corners[TET_EDGES].mean(axis=1)
+    exact = np.vstack((corners, edges))
+    rounded = exact.copy()
+    rounded[0, 0] = np.nextafter(1., 2.)
+    # The usual floating-point midpoint comparison still passes on this edge.
+    assert rounded[:2, 0].mean() == rounded[4, 0]
+    np.testing.assert_array_equal(_affine_cells(np.stack((exact, rounded))), [True, False])

@@ -147,7 +147,7 @@ def geometry(path, xyz, faces, tags):
     return levels, False
 
 
-def worker(case, route, sag, size):
+def worker(case, route, sag, size, stiffness=tet._stiffness):
     start = perf_counter()
     path = FIXTURES / case
     assert _digest(path) == _hashes()[case]
@@ -182,7 +182,7 @@ def worker(case, route, sag, size):
         levels, converged = geometry(path, xyz, read_faces, read_tags)
     ready = perf_counter()
     q = rule(5)
-    matrix, quality = tet._stiffness(mesh.points, cells, young=2.5, poisson=0.25, rule=q)
+    matrix, quality = stiffness(mesh.points, cells, young=2.5, poisson=0.25, rule=q)
     rhs = integrate(mesh, q)
     assembled = perf_counter()
     u, free, it, res = _solve_dirichlet(mesh, matrix, rhs, affine=False, field=field)
@@ -199,6 +199,8 @@ def worker(case, route, sag, size):
         free_dofs=free,
         iterations=it,
         residual=res,
+        strain_energy=float(u.ravel() @ (matrix @ u.ravel()) / 2),
+        body_force_work=float(rhs @ u.ravel()),
         geometry=levels,
         converged=converged,
         distance_mm=distance,
