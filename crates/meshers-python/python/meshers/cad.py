@@ -164,7 +164,7 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
         sectors = circle_sectors(outer_radius, chord_tolerance, max_tetrahedra)
         quadratic_sleeve = order == QUADRATIC_ORDER and torus is None
         phases = None
-        if quadratic_sleeve:
+        if torus is None:
             step = min(size / outer_radius, math.tau / sectors)
             phases = close_seam_phases(path, meridian, step)
         imported = perf_counter()

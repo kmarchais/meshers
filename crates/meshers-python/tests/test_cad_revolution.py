@@ -347,11 +347,12 @@ def test_thin_sleeve_requires_full_projection(tmp_path):
     assert mesh.diagnostics["minimum_jacobian_ratio"] > 0
 
 
-def test_close_rotated_seams_use_distinct_wall_edges(tmp_path):
+@pytest.mark.parametrize("order", [1, 2])
+def test_close_rotated_seams_use_distinct_wall_edges(tmp_path, order):
     shape, frames = _offset_bore(0, 1.21e-9)
     path = tmp_path / "close.step"
     _write(shape, path)
-    mesh = meshers.generate_cad(path, method="revolution", order=2, size=0.75)
+    mesh = meshers.generate_cad(path, method="revolution", order=order, size=0.75)
     assert mesh.diagnostics["layers"] == 34
     for frame, radius, tag in zip(frames, (4, 2), (1, 4), strict=True):
         wall = mesh.points[np.unique(mesh.surface[mesh.boundary_tags == tag])]
@@ -361,7 +362,8 @@ def test_close_rotated_seams_use_distinct_wall_edges(tmp_path):
             assert np.linalg.norm(wall - endpoint, axis=1).min() < 1e-10
 
 
-def test_conflicting_original_trim_keeps_global_sectors(monkeypatch):
+@pytest.mark.parametrize("order", [1, 2])
+def test_conflicting_original_trim_keeps_global_sectors(monkeypatch, order):
     reader = import_module("meshers._cad_revolution")
     path = Path(__file__).resolve().parents[3] / "benchmarks/cad/corpus/oblique-transfer.iges"
     match = reader._wall_rim_points
@@ -372,6 +374,6 @@ def test_conflicting_original_trim_keeps_global_sectors(monkeypatch):
         return [*pairs, [first.Translated(gp.gp_Vec(1e-8, 0, 0)), last]]
 
     monkeypatch.setattr(reader, "_wall_rim_points", disagree)
-    mesh = meshers.generate_cad(path, size=0.9375, method="revolution", order=2)
+    mesh = meshers.generate_cad(path, size=0.9375, method="revolution", order=order)
     assert mesh.diagnostics["layers"] == 28
     assert len(mesh.tetrahedra) == 1932

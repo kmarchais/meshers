@@ -148,3 +148,34 @@ IGES generation took 0.216 s, including a second CAD read to recover original tr
 Replay with the solver environment described above using `python demos/solver/cad_sleeve_face_audit.py --public-phase`. The eleven release fixtures each ran once in a fresh process on the Ryzen 7 7730U configuration. Other configurations remain pending because this host has no configured outbound addresses for them.
 
 [Paired public mesh, trim, budget and FEA measurements](2026-12-01-sleeve-public.json) · [Release fixture samples and configuration](2026-12-01-sleeve-phase-release.json)
+
+## Linear tetrahedra on close sleeve trims, 2026-12-01
+
+Starting from `cc20db63`, the linear revolution sweep uses the existing sleeve phase selection. The baseline disables that selection on the same build. On stepped IGES at 0.9375 mm, the minimum MMG quality rose from 4.02e-9 to 0.259. The clamped system's relative residual, computed as ‖Ku − f‖/‖f‖ on free degrees of freedom, fell from 1.49e-7 to 1.41e-14. Both meshes had 10.47% compliance error against the axisymmetric reference above, including its allowance.
+
+The straight cylinder uses 1 MPa bore pressure, E = 1000 MPa, ν = 0.25, axial constraints on both caps and in-plane gauge pins. The Lamé solution gives the reference bore expansion. At 0.75 mm on the 1.21e-9 rad fixture the equilibrium residual fell from 3.78e-7 to 9.10e-11 N. This norm includes gauge-pin reactions and excludes axial cap reactions. Both meshes had 4.60% expansion error. These two pressure responses measure integrated quantities. Spatial displacement and stress errors remain unmeasured.
+
+The sweep also covered the wrapped cut, a 0.2 mm wall, and half- and double-scale cylinders. The 0.717 rad control and ordinary stepped STEP retained identical mesh digests at the baseline spacing. Both element orders passed the close-trim endpoint and conflicting-trim fallback tests.
+
+The table gives the first tested spacing meeting all three limits for each route. Pressure response error must be at most 1%, the sampled face distance at most 0.025 mm times scale, and the residual at most 1e-8 (relative for the clamp, N times scale squared for the cylinder). Raw Gmsh imported zero volumes from stepped IGES. The Gmsh IGES comparison sews the original seven faces before Delaunay meshing.
+
+| Geometry | Route | Size (mm) | Tet4 | Free DOFs | Response error | Generation (s) | Assembly (s) | Solve (s) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stepped IGES | public | 0.2625 | 87840 | 50400 | 0.990% | 0.188 | 0.566 | 18.447 |
+| Stepped IGES | gmsh-sewn | 0.16875 | 117690 | 69882 | 0.921% | 2.015 | 0.842 | 55.006 |
+| Stepped STEP | public | 0.196875 | 218496 | 120960 | 0.631% | 0.028 | 1.465 | 132.171 |
+| Stepped STEP | gmsh | 0.16875 | 117898 | 70017 | 0.915% | 2.117 | 0.860 | 57.632 |
+| Close cylinder | public | 0.3 | 56448 | 31413 | 0.795% | 0.011 | 0.377 | 0.602 |
+| Close cylinder | gmsh | 0.21 | 57898 | 33489 | 0.849% | 0.730 | 0.414 | 0.684 |
+
+Each returned grid was read back through VTKHDF and checked against the generated points, connectivity and tags. Exterior incidence, signed cell volumes, component volume, bore area and MMG quality were measured on the read-back coordinates. Each public run reproduced connectivity at its exact cell budget and rejected one fewer. Face distances use a four-subdivision triangle lattice forward and 17 meridian positions by 256 angles per face in reverse. These sampled maxima leave distances between samples unbounded.
+
+Timings are single observations. RSS is a process high-water mark shared across preceding rows in each process. The two finest Gmsh rows ran in a separate process. The spacing ladder only brackets the 1% crossing. Eleven release fixtures ran once on the Ryzen 7 7730U. Other configurations remain pending because the host has no configured outbound access.
+
+Replay from the repository root with the solver dependencies, CAD test helpers and thread settings recorded in the snapshot, using the shared compute queue.
+
+```sh
+qrun -l "Linear sleeve pressure" --progress report --interrupt restart --check-start -- python demos/solver/cad_sleeve_tet4.py
+```
+
+[Measurements and configuration](2026-12-01-sleeve-tet4.json) · [Release fixture samples](2026-12-01-sleeve-tet4-release.json)

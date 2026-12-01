@@ -33,6 +33,7 @@ else:
     from commands import run_command
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from types import ModuleType
 
     from numpy.typing import NDArray
@@ -196,6 +197,7 @@ def _gmsh_arrays(  # ruff: ignore[complex-structure, too-many-arguments] - share
     route: str,
     chord_tolerance: float | None = None,
     *,
+    prepare: Callable[[ModuleType], object] | None = None,
     curvature_segments: int = 0,
     repair: dict | None = None,
 ) -> tuple[NDArray, ...]:
@@ -222,6 +224,8 @@ def _gmsh_arrays(  # ruff: ignore[complex-structure, too-many-arguments] - share
         gmsh.model.occ.importShapes(str(path))
         repaired_tags = _sew_frustum(gmsh, repair) if repair is not None else None
         gmsh.model.occ.synchronize()
+        if prepare is not None:
+            prepare(gmsh)
         volumes = gmsh.model.getEntities(3)
         if len(volumes) != 1:
             msg = "Expected one imported CAD volume"
