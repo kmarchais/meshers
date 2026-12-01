@@ -11,6 +11,7 @@ from . import _meshers
 from ._cad_import import LINEAR_MM
 from .mesh import HexMesh, Mesh
 
+_MIN_RING_CELLS = 3
 _CORNERS, _FACES, _QUAD_VERTICES = 8, 6, 4
 
 
@@ -249,7 +250,7 @@ def mapped_grid(  # ruff: ignore[too-many-arguments] - shared CAD controls.
     )
 
 
-def annular_hex(annulus: tuple, size: float, sectors: int, budget: int) -> HexMesh:  # ruff: ignore[too-many-locals] - grid topology and face labels.
+def annular_hex(annulus: tuple, size: float, sectors: int, budget: int) -> HexMesh:
     """Sweep concentric rings between the imported caps.
 
     Returns:
@@ -258,15 +259,34 @@ def annular_hex(annulus: tuple, size: float, sectors: int, budget: int) -> HexMe
     Raises:
         ValueError: The requested grid exceeds the cell budget.
     """
-    center, u, v, sweep, (inner, outer), seams, walls, caps = annulus
+    sweep, (inner, outer) = annulus[3:5]
     ratios = (math.tau * outer / size, (outer - inner) / size, math.hypot(*sweep) / size)
     if max(ratios) > budget:
         msg = "Annular grid exceeds the cell budget"
         raise ValueError(msg)
     angular, radial, axial = (max(1, math.ceil(value)) for value in ratios)
-    angular = max(angular, sectors, 3)
-    if radial * angular * axial > budget:
-        msg = "Annular grid exceeds the cell budget"
+    angular = max(angular, sectors, _MIN_RING_CELLS)
+    return annular_hex_counts(annulus, radial, angular, axial, budget)
+
+
+def annular_hex_counts(  # ruff: ignore[too-many-locals] - grid topology and face labels.
+    annulus: tuple,
+    radial: int,
+    angular: int,
+    axial: int,
+    budget: int,
+) -> HexMesh:
+    """Build the annular grid for the specified cell counts.
+
+    Returns:
+        Certified Hex8 cells and labeled exterior quads.
+
+    Raises:
+        ValueError: Counts are too small or exceed the cell budget.
+    """
+    center, u, v, sweep, (inner, outer), seams, walls, caps = annulus
+    if min(radial, axial) < 1 or angular < _MIN_RING_CELLS or radial * angular * axial > budget:
+        msg = "Invalid annular grid counts or cell budget exceeded"
         raise ValueError(msg)
 
     step = math.tau / angular

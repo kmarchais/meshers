@@ -46,3 +46,22 @@ Gmsh partitions along each original seam ray and its three quarter turns. The ei
 At 0.6 mm the Meshers expansion error was 0.725% and Gmsh's was 0.693% in both formats. At 1.0 mm both missed the 1% target, with errors of 2.388% and 2.204%. The axial controls reproduced the earlier 0.6 mm results. Each timing is one fresh process on the Ryzen 7 7730U. The recorded rows include generation, Gmsh partition setup, readback, assembly, solve, free DOFs, peak memory and the failed coarse trials. [Pressure measurements](tube-offset-hex8.json)
 
 To replay, use the worker command above with `tilted-offset-tube.step` or `tilted-offset-tube.iges` in the same fixture directory and select `meshers` or `gmsh`.
+
+## Independent radial, angular and axial counts
+
+Three radial cells, 56 around the bore and one through the height met the 1% bore-expansion target with 168 Hex8 cells, 448 nodes and 893 free DOFs. The error ranged from 0.984% to 0.988% across the two routes, two orientations and two exchange formats. This was the smallest passing grid tested. With three radial cells and 48 around the bore, both routes missed the target on every file (1.09% to 1.10%). Increasing the radial count to four at that same angular resolution passed on all four files.
+
+The table gives medians of three fresh single-threaded workers per setting on the tilted IGES fixture. Counts are radial × angular × axial. Cold time runs from process launch through exit and includes imports. Generation starts after backend import and includes CAD setup, grid construction and validity checks. Readback includes writing both VTKHDF grids and reading them back.
+
+| Route | Counts | Free DOFs | Bore error | Generation (s) | Readback (s) | Assembly (s) | CG (s) | Cold (s) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Meshers, 0.6 mm | 4 × 53 × 7 | 5,827 | 0.725% | 0.0165 | 0.0212 | 0.783 | 0.0858 | 2.011 |
+| Meshers, explicit counts | 3 × 56 × 1 | 893 | 0.984% | 0.0082 | 0.0107 | 0.071 | 0.0153 | 1.202 |
+| Gmsh, 0.6 mm | 4 × 56 × 7 | 6,157 | 0.693% | 0.0500 | 0.0226 | 0.843 | 0.0876 | 2.258 |
+| Gmsh, explicit counts | 3 × 56 × 1 | 893 | 0.988% | 0.0400 | 0.0104 | 0.063 | 0.0140 | 1.283 |
+
+At four radial cells and 56 around the bore, reducing seven axial layers to one preserved bore expansion to numerical precision on each file and route. The Lamé solution is uniform along the axis. The benchmark worker accepts explicit counts for this load case. Gmsh distributes the requested angular count among its seam-bounded sectors in proportion to arc length, rounding each sector and checking the total. Both routes certified positive Jacobians throughout every Hex8. The tilted readback recovered both connected seams, including their two cap endpoints on the one-layer grids.
+
+Each of the 56 distinct combinations ran in a fresh worker. Eight additional workers repeated the tilted IGES timing comparison. The raw rows include all 16 failed trials, fixture hashes, boundary and pressure checks, signed-volume errors, wall sag, shape percentiles and peak memory. Other machine configurations remain pending because the benchmark host has no configured outbound access. [Directional trials and configuration](tube-directional-hex8.json)
+
+To replay the example, append `meshers --counts 3 56 1` or `gmsh --counts 3 56 1` to the worker command above after the positional size. Explicit counts override that size.

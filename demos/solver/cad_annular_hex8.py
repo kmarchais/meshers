@@ -50,26 +50,53 @@ def _check_seams(xyz: np.ndarray, quads: np.ndarray, tags: np.ndarray, ids: dict
     return seam_nodes
 
 
-def _measure(path: Path, size: float, route: str = "meshers", rotation: float = 0.0) -> dict:  # ruff: ignore[too-many-locals] - timed assembly and independent load audit.
+def _generate(
+    path: Path,
+    size: float,
+    route: str = "meshers",
+    rotation: float = 0.0,
+    counts: tuple[int, int, int] | None = None,
+) -> tuple[meshers.HexMesh | meshers.Mesh, float]:
     if route == "gmsh":
         from demos.solver.cad_gmsh_annular_hex8 import generate  # ruff: ignore[import-outside-top-level] - optional backend.
     elif route != "meshers" or rotation:
         msg = "Unexpected route or rotation"
         raise ValueError(msg)
+    else:
+        from meshers._cad_hex_grid import annular_hex_counts  # ruff: ignore[import-outside-top-level] - optional CAD.
+        from meshers._cad_profile import read_annulus  # ruff: ignore[import-outside-top-level] - optional CAD.
+
     start = perf_counter()
-    mesh = (
-        generate(path, size, rotation)
-        if route == "gmsh"
-        else meshers.generate_cad(path, method="annular-hex8", size=size)
-    )
+    if route == "gmsh":
+        mesh = generate(path, size, rotation, counts)
+    elif counts:
+        mesh = annular_hex_counts(read_annulus(path), *counts, budget=2_000_000)
+    else:
+        mesh = meshers.generate_cad(path, method="annular-hex8", size=size)
     generation = perf_counter() - start
+    if counts:
+        np.testing.assert_array_equal(mesh.diagnostics["grid_cells"], counts)
+    return mesh, generation
+
+
+def _measure(  # ruff: ignore[too-many-locals] - timed assembly and independent load audit.
+    path: Path,
+    size: float,
+    route: str = "meshers",
+    rotation: float = 0.0,
+    counts: tuple[int, int, int] | None = None,
+) -> dict:
+    mesh, generation = _generate(path, size, route, rotation, counts)
+    start = perf_counter()
     with tempfile.TemporaryDirectory() as folder:
         volume, surface = (Path(folder) / f"{stem}.vtkhdf" for stem in ("volume", "surface"))
         mesh.write_vtkhdf(volume)
         mesh.write_vtkhdf(surface, surface=True)
         grid, xyz, cells, volumes = _read_grid(volume)
         _, surface_xyz, quads, tags = _read_grid(surface)
-    readback_seconds = perf_counter() - start - generation
+    readback_seconds = perf_counter() - start
+    if counts:
+        np.testing.assert_equal(len(cells), np.prod(counts))
     np.testing.assert_array_equal(xyz, surface_xyz)
     tilted = path.stem == "tilted-offset-tube"
     if tilted:
@@ -127,7 +154,8 @@ def _measure(path: Path, size: float, route: str = "meshers", rotation: float = 
         },
         fixture=path.name,
         fixture_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-        size_mm=size,
+        size_mm=None if counts else size,
+        grid_cells=mesh.diagnostics["grid_cells"],
         hex8=len(cells),
         nodes=len(xyz),
         boundary_tags=ids,
@@ -159,5 +187,8 @@ if __name__ == "__main__":
     parser.add_argument("size", type=float)
     parser.add_argument("route", nargs="?", choices=("meshers", "gmsh"), default="meshers")
     parser.add_argument("rotation", nargs="?", type=float, default=0.0)
+    parser.add_argument("--counts", nargs=3, type=int, metavar=("RADIAL", "ANGULAR", "AXIAL"))
     args = parser.parse_args()
-    sys.stdout.write(json.dumps(_measure(args.path, args.size, args.route, args.rotation)) + "\n")
+    sys.stdout.write(
+        json.dumps(_measure(args.path, args.size, args.route, args.rotation, args.counts)) + "\n",
+    )

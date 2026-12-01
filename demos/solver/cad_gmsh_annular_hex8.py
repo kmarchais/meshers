@@ -19,7 +19,12 @@ from tools.cad_benchmark import GMSH_VERSION, OPTIONS
 CAD_ATOL = 1e-8
 
 
-def generate(path: Path, size: float, rotation: float = 0.0) -> HexMesh:
+def generate(
+    path: Path,
+    size: float,
+    rotation: float = 0.0,
+    counts: tuple[int, int, int] | None = None,
+) -> HexMesh:
     """Generate a transfinite grid on the radial sectors of the fixture.
 
     Returns:
@@ -35,12 +40,17 @@ def generate(path: Path, size: float, rotation: float = 0.0) -> HexMesh:
             raise ValueError(msg)
         for key, value in OPTIONS.items():
             gmsh.option.setNumber(key, value)
-        return _partition_and_mesh(path, size, rotation)
+        return _partition_and_mesh(path, size, rotation, counts)
     finally:
         gmsh.finalize()
 
 
-def _partition_and_mesh(path: Path, size: float, rotation: float) -> HexMesh:
+def _partition_and_mesh(  # ruff: ignore[too-many-locals] - CAD partition and mesh diagnostics.
+    path: Path,
+    size: float,
+    rotation: float,
+    counts: tuple[int, int, int] | None,
+) -> HexMesh:
     start = perf_counter()
     occ, mesh = gmsh.model.occ, gmsh.model.mesh
     occ.importShapes(str(path))
@@ -55,8 +65,16 @@ def _partition_and_mesh(path: Path, size: float, rotation: float) -> HexMesh:
     occ.synchronize()
     original, areas = _original_faces()
     vertices, widths = _partition(solid)
-    angular = sum(math.ceil(round(5 * width, 9) / size) for width in widths)
-    patches = _constraints(size, original, areas, len(widths))
+    if counts:
+        radial, angular, axial = counts
+        allocated = [round(angular * width / math.tau) for width in widths]
+        if min(radial, axial, *allocated) < 1 or sum(allocated) != angular:
+            msg = "Angular count must round to positive sector counts summing to the total"
+            raise ValueError(msg)
+    else:
+        angular = sum(math.ceil(round(5 * width, 9) / size) for width in widths)
+        radial, axial = math.ceil(2 / size), math.ceil(4 / size)
+    patches = _constraints(size, original, areas, len(widths), counts)
     setup = perf_counter() - start
     mesh.generate(3)
     result = _export(
@@ -64,7 +82,7 @@ def _partition_and_mesh(path: Path, size: float, rotation: float) -> HexMesh:
         patches,
         vertices,
         {
-            "grid_cells": [math.ceil(2 / size), angular, math.ceil(4 / size)],
+            "grid_cells": [radial, angular, axial],
             "partition_setup_seconds": setup,
             "partition_face_map": patches,
         },
@@ -123,7 +141,9 @@ def _partition(solid: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
     blocks = occ.getEntities(3)
     np.testing.assert_equal(len(blocks), len(widths))
     np.testing.assert_allclose(
-        sorted(starmap(occ.getMass, blocks)), sorted(volume * widths / math.tau), rtol=1e-8,
+        sorted(starmap(occ.getMass, blocks)),
+        sorted(volume * widths / math.tau),
+        rtol=1e-8,
     )
     return vertices, widths
 
@@ -133,13 +153,26 @@ def _radius(edge: int) -> float:
     return np.linalg.norm(gmsh.model.getValue(0, vertex, [])[:2])
 
 
-def _constraints(size: float, original: dict, areas: dict, sectors: int) -> dict:
+def _constraints(
+    size: float,
+    original: dict,
+    areas: dict,
+    sectors: int,
+    counts: tuple[int, int, int] | None,
+) -> dict:
     occ, mesh = gmsh.model.occ, gmsh.model.mesh
     for _, edge in occ.getEntities(1):
         length = occ.getMass(1, edge)
-        if gmsh.model.getType(1, edge) == "Circle":
+        circular = gmsh.model.getType(1, edge) == "Circle"
+        if circular:
             length *= 5 / _radius(edge)
-        mesh.setTransfiniteCurve(edge, math.ceil(round(length, 8) / size) + 1)
+        if counts is None:
+            subdivisions = math.ceil(round(length, 8) / size)
+        elif circular:
+            subdivisions = round(counts[1] * length / (5 * math.tau))
+        else:
+            subdivisions = counts[0] if math.isclose(length, 2) else counts[2]
+        mesh.setTransfiniteCurve(edge, subdivisions + 1)
     patches = {}
     recovered = dict.fromkeys(areas, 0.0)
     for _, face in occ.getEntities(2):
@@ -156,7 +189,8 @@ def _constraints(size: float, original: dict, areas: dict, sectors: int) -> dict
             patches[face] = label
     np.testing.assert_allclose(list(recovered.values()), list(areas.values()), rtol=1e-8)
     np.testing.assert_array_equal(
-        sorted(patches.values()), sorted(list(original.values()) * sectors),
+        sorted(patches.values()),
+        sorted(list(original.values()) * sectors),
     )
     for _, block in occ.getEntities(3):
         mesh.setTransfiniteVolume(block)
