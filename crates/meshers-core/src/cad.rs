@@ -291,19 +291,36 @@ pub fn mesh_quadratic_annulus(
 ) -> Result<(CadMesh, crate::quadratic::Quadratic), String> {
     let center = section.center;
     let axis = cross(section.u, section.v);
-    let radii = section.radii;
-    let tags = section.wall_tags;
+    let cylinders =
+        std::array::from_fn::<_, 2, _>(|i| (section.wall_tags[i], center, section.radii[i]));
     let linear = mesh_annulus(section, size, max_tetrahedra)?;
+    let quadratic = curve_cylinders(&linear, axis, &cylinders)?;
+    Ok((linear, quadratic))
+}
+
+/// Elevate edges on full cylindrical walls, retaining the midpoint's axial height on rims.
+///
+/// # Errors
+/// Returns an error when the quadratic mapping cannot be certified.
+pub fn curve_cylinders(
+    linear: &CadMesh,
+    axis: Point,
+    cylinders: &[(u32, Point, f64)],
+) -> Result<crate::quadratic::Quadratic, String> {
+    let by_tag: HashMap<_, _> = cylinders
+        .iter()
+        .map(|&(tag, center, radius)| (tag, (center, radius)))
+        .collect();
     let mut wall_edges = HashMap::new();
     for (tri, tag) in linear.mesh.surface.iter().zip(&linear.boundary_tags) {
-        if let Some(i) = tags.iter().position(|t| t == tag) {
+        if let Some(&support) = by_tag.get(tag) {
             for [a, b] in [[0, 1], [1, 2], [2, 0]] {
-                wall_edges.insert(ordered([tri[a], tri[b]]), radii[i]);
+                wall_edges.insert(ordered([tri[a], tri[b]]), support);
             }
         }
     }
     let project = |edge, midpoint| {
-        let radius = *wall_edges.get(&edge)?;
+        let (center, radius) = *wall_edges.get(&edge)?;
         let offset = crate::sub(midpoint, center);
         let height = dot(offset, axis);
         let spoke: Point = std::array::from_fn(|i| offset[i] - height * axis[i]);
@@ -315,9 +332,7 @@ pub fn mesh_quadratic_annulus(
         let correction = (radius - length) / length;
         Some(std::array::from_fn(|i| midpoint[i] + correction * spoke[i]))
     };
-    let quadratic =
-        crate::quadratic::elevate_with(&linear.mesh, project, |edge, _| edge, || Ok(()))?;
-    Ok((linear, quadratic))
+    crate::quadratic::elevate_with(&linear.mesh, project, |edge, _| edge, || Ok(()))
 }
 
 /// Elevate a full ring torus with a single tagged wall. Project boundary edges

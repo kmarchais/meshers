@@ -4,7 +4,7 @@ use meshers_core::cad::{
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{prelude::*, types::PyDict};
 
-#[pyfunction]
+#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mesh_cad_prism<'py>(
     py: Python<'py>,
@@ -18,6 +18,7 @@ pub(crate) fn mesh_cad_prism<'py>(
     cap_tags: [u32; 2],
     size: f64,
     max_tetrahedra: usize,
+    cylinders: Option<Vec<(u32, [f64; 3], f64)>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let profile = PrismProfile {
         origin,
@@ -32,6 +33,20 @@ pub(crate) fn mesh_cad_prism<'py>(
     let result = py
         .detach(|| mesh_prism(profile, size, max_tetrahedra))
         .map_err(crate::MeshingFailure::new_err)?;
+    if let Some(cylinders) = cylinders {
+        let height = sweep.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let q = py
+            .detach(|| {
+                meshers_core::cad::curve_cylinders(&result, sweep.map(|x| x / height), &cylinders)
+            })
+            .map_err(crate::MeshingFailure::new_err)?;
+        if q.partially_curved_edges + q.straightened_edges > 0 {
+            return Err(crate::MeshingFailure::new_err(
+                "Prism projection requires finer spacing for a valid Tet10 mapping",
+            ));
+        }
+        return quadratic_dict(py, result, q);
+    }
     mesh_dict(py, result)
 }
 

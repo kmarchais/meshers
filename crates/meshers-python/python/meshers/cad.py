@@ -40,7 +40,8 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
             24 segments per full turn.
             The target spacing still limits arc length. Imported CAD modeling
             tolerances also contribute to the distance from the original surface.
-        order: Use 2 for curved quadratic tetrahedra on an annulus, ring torus, or supported sleeve.
+        order: Use 2 for a prism with planar walls or full circular rims, an annulus,
+            a ring torus, or a supported sleeve.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"annular"`` uses radial rows between concentric circular walls.
             ``"revolution"`` sweeps the meridian of a complete ring torus or a
@@ -79,9 +80,9 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
         msg = "CAD method must be 'prism', 'annular', 'polyhedral', 'mapped' or 'revolution'"
         raise ValueError(msg)
     if order not in {1, QUADRATIC_ORDER} or (
-        order == QUADRATIC_ORDER and method not in {"annular", "revolution"}
+        order == QUADRATIC_ORDER and method not in {"prism", "annular", "revolution"}
     ):
-        msg = "CAD order must be 1, or 2 on an annulus, ring torus, or supported sleeve"
+        msg = "CAD order must be 1, or 2 on a supported prism, annulus, ring torus, or sleeve"
         raise ValueError(msg)
     try:
         if method in {"polyhedral", "mapped"}:
@@ -139,9 +140,10 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
     else:
         from ._cad_profile import read_profile  # ruff: ignore[import-outside-top-level] - optional OCP.
 
-        profile = read_profile(path, size, max_tetrahedra, chord_tolerance)
+        cylinders = [] if order == QUADRATIC_ORDER else None
+        profile = read_profile(path, size, max_tetrahedra, chord_tolerance, cylinders=cylinders)
         imported = perf_counter()
-        result = _meshers.mesh_cad_prism(*profile, size, max_tetrahedra)
+        result = _meshers.mesh_cad_prism(*profile, size, max_tetrahedra, cylinders)
     result["diagnostics"].update({
         "backend": f"cad-{method}",
         "chord_tolerance_mm": chord_tolerance,

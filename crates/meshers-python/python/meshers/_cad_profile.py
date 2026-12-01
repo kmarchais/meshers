@@ -261,6 +261,8 @@ def read_profile(
     size: float,
     max_tetrahedra: int,
     chord_tolerance: float | None = None,
+    *,
+    cylinders: list[tuple[int, _Vector, float]] | None = None,
 ) -> _Profile:
     """Read one right prism in millimetres and sample its cap, including through holes.
 
@@ -275,6 +277,17 @@ def read_profile(
         msg = "CAD size and tetrahedron budget must be positive and size must be finite"
         raise ValueError(msg)
     frame, walls, sweep, caps = _prism(read_solid(path)[1])
+    if cylinders is not None:
+        for edge, radius, tag in walls:
+            if radius is None:
+                continue
+            circle = gp_Circ()
+            if not TopExp.FirstVertex_s(edge).IsSame(
+                TopExp.LastVertex_s(edge),
+            ) or not ShapeAnalysis_CanonicalRecognition(edge).IsCircle(LINEAR_MM, circle):
+                msg = "Quadratic prism walls require complete circular rims"
+                raise ValueError(msg)
+            cylinders.append((tag, circle.Location().Coord(), radius))
     ratio = sweep.Magnitude() / size
     if ratio > max_tetrahedra // 3:
         msg = "Requested layer count exceeds the tetrahedron budget"

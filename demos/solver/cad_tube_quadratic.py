@@ -325,6 +325,7 @@ def gmsh_quadratic(
     size: float,
     chord_tolerance: float | None = None,
     *,
+    import_options: dict[str, int] | None = None,
     prepare: Callable[[ModuleType], None] | None = None,
     audit: Callable[[ModuleType], None] | None = None,
 ):
@@ -339,6 +340,7 @@ def gmsh_quadratic(
         require(version == cad_benchmark.GMSH_VERSION, f"Unexpected libgmsh version {version}")
         for option, value in {
             **cad_benchmark.OPTIONS,
+            **(import_options or {}),
             "Mesh.Algorithm3D": 1,
             "Mesh.ElementOrder": 2,
             "Mesh.MeshSizeMin": size,

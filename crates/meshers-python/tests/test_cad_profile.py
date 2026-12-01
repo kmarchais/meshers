@@ -69,6 +69,14 @@ def _compound(one, other):
     return result
 
 
+def _check_quadratic_nodes(path, faces):
+    quadratic = meshers.generate_cad(path, size=1.3, order=2)
+    for tag in range(1, len(faces) + 1):
+        ids = np.unique(quadratic.surface[quadratic.boundary_tags == tag])
+        for point in quadratic.points[ids]:
+            assert _distance(point, faces[tag - 1]) < 1e-5
+
+
 @pytest.mark.parametrize("ext", [".step", ".iges"])
 def test_rotated_through_hole_units_spacing_and_original_face_tags(tmp_path, ext):
     rotation = gp.gp_Trsf()
@@ -97,6 +105,8 @@ def test_rotated_through_hole_units_spacing_and_original_face_tags(tmp_path, ext
         assert _distance(world[a], faces[caps[0] - 1]) < 1e-5
         assert _distance(world[b] + sweep, faces[caps[1] - 1]) < 1e-5
 
+    _check_quadratic_nodes(path, faces)
+
     # The rectangular perimeter and circular bore have independent known lengths in mm.
     perimeters = sorted(sum(lengths[np.asarray(tags) == tag]) for tag in set(tags))
     assert perimeters == pytest.approx([10, 10, 12, 12, 4 * math.pi], rel=0.004)
@@ -108,6 +118,8 @@ def test_coarse_major_circular_arc_uses_angular_sampling(tmp_path):
     _, _, _, _, xy, segments, tags, _ = read_profile(path, 1000, 1000)
     assert sorted(Counter(tags).values())[:2] == [1, 1]
     assert max(Counter(tags).values()) >= 18
+    with pytest.raises(ValueError, match="complete circular rims"):
+        meshers.generate_cad(path, size=1, order=2)
     lengths = np.linalg.norm(np.diff(np.asarray(xy)[segments], axis=1), axis=2)
     assert lengths.sum() == pytest.approx(4 + 3 * math.pi, rel=0.003)
 
@@ -355,7 +367,8 @@ def test_polyhedral_face_budget(tmp_path):
         meshers.generate_cad(path, size=1, method="polyhedral")
 
 
-def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path):
+@pytest.mark.parametrize("order", [1, 2])
+def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path, order):
     import meshers  # ruff: ignore[import-outside-top-level] - import the package with the optional CAD reader.
 
     plate = primitives.BRepPrimAPI_MakeBox(16.0, 10.0, 2.0).Shape()
@@ -366,7 +379,7 @@ def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path):
         plate = ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(plate, cutter).Shape()
     path = tmp_path / "two-bores.step"
     _write(plate, path)
-    mesh = meshers.generate_cad(path, size=1.2, chord_tolerance=0.035)
+    mesh = meshers.generate_cad(path, size=1.2, chord_tolerance=0.035, order=order)
     faces = _faces_in_file(path)
     assert len(set(mesh.boundary_tags)) == len(faces) == 8
     for x, y, radius in holes:
@@ -376,5 +389,9 @@ def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path):
         wall = np.max(abs(radial - radius), axis=1) < 1e-8
         assert np.any(wall)
         assert len(np.unique(mesh.boundary_tags[wall])) == 1
-        mid = (t[wall] + np.roll(t[wall], 1, axis=1)) * 0.5
+        if order == 2:
+            assert mesh.diagnostics["minimum_jacobian_ratio"] > 0
+            np.testing.assert_allclose(radial[wall], radius, atol=1e-8)
+        corners = t[wall, :3]
+        mid = (corners + np.roll(corners, 1, axis=1)) * 0.5
         assert np.max(radius - np.linalg.norm(mid[:, :, :2] - [x, y], axis=2)) <= 0.035 + 1e-8
