@@ -1,0 +1,117 @@
+diff --git a/crates/meshers-core/src/cad.rs b/crates/meshers-core/src/cad.rs
+index c2b4c7b0..3daaf8ca 100644
+--- a/crates/meshers-core/src/cad.rs
++++ b/crates/meshers-core/src/cad.rs
+@@ -342,7 +342,88 @@ pub fn curve_cylinders(
+         let correction = (radius - length) / length;
+         Some(std::array::from_fn(|i| midpoint[i] + correction * spoke[i]))
+     };
+-    crate::quadratic::elevate_with(&linear.mesh, project, |edge, _| edge, || Ok(()))
++    let topology = straight_sweep_edges(linear)?;
++    crate::quadratic::elevate_numbered(&linear.mesh, topology, project, |edge, _| edge, || Ok(()))
++}
++
++/// The first slab introduces both cap planes. From slab two onwards only
++/// rails, diagonals and the upper plane introduce new edge IDs. By slab
++/// three even the inherited lower-plane IDs have the steady-state stride.
++fn straight_sweep_edges(linear: &CadMesh) -> Result<crate::quadratic::EdgeNodes, String> {
++    use crate::quadratic::edge_nodes;
++    let mesh = &linear.mesh;
++    let nodes = mesh.points.len();
++    let layers = linear.layers;
++    let generic = || edge_nodes(nodes, &mesh.tets, &mesh.surface);
++    if layers <= 3 || !mesh.tets.len().is_multiple_of(layers) || !nodes.is_multiple_of(layers + 1) {
++        return generic();
++    }
++    let width = nodes / (layers + 1);
++    let count = mesh.tets.len() / layers;
++    if width == 0
++        || count == 0
++        || mesh.tets[..count].iter().flatten().any(|&v| v >= 2 * width)
++        || !mesh
++            .tets
++            .chunks_exact(count)
++            .enumerate()
++            .skip(1)
++            .all(|(k, slab)| {
++                slab.iter()
++                    .zip(&mesh.tets[..count])
++                    .all(|(t, first)| *t == first.map(|v| v + k * width))
++            })
++    {
++        return generic();
++    }
++    let (mut ends, mut cells, _) = edge_nodes(nodes, &mesh.tets[..3 * count], &[])?;
++    let stride = ends.iter().filter(|e| e[1] >= 3 * width).count();
++    let start = ends.len() - stride;
++    let template: HashMap<_, _> = ends
++        .iter()
++        .copied()
++        .enumerate()
++        .map(|(i, e)| (e, nodes + i))
++        .collect();
++    ends.reserve_exact((layers - 3) * stride);
++    cells.reserve_exact((layers - 3) * count);
++    for layer in 3..layers {
++        let shift = layer - 2;
++        for i in start..start + stride {
++            ends.push(ends[i].map(|v| v + shift * width));
++        }
++        for i in 2 * count..3 * count {
++            let mut cell = cells[i];
++            for v in &mut cell[..4] {
++                *v += shift * width;
++            }
++            for v in &mut cell[4..] {
++                *v += shift * stride;
++            }
++            cells.push(cell);
++        }
++    }
++    let mut surface = Vec::with_capacity(mesh.surface.len());
++    for &[a, b, c] in &mesh.surface {
++        let mut face = [a, b, c, 0, 0, 0];
++        for (i, pair) in [[a, b], [b, c], [c, a]].into_iter().enumerate() {
++            let edge = ordered(pair);
++            if edge[1] >= nodes {
++                return Err("invalid sweep boundary".into());
++            }
++            let shift = (edge[1] / width).saturating_sub(3);
++            let local = edge.map(|v| v.checked_sub(shift * width));
++            let [Some(lo), Some(hi)] = local else {
++                return generic();
++            };
++            face[i + 3] = template
++                .get(&[lo, hi])
++                .ok_or("surface edge absent from tetrahedra")?
++                + shift * stride;
++        }
++        surface.push(face);
++    }
++    Ok((ends, cells, surface))
+ }
+ 
+ /// Elevate a full ring torus with a single tagged wall. Project boundary edges
+diff --git a/crates/meshers-core/src/quadratic.rs b/crates/meshers-core/src/quadratic.rs
+index 8bf8399d..b926ff54 100644
+--- a/crates/meshers-core/src/quadratic.rs
++++ b/crates/meshers-core/src/quadratic.rs
+@@ -178,7 +178,17 @@ pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
+     group: impl Fn(usize, Point) -> K,
+     check: impl Fn() -> Result<(), String>,
+ ) -> Result<Quadratic, String> {
+-    let (ends, tets, surface) = edge_nodes(mesh.points.len(), &mesh.tets, &mesh.surface)?;
++    let topology = edge_nodes(mesh.points.len(), &mesh.tets, &mesh.surface)?;
++    elevate_numbered(mesh, topology, target, group, check)
++}
++
++pub(crate) fn elevate_numbered<K: Eq + std::hash::Hash>(
++    mesh: &Mesh,
++    (ends, tets, surface): EdgeNodes,
++    target: impl Fn([usize; 2], Point) -> Option<Point>,
++    group: impl Fn(usize, Point) -> K,
++    check: impl Fn() -> Result<(), String>,
++) -> Result<Quadratic, String> {
+     let straight: Vec<Point> = ends
+         .iter()
+         .map(|&[a, b]| std::array::from_fn(|c| 0.5 * (mesh.points[a][c] + mesh.points[b][c])))

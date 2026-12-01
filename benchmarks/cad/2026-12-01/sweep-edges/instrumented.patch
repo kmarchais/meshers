@@ -1,0 +1,23 @@
+--- a/crates/meshers-core/src/cad.rs
++++ b/crates/meshers-core/src/cad.rs
+@@ -342,7 +342,19 @@
+         let correction = (radius - length) / length;
+         Some(std::array::from_fn(|i| midpoint[i] + correction * spoke[i]))
+     };
+-    let topology = straight_sweep_edges(linear)?;
++    let peak = || -> usize {
++        let status = std::fs::read_to_string("/proc/self/status").unwrap();
++        status.lines().find(|line| line.starts_with("VmHWM:")).unwrap()
++            .split_whitespace().nth(1).unwrap().parse().unwrap()
++    };
++    let before = peak();
++    let start = std::time::Instant::now();
++    let topology = if std::env::var_os("SWEEP_PROFILE_BASE").is_some() {
++        crate::quadratic::edge_nodes(linear.mesh.points.len(), &linear.mesh.tets, &linear.mesh.surface)?
++    } else {
++        straight_sweep_edges(linear)?
++    };
++    eprintln!("EDGE_PROFILE {} {} {}", start.elapsed().as_secs_f64(), before, peak());
+     crate::quadratic::elevate_numbered(&linear.mesh, topology, project, |edge, _| edge, || Ok(()))
+ }
+ 
