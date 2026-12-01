@@ -277,7 +277,8 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     face_ids, facets, tags, points = _tessellate(shape, history, deflection)
     anchors, cells, skin, boundary_tags, altitudes = [], [], [], [], []
     row["partition_triangles"] = sum(len(f) for f in facets)
-    occupied = set()
+    occupied = {}
+    pair_checks = []
     counts = np.zeros(len(face_ids), dtype=int)
     for piece_number, piece in enumerate(pieces, 1):
         shell = []
@@ -298,16 +299,36 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
         except ValueError as exc:
             msg = f"Piece {piece_number}/{len(pieces)}: {exc}"
             raise ValueError(msg) from exc
-        if cell in occupied:
-            msg = "Multiple solids occupy the same grid cell"
-            raise ValueError(msg)
-        occupied.add(cell)
+        vertices = np.vstack((points[np.unique(shell)], anchor))
+        lower, upper = vertices.min(axis=0), vertices.max(axis=0)
+        for other, other_lower, other_upper in occupied.get(cell, []):
+            distance = BRepExtrema_DistShapeShape(piece, other)
+            gap = float(np.maximum(lower - other_upper, other_lower - upper).max())
+            cad_gap = distance.Value() if distance.IsDone() else None
+            if (
+                gap <= SEAM_TOL_MM
+                or cad_gap is None
+                or distance.InnerSolution()
+                or cad_gap <= SEAM_TOL_MM
+            ):
+                msg = (
+                    f"Unable to certify disjoint pieces in cell {tuple(map(int, cell))}: "
+                    f"CAD distance {cad_gap} mm, fan box gap {gap:.9g} mm"
+                )
+                raise ValueError(msg)
+            pair_checks.append({
+                "cell": list(map(int, cell)),
+                "cad_gap_mm": cad_gap,
+                "fan_box_gap_mm": gap,
+            })
+        occupied.setdefault(cell, []).append((piece, lower, upper))
         cells.append({"anchor": anchor.tolist(), "shell": shell.tolist()})
         anchors.append(anchor)
         altitudes.append(altitude)
     if not np.all(counts == np.where(tags, 1, 2)):
         msg = "CAD face history disagrees with partition interface incidence"
         raise ValueError(msg)
+    row["cooccupied_cell_pairs"] = pair_checks
     row["minimum_kernel_altitude_mm"] = min(altitudes)
     return (
         np.vstack((points, anchors)),

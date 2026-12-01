@@ -150,9 +150,10 @@ def evaluate(case, route, divisions, level, recovered=None):
         model.model.occ.synchronize()
 
     size = cad["max_extent_mm"] / divisions
+    partition = {}
     if route == "fan10":
         arrays = _generate(
-            path, repair.get("reimport", cad), divisions, cad["max_extent_mm"] / 500, {}
+            path, repair.get("reimport", cad), divisions, cad["max_extent_mm"] / 500, partition
         )
         for _ in range(level):
             arrays = red_refine(arrays)
@@ -221,6 +222,7 @@ def evaluate(case, route, divisions, level, recovered=None):
     result = integrals(mesh, u)
     return dict(
         **result,
+        partition=partition,
         correspondence=mapping,
         repair=repair,
         generation_seconds=generated - inspected,
@@ -250,6 +252,11 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--iges", action="store_true")
     parser.add_argument("--recovered", type=Path)
+    parser.add_argument(
+        "--cell-pieces",
+        action="store_true",
+        help="Compare five fan divisions on STEP, recovered IGES and tube",
+    )
     args = parser.parse_args()
     settings = [
         (case, route, n, level)
@@ -262,9 +269,20 @@ def main():
             *[("t20.iges", "fan10", n, 0) for n in (3, 4, 5)],
             ("t20.iges", "gmsh10", 12, 0),
         ]
+    if args.cell_pieces:
+        if not args.recovered:
+            parser.error("--cell-pieces requires --recovered")
+        settings = [
+            (case, route, divisions, 0)
+            for case in (CASE, "t20.iges", "tube.step")
+            for route, divisions in (("fan10", 5), ("gmsh10", 12))
+        ]
+        settings.append(("tube.step", "fan10", 4, 0))
     result = dict(
         configuration=_configuration(),
         script_sha256=_digest(Path(__file__)),
+        partition_script_sha256=_digest(Path(_generate.__code__.co_filename)),
+        recovered_sha256=_digest(args.recovered) if args.recovered else None,
         fan_binary_sha256=_digest(Path(FAN)),
         gmsh_options=OPTIONS,
         runs=[],
@@ -283,11 +301,13 @@ def main():
         for (setting, repeat), label in zip(jobs, labels, strict=True):
             with job.part(label) as part:
                 part.update(0, "Generate, verify and solve", divisions=setting[2], force=True)
+                started = perf_counter()
                 try:
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
-                        row = pool.apply_async(evaluate, (*setting, args.recovered)).get(180)
+                        recovered = args.recovered if setting[0] == "t20.iges" else None
+                        row = pool.apply_async(evaluate, (*setting, recovered)).get(180)
                 except Exception as exc:
-                    row = dict(status="failed", reason=repr(exc))
+                    row = dict(status="failed", reason=repr(exc), elapsed_seconds=perf_counter() - started)
                 case, route, divisions, level = setting
                 result["runs"].append(
                     dict(

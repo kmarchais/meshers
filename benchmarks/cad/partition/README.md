@@ -587,3 +587,42 @@ The independent tube passed the same geometry and solver checks with
 1.441% energy error for the four-division fan and 0.487% for Gmsh at
 twelve divisions. These runs used the local Ryzen configuration.
 Other configurations remain pending. [Tube runs](2026-12-01-grid-holdout.json)
+
+### Disconnected pieces in five-division fan cells
+
+In both t20 imports, ten grid cells each contained two trimmed solids.
+The minimum OCC solid-to-solid distance was 1.898137 mm. The fan keeps
+one anchor per solid. It accepts a pair in the same cell only when OCC
+reports positive clearance without containment and the axis-aligned
+boxes enclosing the two fans have a separating gap. Both gaps must
+exceed 0.000001 mm. Each box includes the anchor and every shell vertex,
+so it encloses every tetrahedron in that fan.
+
+An independent slotted block has a 2 mm gap in fifteen cells. The test
+recovered all fifteen pairs and the analytic volume of 940 mm³. A shell
+vertex 0.000006 mm outside its grid cell still rejected. On the tube,
+two pieces in cell (3, 2, 3) touched at five divisions. Both repeats
+rejected with zero CAD and fan-box clearance.
+
+The table reports the first of two runs at each prescribed resolution
+for the cubic elasticity problem above. All completed meshes passed
+the face-incidence, shared midside node, geometry and VTKHDF skin
+connectivity and label checks. Both t20 imports retained 21 labels.
+Distances are the maximum of the two sampled directions.
+
+| Input | Tet10 route | Divisions | Free DOFs | Energy error | Distance (mm) | Total (s) |
+|---|---|---:|---:|---:|---:|---:|
+| t20 STEP | Fan | 5 | 9,393 | 1.295% | 0.04223 | 5.15 |
+| t20 STEP | Gmsh | 12 | 10,365 | 0.600% | 0.14138 | 3.70 |
+| Recovered IGES | Fan | 5 | 9,408 | 1.284% | 0.04231 | 5.42 |
+| Recovered IGES | Gmsh | 12 | 10,260 | 0.586% | 0.14099 | 3.93 |
+| Tube STEP | Fan | 5 | — | Rejected | — | — |
+| Tube STEP | Fan | 4 | 5,016 | 1.441% | 0.00804 | 0.65 |
+| Tube STEP | Gmsh | 12 | 4,632 | 0.487% | 0.04050 | 0.52 |
+
+To replay, use the queued cubic driver above with `--cell-pieces --recovered
+recovered.iges` and a fresh output filename. The recovered input came from
+the automatic trim selection experiment. The local Ryzen runs include
+generation, assembly and solve times, worker peak memory, per-pair
+clearances and failed-attempt elapsed times. Other configurations remain
+unmeasured. [Raw runs](2026-12-01-cell-pieces.json)

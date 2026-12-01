@@ -1,0 +1,47 @@
+# Copyright (c) 2026 Kevin Marchais
+
+"""Check a known slot across a fan cell and an out-of-cell shell vertex."""
+
+import numpy as np
+import pytest
+
+pytest.importorskip("OCP")
+pytest.importorskip("scipy")
+pytest.importorskip("vtkmodules")
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.gp import gp_Pnt
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+
+from tools.cad_corpus import _audit, _inspect
+from tools.cad_partition import FAN, _cell, _generate
+
+
+@pytest.mark.skipif(not FAN.is_file(), reason="Build the experimental CAD fan executable")
+def test_slot_separates_fans_in_one_cell(tmp_path):
+    block = BRepPrimAPI_MakeBox(20, 10, 5).Shape()
+    slot = BRepPrimAPI_MakeBox(gp_Pnt(9, 4, -1), 2, 7, 7).Shape()
+    writer = STEPControl_Writer()
+    assert writer.Transfer(BRepAlgoAPI_Cut(block, slot).Shape(), STEPControl_AsIs) == IFSelect_RetDone
+    path = tmp_path / "slot.step"
+    assert writer.Write(str(path)) == IFSelect_RetDone
+    cad = _inspect(path)
+    row = {}
+    arrays = _generate(path, cad, 5, 0.04, row)
+    # Three rows along the slot and five layers through the thickness.
+    pairs = row["cooccupied_cell_pairs"]
+    assert len(pairs) == 15
+    for pair in pairs:
+        assert pair["cad_gap_mm"] == pytest.approx(2)
+        assert pair["fan_box_gap_mm"] == pytest.approx(2)
+    audit = _audit(path, cad, arrays)
+    assert audit["status"] == "ok"
+    assert audit["component_signed_volumes_mm3"] == pytest.approx([940])
+
+
+def test_crossing_still_rejects():
+    grid = np.array([[0, 0, 0], [1, 1, 1]])
+    vertices = np.array([[[0, 0, 0], [1, 1, 1.000006], [0, 1, 0]]])
+    with pytest.raises(ValueError, match="crosses its z cell bound"):
+        _cell(grid, np.full(3, 0.5), vertices)
