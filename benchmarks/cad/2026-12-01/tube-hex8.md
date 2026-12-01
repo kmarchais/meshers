@@ -134,3 +134,13 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python demos/solver/cad_an
 ```
 
 [Eight trials and machine configuration](tube-hex8-seams.json)
+
+### Trim coordinates at the Tet failure separation
+
+At the original 3 mm bore radius, Hex8 preserved the sign and magnitude of both +1.21 × 10⁻⁹ rad and its wrapped negative in STEP and solid IGES. The largest error in bottom seam separation relative to the imported trims was 9.7 × 10⁻¹³ rad. The probe reads all four OCC trim vertices on the source solid and again after exchange. It matches each imported vertex to a distinct returned node by Euclidean distance. The angular measurement projects the two bottom endpoints into the original fixture frame. The earlier pressure test checks connectivity through all seven layers.
+
+Scaling the tube and target size to one tenth while retaining its world origin exposed a limit in IGES. The bottom separation measured 1.210 × 10⁻⁹ rad on the source, 0.822 × 10⁻⁹ after exchange and 2.301 × 10⁻⁹ on the mesh. Across the four endpoints, the largest source-to-import displacement was 0.795 × 10⁻⁹ mm and the largest import-to-mesh displacement was 1.366 × 10⁻⁹ mm. Both exceed the nominal bore arc displacement of 0.363 × 10⁻⁹ mm. Scaled STEP returned 1.197 × 10⁻⁹ rad. Solver acceptance alone misses this coordinate discrepancy.
+
+All 12 native cases passed the exact budget, rejected one fewer cell, had positive whole-cell Jacobian bounds and met the archived pressure limits. They include a 0.1 mm wall and offsets on either side of π/53 by 1.21 × 10⁻⁹ rad. At those half-sector offsets the independent Gmsh transfinite route passed all four trials with 1,568 cells versus 1,484 native at the same target size. For the four near-zero trials its CAD partition produced four of eight expected blocks and stopped before meshing. The Gmsh fixture assumes the original radii and height. Only the native route ran the thin and scaled controls. Other hosts remain unverified.
+
+Replay a case with `PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python demos/solver/cad_annular_trim_probe.py scaled iges meshers`. The archive records angular separations in radians and maximum endpoint distances in mm. [All 20 trials](tube-hex8-trims.json)
