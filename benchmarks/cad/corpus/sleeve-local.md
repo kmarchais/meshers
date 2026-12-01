@@ -56,3 +56,28 @@ qrun -l "Uniform controls at frozen background sizes" --progress report --interr
   python demos/solver/cad_sleeve_local.py "$corpus/2026-12-01-sleeve-background.json" \
   "$corpus/2026-12-01-sleeve-local.json"
 ```
+
+## Sparse factorization at the frozen sizes
+
+On upright STEP the reduced native stiffness matrix has 538,272 stored entries, against 528,219 for Gmsh. SuperLU with COLAMD produces 10.24 million stored entries across L and U for native and 6.51 million for Gmsh, fill ratios of 19.0 and 12.3. Median factorization takes 1.015 and 0.402 s, respectively, versus 0.007 and 0.005 s for one triangular solve. The native penalty comes from eliminating this mesh graph in the chosen order. Changing only the equation order reverses the timing on both rotated sleeves. These trials do not distinguish how much of the original fill difference comes from connectivity versus input numbering.
+
+Each case regenerates its mesh from the pinned CAD file and frozen settings. The earlier archive contains measurements rather than mesh arrays. The replay checks cell, node and DOF counts, seven-patch readback, bore face count, clamp and pressure labels, acceptance and compliance against that archive. Each ordering receives the same assembled matrix and load. The snapshot records their joint digest. Only the free equations move, after applying pressure and constraints. Every recovered displacement agrees with the original direct solve within absolute and relative tolerances of 1e-10. The largest relative sleeve residual was 4.84e-14.
+
+Three repetitions cycle the ordering sequence within each case on one Ryzen 7 7730U with the original single-thread settings. Times below include CSR-to-CSC conversion, any explicit permutation, SuperLU factorization and one solve with inverse permutation. Factor times include SuperLU's internal ordering. RCM uses SciPy's symmetric reverse Cuthill–McKee permutation followed by SuperLU NATURAL. Upright STEP selected the smallest median total separately for each route. MMD_AT_PLUS_A gave the smallest factors on both upright meshes but took 0.312 s for native and 0.675 s for Gmsh. Fill alone does not predict elapsed time.
+
+| Fixture | Native COLAMD / RCM (s) | Gmsh COLAMD / RCM (s) |
+| --- | ---: | ---: |
+| Upright STEP | 1.025 / 0.250 | 0.410 / 0.396 |
+| Rotated STEP | 1.208 / 0.228 | 0.519 / 0.408 |
+| Rotated IGES | 1.331 / 0.278 | 0.382 / 0.378 (sewn) |
+| Independent straight tube STEP | 0.618 / 0.171 | 0.413 / 0.212 |
+
+Raw rotated IGES failed at generation in the original study. The independent 1 mm tube uses the annular route, sliding caps and the Lamé reference. Both direct solutions pass the existing pressure-work and residual checks, with bore-volume errors of 0.0434% for native and 0.0571% for Gmsh. RCM remains a benchmark option. Other CPU configurations remain pending. [Individual timings and factor counts](2026-12-01-sleeve-ordering.json)
+
+In the same solver environment, run the sleeve command first to freeze the ordering, then the tube command.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 RAYON_NUM_THREADS=1
+qrun -l "Sleeve ordering" --progress report --interrupt restart --check-start -- python demos/solver/cad_sleeve_ordering.py
+qrun -l "Tube ordering" --progress report --interrupt restart --check-start -- python demos/solver/cad_sleeve_ordering.py --tube
+```
