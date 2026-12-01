@@ -489,3 +489,46 @@ energy ceiling, the coarse fan had the shortest passing total among the
 tested settings. Direct Tet4 needed 24 divisions to pass. Other machines
 remain pending because this host has no configured outbound route.
 [Raw runs and configuration](2026-12-01-iges-cubic.json)
+
+### Recovering the face-set trims
+
+The four free edges are two pairs at y = 188.5 mm, around the 11 mm
+radius opening. In one-based OCCT face/edge order the pairs are 1/7
+with 19/4 and 1/8 with 20/4. The independent STEP file shares a quadratic
+B-spline semicircle at each junction, with cubic pcurves on face 1 and
+linear pcurves on faces 19 and 20. All four uses span −34.5575191895 to 0.
+
+The default IGES read builds degree-14 space curves on face 1. Across 257
+uniform parameter samples per edge, their maximum radial error is
+0.000368 mm. Lifting the corresponding IGES pcurve onto the surface
+differs from that space curve by up to 0.00000456 mm. Faces 19 and 20
+keep degree-2 curves with radial error below 0.0000000005 mm.
+Sewing only these three faces at 0.00015 mm still leaves all four edges
+free after the final 0.00001 mm sew. At 0.0002 mm the shell closes.
+Gmsh passes on that solid, but the three-division fan loses source face
+14 during partition. [Tolerance-only runs](2026-12-01-targeted-sew.json)
+
+A second read with OCCT IGES surface-curve mode 3 supplies face 1 from
+the file's model-space representation. Keeping the default read for the
+other 20 faces closes the shell at 0.00001 mm. After solid-form IGES
+export and reimport the BRep is valid, with signed volume 18,384.493150
+mm³. Each recovered face matches one original IGES face and one STEP
+label under the existing area and centroid limits. The recovered solid
+supplies the mesh geometry. STEP supplies the independent reference.
+
+| Tet10 route | Divisions | Energy error | Sampled two-sided distance (mm) | Mesh volume error |
+|---|---:|---:|---:|---:|
+| Fan | 3 | 2.480% | 0.04069 | 0.1323% |
+| Gmsh | 12 | 0.586% | 0.14099 | 0.5139% |
+
+Both repeats passed the existing cubic elasticity and VTKHDF skin
+connectivity and label checks. The four-division fan crossed a partition
+bound by 0.00000602 mm. At five divisions two solids occupied the same
+grid cell. The [raw runs](2026-12-01-trim-recovery.json) retain both
+rejections. Only the local Ryzen configuration was measured.
+
+Generate the recovered input with
+`python tools/cad_t20_sew.py recovered.iges`. Run the cubic driver
+above with `--recovered recovered.iges` and a fresh output filename.
+Add `--tolerance-only` to the recovery command to replay the first trial.
+Cubic worker timings exclude the separate recovery command.

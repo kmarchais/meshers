@@ -1,0 +1,804 @@
+{
+  "configuration": {
+    "utc": "2026-12-01T02:09:28+00:00",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "python": "3.12.16",
+    "versions": {
+      "gmsh": "4.15.2",
+      "cadquery-ocp-novtk": "7.9.3.1.1",
+      "numpy": "2.5.3",
+      "scipy": "1.18.1",
+      "vtk": "9.7.2",
+      "meshers": "0.3.0"
+    },
+    "git_head": "889a4c5ff49c3e8f51b4f2d7a8dc06fb95e3552d",
+    "script_sha256": {
+      "tools/cad_benchmark.py": "8cd7c7c1b92edf2bed39256901163c840aea3e97b143f614219ed47df589f6a0",
+      "benchmarks/cad/metrics.py": "e39beaaab0227ada070092a414d684e30dd477a4189b97cc03606f3f67c40941",
+      "benchmarks/cad/fixtures/SHA256SUMS": "4ca9daaaccd71ed5ea31b69ddfde6d27bb28d0148d735f5e37197d46a510ba2d",
+      "demos/solver/cad_tube.py": "e58b5ca4fd316d9098ae9b8c60a13b84ac714787f1b8406a45fff0751dfb30ca"
+    },
+    "installed_meshers_sha256": {
+      "__init__.py": "281805bf934aad3b0049c143e396494b4e1c6a99922dba5f5ee004ca7ae82dd1",
+      "_cad_hex_grid.py": "78a14cbedaa460b3d138a417bde31a2976321d2398aba3a603dcdb40eaa1cc58",
+      "_cad_import.py": "7d511e7511ad807db5ebb0416c980a5195b9a5f143e8c49b98228cb7ad334853",
+      "_cad_polyhedral.py": "b3a3b76e14e508e1841cd5d37c226d54acf35f91be30c932592e483a589e45eb",
+      "_cad_profile.py": "a09cf152effbb44c9a21e0cf02a7dde508f87b374aa6fec823994c246c375ca6",
+      "_cad_revolution.py": "3523462bd114a360f239f3d41338d7b01280cc4aaad34c9b344ff6dbf7f4c335",
+      "_options.py": "c59ce68ff2bdeaa57e79b2fb7cba26ed4b90ed13625d0718dd9631f25af57b72",
+      "_vtkhdf.py": "8704af3dd1589e0b13a49d5096b5337994d563d37d764407a2ca27992ffbb29b",
+      "cad.py": "d22a4f657b9fac4b6d56ecab08b3253667b43b49046a11b248481341638e6de5",
+      "compiler.py": "36e6853c7909fdad1cc1ddc7daeb949b78dad06cff3c52d1310b3316e06df735",
+      "expression.py": "70bcafdb9a0b34b7fc4b203a7bfb75b01a6042e9c1ce093adf038c9f834d9735",
+      "intersection.py": "c4730aaeb52071e77b0329fa110e65cb91f5e5466ae51577a593cb8dc5e3fd34",
+      "mesh.py": "cb5350affebe55db38894a47d8bed2febfedee8fd43336188d68bd3f2e8393e1",
+      "surface.py": "5991f269c3638ddbd0c33fe6504a361c7edb30d34ce1f6b26f261e53c0bdf762",
+      "volume.py": "63415205b4b6fcc5c95a24303b2e95931e73e44b9da60b2e31a9836fcafe4f4b",
+      "_meshers.abi3.so": "b4a468794f3a60f068c9168725e62421fce1658c1620f25799c296b1e505f499"
+    },
+    "thread_environment": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1",
+      "VTK_SMP_MAX_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "gmsh_options": {
+      "General.Terminal": 0,
+      "General.NumThreads": 1,
+      "Mesh.RandomSeed": 1,
+      "Mesh.Algorithm": 6,
+      "Mesh.ElementOrder": 1,
+      "Mesh.Optimize": 1,
+      "Mesh.OptimizeNetgen": 0,
+      "Mesh.MeshSizeFromCurvature": 0,
+      "Mesh.MeshSizeFromPoints": 1,
+      "Mesh.MeshSizeExtendFromBoundary": 1,
+      "Geometry.OCCSewFaces": 0
+    },
+    "gmsh_algorithm_3d": {
+      "gmsh-delaunay": 1,
+      "gmsh-hxt": 10,
+      "gmsh-sweep": 1
+    },
+    "gmsh_sweep": {
+      "cap_z_mm": 0.0,
+      "translation_mm": [
+        0.0,
+        0.0,
+        4.0
+      ],
+      "layers": "ceil(translation_length_mm / size_mm)",
+      "recombine": false,
+      "cad_absolute_tolerance": 1e-06
+    }
+  },
+  "script_sha256": "311c7f39cd212b328d2b20ba067ef555803ce641a18f46cba747200b150081f6",
+  "fan_binary_sha256": "96b2ad56bf760ebe8d15f8950905296b2704ebbfc5b67bde48d6efc0e7eee1dc",
+  "gmsh_options": {
+    "General.Terminal": 0,
+    "General.NumThreads": 1,
+    "Mesh.RandomSeed": 1,
+    "Mesh.Algorithm": 6,
+    "Mesh.ElementOrder": 1,
+    "Mesh.Optimize": 1,
+    "Mesh.OptimizeNetgen": 0,
+    "Mesh.MeshSizeFromCurvature": 0,
+    "Mesh.MeshSizeFromPoints": 1,
+    "Mesh.MeshSizeExtendFromBoundary": 1,
+    "Geometry.OCCSewFaces": 0
+  },
+  "runs": [
+    {
+      "case": "t20.iges",
+      "route": "fan10",
+      "divisions": 3,
+      "red_level": 0,
+      "repeat": 1,
+      "status": "failed",
+      "reason": "ValueError('OCC lost source face 14')"
+    },
+    {
+      "case": "t20.iges",
+      "route": "fan10",
+      "divisions": 3,
+      "red_level": 0,
+      "repeat": 2,
+      "status": "failed",
+      "reason": "ValueError('OCC lost source face 14')"
+    },
+    {
+      "case": "t20.iges",
+      "route": "fan10",
+      "divisions": 4,
+      "red_level": 0,
+      "repeat": 1,
+      "status": "failed",
+      "reason": "ValueError('Piece 1/1: Empty or unresolved visibility kernel, best altitude -9.66945268 mm')"
+    },
+    {
+      "case": "t20.iges",
+      "route": "fan10",
+      "divisions": 4,
+      "red_level": 0,
+      "repeat": 2,
+      "status": "failed",
+      "reason": "ValueError('Piece 1/1: Empty or unresolved visibility kernel, best altitude -9.66945268 mm')"
+    },
+    {
+      "case": "t20.iges",
+      "route": "fan10",
+      "divisions": 5,
+      "red_level": 0,
+      "repeat": 1,
+      "status": "failed",
+      "reason": "ValueError('OCC face has no triangulation')"
+    },
+    {
+      "case": "t20.iges",
+      "route": "fan10",
+      "divisions": 5,
+      "red_level": 0,
+      "repeat": 2,
+      "status": "failed",
+      "reason": "ValueError('OCC face has no triangulation')"
+    },
+    {
+      "case": "t20.iges",
+      "route": "gmsh10",
+      "divisions": 12,
+      "red_level": 0,
+      "repeat": 1,
+      "relative_energy_error": 0.005898799819614991,
+      "exact_energy_norm": 8.452652563151572,
+      "quadrature_norm": 8.452652563151574,
+      "correspondence": {
+        "iges_to_step": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21
+        ],
+        "max_centroid_delta_mm": 3.3670395842850873e-09,
+        "max_area_delta_mm2": 3.923228746316454e-07
+      },
+      "repair": {
+        "recovered_to_original": {
+          "iges_to_step": [
+            15,
+            16,
+            1,
+            19,
+            20,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            17,
+            18,
+            21
+          ],
+          "max_centroid_delta_mm": 4.4584048809167244e-05,
+          "max_area_delta_mm2": 0.0008364529385005426
+        },
+        "reimport": {
+          "input_parts": {
+            "SOLID": 1
+          },
+          "sewn_for_reference": false,
+          "sewing_error": null,
+          "parts": {
+            "SOLID": 1
+          },
+          "vertices": 28,
+          "edges": 48,
+          "degenerate_edges": 0,
+          "wires": 22,
+          "faces": 21,
+          "shells": 1,
+          "closed_shells": 1,
+          "solids": 1,
+          "valid_brep": true,
+          "surface_types": {
+            "BSplineSurface": 21
+          },
+          "occ_signed_volumes_mm3": [
+            18384.50063743921
+          ],
+          "bounding_box_mm": [
+            [
+              -18.475208714000004,
+              155.86778973699998,
+              -16.00012322990147
+            ],
+            [
+              18.475208714000008,
+              188.5000001002084,
+              16.000111193494273
+            ]
+          ],
+          "max_extent_mm": 36.95041742800001,
+          "boundary_euler_characteristic": 0,
+          "eligible": true
+        }
+      },
+      "generation_seconds": 0.18916863801132422,
+      "status": "accepted",
+      "geometry": {
+        "status": "ok",
+        "nodes": 1198,
+        "tetrahedra": 4066,
+        "boundary_triangles": 2026,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 132,
+            "mesh_samples": 456,
+            "cad_samples": 96,
+            "mesh_to_cad_max_mm": 0.09415075240929752,
+            "cad_to_mesh_max_mm": 0.06071821455357978
+          },
+          "2": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 56,
+            "mesh_to_cad_max_mm": 0.06088483200869018,
+            "cad_to_mesh_max_mm": 0.028510054288227022
+          },
+          "3": {
+            "triangles": 167,
+            "mesh_samples": 535,
+            "cad_samples": 111,
+            "mesh_to_cad_max_mm": 6.338609650801496e-05,
+            "cad_to_mesh_max_mm": 0.03789203358888926
+          },
+          "4": {
+            "triangles": 111,
+            "mesh_samples": 371,
+            "cad_samples": 126,
+            "mesh_to_cad_max_mm": 0.10822057845467813,
+            "cad_to_mesh_max_mm": 0.05774382855944006
+          },
+          "5": {
+            "triangles": 176,
+            "mesh_samples": 563,
+            "cad_samples": 124,
+            "mesh_to_cad_max_mm": 7.390816671382083e-05,
+            "cad_to_mesh_max_mm": 0.02893590668194119
+          },
+          "6": {
+            "triangles": 165,
+            "mesh_samples": 529,
+            "cad_samples": 112,
+            "mesh_to_cad_max_mm": 8.507375425827777e-05,
+            "cad_to_mesh_max_mm": 0.03686520593839039
+          },
+          "7": {
+            "triangles": 167,
+            "mesh_samples": 535,
+            "cad_samples": 112,
+            "mesh_to_cad_max_mm": 8.50735073391027e-05,
+            "cad_to_mesh_max_mm": 0.036865205946138145
+          },
+          "8": {
+            "triangles": 172,
+            "mesh_samples": 551,
+            "cad_samples": 122,
+            "mesh_to_cad_max_mm": 7.390816671382083e-05,
+            "cad_to_mesh_max_mm": 0.028935906681969575
+          },
+          "9": {
+            "triangles": 167,
+            "mesh_samples": 535,
+            "cad_samples": 113,
+            "mesh_to_cad_max_mm": 8.507375440545575e-05,
+            "cad_to_mesh_max_mm": 0.036865205938390516
+          },
+          "10": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.06088483168990833,
+            "cad_to_mesh_max_mm": 0.028519474066359286
+          },
+          "11": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.060884832946513374,
+            "cad_to_mesh_max_mm": 0.028520023788726142
+          },
+          "12": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.0608848334119019,
+            "cad_to_mesh_max_mm": 0.028520371101068937
+          },
+          "13": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.06088483152780778,
+            "cad_to_mesh_max_mm": 0.028519474020370104
+          },
+          "14": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.06088483420891169,
+            "cad_to_mesh_max_mm": 0.028520024758110926
+          },
+          "15": {
+            "triangles": 23,
+            "mesh_samples": 95,
+            "cad_samples": 119,
+            "mesh_to_cad_max_mm": 0.11876905059910252,
+            "cad_to_mesh_max_mm": 0.10822054731107222
+          },
+          "16": {
+            "triangles": 23,
+            "mesh_samples": 95,
+            "cad_samples": 120,
+            "mesh_to_cad_max_mm": 0.11876905059916658,
+            "cad_to_mesh_max_mm": 0.10822054731109709
+          },
+          "17": {
+            "triangles": 242,
+            "mesh_samples": 767,
+            "cad_samples": 119,
+            "mesh_to_cad_max_mm": 0.13975217742547646,
+            "cad_to_mesh_max_mm": 0.11864637880314738
+          },
+          "18": {
+            "triangles": 242,
+            "mesh_samples": 767,
+            "cad_samples": 118,
+            "mesh_to_cad_max_mm": 0.14099066350686917,
+            "cad_to_mesh_max_mm": 0.11864639314063817
+          },
+          "19": {
+            "triangles": 28,
+            "mesh_samples": 111,
+            "cad_samples": 118,
+            "mesh_to_cad_max_mm": 0.11876905059650245,
+            "cad_to_mesh_max_mm": 0.09277376608166739
+          },
+          "20": {
+            "triangles": 28,
+            "mesh_samples": 111,
+            "cad_samples": 119,
+            "mesh_to_cad_max_mm": 0.11876905059656902,
+            "cad_to_mesh_max_mm": 0.09277376608146022
+          },
+          "21": {
+            "triangles": 111,
+            "mesh_samples": 371,
+            "cad_samples": 122,
+            "mesh_to_cad_max_mm": 0.10822057845462386,
+            "cad_to_mesh_max_mm": 0.059014617109378095
+          }
+        },
+        "mmg_quality": {
+          "min": 0.13318581847753955,
+          "p05": 0.3879137874770193,
+          "median": 0.7205760729520709,
+          "p95": 0.9176410849298534,
+          "max": 0.9980156595475058
+        },
+        "relative_volume_error": 0.005167939282508804,
+        "sampled_two_sided_max_mm": 0.14099066350686917,
+        "component_signed_volumes_mm3": [
+          18479.51452722512
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "sha256": "883ecdb6a9cdbe6d2f383cce27ae65725e8fe72e6ce33a06a3f6a27216a72c9b",
+      "centroid_mm": [
+        7.330491594542023e-06,
+        172.8628557516873,
+        -2.3659717726260683e-06
+      ],
+      "nodes": 7475,
+      "tetrahedra": 4066,
+      "free_dofs": 10269,
+      "cg_iterations": 83,
+      "relative_residual": 8.93503720174723e-11,
+      "verified_faces_per_tag": {
+        "1": 132,
+        "2": 12,
+        "3": 167,
+        "4": 111,
+        "5": 176,
+        "6": 165,
+        "7": 167,
+        "8": 172,
+        "9": 167,
+        "10": 12,
+        "11": 12,
+        "12": 12,
+        "13": 12,
+        "14": 12,
+        "15": 23,
+        "16": 23,
+        "17": 242,
+        "18": 242,
+        "19": 28,
+        "20": 28,
+        "21": 111
+      },
+      "inspection_and_generation_seconds": 0.6088981729990337,
+      "audit_readback_setup_seconds": 2.9694745570013765,
+      "assembly_seconds": 0.22162976799882017,
+      "solve_seconds": 0.047724113988806494,
+      "total_seconds": 3.88375566600007,
+      "worker_peak_bytes": 541687808
+    },
+    {
+      "case": "t20.iges",
+      "route": "gmsh10",
+      "divisions": 12,
+      "red_level": 0,
+      "repeat": 2,
+      "relative_energy_error": 0.005898799819614991,
+      "exact_energy_norm": 8.452652563151572,
+      "quadrature_norm": 8.452652563151574,
+      "correspondence": {
+        "iges_to_step": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21
+        ],
+        "max_centroid_delta_mm": 3.3670395842850873e-09,
+        "max_area_delta_mm2": 3.923228746316454e-07
+      },
+      "repair": {
+        "recovered_to_original": {
+          "iges_to_step": [
+            15,
+            16,
+            1,
+            19,
+            20,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            17,
+            18,
+            21
+          ],
+          "max_centroid_delta_mm": 4.4584048809167244e-05,
+          "max_area_delta_mm2": 0.0008364529385005426
+        },
+        "reimport": {
+          "input_parts": {
+            "SOLID": 1
+          },
+          "sewn_for_reference": false,
+          "sewing_error": null,
+          "parts": {
+            "SOLID": 1
+          },
+          "vertices": 28,
+          "edges": 48,
+          "degenerate_edges": 0,
+          "wires": 22,
+          "faces": 21,
+          "shells": 1,
+          "closed_shells": 1,
+          "solids": 1,
+          "valid_brep": true,
+          "surface_types": {
+            "BSplineSurface": 21
+          },
+          "occ_signed_volumes_mm3": [
+            18384.50063743921
+          ],
+          "bounding_box_mm": [
+            [
+              -18.475208714000004,
+              155.86778973699998,
+              -16.00012322990147
+            ],
+            [
+              18.475208714000008,
+              188.5000001002084,
+              16.000111193494273
+            ]
+          ],
+          "max_extent_mm": 36.95041742800001,
+          "boundary_euler_characteristic": 0,
+          "eligible": true
+        }
+      },
+      "generation_seconds": 0.1926033290073974,
+      "status": "accepted",
+      "geometry": {
+        "status": "ok",
+        "nodes": 1198,
+        "tetrahedra": 4066,
+        "boundary_triangles": 2026,
+        "orphan_nodes": 0,
+        "coincident_nodes": 0,
+        "nonpositive_tetrahedra": 0,
+        "all_face_tags_present": true,
+        "faces": {
+          "1": {
+            "triangles": 132,
+            "mesh_samples": 456,
+            "cad_samples": 96,
+            "mesh_to_cad_max_mm": 0.09415075240929752,
+            "cad_to_mesh_max_mm": 0.06071821455357978
+          },
+          "2": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 56,
+            "mesh_to_cad_max_mm": 0.06088483200869018,
+            "cad_to_mesh_max_mm": 0.028510054288227022
+          },
+          "3": {
+            "triangles": 167,
+            "mesh_samples": 535,
+            "cad_samples": 111,
+            "mesh_to_cad_max_mm": 6.338609650801496e-05,
+            "cad_to_mesh_max_mm": 0.03789203358888926
+          },
+          "4": {
+            "triangles": 111,
+            "mesh_samples": 371,
+            "cad_samples": 126,
+            "mesh_to_cad_max_mm": 0.10822057845467813,
+            "cad_to_mesh_max_mm": 0.05774382855944006
+          },
+          "5": {
+            "triangles": 176,
+            "mesh_samples": 563,
+            "cad_samples": 124,
+            "mesh_to_cad_max_mm": 7.390816671382083e-05,
+            "cad_to_mesh_max_mm": 0.02893590668194119
+          },
+          "6": {
+            "triangles": 165,
+            "mesh_samples": 529,
+            "cad_samples": 112,
+            "mesh_to_cad_max_mm": 8.507375425827777e-05,
+            "cad_to_mesh_max_mm": 0.03686520593839039
+          },
+          "7": {
+            "triangles": 167,
+            "mesh_samples": 535,
+            "cad_samples": 112,
+            "mesh_to_cad_max_mm": 8.50735073391027e-05,
+            "cad_to_mesh_max_mm": 0.036865205946138145
+          },
+          "8": {
+            "triangles": 172,
+            "mesh_samples": 551,
+            "cad_samples": 122,
+            "mesh_to_cad_max_mm": 7.390816671382083e-05,
+            "cad_to_mesh_max_mm": 0.028935906681969575
+          },
+          "9": {
+            "triangles": 167,
+            "mesh_samples": 535,
+            "cad_samples": 113,
+            "mesh_to_cad_max_mm": 8.507375440545575e-05,
+            "cad_to_mesh_max_mm": 0.036865205938390516
+          },
+          "10": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.06088483168990833,
+            "cad_to_mesh_max_mm": 0.028519474066359286
+          },
+          "11": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.060884832946513374,
+            "cad_to_mesh_max_mm": 0.028520023788726142
+          },
+          "12": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.0608848334119019,
+            "cad_to_mesh_max_mm": 0.028520371101068937
+          },
+          "13": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.06088483152780778,
+            "cad_to_mesh_max_mm": 0.028519474020370104
+          },
+          "14": {
+            "triangles": 12,
+            "mesh_samples": 51,
+            "cad_samples": 57,
+            "mesh_to_cad_max_mm": 0.06088483420891169,
+            "cad_to_mesh_max_mm": 0.028520024758110926
+          },
+          "15": {
+            "triangles": 23,
+            "mesh_samples": 95,
+            "cad_samples": 119,
+            "mesh_to_cad_max_mm": 0.11876905059910252,
+            "cad_to_mesh_max_mm": 0.10822054731107222
+          },
+          "16": {
+            "triangles": 23,
+            "mesh_samples": 95,
+            "cad_samples": 120,
+            "mesh_to_cad_max_mm": 0.11876905059916658,
+            "cad_to_mesh_max_mm": 0.10822054731109709
+          },
+          "17": {
+            "triangles": 242,
+            "mesh_samples": 767,
+            "cad_samples": 119,
+            "mesh_to_cad_max_mm": 0.13975217742547646,
+            "cad_to_mesh_max_mm": 0.11864637880314738
+          },
+          "18": {
+            "triangles": 242,
+            "mesh_samples": 767,
+            "cad_samples": 118,
+            "mesh_to_cad_max_mm": 0.14099066350686917,
+            "cad_to_mesh_max_mm": 0.11864639314063817
+          },
+          "19": {
+            "triangles": 28,
+            "mesh_samples": 111,
+            "cad_samples": 118,
+            "mesh_to_cad_max_mm": 0.11876905059650245,
+            "cad_to_mesh_max_mm": 0.09277376608166739
+          },
+          "20": {
+            "triangles": 28,
+            "mesh_samples": 111,
+            "cad_samples": 119,
+            "mesh_to_cad_max_mm": 0.11876905059656902,
+            "cad_to_mesh_max_mm": 0.09277376608146022
+          },
+          "21": {
+            "triangles": 111,
+            "mesh_samples": 371,
+            "cad_samples": 122,
+            "mesh_to_cad_max_mm": 0.10822057845462386,
+            "cad_to_mesh_max_mm": 0.059014617109378095
+          }
+        },
+        "mmg_quality": {
+          "min": 0.13318581847753955,
+          "p05": 0.3879137874770193,
+          "median": 0.7205760729520709,
+          "p95": 0.9176410849298534,
+          "max": 0.9980156595475058
+        },
+        "relative_volume_error": 0.005167939282508804,
+        "sampled_two_sided_max_mm": 0.14099066350686917,
+        "component_signed_volumes_mm3": [
+          18479.51452722512
+        ],
+        "surface_matches_tetrahedral_boundary": true,
+        "boundary_winding_mismatches": 0,
+        "nonmanifold_tet_faces": 0,
+        "inconsistent_interior_orientations": 0,
+        "boundary_edges_with_incidence_other_than_two": 0,
+        "boundary_euler_characteristic": 0
+      },
+      "sha256": "883ecdb6a9cdbe6d2f383cce27ae65725e8fe72e6ce33a06a3f6a27216a72c9b",
+      "centroid_mm": [
+        7.330491594542023e-06,
+        172.8628557516873,
+        -2.3659717726260683e-06
+      ],
+      "nodes": 7475,
+      "tetrahedra": 4066,
+      "free_dofs": 10269,
+      "cg_iterations": 83,
+      "relative_residual": 8.93503720174723e-11,
+      "verified_faces_per_tag": {
+        "1": 132,
+        "2": 12,
+        "3": 167,
+        "4": 111,
+        "5": 176,
+        "6": 165,
+        "7": 167,
+        "8": 172,
+        "9": 167,
+        "10": 12,
+        "11": 12,
+        "12": 12,
+        "13": 12,
+        "14": 12,
+        "15": 23,
+        "16": 23,
+        "17": 242,
+        "18": 242,
+        "19": 28,
+        "20": 28,
+        "21": 111
+      },
+      "inspection_and_generation_seconds": 0.6356609310023487,
+      "audit_readback_setup_seconds": 2.9830762969941134,
+      "assembly_seconds": 0.2238227240013657,
+      "solve_seconds": 0.049881964005180635,
+      "total_seconds": 3.9279672720003873,
+      "worker_peak_bytes": 543322112
+    }
+  ]
+}

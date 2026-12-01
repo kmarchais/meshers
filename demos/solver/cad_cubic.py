@@ -125,7 +125,7 @@ def correspondence(path, reference):
     )
 
 
-def evaluate(case, route, divisions, level):
+def evaluate(case, route, divisions, level, recovered=None):
     reference = _wheel_files()[0][CASE] if case == CASE or case in IGES else FIXTURES / case
     path = FIXTURES.parent / "partition" / case if case in IGES else reference
     digest = _digest(path)
@@ -138,6 +138,11 @@ def evaluate(case, route, divisions, level):
     center = reference_energy(reference)[0]
     repair = {}
     mapping = correspondence(path, reference) if case in IGES else {}
+    if recovered:
+        repair = dict(
+            recovered_to_original=correspondence(recovered, path), reimport=_inspect(recovered)
+        )
+        path = recovered
     inspected = perf_counter()
 
     def prepare(model):
@@ -146,7 +151,9 @@ def evaluate(case, route, divisions, level):
 
     size = cad["max_extent_mm"] / divisions
     if route == "fan10":
-        arrays = _generate(path, cad, divisions, cad["max_extent_mm"] / 500, {})
+        arrays = _generate(
+            path, repair.get("reimport", cad), divisions, cad["max_extent_mm"] / 500, {}
+        )
         for _ in range(level):
             arrays = red_refine(arrays)
         xyz, cells, faces, tags = arrays
@@ -158,14 +165,20 @@ def evaluate(case, route, divisions, level):
             path,
             size,
             import_options={"Mesh.SecondOrderLinear": 1},
-            prepare=prepare if case == "t20.iges" else None,
+            prepare=prepare if case == "t20.iges" and not recovered else None,
         )
-        if repair:
+        if "repaired_to_original" in repair:
             tags = np.array([repair["repaired_to_original"][int(t)] for t in tags])
     else:
         xyz, cells, faces, tags = _gmsh_arrays(
-            gmsh, path, size, "gmsh-delaunay", repair=repair if case == "t20.iges" else None
+            gmsh,
+            path,
+            size,
+            "gmsh-delaunay",
+            repair=repair if case == "t20.iges" and not recovered else None,
         )
+    if recovered:
+        tags = np.array(repair["recovered_to_original"]["iges_to_step"])[tags - 1]
     if mapping:
         if set(tags) != set(range(1, 22)):
             raise ValueError("Missing or unexpected IGES face tags")
@@ -236,6 +249,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--iges", action="store_true")
+    parser.add_argument("--recovered", type=Path)
     args = parser.parse_args()
     settings = [
         (case, route, n, level)
@@ -243,6 +257,11 @@ def main():
         for route in ["fan10", "gmsh10", "gmsh4"]
         for n, level in ([(fan, 0), (fan, 1)] if route == "fan10" else [(12, 0), (24, 0)])
     ]
+    if args.recovered:
+        settings = [
+            *[("t20.iges", "fan10", n, 0) for n in (3, 4, 5)],
+            ("t20.iges", "gmsh10", 12, 0),
+        ]
     result = dict(
         configuration=_configuration(),
         script_sha256=_digest(Path(__file__)),
@@ -266,7 +285,7 @@ def main():
                 part.update(0, "Generate, verify and solve", divisions=setting[2], force=True)
                 try:
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
-                        row = pool.apply_async(evaluate, setting).get(180)
+                        row = pool.apply_async(evaluate, (*setting, args.recovered)).get(180)
                 except Exception as exc:
                     row = dict(status="failed", reason=repr(exc))
                 case, route, divisions, level = setting
