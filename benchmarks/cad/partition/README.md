@@ -421,3 +421,26 @@ Other machines remain pending because this host has no configured outbound route
 
 The [raw runs](2026-12-01-cubic.json) include per-face distances,
 element quality, stage times, worker memory and both normalizations.
+
+### Cost of the trimmed-face audit
+
+On the coarse t20 fan, the forward distance loop took 2.477 s of a 2.687 s
+geometry audit. Each sample constructed an OCC distance solver with the same
+trimmed face. Loading the face once per tag lets OCC reuse its preparation
+while evaluating every vertex, edge midpoint and triangle centroid.
+
+| Cubic Tet10 mesh | Median audit, readback and setup before (s) | After (s) |
+| --- | ---: | ---: |
+| t20 fan, 3 divisions | 2.738 | 2.580 |
+| t20 fan, one red refinement | 9.864 | 9.380 |
+| t20 Gmsh, 12 divisions | 3.176 | 3.042 |
+| Tube Gmsh, 12 divisions | 0.288 | 0.258 |
+
+Five pairs per mesh ran in fresh processes on the Ryzen 7 7730U, alternating
+which version ran first. Each worker compared its coordinates, corner cells,
+skin and tags with the saved baseline arrays before timing the geometry audit.
+The setup column includes that comparison and the VTKHDF skin readback.
+Generation, assembly and solve have separate timers. All 40 runs reproduced
+the baseline geometry records, verified face counts and solver values exactly.
+The [measurements and configuration](2026-12-01-audit.json) identify the
+four settings for the cubic driver above. Other machines remain unmeasured.

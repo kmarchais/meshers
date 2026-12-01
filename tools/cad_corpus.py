@@ -206,10 +206,12 @@ def _face_errors(face: TopoDS_Face, points: NDArray, surface: NDArray) -> dict:
         axis=0,
     )
     maximum = 0.0
+    distance = BRepExtrema_DistShapeShape()
+    distance.LoadS2(face)
     for xyz in samples:
         vertex = BRepBuilderAPI_MakeVertex(gp_Pnt(*xyz)).Vertex()
-        distance = BRepExtrema_DistShapeShape(vertex, face)
-        if not distance.IsDone():
+        distance.LoadS1(vertex)
+        if not distance.Perform():
             msg = "OCC trimmed-face distance failed"
             raise ValueError(msg)
         maximum = max(maximum, distance.Value())
