@@ -130,7 +130,7 @@ def correspondence(path, reference):
     )
 
 
-def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False, frame_study=False, size_mm=None, chord_tolerance=None, points_per_circle=None):
+def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False, frame_study=False, size_mm=None, chord_tolerance=None, points_per_circle=None, gmsh_prepare=None, geometry_check=None):
     warnings.filterwarnings("ignore", message="Unrecognized options detected:.*threads", category=OptimizeWarning)
     straight = route.endswith("-straight")
     route = route.removesuffix("-straight")
@@ -205,7 +205,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             size,
             import_options={"Mesh.SecondOrderLinear": 1},
             chord_tolerance=chord_tolerance,
-            prepare=prepare if points_per_circle or route == "gmsh10-sewn" or straight or (case == "t20.iges" and not recovered) else None,
+            prepare=gmsh_prepare or (prepare if points_per_circle or route == "gmsh10-sewn" or straight or (case == "t20.iges" and not recovered) else None),
         )
         if straight:
             xyz = xyz @ FRAME.T + ORIGIN
@@ -239,6 +239,8 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
         cad,
         (xyz[used], used.searchsorted(cells[:, :4]), used.searchsorted(faces[:, :3]), tags),
     )
+    if geometry_check:
+        geometry_check(reference, xyz, faces[:, :3], tags, geometry)
     if frame_study:
         geometry["face_adjacency"] = _face_adjacency(path, faces[:, :3], tags)
         if not geometry["face_adjacency"]["match"]:

@@ -1148,3 +1148,46 @@ Replay with the queued single-thread environment above, using
 [worker measurements](2026-12-01-gmsh-local.json) include the control
 failures, effective settings, CAD hashes, per-face geometry checks,
 assembly and solve times, and peak RSS.
+
+### Matched 0.015 mm notch fidelity
+
+Both affine Tet10 routes passed the same 0.015 mm sampled two-sided limit
+and 10% cubic energy tolerance on all four imports at a 4 mm bulk size.
+The Gmsh rows use a 0.3 mm size callback on the cylinder and its bounding
+curves, plus 0.005 mm transfinite sag on the circular rims. The native
+route uses the same prism settings as above. Costs are medians of three
+fresh workers on the Ryzen 7 7730U. Pipeline time includes geometry checks,
+VTK readback, assembly and solve. Wall time includes worker startup.
+
+| Import | Route | Free DOFs | Energy error | Max distance (mm) | Pipeline (s) | Wall (s) | Peak RSS (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| notch.step | prism10 | 465 | 2.52% | 0.01283 | 0.186 | 1.085 | 448.9 |
+| notch.step | gmsh10 | 11655 | 0.59% | 0.00690 | 1.071 | 1.980 | 510.9 |
+| notch.iges | prism10 | 465 | 2.52% | 0.01283 | 0.196 | 1.097 | 447.8 |
+| notch.iges | gmsh10 | 11673 | 0.60% | 0.00690 | 0.976 | 1.915 | 508.8 |
+| rotated-notch.step | prism10 | 477 | 3.69% | 0.01283 | 0.194 | 1.127 | 449.0 |
+| rotated-notch.step | gmsh10 | 6867 | 1.53% | 0.00690 | 0.720 | 1.613 | 499.7 |
+| rotated-notch.iges | prism10 | 465 | 3.60% | 0.01283 | 0.181 | 1.088 | 448.0 |
+| rotated-notch.iges | gmsh10 | 7059 | 1.59% | 0.00948 | 0.702 | 1.637 | 496.9 |
+
+Rim-only sag of 0.01 mm missed on all imports (0.076–0.091 mm). Adding a
+0.5 mm cylinder size at the same sag reduced the maxima to 0.021–0.023 mm.
+On the original STEP, the worst rim-only triangle spans the entire 4 mm
+height on one side. A sample 26% up the cylinder lies 0.07820 mm from
+the trimmed CAD face. The rim segmentation leaves that triangle free to
+span a wider angle inside the face.
+
+The independent cylinder check samples triangle barycentric grids with 8,
+16 and 32 subdivisions and projects each point into the trimmed angular
+and axial range. In reverse it samples the exact cylinder on nested grids
+with four times as many angular as axial intervals and finds the closest
+point on the tagged triangles. On the original STEP rim-only mesh, reverse
+maxima rose from 0.07754 to 0.07793 to 0.07818 mm. The three forward maxima
+agreed to five decimal places. These are sampled distances. The ordinary
+per-face audit also runs on the planar faces and cap edges.
+
+Replay with the single-thread queue environment above, using
+`demos/solver/cad_notch_fidelity.py` and an output path. The
+[worker records](2026-12-01-notch-fidelity.json) retain the eight misses,
+all three sampling levels, worst triangle coordinates, energy results and
+stage costs. Other hardware configurations remain pending.
