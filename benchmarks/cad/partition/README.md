@@ -532,3 +532,27 @@ Generate the recovered input with
 above with `--recovered recovered.iges` and a fresh output filename.
 Add `--tolerance-only` to the recovery command to replay the first trial.
 Cubic worker timings exclude the separate recovery command.
+
+### Automatic trim selection experiment
+
+Run `python tools/cad_iges_trim.py input.iges recovered.iges` for a single
+closed shell or a face set. After sewing at 0.00001 mm, the tool tries one
+model-space replacement at a time on the faces that own free edges. It
+requires a unique closed, valid solution and matches donor and exported faces
+by centroid (0.0001 mm) and area (0.001 mm²). The JSON output maps each
+exported face label to its source label. Symmetric or ambiguous matches
+can reject a repair.
+
+`python tools/check_iges_trim.py results.json` replays the original group,
+its reversed IGES member list, the independent box, and the box with its
+outer face displaced by 0.01 mm. The affected t20 face moved from label 1
+to 21. Both recovered solids retained all 21 source labels. The box retained
+its six labels and volume of 384 mm³. Its displaced face left eight free
+edges and the tool rejected it. Trim distances use 33 samples per source
+edge in each direction. Recovery timings include import, selection, trim
+measurement, export and reimport. [Recovery trials](2026-12-01-auto-trim.json)
+
+The local Ryzen cubic replay passed both repeats at three fan divisions
+and twelve Gmsh divisions, with energy errors of 2.480% and 0.586%.
+The four- and five-division fan cases retained the same partition failures.
+Other configurations remain unmeasured. [Solver trials](2026-12-01-auto-trim-solver.json)
