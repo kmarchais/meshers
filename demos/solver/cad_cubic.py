@@ -61,7 +61,7 @@ def integrals(mesh, displacement=None):
         delta = np.einsum("tna,tqnb->tqab", displacement[batch], grad)
         delta[:, :, 0, 0] -= 3 * S * x**2
         strain = (delta + delta.swapaxes(-1, -2)) / 2
-        density = 2 * (strain**2).sum(axis=(-1, -2)) + strain.trace(axis1=-1, axis2=-2)**2
+        density = 2 * (strain**2).sum(axis=(-1, -2)) + strain.trace(axis1=-1, axis2=-2) ** 2
         error += volume @ (density @ weights)
         exact += volume @ ((27 * S**2 * x**4) @ weights)
         # Uniform tetrahedral barycentric moments give mean(x^4) = h4 / 35.
@@ -74,8 +74,11 @@ def integrals(mesh, displacement=None):
     if displacement is None:
         return rhs.ravel()
     np.testing.assert_allclose(exact, moment, rtol=2e-12, atol=0)
-    return dict(relative_energy_error=float(np.sqrt(error / moment)),
-                exact_energy_norm=float(np.sqrt(moment)), quadrature_norm=float(np.sqrt(exact)))
+    return dict(
+        relative_energy_error=float(np.sqrt(error / moment)),
+        exact_energy_norm=float(np.sqrt(moment)),
+        quadrature_norm=float(np.sqrt(exact)),
+    )
 
 
 def evaluate(case, route, divisions, level):
@@ -97,17 +100,22 @@ def evaluate(case, route, divisions, level):
         cells, faces = topo["tetrahedra"], topo["surface"]
     elif route == "gmsh10":
         xyz, cells, faces, tags = tet.gmsh_quadratic(
-            path, size, import_options={"Mesh.SecondOrderLinear": 1})
+            path, size, import_options={"Mesh.SecondOrderLinear": 1}
+        )
     else:
         xyz, cells, faces, tags = _gmsh_arrays(gmsh, path, size, "gmsh-delaunay")
     generated = perf_counter()
     if route != "gmsh4":
-        np.testing.assert_allclose(xyz[cells[:, 4:]], xyz[cells[:, tet.TET_EDGES]].mean(axis=2),
-                                   rtol=0, atol=1e-11)
+        np.testing.assert_allclose(
+            xyz[cells[:, 4:]], xyz[cells[:, tet.TET_EDGES]].mean(axis=2), rtol=0, atol=1e-11
+        )
         faces, tags = tet.quadratic_exterior(xyz, cells, faces, tags)
     used = np.unique(cells[:, :4])
-    geometry = _audit(path, cad, (xyz[used], used.searchsorted(cells[:, :4]),
-                                  used.searchsorted(faces[:, :3]), tags))
+    geometry = _audit(
+        path,
+        cad,
+        (xyz[used], used.searchsorted(cells[:, :4]), used.searchsorted(faces[:, :3]), tags),
+    )
     mesh = meshers.Mesh(xyz - center, cells, faces, tags, (), {})
     with TemporaryDirectory() as folder:
         out = Path(folder) / "skin.vtkhdf"
@@ -116,8 +124,12 @@ def evaluate(case, route, divisions, level):
         reader.SetFileName(str(out))
         reader.Update()
         grid = reader.GetOutput()
-        np.testing.assert_array_equal(vtk_to_numpy(grid.GetCells().GetConnectivityArray()), faces.ravel())
-        np.testing.assert_array_equal(vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag")), tags)
+        np.testing.assert_array_equal(
+            vtk_to_numpy(grid.GetCells().GetConnectivityArray()), faces.ravel()
+        )
+        np.testing.assert_array_equal(
+            vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag")), tags
+        )
     ready = perf_counter()
     if route == "gmsh4":
         matrix, rhs = ElementQuadrature.from_mesh(mesh, affine=False, field=field).assemble()
@@ -128,30 +140,48 @@ def evaluate(case, route, divisions, level):
     u, free, iterations, residual = _solve_dirichlet(mesh, matrix, rhs, affine=False, field=field)
     solved = perf_counter()
     result = integrals(mesh, u)
-    return dict(**result, status="accepted" if geometry["status"] == "ok" and
-                result["relative_energy_error"] <= TARGET else "missed_target",
-                geometry=geometry, sha256=digest, centroid_mm=center, nodes=len(xyz),
-                tetrahedra=len(cells), free_dofs=free, cg_iterations=iterations,
-                relative_residual=residual, verified_faces_per_tag={
-                    int(t): int(sum(tags == t)) for t in np.unique(tags)},
-                inspection_and_generation_seconds=generated-start,
-                audit_readback_setup_seconds=ready-generated, assembly_seconds=assembled-ready,
-                solve_seconds=solved-assembled, total_seconds=perf_counter()-start,
-                worker_peak_bytes=worker_peak_bytes())
+    return dict(
+        **result,
+        status="accepted"
+        if geometry["status"] == "ok" and result["relative_energy_error"] <= TARGET
+        else "missed_target",
+        geometry=geometry,
+        sha256=digest,
+        centroid_mm=center,
+        nodes=len(xyz),
+        tetrahedra=len(cells),
+        free_dofs=free,
+        cg_iterations=iterations,
+        relative_residual=residual,
+        verified_faces_per_tag={int(t): int(sum(tags == t)) for t in np.unique(tags)},
+        inspection_and_generation_seconds=generated - start,
+        audit_readback_setup_seconds=ready - generated,
+        assembly_seconds=assembled - ready,
+        solve_seconds=solved - assembled,
+        total_seconds=perf_counter() - start,
+        worker_peak_bytes=worker_peak_bytes(),
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    settings = [(case, route, n, level)
-                for case, fan in [(CASE, 3), ("tube.step", 4)]
-                for route in ["fan10", "gmsh10", "gmsh4"]
-                for n, level in ([(fan, 0), (fan, 1)] if route == "fan10" else [(12, 0), (24, 0)])]
-    result = dict(configuration=_configuration(), script_sha256=_digest(Path(__file__)),
-                  fan_binary_sha256=_digest(Path(FAN)), gmsh_options=OPTIONS, runs=[])
+    settings = [
+        (case, route, n, level)
+        for case, fan in [(CASE, 3), ("tube.step", 4)]
+        for route in ["fan10", "gmsh10", "gmsh4"]
+        for n, level in ([(fan, 0), (fan, 1)] if route == "fan10" else [(12, 0), (24, 0)])
+    ]
+    result = dict(
+        configuration=_configuration(),
+        script_sha256=_digest(Path(__file__)),
+        fan_binary_sha256=_digest(Path(FAN)),
+        gmsh_options=OPTIONS,
+        runs=[],
+    )
     jobs = [(s, repeat) for s in settings for repeat in range(2)]
-    labels = [f"{Path(c).stem} {r} {n} L{l} #{i+1}" for (c,r,n,l),i in jobs]
+    labels = [f"{Path(c).stem} {r} {n} L{l} #{i + 1}" for (c, r, n, l), i in jobs]
     with Job(parts=labels) as job:
         for (setting, repeat), label in zip(jobs, labels, strict=True):
             with job.part(label) as part:
@@ -162,8 +192,16 @@ def main():
                 except Exception as exc:
                     row = dict(status="failed", reason=repr(exc))
                 case, route, divisions, level = setting
-                result["runs"].append(dict(case=case, route=route, divisions=divisions,
-                                           red_level=level, repeat=repeat+1, **row))
+                result["runs"].append(
+                    dict(
+                        case=case,
+                        route=route,
+                        divisions=divisions,
+                        red_level=level,
+                        repeat=repeat + 1,
+                        **row,
+                    )
+                )
                 args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
                 job.result(label, accepted=int(row["status"] == "accepted"))
 

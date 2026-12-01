@@ -392,3 +392,32 @@ qrun -l "Compare cubic elasticity on t20 and tube" --progress report --interrupt
   VTK_SMP_MAX_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
   python demos/solver/cad_cubic.py benchmarks/cad/partition/2026-12-01-cubic.json
 ```
+
+| STEP | Route | Divisions | Red level | Cells | Free DOFs | Energy error | Total time, both runs (s) | Peak worker MiB¹ |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| t20 | Fan Tet10 | 3 | 0 | 1,968 | 3,756 | 2.456% | 3.49, 3.52 | 488 |
+| t20 | Fan Tet10 | 3 | 1 | 15,744 | 45,576 | 0.625% | 12.28, 12.22 | 645 |
+| t20 | Gmsh Tet10 | 12 | 0 | 4,100 | 10,365 | 0.600% | 3.86, 3.82 | 504 |
+| t20 | Gmsh Tet10 | 24 | 0 | 26,810 | 85,050 | 0.157% | 13.74, 13.64 | 790 |
+| t20 | Gmsh Tet4 | 12 | 0 | 4,100 | 558 | 15.222% | 3.57, 3.61 | 489 |
+| t20 | Gmsh Tet4 | 24 | 0 | 26,810 | 7,665 | 7.627% | 11.29, 11.26 | 659 |
+| Tube | Fan Tet10 | 4 | 0 | 2,048 | 5,016 | 1.441% | 0.66, 0.66 | 482 |
+| Tube | Fan Tet10 | 4 | 1 | 16,384 | 52,848 | 0.347% | 2.98, 2.92 | 645 |
+| Tube | Gmsh Tet10 | 12 | 0 | 1,965 | 4,632 | 0.487% | 0.52, 0.52 | 490 |
+| Tube | Gmsh Tet10 | 24 | 0 | 14,139 | 43,485 | 0.127% | 2.66, 2.63 | 639 |
+| Tube | Gmsh Tet4 | 12 | 0 | 1,965 | 222 | 13.396% | 0.38, 0.37 | 470 |
+| Tube | Gmsh Tet4 | 24 | 0 | 14,139 | 3,762 | 6.852% | 1.43, 1.48 | 562 |
+
+¹ Larger of the two worker peaks.
+
+The coarse fan had the shortest passing t20 total. At about 0.6% energy
+error, direct Gmsh Tet10 took 3.82–3.86 s and the refined fan took
+12.22–12.28 s. On the tube, the coarse Gmsh Tet10 had the shortest
+passing total. Coarse Gmsh Tet4 passed the geometry checks on both
+solids and missed the field ceiling in all four attempts. The other
+20 runs passed both gates. All 21 t20 face labels and all four tube
+labels survived readback. The comparison covers one Ryzen 7 7730U.
+Other machines remain pending because this host has no configured outbound route.
+
+The [raw runs](2026-12-01-cubic.json) include per-face distances,
+element quality, stage times, worker memory and both normalizations.
