@@ -35,9 +35,8 @@ def _corners(
         raise ValueError(msg)
     corners = np.empty((2, 2, 2, 3))
     for corner in product(range(2), repeat=3):
-        shared = np.logical_and.reduce([
-            incident[pair[side]] for pair, side in zip(pairs, corner, strict=True)
-        ])
+        a, b, c = (incident[pair[side]] for pair, side in zip(pairs, corner, strict=True))
+        shared = a & b & c
         if shared.sum() != 1:
             msg = "Expected a unique vertex at each mapped grid corner"
             raise ValueError(msg)
