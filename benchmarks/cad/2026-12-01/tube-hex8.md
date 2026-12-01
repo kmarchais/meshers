@@ -120,3 +120,17 @@ errors were both below 0.00098%. Lamé bore-expansion errors ranged from 0.358%
 to 0.415%, within the 1% pressure tolerance. The follow-up ran on the Ryzen 7
 7730U Linux configuration. The table above reports the original timings.
 [Corrected sizing, geometry and both solver results](tube-axial-sizing.json)
+
+## Nearly coincident tilted seams
+
+On a7ca621c the public annular Hex8 route passed the 0.6 mm pressure test for bore seam rotations of 0, +0.00001, 2π − 0.00001 and 0.717 radians in both STEP and solid IGES. All eight grids used 4 radial, 53 angular and 7 axial cells. Each accepted a budget of 1,484 and rejected 1,483. Solver readback found eight connected nodes on each labeled wall seam. Bore expansion error stayed below 0.725% and the largest equilibrium residual was below 1.0 × 10⁻¹⁰ N.
+
+The bore ring starts at its imported seam. Every ring has the same angular pitch. The outer ring rotates by the signed remainder of the seam difference modulo one pitch, which places one outer node on its own seam. Intermediate rings interpolate that rotation through the wall. A small or wrapped offset therefore changes the twist continuously near alignment without inserting a narrow angular sector. The final sector reuses the first node column. On the returned coordinates the lowest whole-cell Bernstein Jacobian bound exceeded 0.1013 mm³ across these cases.
+
+Replay from the repository root with the archived solver dependencies and one BLAS thread.
+
+```sh
+PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python demos/solver/cad_annular_seam_check.py
+```
+
+[Eight trials and machine configuration](tube-hex8-seams.json)

@@ -17,11 +17,11 @@ from OCP.TCollection import TCollection_HAsciiString
 from OCP.TopoDS import TopoDS_Shape
 
 
-def _tilted_tube() -> TopoDS_Shape:
+def _tilted_tube(offset: float = 0.717) -> TopoDS_Shape:
     center, direction = gp_Pnt(-19, 27, -16), gp_Dir(-2, 3, 7)
     radial = gp_Dir(3, 2, 0)
     outer_axis = gp_Ax2(center, direction, radial)
-    inner_axis = gp_Ax2(center, direction, radial.Rotated(gp_Ax1(center, direction), 0.717))
+    inner_axis = gp_Ax2(center, direction, radial.Rotated(gp_Ax1(center, direction), offset))
     return BRepAlgoAPI_Cut(
         BRepPrimAPI_MakeCylinder(outer_axis, 5, 4).Shape(),
         BRepPrimAPI_MakeCylinder(inner_axis, 3, 4).Shape(),
