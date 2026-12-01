@@ -24,8 +24,10 @@ from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.BRepGProp import BRepGProp
+from OCP.GProp import GProp_GProps
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
-from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+from OCP.gp import gp_Dir, gp_Pln, gp_Pnt, gp_Trsf
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SOLID, TopAbs_VERTEX
 from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
@@ -302,6 +304,35 @@ def _cad_clearance(first: TopoDS_Solid, second: TopoDS_Solid) -> dict:
     return result
 
 
+def _partition_frame(solid):
+    """Use ordered CAD vertices to resolve signs and repeated inertia moments."""
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(solid, props, Eps=1e-10, OnlyClosed=True)
+    center = np.array(props.CentreOfMass().Coord())
+    inertia = props.MatrixOfInertia()
+    moments, axes = np.linalg.eigh([[inertia.Value(i, j) for j in (1, 2, 3)] for i in (1, 2, 3)])
+    offsets = np.array([
+        BRep_Tool.Pnt_s(TopoDS.Vertex_s(v)).Coord() for v in index_shapes(solid, TopAbs_VERTEX)
+    ]) - center
+    basis = []
+    for group in np.split(np.arange(3), np.where(np.diff(moments) > moments[-1] * 1e-7)[0] + 1):
+        space = axes[:, group]
+        projector = space @ space.T
+        for _ in group:
+            projected = offsets @ projector
+            lengths = np.linalg.norm(projected, axis=1)
+            candidates = np.flatnonzero(lengths > np.linalg.norm(offsets, axis=1).max() * 1e-7)
+            if not len(candidates):
+                raise ValueError("CAD vertices do not resolve the partition frame")
+            direction = projected[candidates[0]] / lengths[candidates[0]]
+            basis.append(direction)
+            projector -= np.outer(direction, direction)
+            if len(basis) == 2:
+                basis.append(np.cross(*basis))
+                return center, np.array(basis), moments
+    raise ValueError("Incomplete partition frame")
+
+
 def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming partition.
     path: Path,
     cad: dict,
@@ -312,10 +343,20 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     normal_trial: bool = False,
     flip_trial: bool = False,
     shift_trial: bool = False,
+    frame_trial: bool = False,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
     box = np.array(cad["bounding_box_mm"])
+    if frame_trial:
+        center, axes, moments = _partition_frame(solid)
+        transform = gp_Trsf()
+        transform.SetValues(*np.column_stack((axes, -axes @ center)).ravel())
+        location = TopLoc_Location(transform)
+        solid = TopoDS.Solid_s(solid.Moved(location))
+        faces = [TopoDS.Face_s(face.Moved(location)) for face in faces]
+        box = _cad_bounds(solid)
+        row["frame"] = dict(center=center.tolist(), axes=axes.tolist(), moments=moments.tolist())
     grid = _grid_planes(solid, box, divisions, shift_trial)
     if shift_trial:
         row["grid_planes_mm"] = grid.tolist()
@@ -392,8 +433,9 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     row["anchor_seconds"] = anchor_seconds
     row["cooccupied_cell_pairs"] = pair_checks
     row["minimum_kernel_altitude_mm"] = min(altitudes)
+    xyz = np.vstack((points, anchors))
     return (
-        np.vstack((points, anchors)),
+        xyz @ axes + center if frame_trial else xyz,
         _tetrahedra(points, cells),
         np.vstack(skin),
         np.concatenate(boundary_tags),
@@ -423,7 +465,7 @@ def _face_adjacency(path: Path, skin: NDArray, tags: NDArray) -> dict:
     }
 
 
-def _bore(path: Path, box: NDArray, axis: int, points: NDArray, surface: NDArray) -> dict:
+def _bore(path: Path, box: NDArray, axis: int, points: NDArray, surface: NDArray, placement=None) -> dict:
     # Project the *triangles*, including their interiors, onto the transverse plane.
     # The distance to the origin gives clearance along the complete bore axis.
     p = np.delete(points[surface], axis, axis=2)
@@ -439,6 +481,9 @@ def _bore(path: Path, box: NDArray, axis: int, points: NDArray, surface: NDArray
         mesh_clear = 0.0
     endpoints = np.zeros((2, 3))
     endpoints[:, axis] = box[:, axis] + [-1.0, 1.0]
+    if placement is not None:
+        origin, frame = placement
+        endpoints = endpoints @ frame.T + origin
     line = BRepBuilderAPI_MakeEdge(*starmap(gp_Pnt, endpoints)).Edge()
     solid, _ = read_solid(path)
     distance = BRepExtrema_DistShapeShape(line, solid)

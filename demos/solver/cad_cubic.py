@@ -34,7 +34,7 @@ from tools.cad_benchmark import (
 )
 from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
 from tools.cad_fan_quality import diagnose
-from tools.cad_partition import FAN, _generate
+from tools.cad_partition import FAN, _generate, _face_adjacency, _bore
 from tools.cad_tetrahedron import worker_peak_bytes
 
 S = 1e-4  # mm^-2
@@ -126,11 +126,11 @@ def correspondence(path, reference):
     )
 
 
-def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False):
+def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False, frame_study=False):
     reference = _wheel_files()[0][CASE] if case == CASE or case in IGES else FIXTURES / case
     path = FIXTURES.parent / "partition" / case if case in IGES else reference
     digest = _digest(path)
-    if digest != IGES.get(case, MODELS.get(case, _hashes()["tube.step"])):
+    if digest != IGES.get(case, MODELS.get(case, _hashes().get(case))):
         raise ValueError("Unexpected CAD digest")
     if case in IGES and _digest(reference) != MODELS[CASE]:
         raise ValueError("Unexpected reference digest")
@@ -152,7 +152,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
 
     size = cad["max_extent_mm"] / divisions
     partition = {}
-    if route == "fan10":
+    if route in ("fan10", "frame10"):
         arrays = _generate(
             path,
             repair.get("reimport", cad),
@@ -163,6 +163,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             normal_trial,
             flip_trial,
             shift_trial,
+            route == "frame10",
         )
         for _ in range(level):
             arrays = red_refine(arrays)
@@ -207,6 +208,16 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
         cad,
         (xyz[used], used.searchsorted(cells[:, :4]), used.searchsorted(faces[:, :3]), tags),
     )
+    if frame_study:
+        geometry["face_adjacency"] = _face_adjacency(path, faces[:, :3], tags)
+        if not geometry["face_adjacency"]["match"]:
+            geometry["status"] = "face_adjacency_mismatch"
+        if "tube" in case:
+            from cad_tube_frame import FRAME, ORIGIN
+            tilted = case.startswith("tilted")
+            local = (xyz - ORIGIN) @ FRAME if tilted else xyz
+            geometry["bore"] = _bore(path, np.array([[-5,-5,0],[5,5,4]]), 2, local, faces[:, :3],
+                                      (ORIGIN, FRAME) if tilted else None)
     mesh = meshers.Mesh(xyz - center, cells, faces, tags, (), {})
     with TemporaryDirectory() as folder:
         out = Path(folder) / "skin.vtkhdf"
@@ -273,6 +284,7 @@ def main():
     trials.add_argument("--normal-trial", action="store_true")
     trials.add_argument("--flip-trial", action="store_true")
     trials.add_argument("--shift-trial", action="store_true")
+    parser.add_argument("--frame-study", action="store_true")
     args = parser.parse_args()
     settings = [
         (case, route, n, level)
@@ -296,6 +308,11 @@ def main():
         settings.append(("tube.step", "fan10", 4, 0))
     if args.normal_trial or args.flip_trial or args.shift_trial:
         settings = [s for s in settings if s[1] == "fan10"]
+    if args.frame_study:
+        settings = [(case, route, n, 0)
+                    for case in ("tube.step", "tube.iges", "tilted-offset-tube.step",
+                                 "tilted-offset-tube.iges", "notch.step")
+                    for route, n in (("fan10",4), ("frame10",4), ("fan10",5), ("frame10",5), ("gmsh10",12))]
     result = dict(
         flip_trial=args.flip_trial,
         shift_trial=args.shift_trial,
@@ -317,8 +334,8 @@ def main():
             }
             for c in IGES
         }
-    jobs = [(s, repeat) for s in settings for repeat in range(2)]
-    labels = [f"{Path(c).stem} {r} {n} L{l} #{i + 1}" for (c, r, n, l), i in jobs]
+    jobs = [(s, repeat) for s in settings for repeat in range(1 if args.frame_study else 2)]
+    labels = [f"{c} {r} {n} L{l} #{i + 1}" for (c, r, n, l), i in jobs]
     with Job(parts=labels) as job:
         for (setting, repeat), label in zip(jobs, labels, strict=True):
             with job.part(label) as part:
@@ -328,7 +345,7 @@ def main():
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
                         recovered = args.recovered if setting[0] == "t20.iges" else None
                         row = pool.apply_async(
-                            evaluate, (*setting, recovered, args.centroid_trial, args.normal_trial, args.flip_trial, args.shift_trial)
+                            evaluate, (*setting, recovered, args.centroid_trial, args.normal_trial, args.flip_trial, args.shift_trial, args.frame_study)
                         ).get(180)
                 except Exception as exc:
                     row = dict(
