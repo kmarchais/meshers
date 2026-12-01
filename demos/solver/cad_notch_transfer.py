@@ -35,7 +35,16 @@ SETTINGS = [
 ]
 
 
-def measure(shape, ext, index, holdout, *, settings=SETTINGS, solve=stress.solve_mesh):
+def measure(
+    shape,
+    ext,
+    index,
+    holdout,
+    *,
+    settings=SETTINGS,
+    solve=stress.solve_mesh,
+    extent_mm=plate.RADIUS,
+):
     route, size, setting = settings[index]
     stem = "notch" if shape == "original" else "rotated-notch"
     path = (holdout if shape == "holdout" else cad.FIXTURES) / f"{stem}.{ext}"
@@ -82,7 +91,7 @@ def measure(shape, ext, index, holdout, *, settings=SETTINGS, solve=stress.solve
             def local_size(dim, tag, x, y, z, lc):
                 lx, ly, _ = matrix[:, :3] @ [x, y, z] + matrix[:, 3]
                 distance = max(0, np.hypot(lx - 4, ly) - plate.RADIUS)
-                return setting + (size - setting) * min(1, distance / plate.RADIUS)
+                return setting + (size - setting) * min(1, distance / extent_mm)
 
             gmsh.model.mesh.setSizeCallback(local_size)
 

@@ -60,3 +60,26 @@ Use the [layer-count benchmark binding](notch-layers.md) and [independent rotati
 ```bash
 qrun -l 'Notch bending energy and wall stress' --progress report --interrupt restart --check-start 12 -- python demos/solver/cad_notch_bending_stress.py "$HOLDOUT_FIXTURES" benchmarks/cad/partition/2026-12-01-notch-bending-stress.json
 ```
+
+## Cheaper meshes for the same bending tolerances
+
+Both release-selected settings passed the energy, wall-stress and geometry limits on all six exchanges. Screening minimized the larger of the STEP and IGES free DOF counts among candidates passing both release files. The independent rotation and original plate entered the comparison after selection. Each setting then received three fresh workers per exchange, alternating the order of finalist and archived control.
+
+The native screen crossed cap spacings of 1.6, 2, 2.5 and 3 mm with two, three and four layers. The 2 mm cap with three layers won. A 3 mm cap with four layers spent 2.002% on stress on release. The Gmsh screen crossed bulk sizes of 1.5 and 2 mm with wall sizes of 0.65 and 0.85 mm. The linear ramp reached bulk size at one or two notch radii from the wall. Testing the wider band addressed the archived stress misses with a coarse interior. At 2/0.65 mm the one-radius ramp missed one release exchange at 2.030%. The two-radius ramp passed both.
+
+Counts span all six exchanges. Error columns include the measured curved-reference allowances. Times and peak worker RSS are medians across the 18 repeats per setting.
+
+| Setting (mm) | Cells / nodes / free DOFs | Worst energy / wall stress | Generation / assembly / solve (ms) | Pipeline (s) | RSS (MiB) |
+|---|---|---|---|---:|---:|
+| Native 1.3, three layers | 2097–2124 / 3570–3619 / 10080–10227 | 0.138% / 1.137% | 10 / 121 / 478 | 0.790 | 538 |
+| Native 2, three layers | 1170–1341 / 2051–2324 / 5775–6594 | 0.219% / 1.528% | 9 / 73 / 173 | 0.432 | 485 |
+| Gmsh uniform 1.1 | 1824–1845 / 3344–3373 / 8862–8949 | 0.109% / 1.945% | 53 / 106 / 565 | 0.909 | 553 |
+| Gmsh 2/0.65, 3 mm ramp | 1134–1168 / 2159–2211 / 6048–6204 | 0.407% / 1.824% | 103 / 70 / 210 | 0.563 | 507 |
+
+Across the six exchanges, the reductions in median pipeline time relative to each route’s archived control were 26–47% for native and 35–46% for Gmsh. Gmsh’s local sizing callback increased generation time, but the smaller linear system reduced solve time. These timings cover the single-threaded Ryzen configuration above. Other fleet runs are pending because this host has no outgoing submission route.
+
+The [worker records](2026-12-01-bending-search.json) retain the 44 release screens, including 19 stress misses, and all 72 repeats. To replay, use the same benchmark binding, solver environment and fixtures as above.
+
+```bash
+qrun -l 'Release-selected bending meshes' --progress report --interrupt restart --check-start 15 -- python demos/solver/cad_notch_bending_search.py "$HOLDOUT_FIXTURES" benchmarks/cad/partition/2026-12-01-bending-search.json
+```
