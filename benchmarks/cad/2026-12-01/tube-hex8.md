@@ -65,3 +65,20 @@ At four radial cells and 56 around the bore, reducing seven axial layers to one 
 Each of the 56 distinct combinations ran in a fresh worker. Eight additional workers repeated the tilted IGES timing comparison. The raw rows include all 16 failed trials, fixture hashes, boundary and pressure checks, signed-volume errors, wall sag, shape percentiles and peak memory. Other machine configurations remain pending because the benchmark host has no configured outbound access. [Directional trials and configuration](tube-directional-hex8.json)
 
 To replay the example, append `meshers --counts 3 56 1` or `gmsh --counts 3 56 1` to the worker command above after the positional size. Explicit counts override that size.
+
+## Axially varying manufactured elasticity
+
+The optional `--axial` load uses the same material, Hex8 formulation, tagged caps and in-plane pins. In tube coordinates its exact displacement has only an axial component, $u_z=(p/E)z(1-z/H)$, with $p=1$ MPa. Both cap displacements in the axial direction vanish. The strain $e=(p/E)(1-2z/H)$ gives normal stresses $(\lambda e,\lambda e,(\lambda+2\mu)e)$ and zero shear. Equilibrium requires a constant axial body force density $2(\lambda+2\mu)p/(EH)$. On the two tagged walls the solver integrates the traction $\sigma n$ using its facet normals.
+
+The reference work is the integral of stress times strain over the circular annulus, $(\lambda+2\mu)\pi(R_o^2-R_i^2)H(p/E)^2/3=0.080424772$ N mm. It includes the full work, twice the elastic strain energy. The measured work is the assembled load dotted with the solved displacement. Comparing against the circular domain includes the volume lost to the wall chords.
+
+The fixed-count sweep holds two radial cells and 48 circumferential cells and varies the axial count. To replay, append `meshers --axial --counts 2 48 16` to the worker command above, or substitute `gmsh`. Each route reads the straight and tilted STEP and IGES fixtures. Each passing setting runs twice in fresh single-threaded workers. Geometry and equilibrium tolerances match the pressure study.
+
+| Axial layers | Free DOFs | Relative work error across both routes and four files |
+| ---: | ---: | ---: |
+| 1 | 573 | 89.029–89.030% |
+| 4 | 1,869 | 6.438–6.444% |
+| 8 | 3,597 | 1.837–1.843% |
+| 16 | 7,053 | 0.674–0.681% |
+
+Sixteen layers was the first tested setting to meet the 1% work target on all eight route/file combinations. Its 1,536 cells used 2,448 nodes. Across eight passing workers per route, median cold time and peak process memory were 2.105 s and 483 MiB for Meshers, and 2.188 s and 501 MiB for Gmsh. Each repeat reproduced its first work value. All 24 coarse failures and 16 passing measurements include fixture hashes, boundary tags, signed-volume error, geometry quality, timings, peak memory and hardware. Other hosts remain pending because the benchmark host has no configured outbound access. [Axial convergence trials](tube-axial-hex8.json)

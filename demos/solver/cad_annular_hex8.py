@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Kevin Marchais
 
-"""Measure plane-strain tube expansion using the exported Hex8 volume and quads."""
+"""Measure tube pressure expansion or manufactured axial elasticity on exported Hex8 and quads."""
 
 # ruff: file-ignore[private-member-access, import-private-name] - reuse the tube solver and VTK reader.
 import argparse
@@ -79,12 +79,46 @@ def _generate(
     return mesh, generation
 
 
-def _measure(  # ruff: ignore[too-many-locals] - timed assembly and independent load audit.
+def _pressure_force(water: FacetBasis, xyz: np.ndarray, bore: np.ndarray) -> tuple:
+    @LinearForm
+    def pressure(v: np.ndarray, w: dict) -> np.ndarray:
+        return -tube.PRESSURE * dot(w.n, v)
+
+    force = asm(pressure, water)
+    # The bilinear quad's vector area density is affine in (s,t). Each
+    # shape function integrates to 1/4, with centroid at 1/3 or 2/3.
+    a, b, c, d = xyz[bore].transpose(1, 0, 2)
+    twist = a - b + c - d
+    independent = np.zeros_like(xyz)
+    for nodes, (s, t) in zip(bore.T, ((1, 1), (2, 1), (2, 2), (1, 2)), strict=True):
+        area = np.cross(d - a + s / 3 * twist, b - a + t / 3 * twist)
+        np.add.at(independent, nodes, tube.PRESSURE * area / 4)
+    np.testing.assert_allclose(force, independent.ravel(), rtol=0, atol=1e-12)
+    return force, independent
+
+
+def _axial_force(basis: Basis, walls: FacetBasis, lam: float, mu: float) -> np.ndarray:
+    # u_z = z (1 - z/H) / E in the tube frame, with unit stress amplitude (MPa).
+    @LinearForm
+    def body(v: np.ndarray, _w: dict) -> np.ndarray:
+        return 2 * (lam + 2 * mu) * v[2] / (tube.HEIGHT * tube.YOUNG)
+
+    @LinearForm
+    def traction(v: np.ndarray, w: dict) -> np.ndarray:
+        strain = (1 - 2 * w.x[2] / tube.HEIGHT) / tube.YOUNG
+        return strain * (lam * dot(w.n, v) + 2 * mu * w.n[2] * v[2])
+
+    return asm(body, basis) + asm(traction, walls)
+
+
+def _measure(  # ruff: ignore[too-many-locals, too-many-statements, too-many-arguments] - timed assembly and independent load audit.
     path: Path,
     size: float,
     route: str = "meshers",
     rotation: float = 0.0,
     counts: tuple[int, int, int] | None = None,
+    *,
+    axial: bool = False,
 ) -> dict:
     mesh, generation = _generate(path, size, route, rotation, counts)
     start = perf_counter()
@@ -116,27 +150,36 @@ def _measure(  # ruff: ignore[too-many-locals] - timed assembly and independent 
     basis = Basis(topology, element, intorder=3)
     mu = tube.YOUNG / (2 * (1 + tube.POISSON))
     matrix = asm(linear_elasticity(2 * mu * tube.POISSON / (1 - 2 * tube.POISSON), mu), basis)
-    water = FacetBasis(topology, element, facets=facet_ids[tags == ids["inner"]], intorder=3)
+    if axial:
+        lam = 2 * mu * tube.POISSON / (1 - 2 * tube.POISSON)
+        walls = facet_ids[np.isin(tags, [ids["inner"], ids["outer"]])]
+        sides = FacetBasis(topology, element, facets=walls, intorder=3)
+        force = _axial_force(basis, sides, lam, mu)
+    else:
+        water = FacetBasis(topology, element, facets=facet_ids[tags == ids["inner"]], intorder=3)
 
-    @LinearForm
-    def pressure(v: np.ndarray, w: dict) -> np.ndarray:
-        return -tube.PRESSURE * dot(w.n, v)
-
-    force = asm(pressure, water)
-    # The bilinear quad's vector area density is affine in (s,t). Each
-    # shape function integrates to 1/4, with centroid at 1/3 or 2/3.
-    a, b, c, d = xyz[bore].transpose(1, 0, 2)
-    twist = a - b + c - d
-    independent = np.zeros_like(xyz)
-    for nodes, (s, t) in zip(bore.T, ((1, 1), (2, 1), (2, 2), (1, 2)), strict=True):
-        area = np.cross(d - a + s / 3 * twist, b - a + t / 3 * twist)
-        np.add.at(independent, nodes, tube.PRESSURE * area / 4)
-    np.testing.assert_allclose(force, independent.ravel(), rtol=0, atol=1e-12)
+        force, independent = _pressure_force(water, xyz, bore)
     displacement, stats = tube._linear_solve(matrix, force, caps, tube._pins(xyz, caps), assembly)
-    expansion = float(np.sum(independent * displacement) / tube.PRESSURE)
-    np.testing.assert_allclose(force @ displacement.ravel(), tube.PRESSURE * expansion, rtol=1e-12)
-    reference = tube._lame_bore_expansion()
-    error = abs(expansion / reference - 1)
+    work = float(force @ displacement.ravel())
+    if axial:
+        area = np.pi * (tube.OUTER**2 - tube.INNER**2)
+        reference = (lam + 2 * mu) * area * tube.HEIGHT / (3 * tube.YOUNG**2)
+        error = abs(work / reference - 1)
+        result = {"load": "axial", "work_n_mm": work, "reference_work_n_mm": reference}
+    else:
+        expansion = float(np.sum(independent * displacement) / tube.PRESSURE)
+        np.testing.assert_allclose(
+            force @ displacement.ravel(),
+            tube.PRESSURE * expansion,
+            rtol=1e-12,
+        )
+        reference = tube._lame_bore_expansion()
+        error = abs(expansion / reference - 1)
+        result = {
+            "pressure_work_n_mm": work,
+            "expansion_mm3": expansion,
+            "reference_mm3": reference,
+        }
     wall = xyz[quads[tags == ids["outer"]], :2]
     chord = np.linalg.norm(wall - np.roll(wall, 1, axis=1), axis=2).max()
     sag = tube.OUTER - np.sqrt(tube.OUTER**2 - (chord / 2) ** 2)
@@ -146,7 +189,7 @@ def _measure(  # ruff: ignore[too-many-locals] - timed assembly and independent 
         seam_nodes=seam_nodes,
         repair_seconds=0.0,
         rotation_rad=rotation,
-        pressure_work_n_mm=float(force @ displacement.ravel()),
+        **result,
         **{
             k: mesh.diagnostics[k]
             for k in ("partition_setup_seconds", "partition_face_map")
@@ -167,8 +210,6 @@ def _measure(  # ruff: ignore[too-many-locals] - timed assembly and independent 
         scaled_jacobian_percentiles=_shape_percentiles(grid),
         exact_wall_sag_mm=sag,
         relative_volume_error=volume_error,
-        expansion_mm3=expansion,
-        reference_mm3=reference,
         relative_error=error,
         accepted=bool(
             error <= RELATIVE_TOLERANCE
@@ -188,7 +229,13 @@ if __name__ == "__main__":
     parser.add_argument("route", nargs="?", choices=("meshers", "gmsh"), default="meshers")
     parser.add_argument("rotation", nargs="?", type=float, default=0.0)
     parser.add_argument("--counts", nargs=3, type=int, metavar=("RADIAL", "ANGULAR", "AXIAL"))
+    parser.add_argument("--axial", action="store_true", help="use manufactured axial elasticity")
     args = parser.parse_args()
     sys.stdout.write(
-        json.dumps(_measure(args.path, args.size, args.route, args.rotation, args.counts)) + "\n",
+        json.dumps(
+            _measure(
+                args.path, args.size, args.route, args.rotation, args.counts, axial=args.axial,
+            ),
+        )
+        + "\n",
     )
