@@ -105,6 +105,7 @@ def _split(
     faces: list[TopoDS_Face],
     box: NDArray,
     grid: NDArray,
+    radial_planes=(),
 ) -> tuple[TopoDS_Shape, dict]:
     # The single split makes neighboring pieces share the same OCC face.
     if not len(grid[1:-1]):
@@ -119,6 +120,8 @@ def _split(
             origin[axis] = coordinate
             plane = gp_Pln(gp_Pnt(*origin), gp_Dir(*direction))
             planes.Append(BRepBuilderAPI_MakeFace(plane, -radius, radius, -radius, radius).Face())
+    for plane in radial_planes:
+        planes.Append(BRepBuilderAPI_MakeFace(plane, -2 * radius, 2 * radius, -2 * radius, 2 * radius).Face())
     splitter = BRepAlgoAPI_Splitter()
     splitter.SetArguments(args)
     splitter.SetTools(planes)
@@ -354,6 +357,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     frame_trial: bool = False,
     placement=None,
     notch_trial=False,
+    radial_trial=False,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
@@ -370,6 +374,13 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     if shift_trial:
         row["grid_planes_mm"] = grid.tolist()
     shape, history = _split(solid, faces, box, grid)
+    radial_planes = []
+    if radial_trial:
+        from tools.cad_notch_visibility import radial_bisectors
+
+        radial_planes = radial_bisectors(shape)
+        shape, history = _split(solid, faces, box, grid, radial_planes)
+        row["radial_planes"] = len(radial_planes)
     pieces = index_shapes(shape, TopAbs_SOLID)
     row["pieces"] = len(pieces)
     row["import_and_split_seconds"] = time.perf_counter() - start
@@ -388,6 +399,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     occupied = {}
     pair_checks = []
     counts = np.zeros(len(face_ids), dtype=int)
+    rejected = []
     for piece_number, piece in enumerate(pieces, 1):
         shell = []
         for face in index_shapes(piece, TopAbs_FACE):
@@ -412,8 +424,18 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
                 decisions[decision] = decisions.get(decision, 0) + 1
             anchor_seconds += time.perf_counter() - anchor_start
             cell = _cell(grid, anchor, points[shell])
+            for plane in radial_planes:
+                normal = np.array(plane.Axis().Direction().Coord())
+                origin = np.array(plane.Location().Coord())
+                side = np.sign((anchor - origin) @ normal)
+                if np.min((points[shell] - origin) @ normal * side) < -SEAM_TOL_MM:
+                    raise ValueError("Fan crosses radial partition plane")
+                cell += (int(side),)
         except ValueError as exc:
             msg = f"Piece {piece_number}/{len(pieces)}: {exc}"
+            if radial_trial:
+                rejected.append(msg)
+                continue
             failure = ValueError(msg)
             if notch_trial and "visibility kernel" in str(exc):
                 from tools.cad_notch_visibility import trial
@@ -444,6 +466,15 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     if not np.all(counts == np.where(tags, 1, 2)):
         msg = "CAD face history disagrees with partition interface incidence"
         raise ValueError(msg)
+    if radial_trial:
+        row["incidence_checked_faces"] = len(counts)
+        row["shared_faces"] = int(np.count_nonzero(counts == 2))
+    if rejected:
+        failure = ValueError(f"{len(rejected)}/{len(pieces)} radial pieces rejected")
+        failure.trial = dict(rejections=rejected, pieces=len(pieces), planes=len(radial_planes),
+                             accepted=len(altitudes), incidence_checked_faces=len(counts),
+                             shared_faces=row["shared_faces"], elapsed_seconds=time.perf_counter() - start)
+        raise failure
     row["anchor_seconds"] = anchor_seconds
     row["cooccupied_cell_pairs"] = pair_checks
     row["minimum_kernel_altitude_mm"] = min(altitudes)

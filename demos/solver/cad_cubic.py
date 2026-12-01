@@ -167,7 +167,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
 
     size = cad["max_extent_mm"] / divisions
     partition = {}
-    if route in ("fan10", "frame10", "local10"):
+    if route in ("fan10", "frame10", "local10", "radial10"):
         arrays = _generate(
             path,
             repair.get("reimport", cad),
@@ -181,6 +181,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             route == "frame10",
             placement,
             route == "local10",
+            route == "radial10",
         )
         for _ in range(level):
             arrays = red_refine(arrays)
@@ -219,7 +220,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             raise ValueError("Missing or unexpected IGES face tags")
         tags = np.array(mapping["iges_to_step"])[tags - 1]
     generated = perf_counter()
-    if route == "fan10" and level == 0:
+    if route in ("fan10", "radial10") and level == 0:
         partition["fan_quality"] = diagnose(xyz, cells)
     if route != "gmsh4":
         np.testing.assert_allclose(
@@ -330,6 +331,7 @@ def main():
     trials.add_argument("--flip-trial", action="store_true")
     trials.add_argument("--shift-trial", action="store_true")
     parser.add_argument("--frame-study", action="store_true")
+    parser.add_argument("--radial-study", action="store_true")
     parser.add_argument("--notch-study", action="store_true")
     args = parser.parse_args()
     settings = [
@@ -361,11 +363,18 @@ def main():
                     for route, n in (("fan10",4), ("frame10",4), ("fan10",5), ("frame10",5), ("gmsh10",12))]
         settings += [(case, route + "-straight", n, level) for case, route, n, level in settings
                      if case.startswith("tilted")]
+    if args.radial_study:
+        args.notch_study = True
     if args.notch_study:
         settings = [(case, route, n, 0) for case in ("notch.step", "notch.iges")
                     for route, n in (("local10", 4), ("local10", 5), ("prism10", 12), ("gmsh10", 12))]
+        if args.radial_study:
+            settings = [(case, "radial10" if route == "local10" else route, n, level)
+                        for case, route, n, level in settings]
         settings.extend([("notch.iges", "gmsh10-sewn", 12, 0), ("tube.step", "fan10", 4, 0),
                          (CASE, "fan10", 5, 0)])
+    if args.radial_study:
+        settings.append(("tube.step", "radial10", 4, 0))
     result = dict(
         flip_trial=args.flip_trial,
         shift_trial=args.shift_trial,
@@ -406,7 +415,7 @@ def main():
                         status="failed", reason=repr(exc), elapsed_seconds=perf_counter() - started
                     )
                     if hasattr(exc, "trial"):
-                        row["local_split"] = exc.trial
+                        row["radial_split" if setting[1] == "radial10" else "local_split"] = exc.trial
                 case, route, divisions, level = setting
                 result["runs"].append(
                     dict(

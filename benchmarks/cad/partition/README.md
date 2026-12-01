@@ -980,3 +980,35 @@ fan controls passed at 1.441% and 1.295% energy error.
 Replay the cubic driver with an output path and `--notch-study`. Timings
 are single runs on the Ryzen 7 7730U. Other configurations remain pending.
 [Measurements and rejected trials](2026-12-01-notch-local.json)
+
+## Conforming radial cuts at the semicircular notch
+
+The experimental cubic driver first partitions the imported solid on the
+Cartesian grid to find the trimmed cylindrical arcs. It then splits the
+original solid with all grid planes and the distinct radial bisectors in one
+OCC operation. Each interface has one triangulation shared by both owners.
+The reported times include both splits, mesh verification and the solve.
+
+On both STEP and IGES, two radial planes gave all 88 four-division pieces
+a positive kernel on the tessellated shell (minimum altitude 0.0830 mm).
+All 202 interior faces had two owners. The Tet10 exterior matched the
+labeled skin, including face adjacencies. The sampled two-sided boundary
+distance was 0.00506 mm and relative volume error was 0.0159%.
+At five divisions, all 444 shared faces had two owners, but five of the
+180 pieces failed visibility at −0.0313 mm. The driver rejected both meshes
+before assembly and recorded the individual failures.
+
+| Notch route | Free DOFs | Cubic energy error | STEP total (s) | IGES total (s) |
+|---|---:|---:|---:|---:|
+| Four-division radial fan | 4,155 | 3.162% | 0.636 | 0.659 |
+| Public prism, 1 mm, elevated to Tet10 | 13,839 | 0.243% | 0.830 | 0.821 |
+| Gmsh Tet10, 1 mm | 5,529 | 0.426% | 0.581 | 0.607 |
+
+Gmsh with IGES sewing and relabeling took 0.602 s. These single runs use
+fixed settings with different achieved errors. On the independent tube,
+ten radial planes increased the four-division partition from 64 to 160 pieces.
+Energy error fell from 1.441% to 1.332% and total time rose from 0.638 to
+1.540 s. Only the Ryzen 7 7730U configuration has measurements.
+
+Replay the cubic driver with an output path and `--radial-study`.
+[Measurements and rejection details](2026-12-01-notch-radial.json)

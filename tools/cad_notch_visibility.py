@@ -76,3 +76,21 @@ def trial(piece, history, deflection):
     return dict(cad_kernel_upper_bound_mm=bound.x[3], changed_shared_faces=changed,
                 shared_faces=len(shared), children=altitudes,
                 repair_trial_seconds=time.perf_counter() - start)
+
+
+def radial_bisectors(shape):
+    """Bisect each distinct cylindrical trim of the Cartesian partition."""
+    planes = {}
+    for face in index_shapes(shape, TopAbs_FACE):
+        surface = BRepAdaptor_Surface(TopoDS.Face_s(face))
+        if surface.GetType() != GeomAbs_Cylinder:
+            continue
+        cylinder = surface.Cylinder()
+        angle = (surface.FirstUParameter() + surface.LastUParameter()) / 2
+        normal = np.cos(angle) * np.array(cylinder.YAxis().Direction().Coord())
+        normal -= np.sin(angle) * np.array(cylinder.XAxis().Direction().Coord())
+        if normal[np.argmax(abs(normal))] < 0:
+            normal *= -1
+        key = tuple(np.round([*normal, normal @ cylinder.Location().Coord()], 10))
+        planes[key] = gp_Pln(cylinder.Location(), gp_Dir(*normal))
+    return list(planes.values())
