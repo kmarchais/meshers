@@ -772,3 +772,61 @@ give no evidence of improved shell triangles. Other machines remain unmeasured.
 
 Replay the cell-pieces driver with the recovered input and `--shift-trial`.
 [Reference](2026-12-01-quality-reference.json) · [Shift trial](2026-12-01-grid-shift.json)
+
+### Which plane moves produce the t20 minimum?
+
+All 16 subsets of the four proposed moves ran on the same STEP input at five
+divisions. The limiting pair moves the outer positive x plane from 11.0851 to
+12.0089 mm and the outer positive z plane from 9.6001 to 8.8001 mm. Moving
+only x gives a minimum of .00027093, moving only z gives .00050258, and
+moving both gives .00017794. The pair reproduces the full trial's worst
+triangle and anchor exactly. Removing either positive plane from the full
+trial still leaves a minimum below .000178 because another corner then
+limits the mesh. The two z moves alone yield the highest p05 (.05108) and
+the lowest energy error (1.239%) of the 16 settings, at a minimum of .000503.
+Every nonempty subset lowers the minimum from .001238.
+
+The limiting tetrahedra in both grids occupy cell (4,4,4), indexed from zero.
+Their base lies on the upper interior z cut, with one edge along y=188.5 mm.
+Coordinates and lengths below are in mm. Piece and partition-face IDs start
+at one, Tet4 indices at zero. Both faces are internal (CAD boundary tag 0).
+
+| Grid | Tet4 / piece / face | Three base edges | Anchor (x,y,z) | Normal height |
+|---|---|---|---|---:|
+| Reference | 1812 / 64 / 221 | .14617, 1.84850, 1.71483 | 11.76135, 182.64978, 10.27629 | .67623 |
+| All four moves | 1748 / 56 / 199 | .03539, 1.38569, 1.35371 | 12.51605, 182.48073, 9.30723 | .50717 |
+
+The base shape factor falls from .05717 to .01916, and the lateral anchor
+offset factor from .02597 to .01129. The height factor changes only from
+.83377 to .82271. The recorded base vertices allow direct reconstruction.
+
+The experimental rejection rule builds both fans when a plane can move and
+accepts the shifted mesh only if both its Tet4 minimum and p05 equal or
+exceed the reference values. It scores final coordinates before elevation
+and solves once. Single-run totals below include generation, diagnostics,
+readback, assembly and solve. Candidate seconds include generating the
+alternative and scoring both fans. Each slash lists reference / shifted /
+guarded in order.
+
+| Input | Free DOFs | Cubic energy error (%) | Sampled two-sided max (mm) | Relative volume error (%) | Total (s) | Candidate (s) |
+|---|---|---|---|---|---|---:|
+| t20 STEP | 9393 / 8253 / 9393 | 1.295 / 1.488 / 1.295 | .04223 / .04379 / .04223 | .101 / .119 / .101 | 4.71 / 4.55 / 5.87 | 1.05 |
+| Recovered IGES | 9408 / 8280 / 9408 | 1.284 / 1.491 / 1.284 | .04231 / .04379 / .04231 | .104 / .121 / .104 | 4.99 / 4.89 / 6.01 | 1.04 |
+| Tube STEP, four divisions | 5016 each | 1.441 each | .00804 each | .0935 each | .59 / .61 / .63 | 0 |
+
+The recovered import repeats the t20 minimum and p05 to four significant
+figures for the minima and within .000002 for the shifted p05. It tests a
+separate import of the same physical part. The four-division tube has no
+proposed move and keeps minimum .13011 and p05 .16420. All three five-division
+tube runs failed the zero-clearance check in cell (3,2,3). The guard recovered
+the reference accuracy at extra cost on both imports. Keep vertex snapping
+as the default. Timings cover one Ryzen 7 7730U configuration. Other machines
+remain unmeasured.
+
+Run the plane ablation driver with the recovered IGES and an output JSON
+as positional arguments in the cell-pieces benchmark environment. Repeat
+with `--guard` for the timed rejection test.
+
+[Driver](../../../demos/solver/cad_plane_ablation.py) ·
+[All subsets and controls](2026-12-01-ablation.json) ·
+[Timed guard](2026-12-01-ablation-guard.json)
