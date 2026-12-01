@@ -130,7 +130,7 @@ def check_seams(gmsh: ModuleType, report: dict, trims: dict) -> None:
     report["seam_segments_per_face"] = counts
 
 
-def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> dict[str, object]:  # ruff: ignore[too-many-locals]
+def evaluate(path: Path, route: str, size: float, *, oblique: bool = False, pressure=None) -> dict[str, object]:  # ruff: ignore[too-many-locals]
     """Measure one imported mesh in a fresh worker.
 
     Returns:
@@ -163,6 +163,7 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> d
     angles = (np.arange(37) + 0.313) * 2 * np.pi / 37
     forward = reverse = 0.0
     labels = set()
+    profile_tags = {}
     for tag in np.unique(tags):
         patch = faces[tags == tag]
         samples = _shape(BARY, TRI_EDGES)[0] @ xyz[patch]
@@ -177,6 +178,7 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> d
         face = int(np.argmin(errors))
         if repair:
             require(face + 1 == tag, "Sewn face label differs from original profile order")
+        profile_tags[face] = int(tag)
         labels.add(face)
         forward = max(forward, errors[face])
         a, b = segments[face]
@@ -191,7 +193,11 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> d
         ).reshape(-1, 3)
         reverse = max(reverse, reverse_distance(xyz, patch, BARY, samples, cad))
     try:
-        metrics = elasticity(xyz, cells, faces, tags, norm)
+        if pressure is None:
+            metrics = elasticity(xyz, cells, faces, tags, norm)
+        else:
+            require(len(profile_tags) == len(PROFILE), "Missing sleeve patch")
+            metrics = pressure(xyz, cells, faces, tags, profile_tags)
     except (ValueError, RuntimeError) as exc:
         return dict(
             status="failed",
@@ -207,7 +213,7 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False) -> d
         len(labels) == len(np.unique(tags)) == len(PROFILE)
         and max(forward, reverse) <= DISTANCE_MM
         and volume_error <= VOLUME_TOL
-        and metrics["energy_error"] <= ENERGY_TOL
+        and (pressure is not None or metrics["energy_error"] <= ENERGY_TOL)
     )
     return dict(
         status="accepted" if passed else "missed_target",
