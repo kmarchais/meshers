@@ -110,13 +110,18 @@ def evaluate(path: Path, route: str, size: float, refinement: float | None = Non
         Stress, geometry, mesh quality and costs.
     """
     xyz, cells, faces, tags, supports, generation = plate.plate_mesh(path, route, size, refinement)
-    notch = path.stem == "notch"
+    return solve_mesh(xyz, cells, faces, tags, supports, generation, plate._notch_bounds(path))
+
+
+def solve_mesh(xyz, cells, faces, tags, supports, generation, notch_bounds):
+    """Solve using the labelled exterior in physical plate coordinates."""
+    notch = notch_bounds is not None
     errors, reverse, caps = plate._boundary_geometry(
         xyz,
         faces,
         tags,
         supports,
-        notch_bounds=plate._notch_bounds(path),
+        notch_bounds=notch_bounds,
     )
     start = perf_counter()
     matrix, quality = tet._stiffness(xyz, cells, young=plate.YOUNG, poisson=0)
