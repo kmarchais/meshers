@@ -34,3 +34,30 @@ qrun -l "Quadratic sleeve elasticity" --progress report --interrupt restart --ch
 ## Oblique rotation at the same controls
 
 Replay the command above with `--oblique` and a separate output filename. The solver transforms the imported mesh back into the specimen coordinate system to apply the same manufactured field and reference integration. At 2.5 mm spacing the previously rejected IGES produced 504 Tet10 cells, 864 free DOFs and seven matched faces. The worst sampled forward and reverse distances were 0.0007763 mm and 0.0007701 mm. The independent curved-cell audit passed. The minimum sampled Jacobian ratio was 0.8574, signed volume was 127.49430 mm³ (0.00157% relative error), and energy error was 0.621%. Gmsh produced no accepted Tet10 mesh from this inch-based trimmed-face IGES across the seven sizes. Four settings failed on shared curve nodes and three returned no type-11 tetrahedra. The other four configurations remain pending. [All 28 oblique runs](2026-12-01-oblique-sleeve.json)
+
+### Sewing the oblique IGES
+
+With the original import options, Gmsh 4.15.2 read 14 vertices, 22 curves and seven faces. It found zero volumes. Each of the four swept faces had two separate straight trims along its meridian seam. Replaying the grid directly through the Gmsh API located the first failure at each spacing.
+
+| Size (mm) | Raw IGES | After sewing |
+| --- | --- | --- |
+| 3, 2.5, 2 | Gmsh raised a shared-node error on curve 6 inside `mesh.generate(3)` | Nonpositive sampled Tet10 Jacobian |
+| 1.5 | Same Gmsh error on curve 12 | Positive mapping, energy error 1.013% |
+| 1, 0.65, 0.4 | Generation returned an empty list of volume element types | Accepted at all three sizes |
+
+The driver inspected node arrays only after generation returned. At the finer sizes its type-11 error correctly reported the missing tetrahedra. No benchmark relabeling or curve-node extraction preceded any of the seven failures.
+
+Enabling the Gmsh import options for sewing and solid creation left 13 vertices, 17 curves and zero volumes. Explicit OCC sewing and solid creation at tolerances of 1e-8, 1e-7 and 1e-6 mm gave the same counts. At 1e-5 mm it produced seven vertices, eleven curves, seven faces and one volume. This was the smallest successful tolerance tested. All three small-feature repair switches were off. Sewing and synchronization took 13.9 to 15.1 ms across the seven runs.
+
+All seven tag numbers survived sewing. Each Tri6 patch matched its original profile segment, and the largest shift in a tagged CAD face's center of mass was 2.02e-10 mm or less. Both Tri6 traces of each meridian seam shared the endpoints and midpoint of every Line3 segment. Those nodes lay within 9.94e-9 mm of both original finite trims. On the accepted 1 mm mesh the worst forward and reverse face samples were 0.000660 and 0.000697 mm, respectively. Relative volume error was 0.00190%.
+
+The table uses the fastest accepted setting on each route for the same manufactured elasticity problem and tolerances. Times include generation, assembly and solve. Sewn IGES generation includes repair and the additional tag and seam checks. The other three rows come from the original oblique study. Each time is one observation on the Ryzen 7 7730U.
+
+| Input and route | Size (mm) | Tet10 | Free DOFs | Energy error | Total (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sewn IGES, Gmsh | 1 | 940 | 1932 | 0.566% | 131.0 |
+| STEP, Gmsh | 1 | 933 | 1902 | 0.561% | 117.3 |
+| IGES, Meshers revolution | 3 | 432 | 720 | 0.637% | 196.6 |
+| STEP, Meshers revolution | 3 | 432 | 720 | 0.637% | 61.6 |
+
+Replay with `--oblique --sewing-study` and a separate output filename. The other four configurations remain pending. [Sewn IGES runs](2026-12-01-oblique-sewn.json) · [Original oblique controls](2026-12-01-oblique-sleeve.json)
