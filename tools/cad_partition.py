@@ -58,21 +58,37 @@ FAN = Path(
 ).resolve()
 
 
+def _grid_planes(solid: TopoDS_Solid, box: NDArray, divisions: int) -> NDArray:
+    grid = np.linspace(box[0], box[1], divisions + 1)
+    vertices = [TopoDS.Vertex_s(v) for v in index_shapes(solid, TopAbs_VERTEX)]
+    xyz = np.array([BRep_Tool.Pnt_s(v).Coord() for v in vertices])
+    tolerance = np.array([BRep_Tool.Tolerance_s(v) for v in vertices])
+    for axis, coordinates in enumerate(grid.T):
+        for i in range(1, divisions):
+            distance = np.abs(xyz[:, axis] - coordinates[i])
+            candidates = xyz[distance <= tolerance, axis]
+            if len(candidates) and np.ptp(candidates) <= SEAM_TOL_MM:
+                nearest = candidates[np.argmin(np.abs(candidates - coordinates[i]))]
+                if coordinates[i - 1] < nearest < coordinates[i + 1]:
+                    coordinates[i] = nearest
+    return grid
+
+
 def _split(
     solid: TopoDS_Solid,
     faces: list[TopoDS_Face],
     box: NDArray,
-    divisions: int,
+    grid: NDArray,
 ) -> tuple[TopoDS_Shape, dict]:
     # The single split makes neighboring pieces share the same OCC face.
-    if divisions == 1:
+    if not len(grid[1:-1]):
         return solid, {face: i for i, face in enumerate(faces, 1)}
     args, planes = TopTools_ListOfShape(), TopTools_ListOfShape()
     args.Append(solid)
     radius = float(np.linalg.norm(box[1] - box[0]))
     center = box.mean(axis=0)
     for axis, direction in enumerate(np.eye(3)):
-        for coordinate in np.linspace(box[0, axis], box[1, axis], divisions + 1)[1:-1]:
+        for coordinate in grid[1:-1, axis]:
             origin = center.copy()
             origin[axis] = coordinate
             plane = gp_Pln(gp_Pnt(*origin), gp_Dir(*direction))
@@ -185,11 +201,17 @@ def _anchor(points: NDArray, shell: NDArray) -> tuple[NDArray, float]:
     return opt.x[:3] + origin, altitude
 
 
-def _cell(box: NDArray, divisions: int, anchor: NDArray, vertices: NDArray) -> tuple:
-    step = (box[1] - box[0]) / divisions
-    cell = np.floor((anchor - box[0]) / step).astype(int)
-    lo = box[0] + cell * step
-    overshoot = np.maximum(lo - vertices.min(axis=(0, 1)), vertices.max(axis=(0, 1)) - (lo + step))
+def _cell(grid: NDArray, anchor: NDArray, vertices: NDArray) -> tuple:
+    cell = np.array([
+        np.searchsorted(coords, a, side="right") - 1
+        for coords, a in zip(grid.T, anchor, strict=True)
+    ])
+    if np.any(cell < 0) or np.any(cell >= len(grid) - 1):
+        msg = "Shell anchor outside partition grid"
+        raise ValueError(msg)
+    axes = np.arange(3)
+    lo, hi = grid[cell, axes], grid[cell + 1, axes]
+    overshoot = np.maximum(lo - vertices.min(axis=(0, 1)), vertices.max(axis=(0, 1)) - hi)
     if overshoot.max() > SEAM_TOL_MM:
         axis = "xyz"[int(np.argmax(overshoot))]
         msg = f"The shell crosses its {axis} cell bound by {overshoot.max():.9g} mm"
@@ -247,7 +269,8 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     start = time.perf_counter()
     solid, faces = read_solid(path)
     box = np.array(cad["bounding_box_mm"])
-    shape, history = _split(solid, faces, box, divisions)
+    grid = _grid_planes(solid, box, divisions)
+    shape, history = _split(solid, faces, box, grid)
     pieces = index_shapes(shape, TopAbs_SOLID)
     row["pieces"] = len(pieces)
     row["import_and_split_seconds"] = time.perf_counter() - start
@@ -271,7 +294,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
         shell = np.vstack(shell)
         try:
             anchor, altitude = _anchor(points, shell)
-            cell = _cell(box, divisions, anchor, points[shell])
+            cell = _cell(grid, anchor, points[shell])
         except ValueError as exc:
             msg = f"Piece {piece_number}/{len(pieces)}: {exc}"
             raise ValueError(msg) from exc

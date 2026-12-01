@@ -556,3 +556,34 @@ The local Ryzen cubic replay passed both repeats at three fan divisions
 and twelve Gmsh divisions, with energy errors of 2.480% and 0.586%.
 The four- and five-division fan cases retained the same partition failures.
 Other configurations remain unmeasured. [Solver trials](2026-12-01-auto-trim-solver.json)
+
+### Aligning the experimental fan cuts to recovered trims
+
+At commit `e18cb382`, the four-division grid placed its middle z cut at
+−0.0000060182 mm. Piece 12 of 64 included the trimmed vertex
+(18.475208614, 160.495226588, 0) mm, to the digits shown. Direct BRep
+vertex inspection and the independent STEP vertex agree there within
+0.000000001 mm. The split shell itself therefore crossed the requested
+plane. The offset originated in the midpoint of the asymmetric OCC bounds.
+[Baseline replay](2026-12-01-trim-grid.json)
+
+The experimental splitter moves an interior plane to the nearest source
+vertex coordinate when the plane lies within that vertex's OCC tolerance
+and all candidate coordinates agree within 0.000001 mm. The cell check
+uses the resulting planes. A deliberate 0.000006 mm shell crossing still
+rejected. At five divisions both repeats still rejected two solids in one
+cell.
+
+Both four-division repeats retained all 21 source labels through VTKHDF,
+with one component, zero nonpositive tetrahedra and zero nonmanifold
+tetrahedral faces. The mesh had 2,634 tetrahedra, 5,781 free DOFs and
+signed volume 18,407.554 mm³ (0.1254% error). The sampled two-sided
+distance was 0.03782 mm. For the cubic problem above, Tet10 energy
+errors were 1.845% for the fan and 0.586% for Gmsh at twelve divisions.
+Replay the recovered-input cubic command above on the new revision.
+[Aligned-grid runs](2026-12-01-aligned-grid.json)
+
+The independent tube passed the same geometry and solver checks with
+1.441% energy error for the four-division fan and 0.487% for Gmsh at
+twelve divisions. These runs used the local Ryzen configuration.
+Other configurations remain pending. [Tube runs](2026-12-01-grid-holdout.json)
