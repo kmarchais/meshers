@@ -830,3 +830,60 @@ with `--guard` for the timed rejection test.
 [Driver](../../../demos/solver/cad_plane_ablation.py) ·
 [All subsets and controls](2026-12-01-ablation.json) ·
 [Timed guard](2026-12-01-ablation-guard.json)
+
+### Can short cut edges predict a harmful plane move?
+
+On the Ryzen 7 7730U, the exact split-edge test detected all 15 t20 moves
+that lowered minimum fan quality, but it would also have rejected all three
+moves that improved cubic energy error. The two objectives give different
+answers on the same physical part.
+
+The experimental rule flags a candidate when either the shortest edge or
+the fifth percentile of edge lengths drops relative to mask 0 (relative
+comparison tolerance 1e-8). It measures each distinct positive-length
+OCC edge incident to an internal cut face once, including its trimmed
+boundary. The measurements precede tessellation. Fan quality uses the
+minimum and fifth percentile on the final coordinates, as in the guard above.
+
+| t20 STEP outcome, masks 1 through 15 against mask 0 | True positives | False positives | True negatives | False negatives |
+|---|---:|---:|---:|---:|
+| Either fan quality statistic decreases | 15 | 0 | 0 | 0 |
+| Cubic relative energy error increases | 12 | 3 | 0 | 0 |
+
+Shortest edge alone misses masks 1, 4 and 5 for fan quality. Including the
+fifth percentile catches them. Masks 2, 8 and 10 shorten the minimum edge
+but improve energy error. The recovered IGES all-moves comparison is a true
+positive for both outcomes. It repeats the same physical geometry.
+
+On the independent tilted tube, the rule allowed a move that recovered an
+empty visibility kernel at four divisions and flagged a move that lost the
+kernel at five. The four-division tube and both slot grids produced the same
+fans with zero proposed moves. The five-division slot retained 15 certified
+cooccupied pairs. Counting recovered or equal valid fans as negatives and
+new failures as positives gives one true positive, four true negatives and
+zero false positives or negatives on those five independent comparisons.
+Three of the negatives exercise the no-move path.
+
+Five other independent comparisons failed on both grids and have no ranked
+quality outcome. Both notch grids failed the visibility test, the five-division
+tube failed ownership at zero CAD and fan clearance, and both box grids
+rejected a shell extending 0.000006 mm beyond its assigned cell. For the box
+we deliberately offset the first physical x cut while retaining the original
+ownership grid. The edge rule flagged none of the five. It cannot certify
+ownership or validity.
+
+For t20 mask 15, measuring both grids took 1.86 s on STEP and 1.76 s on
+recovered IGES. These single-run sums include two imports, plane selection,
+OCC splits, edge traversal and statistics. The input bounding box was
+already available. Reusing the baseline measurement would leave 0.916 s
+and 0.832 s respectively for the candidate, compared with 1.05 s and
+1.04 s to generate and score the alternative fan in the earlier guard.
+The modest saving and the three false energy rejections do not justify
+adding this rule to generation. Other hosts remain unmeasured.
+
+Replay the cut-edge driver with the recovered IGES and output JSON as its
+two positional arguments in the same queued environment as the plane
+ablation. A mask of -1 enables every proposed move.
+
+[Cut-edge driver](../../../demos/solver/cad_cut_edges.py) ·
+[All 38 measurements and configuration](2026-12-01-cut-edges.json)

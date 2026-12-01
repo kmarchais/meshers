@@ -15,6 +15,17 @@ from tools.cad_benchmark import _configuration, _digest
 from tools.cad_fan_quality import factors
 
 
+def selected_planes(grid_planes, solid, box, n, selection):
+    grid = grid_planes(solid, box, n)
+    shifted = grid_planes(solid, box, n, True)
+    moves = []
+    for bit, (i, axis) in enumerate(np.argwhere(grid != shifted)):
+        moves.append([int(i), int(axis), grid[i, axis], shifted[i, axis]])
+        if selection & (1 << bit):
+            grid[i, axis] = shifted[i, axis]
+    return grid, moves
+
+
 def replay(case, divisions, mask, recovered):
     record = {}
     selection = 0 if mask == "guard" else mask
@@ -24,13 +35,7 @@ def replay(case, divisions, mask, recovered):
     faces = {}
 
     def planes(solid, box, n, trial):
-        grid = grid_planes(solid, box, n)
-        shifted = grid_planes(solid, box, n, True)
-        moves = []
-        for bit, (i, axis) in enumerate(np.argwhere(grid != shifted)):
-            moves.append([int(i), int(axis), grid[i, axis], shifted[i, axis]])
-            if selection & (1 << bit):
-                grid[i, axis] = shifted[i, axis]
+        grid, moves = selected_planes(grid_planes, solid, box, n, selection)
         record.update(moves=moves, grid=grid.tolist())
         return grid
 
