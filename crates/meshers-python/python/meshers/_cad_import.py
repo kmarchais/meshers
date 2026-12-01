@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 # OCCT's IGES translator approximates some trimming curves at its default 1e-5 mm precision.
 LINEAR_MM = 1e-5
 # Match native axial_layers when imported cap coordinates straddle a size multiple.
-AXIAL_LAYER_TOLERANCE = 1e-10
+SIZE_RATIO_TOLERANCE = 1e-9
 _MIN_CIRCLE_SEGMENTS = 24
 
 

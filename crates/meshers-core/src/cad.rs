@@ -57,7 +57,7 @@ fn frame_height_and_orientation(
 
 // Imported caps can straddle a size multiple. Sweep the full CAD height.
 fn axial_layers(height: f64, size: f64) -> usize {
-    (height / size - 1e-10).ceil().max(1.) as usize
+    (height / size - 1e-9).ceil().max(1.) as usize
 }
 
 /// Mesh one prismatic solid using constrained Delaunay refinement on the cap.

@@ -146,3 +146,13 @@ def test_imported_axial_sizing(filename, method, order):
             assert mesh.diagnostics["grid_cells"][2] == layers
         else:
             assert mesh.diagnostics["layers"] == layers
+
+
+@pytest.mark.parametrize("extension", ["step", "iges"])
+def test_rotated_notch_integer_spacing(extension):
+    pytest.importorskip("OCP")
+    for size, layers, segments in ((4.0, 1, 2), (3.999999, 2, 3)):
+        mesh = meshers.generate_cad(FIXTURES / f"rotated-notch.{extension}", size=size)
+        assert mesh.diagnostics["layers"] == layers
+        for tag in (1, 7):  # The two 8 mm straight profile edges.
+            assert np.count_nonzero(mesh.boundary_tags == tag) == 2 * layers * segments
