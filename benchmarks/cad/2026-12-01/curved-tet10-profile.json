@@ -1,0 +1,1386 @@
+{
+  "configuration": {
+    "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+    "cpu_count": 16,
+    "ram_bytes": 32476962816,
+    "machine": "x86_64",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+  },
+  "date": "2026-12-01",
+  "baseline": "b962ea1ceb50f17175b121368fbe53077e277ff9",
+  "size_mm": 0.4,
+  "gmsh": "4.15.2",
+  "ocp": "7.9.3.1",
+  "numpy": "2.5.3",
+  "rustc": "1.100.0",
+  "runs": {
+    "base": {
+      "notch.step": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.03144629500457086,
+          "native_times_s": [
+            0.03991212701657787,
+            0.03688364400295541,
+            0.033044782001525164,
+            0.03283185701002367,
+            0.0307180930103641,
+            0.030459091009106487,
+            0.03144629500457086,
+            0.030876122997142375
+          ],
+          "meshers_volume_mm3": 369.8629711321728,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "0c98e6d6506d7da1a73d8b2372833b1e49820ad9d314331bcf52a40e672ffdfc",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27938,
+          "nodes": 42477,
+          "minimum_det": 0.015378649377489707,
+          "volume_mm3": 369.8629118239137,
+          "relative_volume_error": 2.1295750940453217e-07,
+          "linear_s": 0.29425767398788594,
+          "elevation_s": 0.15739648102317005
+        }
+      },
+      "notch.iges": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.027815278008347377,
+          "native_times_s": [
+            0.027795481000794098,
+            0.02782757199020125,
+            0.028022281010635197,
+            0.02772686001844704,
+            0.02769945899490267,
+            0.027815278008347377,
+            0.02744777998304926,
+            0.027904667978873476
+          ],
+          "meshers_volume_mm3": 369.862971132173,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "722525e4290f708394f4c69b4036ea7d7598ad234c15e58a4f9a107adb969310",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27935,
+          "nodes": 42486,
+          "minimum_det": 0.015378649377491381,
+          "volume_mm3": 369.8629118222454,
+          "relative_volume_error": 2.1295299879042773e-07,
+          "linear_s": 0.3108986949955579,
+          "elevation_s": 0.16032871199422516
+        }
+      },
+      "plate.step": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.027744393999455497,
+          "native_times_s": [
+            0.03014303999952972,
+            0.030995017994428053,
+            0.031192513997666538,
+            0.027963680011453107,
+            0.027567036013351753,
+            0.027744393999455497,
+            0.02760188200045377,
+            0.02733204999822192
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26705,
+          "nodes": 41147,
+          "minimum_det": 0.01600127108900445,
+          "volume_mm3": 355.72581727616074,
+          "relative_volume_error": 4.2492989194009567e-07,
+          "linear_s": 0.31757214199751616,
+          "elevation_s": 0.15294847197947092
+        }
+      },
+      "plate.iges": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.027563961019041017,
+          "native_times_s": [
+            0.027172867994522676,
+            0.027859141991939396,
+            0.027563961019041017,
+            0.027233944012550637,
+            0.028218433988513425,
+            0.027324805996613577,
+            0.027547979989321902,
+            0.027573850005865097
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26760,
+          "nodes": 41225,
+          "minimum_det": 0.017057617895933803,
+          "volume_mm3": 355.7258163423731,
+          "relative_volume_error": 4.223048701845755e-07,
+          "linear_s": 0.34828538598958403,
+          "elevation_s": 0.153712622995954
+        }
+      },
+      "tube.step": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.013723339012358338,
+          "native_times_s": [
+            0.013762782997218892,
+            0.013708109996514395,
+            0.013723339012358338,
+            0.013654097012476996,
+            0.013660388998687267,
+            0.013899943995056674,
+            0.01381822899566032,
+            0.013759777997620404
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "6cdb28fc83b4b8776c5eaaa97bea2903bea7f11ae2eb450fda499c0e3d2bfa95",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15923,
+          "nodes": 25832,
+          "minimum_det": 0.021257305568002444,
+          "volume_mm3": 201.06195413802374,
+          "relative_volume_error": 1.2089945111704026e-07,
+          "linear_s": 0.23771063701133244,
+          "elevation_s": 0.08639161000610329
+        }
+      },
+      "tube.iges": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.01380324098863639,
+          "native_times_s": [
+            0.013836063008056954,
+            0.01428952399874106,
+            0.01413876801962033,
+            0.014077220985200256,
+            0.01380324098863639,
+            0.013653146015712991,
+            0.01379605699912645,
+            0.013780317996861413
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "5b609b07a2752baaec022a47f8ccb2b1766a12ab05b824df146f83c11cbfcd31",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15815,
+          "nodes": 25690,
+          "minimum_det": 0.023006271028276327,
+          "volume_mm3": 201.0619542104032,
+          "relative_volume_error": 1.2125943715801668e-07,
+          "linear_s": 0.254772216983838,
+          "elevation_s": 0.0884300820180215
+        }
+      }
+    },
+    "reserve_only": {
+      "notch.step": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.028760693996446207,
+          "native_times_s": [
+            0.034832218021620065,
+            0.03198417800012976,
+            0.029776813986245543,
+            0.029721740022068843,
+            0.02831627000705339,
+            0.0279967529932037,
+            0.028760693996446207,
+            0.027670123003190383
+          ],
+          "meshers_volume_mm3": 369.8629711321728,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "0c98e6d6506d7da1a73d8b2372833b1e49820ad9d314331bcf52a40e672ffdfc",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27938,
+          "nodes": 42477,
+          "minimum_det": 0.015378649377489707,
+          "volume_mm3": 369.8629118239137,
+          "relative_volume_error": 2.1295750940453217e-07,
+          "linear_s": 0.2933070580183994,
+          "elevation_s": 0.21088677199441008
+        }
+      },
+      "notch.iges": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.02890475798631087,
+          "native_times_s": [
+            0.028840425016824156,
+            0.02859806502237916,
+            0.02887237601680681,
+            0.029528643004596233,
+            0.029148861998692155,
+            0.029297884000698105,
+            0.02890475798631087,
+            0.02883525498327799
+          ],
+          "meshers_volume_mm3": 369.862971132173,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "722525e4290f708394f4c69b4036ea7d7598ad234c15e58a4f9a107adb969310",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27935,
+          "nodes": 42486,
+          "minimum_det": 0.015378649377491381,
+          "volume_mm3": 369.8629118222454,
+          "relative_volume_error": 2.1295299879042773e-07,
+          "linear_s": 0.31588195101357996,
+          "elevation_s": 0.15874390199314803
+        }
+      },
+      "plate.step": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.027829755999846384,
+          "native_times_s": [
+            0.0279094569850713,
+            0.027669041010085493,
+            0.027904617018066347,
+            0.02818956898408942,
+            0.027604757982771844,
+            0.02805920099490322,
+            0.027829755999846384,
+            0.02781838402734138
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26705,
+          "nodes": 41147,
+          "minimum_det": 0.01600127108900445,
+          "volume_mm3": 355.72581727616074,
+          "relative_volume_error": 4.2492989194009567e-07,
+          "linear_s": 0.3086349350051023,
+          "elevation_s": 0.15181392600061372
+        }
+      },
+      "plate.iges": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.02793239100719802,
+          "native_times_s": [
+            0.027829494996694848,
+            0.028534604993183166,
+            0.02778354799374938,
+            0.0278135749977082,
+            0.028077226015739143,
+            0.027996352000627667,
+            0.02793239100719802,
+            0.027819285984151065
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26760,
+          "nodes": 41225,
+          "minimum_det": 0.017057617895933803,
+          "volume_mm3": 355.7258163423731,
+          "relative_volume_error": 4.223048701845755e-07,
+          "linear_s": 0.31541199900675565,
+          "elevation_s": 0.15730867499951273
+        }
+      },
+      "tube.step": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.013303590996656567,
+          "native_times_s": [
+            0.013957092014607042,
+            0.013782201014691964,
+            0.013377171009778976,
+            0.013070949004031718,
+            0.013303590996656567,
+            0.013026835978962481,
+            0.013536724000005051,
+            0.013034770992817357
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "6cdb28fc83b4b8776c5eaaa97bea2903bea7f11ae2eb450fda499c0e3d2bfa95",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15923,
+          "nodes": 25832,
+          "minimum_det": 0.021257305568002444,
+          "volume_mm3": 201.06195413802374,
+          "relative_volume_error": 1.2089945111704026e-07,
+          "linear_s": 0.23606469997321256,
+          "elevation_s": 0.08868532700580545
+        }
+      },
+      "tube.iges": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.013195756997447461,
+          "native_times_s": [
+            0.014226864994270727,
+            0.013068303989712149,
+            0.013466691976645961,
+            0.013195756997447461,
+            0.013460308982757851,
+            0.013079024996841326,
+            0.013332255999557674,
+            0.01303892899886705
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "5b609b07a2752baaec022a47f8ccb2b1766a12ab05b824df146f83c11cbfcd31",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15815,
+          "nodes": 25690,
+          "minimum_det": 0.023006271028276327,
+          "volume_mm3": 201.0619542104032,
+          "relative_volume_error": 1.2125943715801668e-07,
+          "linear_s": 0.2343773749889806,
+          "elevation_s": 0.08732554400921799
+        }
+      }
+    },
+    "hash": {
+      "notch.step": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.021230746002402157,
+          "native_times_s": [
+            0.030976007983554155,
+            0.026353066990850493,
+            0.022077597997849807,
+            0.023428420012351125,
+            0.020512068003881723,
+            0.020676421001553535,
+            0.021230746002402157,
+            0.020654288993682712
+          ],
+          "meshers_volume_mm3": 369.8629711321728,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "0c98e6d6506d7da1a73d8b2372833b1e49820ad9d314331bcf52a40e672ffdfc",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27938,
+          "nodes": 42477,
+          "minimum_det": 0.015378649377489707,
+          "volume_mm3": 369.8629118239137,
+          "relative_volume_error": 2.1295750940453217e-07,
+          "linear_s": 0.31640655497903936,
+          "elevation_s": 0.166440399014391
+        }
+      },
+      "notch.iges": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.02265719199203886,
+          "native_times_s": [
+            0.0238764829991851,
+            0.02354041300714016,
+            0.020984176982892677,
+            0.020652175007853657,
+            0.020951173995854333,
+            0.02283718399121426,
+            0.02272196498233825,
+            0.02265719199203886
+          ],
+          "meshers_volume_mm3": 369.862971132173,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "722525e4290f708394f4c69b4036ea7d7598ad234c15e58a4f9a107adb969310",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27935,
+          "nodes": 42486,
+          "minimum_det": 0.015378649377491381,
+          "volume_mm3": 369.8629118222454,
+          "relative_volume_error": 2.1295299879042773e-07,
+          "linear_s": 0.2917427840002347,
+          "elevation_s": 0.1606401370081585
+        }
+      },
+      "plate.step": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.02081825098139234,
+          "native_times_s": [
+            0.0207489290041849,
+            0.02078887599054724,
+            0.020679517998360097,
+            0.02108969699474983,
+            0.02160519899916835,
+            0.02081825098139234,
+            0.020693052996648476,
+            0.02092687800177373
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26705,
+          "nodes": 41147,
+          "minimum_det": 0.01600127108900445,
+          "volume_mm3": 355.72581727616074,
+          "relative_volume_error": 4.2492989194009567e-07,
+          "linear_s": 0.29921706300228834,
+          "elevation_s": 0.14940649099298753
+        }
+      },
+      "plate.iges": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.021007561997976154,
+          "native_times_s": [
+            0.022466769005404785,
+            0.022581708006327972,
+            0.022667360986815766,
+            0.023999587021535262,
+            0.021007561997976154,
+            0.020762945991009474,
+            0.020778025005711243,
+            0.02072395200957544
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26760,
+          "nodes": 41225,
+          "minimum_det": 0.017057617895933803,
+          "volume_mm3": 355.7258163423731,
+          "relative_volume_error": 4.223048701845755e-07,
+          "linear_s": 0.30093470198335126,
+          "elevation_s": 0.1539906089892611
+        }
+      },
+      "tube.step": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.012347776006208733,
+          "native_times_s": [
+            0.012344218994257972,
+            0.012346272997092456,
+            0.012509594002040103,
+            0.012348747986834496,
+            0.012347776006208733,
+            0.012577373010572046,
+            0.011957422975683585,
+            0.011107133992481977
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "6cdb28fc83b4b8776c5eaaa97bea2903bea7f11ae2eb450fda499c0e3d2bfa95",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15923,
+          "nodes": 25832,
+          "minimum_det": 0.021257305568002444,
+          "volume_mm3": 201.06195413802374,
+          "relative_volume_error": 1.2089945111704026e-07,
+          "linear_s": 0.2353242009994574,
+          "elevation_s": 0.08577679199515842
+        }
+      },
+      "tube.iges": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.0110142279881984,
+          "native_times_s": [
+            0.011032481997972354,
+            0.011061266995966434,
+            0.011000881990185007,
+            0.011016542004654184,
+            0.011005209991708398,
+            0.0110142279881984,
+            0.010999950987752527,
+            0.01112102999468334
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "5b609b07a2752baaec022a47f8ccb2b1766a12ab05b824df146f83c11cbfcd31",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15815,
+          "nodes": 25690,
+          "minimum_det": 0.023006271028276327,
+          "volume_mm3": 201.0619542104032,
+          "relative_volume_error": 1.2125943715801668e-07,
+          "linear_s": 0.2512043520109728,
+          "elevation_s": 0.08533258500392549
+        }
+      }
+    },
+    "repeat-hash": {
+      "notch.step": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.02142368399654515,
+          "native_times_s": [
+            0.02913370099849999,
+            0.026231505995383486,
+            0.022857353003928438,
+            0.022836774005554616,
+            0.020486929977778345,
+            0.020748478011228144,
+            0.02142368399654515,
+            0.02076639301958494
+          ],
+          "meshers_volume_mm3": 369.8629711321728,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "0c98e6d6506d7da1a73d8b2372833b1e49820ad9d314331bcf52a40e672ffdfc",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27938,
+          "nodes": 42477,
+          "minimum_det": 0.015378649377489707,
+          "volume_mm3": 369.8629118239137,
+          "relative_volume_error": 2.1295750940453217e-07,
+          "linear_s": 0.2880650019797031,
+          "elevation_s": 0.16080903902184218
+        }
+      },
+      "notch.iges": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.022579363983822986,
+          "native_times_s": [
+            0.026771864999318495,
+            0.02340439398540184,
+            0.020976712985429913,
+            0.020751645002746955,
+            0.022359574999427423,
+            0.022714892023941502,
+            0.022844439023174345,
+            0.022579363983822986
+          ],
+          "meshers_volume_mm3": 369.862971132173,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "722525e4290f708394f4c69b4036ea7d7598ad234c15e58a4f9a107adb969310",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27935,
+          "nodes": 42486,
+          "minimum_det": 0.015378649377491381,
+          "volume_mm3": 369.8629118222454,
+          "relative_volume_error": 2.1295299879042773e-07,
+          "linear_s": 0.28674275500816293,
+          "elevation_s": 0.1517506349773612
+        }
+      },
+      "plate.step": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.020570969994878396,
+          "native_times_s": [
+            0.022879475000081584,
+            0.022306945000309497,
+            0.020422517991391942,
+            0.02048429599381052,
+            0.020570969994878396,
+            0.020489856018684804,
+            0.0207677349972073,
+            0.02072221800335683
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26705,
+          "nodes": 41147,
+          "minimum_det": 0.01600127108900445,
+          "volume_mm3": 355.72581727616074,
+          "relative_volume_error": 4.2492989194009567e-07,
+          "linear_s": 0.2973352600238286,
+          "elevation_s": 0.15359946398530155
+        }
+      },
+      "plate.iges": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.02209444102481939,
+          "native_times_s": [
+            0.025870159006444737,
+            0.022775276011088863,
+            0.022773544013034552,
+            0.023128459986764938,
+            0.02209444102481939,
+            0.021459751995280385,
+            0.020942136994563043,
+            0.020727499009808525
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26760,
+          "nodes": 41225,
+          "minimum_det": 0.017057617895933803,
+          "volume_mm3": 355.7258163423731,
+          "relative_volume_error": 4.223048701845755e-07,
+          "linear_s": 0.32221336002112366,
+          "elevation_s": 0.14818833299796097
+        }
+      },
+      "tube.step": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.011220781016163528,
+          "native_times_s": [
+            0.011726513999747112,
+            0.011275464989012107,
+            0.011528786999406293,
+            0.011207486008061096,
+            0.011150937003549188,
+            0.011280645005172119,
+            0.011220781016163528,
+            0.01109687497955747
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "6cdb28fc83b4b8776c5eaaa97bea2903bea7f11ae2eb450fda499c0e3d2bfa95",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15923,
+          "nodes": 25832,
+          "minimum_det": 0.021257305568002444,
+          "volume_mm3": 201.06195413802374,
+          "relative_volume_error": 1.2089945111704026e-07,
+          "linear_s": 0.23132368599181063,
+          "elevation_s": 0.08385935099795461
+        }
+      },
+      "tube.iges": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.011015449999831617,
+          "native_times_s": [
+            0.011123425007099286,
+            0.011625581013504416,
+            0.010933162993751466,
+            0.011720271984813735,
+            0.011018314980901778,
+            0.011015449999831617,
+            0.010943492990918458,
+            0.010968980990583077
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "5b609b07a2752baaec022a47f8ccb2b1766a12ab05b824df146f83c11cbfcd31",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15815,
+          "nodes": 25690,
+          "minimum_det": 0.023006271028276327,
+          "volume_mm3": 201.0619542104032,
+          "relative_volume_error": 1.2125943715801668e-07,
+          "linear_s": 0.24612958100624382,
+          "elevation_s": 0.0878789330017753
+        }
+      }
+    },
+    "repeat-base": {
+      "notch.step": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.028294102987274528,
+          "native_times_s": [
+            0.03771367500303313,
+            0.033482679980807006,
+            0.029823795019183308,
+            0.029203343990957364,
+            0.027574753999942914,
+            0.028294102987274528,
+            0.02753105098963715,
+            0.02811975101940334
+          ],
+          "meshers_volume_mm3": 369.8629711321728,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "0c98e6d6506d7da1a73d8b2372833b1e49820ad9d314331bcf52a40e672ffdfc",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27938,
+          "nodes": 42477,
+          "minimum_det": 0.015378649377489707,
+          "volume_mm3": 369.8629118239137,
+          "relative_volume_error": 2.1295750940453217e-07,
+          "linear_s": 0.30960827399394475,
+          "elevation_s": 0.16666760100633837
+        }
+      },
+      "notch.iges": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.02769669602275826,
+          "native_times_s": [
+            0.030697056994540617,
+            0.028922177996719256,
+            0.027735679992474616,
+            0.028248777001863346,
+            0.0276296480151359,
+            0.02769669602275826,
+            0.02767061599297449,
+            0.027470484987134114
+          ],
+          "meshers_volume_mm3": 369.862971132173,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "722525e4290f708394f4c69b4036ea7d7598ad234c15e58a4f9a107adb969310",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27935,
+          "nodes": 42486,
+          "minimum_det": 0.015378649377491381,
+          "volume_mm3": 369.8629118222454,
+          "relative_volume_error": 2.1295299879042773e-07,
+          "linear_s": 0.2892563909990713,
+          "elevation_s": 0.14323721700930037
+        }
+      },
+      "plate.step": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.02766082700691186,
+          "native_times_s": [
+            0.027733045018976554,
+            0.027543925010832027,
+            0.027686696994351223,
+            0.027585222997004166,
+            0.028220943990163505,
+            0.027532322012120858,
+            0.02799038399825804,
+            0.02766082700691186
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26705,
+          "nodes": 41147,
+          "minimum_det": 0.01600127108900445,
+          "volume_mm3": 355.72581727616074,
+          "relative_volume_error": 4.2492989194009567e-07,
+          "linear_s": 0.30669447701075114,
+          "elevation_s": 0.14257435497711413
+        }
+      },
+      "plate.iges": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.027619468019111082,
+          "native_times_s": [
+            0.0338378660089802,
+            0.030941612989408895,
+            0.027676425990648568,
+            0.027564755000639707,
+            0.02741886701551266,
+            0.027770916000008583,
+            0.027619468019111082,
+            0.02741558098932728
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26760,
+          "nodes": 41225,
+          "minimum_det": 0.017057617895933803,
+          "volume_mm3": 355.7258163423731,
+          "relative_volume_error": 4.223048701845755e-07,
+          "linear_s": 0.2939259900012985,
+          "elevation_s": 0.13891453799442388
+        }
+      },
+      "tube.step": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.0140639639867004,
+          "native_times_s": [
+            0.013882798986742273,
+            0.01550354401115328,
+            0.016016250010579824,
+            0.01417788999970071,
+            0.0140639639867004,
+            0.013674771995283663,
+            0.013752661005128175,
+            0.013700891024200246
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "6cdb28fc83b4b8776c5eaaa97bea2903bea7f11ae2eb450fda499c0e3d2bfa95",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15923,
+          "nodes": 25832,
+          "minimum_det": 0.021257305568002444,
+          "volume_mm3": 201.06195413802374,
+          "relative_volume_error": 1.2089945111704026e-07,
+          "linear_s": 0.24421064800117165,
+          "elevation_s": 0.08378847598214634
+        }
+      },
+      "tube.iges": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.013841640000464395,
+          "native_times_s": [
+            0.013798628002405167,
+            0.013945968996267766,
+            0.01375672800350003,
+            0.013808737974613905,
+            0.014115931990090758,
+            0.014035569998668507,
+            0.013841640000464395,
+            0.013650386012159288
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "5b609b07a2752baaec022a47f8ccb2b1766a12ab05b824df146f83c11cbfcd31",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15815,
+          "nodes": 25690,
+          "minimum_det": 0.023006271028276327,
+          "volume_mm3": 201.0619542104032,
+          "relative_volume_error": 1.2125943715801668e-07,
+          "linear_s": 0.2315634120022878,
+          "elevation_s": 0.0813097569916863
+        }
+      }
+    },
+    "geometry": {
+      "notch.step": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.021241456997813657,
+          "native_times_s": [
+            0.029531698994105682,
+            0.026066352002089843,
+            0.022947484016185626,
+            0.022584043006645516,
+            0.020580579002853483,
+            0.021241456997813657,
+            0.020804455009056255,
+            0.02048896500491537
+          ],
+          "meshers_volume_mm3": 369.8629711321728,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "0c98e6d6506d7da1a73d8b2372833b1e49820ad9d314331bcf52a40e672ffdfc",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27938,
+          "nodes": 42477,
+          "minimum_det": 0.015378649377489707,
+          "volume_mm3": 369.8629118239137,
+          "relative_volume_error": 2.1295750940453217e-07,
+          "linear_s": 0.28968238199013285,
+          "elevation_s": 0.1573732880060561
+        },
+        "sampled_skin_distance": {
+          "native_to_gmsh_mm": 0.000994889788297975,
+          "gmsh_to_native_mm": 0.0008116934291396203
+        }
+      },
+      "notch.iges": {
+        "meshers": {
+          "cells": 61980,
+          "nodes": 89019,
+          "minimum_det": 0.01897567165082454,
+          "volume_mm3": 369.8629711321586,
+          "relative_volume_error": 3.733095090829863e-07,
+          "native_median_s": 0.022742494009435177,
+          "native_times_s": [
+            0.022381396003765985,
+            0.02276388500467874,
+            0.022742494009435177,
+            0.023074135999195278,
+            0.023069696995662525,
+            0.020639171008951962,
+            0.020482150983298197,
+            0.02074397899559699
+          ],
+          "meshers_volume_mm3": 369.862971132173,
+          "minimum_jacobian_ratio": 0.8207055316620065,
+          "arrays_sha256": {
+            "points": "722525e4290f708394f4c69b4036ea7d7598ad234c15e58a4f9a107adb969310",
+            "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+            "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+            "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed"
+          }
+        },
+        "gmsh": {
+          "cells": 27935,
+          "nodes": 42486,
+          "minimum_det": 0.015378649377491381,
+          "volume_mm3": 369.8629118222454,
+          "relative_volume_error": 2.1295299879042773e-07,
+          "linear_s": 0.2970063939865213,
+          "elevation_s": 0.15310368000064045
+        },
+        "sampled_skin_distance": {
+          "native_to_gmsh_mm": 0.0009950422855387827,
+          "gmsh_to_native_mm": 0.0008116934291391877
+        }
+      },
+      "plate.step": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.020594544999767095,
+          "native_times_s": [
+            0.020565050013829023,
+            0.02065544098149985,
+            0.02055769498110749,
+            0.02059189000283368,
+            0.02076295600272715,
+            0.020594544999767095,
+            0.02076877700164914,
+            0.02047703100834042
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26705,
+          "nodes": 41147,
+          "minimum_det": 0.01600127108900445,
+          "volume_mm3": 355.72581727616074,
+          "relative_volume_error": 4.2492989194009567e-07,
+          "linear_s": 0.31855866199475713,
+          "elevation_s": 0.1462027830129955
+        },
+        "sampled_skin_distance": {
+          "native_to_gmsh_mm": 0.0010369741233329892,
+          "gmsh_to_native_mm": 0.0008117067499191099
+        }
+      },
+      "plate.iges": {
+        "meshers": {
+          "cells": 60600,
+          "nodes": 87444,
+          "minimum_det": 0.018877449630229994,
+          "volume_mm3": 355.7259422643164,
+          "relative_volume_error": 7.76290976167715e-07,
+          "native_median_s": 0.021778458991320804,
+          "native_times_s": [
+            0.02247352199628949,
+            0.022871428984217346,
+            0.02336572000058368,
+            0.021778458991320804,
+            0.020548807980958372,
+            0.02191015999414958,
+            0.020712399011244997,
+            0.021043960005044937
+          ],
+          "meshers_volume_mm3": 355.7259422643072,
+          "minimum_jacobian_ratio": 0.7844292288399227,
+          "arrays_sha256": {
+            "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+            "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+            "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+            "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50"
+          }
+        },
+        "gmsh": {
+          "cells": 26760,
+          "nodes": 41225,
+          "minimum_det": 0.017057617895933803,
+          "volume_mm3": 355.7258163423731,
+          "relative_volume_error": 4.223048701845755e-07,
+          "linear_s": 0.29933571798028424,
+          "elevation_s": 0.15061026401235722
+        },
+        "sampled_skin_distance": {
+          "native_to_gmsh_mm": 0.000987199227156263,
+          "gmsh_to_native_mm": 0.0008117014154594443
+        }
+      },
+      "tube.step": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.01107880100607872,
+          "native_times_s": [
+            0.011135067994473502,
+            0.010940898006083444,
+            0.011108406994026154,
+            0.0109569990017917,
+            0.01107880100607872,
+            0.011815893987659365,
+            0.011200862005352974,
+            0.011030910012777895
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "6cdb28fc83b4b8776c5eaaa97bea2903bea7f11ae2eb450fda499c0e3d2bfa95",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15923,
+          "nodes": 25832,
+          "minimum_det": 0.021257305568002444,
+          "volume_mm3": 201.06195413802374,
+          "relative_volume_error": 1.2089945111704026e-07,
+          "linear_s": 0.2350122969946824,
+          "elevation_s": 0.08544718401390128
+        },
+        "sampled_skin_distance": {
+          "native_to_gmsh_mm": 0.0004992679250253195,
+          "gmsh_to_native_mm": 0.0002473378711850356
+        }
+      },
+      "tube.iges": {
+        "meshers": {
+          "cells": 23700,
+          "nodes": 36498,
+          "minimum_det": 0.037170501054398744,
+          "volume_mm3": 201.06191307191085,
+          "relative_volume_error": 8.33466381466863e-08,
+          "native_median_s": 0.010992827010340989,
+          "native_times_s": [
+            0.011187007010448724,
+            0.010992827010340989,
+            0.010994949989253655,
+            0.010910000011790544,
+            0.011039575008908287,
+            0.010955675999866799,
+            0.01092816301388666,
+            0.011404771008528769
+          ],
+          "meshers_volume_mm3": 201.0619130719333,
+          "minimum_jacobian_ratio": 0.9634106654883293,
+          "arrays_sha256": {
+            "points": "5b609b07a2752baaec022a47f8ccb2b1766a12ab05b824df146f83c11cbfcd31",
+            "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+            "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+            "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2"
+          }
+        },
+        "gmsh": {
+          "cells": 15815,
+          "nodes": 25690,
+          "minimum_det": 0.023006271028276327,
+          "volume_mm3": 201.0619542104032,
+          "relative_volume_error": 1.2125943715801668e-07,
+          "linear_s": 0.23270447400864214,
+          "elevation_s": 0.0924674279813189
+        },
+        "sampled_skin_distance": {
+          "native_to_gmsh_mm": 0.0004992679250266522,
+          "gmsh_to_native_mm": 0.0002473380067070289
+        }
+      }
+    }
+  }
+}

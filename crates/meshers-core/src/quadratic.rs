@@ -283,7 +283,7 @@ pub fn edge_nodes(
     cells: &[[usize; 4]],
     faces: &[[usize; 3]],
 ) -> Result<EdgeNodes, String> {
-    let mut index = HashMap::<[usize; 2], usize>::new();
+    let mut index = HashMap::<[usize; 2], usize, foldhash::fast::RandomState>::default();
     let mut ends = Vec::new();
     let mut tets = Vec::with_capacity(cells.len());
     for t in cells {

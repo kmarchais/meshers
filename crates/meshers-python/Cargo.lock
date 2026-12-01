@@ -369,6 +369,7 @@ dependencies = [
 name = "meshers-core"
 version = "0.3.0"
 dependencies = [
+ "foldhash",
  "rayon",
  "serde",
  "serde_json",
