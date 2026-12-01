@@ -946,3 +946,37 @@ route, divisions, status and either measurements or the rejection reason.
 
 [Initial frame and failures](2026-12-01-frame.json) ·
 [Revised frame, placement controls and holdout](2026-12-01-frame-final.json)
+
+## Local split at the semicircular notch
+
+The first rejected piece in each Cartesian grid has an empty kernel in the
+trimmed solid. A visible point must lie in the piece's CAD bounding box and
+on the material side of the tangent plane at each end of its cylindrical
+trim. Maximizing the common signed clearance against just those eight planes
+gives an upper bound on the CAD kernel altitude. The bounds and the split
+outcomes agreed on STEP and IGES.
+
+| Divisions | Piece | CAD upper bound (mm) | Shell altitude (mm) | Child shell altitudes after radial bisection (mm) | Shared faces changed |
+|---|---|---:|---:|---|---:|
+| 4 | 6 of 64 | −0.4184 | −0.2876 | 0.1524, 0.3187 | 2 of 4 |
+| 5 | 4 of 125 | −0.3978 | −0.2967 | 0.1068, −0.0313 | 2 of 4 |
+
+OCC split only the failing piece along the plane through the cylinder axis
+and the midpoint of the trimmed arc. Both trials subdivided interfaces owned
+by untouched neighbors. The experiment rejected both before assembly. The
+full result records the split cost and the time to rejection.
+
+The cubic displacement study above uses affine Tet10 cells. For the prism
+comparison, the public prism generator supplied the linear tetrahedra and
+the study added midpoint nodes. Both comparators used 1 mm target size.
+At this fixed setting the prism used 13,839 free DOFs for 0.243% energy
+error and Gmsh used 5,529 for 0.426%, in both formats. On STEP, sampled
+two-sided boundary distances were 0.0128 and 0.1011 mm respectively.
+STEP total times were 0.864 and 0.578 s. Direct IGES total times were
+0.812 and 0.568 s. Sewing and relabeling IGES cost Gmsh another 0.0046 s
+within its 0.592 s total. The four-division tube and five-division t20 STEP
+fan controls passed at 1.441% and 1.295% energy error.
+
+Replay the cubic driver with an output path and `--notch-study`. Timings
+are single runs on the Ryzen 7 7730U. Other configurations remain pending.
+[Measurements and rejected trials](2026-12-01-notch-local.json)

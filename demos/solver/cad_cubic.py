@@ -4,6 +4,7 @@
 import argparse
 import json
 import multiprocessing
+import warnings
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -12,6 +13,7 @@ import gmsh
 import meshers
 import numpy as np
 from cad_tube_frame import FRAME, OFFSET, ORIGIN
+from scipy.optimize import OptimizeWarning
 from scipy.spatial.transform import Rotation
 from cad_t20 import CASE, TARGET, red_refine, reference_energy
 from convergence import ElementQuadrature, _solve_dirichlet
@@ -129,6 +131,7 @@ def correspondence(path, reference):
 
 
 def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False, frame_study=False):
+    warnings.filterwarnings("ignore", message="Unrecognized options detected:.*threads", category=OptimizeWarning)
     straight = route.endswith("-straight")
     route = route.removesuffix("-straight")
     placement = (ORIGIN, FRAME.T) if straight else None
@@ -164,7 +167,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
 
     size = cad["max_extent_mm"] / divisions
     partition = {}
-    if route in ("fan10", "frame10"):
+    if route in ("fan10", "frame10", "local10"):
         arrays = _generate(
             path,
             repair.get("reimport", cad),
@@ -177,6 +180,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             shift_trial,
             route == "frame10",
             placement,
+            route == "local10",
         )
         for _ in range(level):
             arrays = red_refine(arrays)
@@ -184,12 +188,17 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
         topo = _meshers.edge_nodes(len(xyz), cells, faces)
         xyz = np.vstack((xyz, xyz[topo["edges"]].mean(axis=1)))
         cells, faces = topo["tetrahedra"], topo["surface"]
-    elif route == "gmsh10":
+    elif route == "prism10":
+        linear = meshers.generate_cad(path, method="prism", size=size, order=1)
+        topo = _meshers.edge_nodes(len(linear.points), linear.tetrahedra, linear.surface)
+        xyz = np.vstack((linear.points, linear.points[topo["edges"]].mean(axis=1)))
+        cells, faces, tags = topo["tetrahedra"], topo["surface"], linear.boundary_tags
+    elif route in ("gmsh10", "gmsh10-sewn"):
         xyz, cells, faces, tags = tet.gmsh_quadratic(
             path,
             size,
             import_options={"Mesh.SecondOrderLinear": 1},
-            prepare=prepare if straight or (case == "t20.iges" and not recovered) else None,
+            prepare=prepare if route == "gmsh10-sewn" or straight or (case == "t20.iges" and not recovered) else None,
         )
         if straight:
             xyz = xyz @ FRAME.T + ORIGIN
@@ -321,6 +330,7 @@ def main():
     trials.add_argument("--flip-trial", action="store_true")
     trials.add_argument("--shift-trial", action="store_true")
     parser.add_argument("--frame-study", action="store_true")
+    parser.add_argument("--notch-study", action="store_true")
     args = parser.parse_args()
     settings = [
         (case, route, n, level)
@@ -351,6 +361,11 @@ def main():
                     for route, n in (("fan10",4), ("frame10",4), ("fan10",5), ("frame10",5), ("gmsh10",12))]
         settings += [(case, route + "-straight", n, level) for case, route, n, level in settings
                      if case.startswith("tilted")]
+    if args.notch_study:
+        settings = [(case, route, n, 0) for case in ("notch.step", "notch.iges")
+                    for route, n in (("local10", 4), ("local10", 5), ("prism10", 12), ("gmsh10", 12))]
+        settings.extend([("notch.iges", "gmsh10-sewn", 12, 0), ("tube.step", "fan10", 4, 0),
+                         (CASE, "fan10", 5, 0)])
     result = dict(
         flip_trial=args.flip_trial,
         shift_trial=args.shift_trial,
@@ -362,6 +377,7 @@ def main():
         recovered_sha256=_digest(args.recovered) if args.recovered else None,
         fan_binary_sha256=_digest(Path(FAN)),
         gmsh_options=OPTIONS,
+        notch_trial_sha256=_digest(Path(_generate.__code__.co_filename).with_name("cad_notch_visibility.py")) if args.notch_study else None,
         runs=[],
     )
     if args.iges:
@@ -372,7 +388,7 @@ def main():
             }
             for c in IGES
         }
-    jobs = [(s, repeat) for s in settings for repeat in range(1 if args.frame_study else 2)]
+    jobs = [(s, repeat) for s in settings for repeat in range(1 if args.frame_study or args.notch_study else 2)]
     labels = [f"{c} {r} {n} L{l} #{i + 1}" for (c, r, n, l), i in jobs]
     with Job(parts=labels) as job:
         for (setting, repeat), label in zip(jobs, labels, strict=True):
@@ -383,12 +399,14 @@ def main():
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
                         recovered = args.recovered if setting[0] == "t20.iges" else None
                         row = pool.apply_async(
-                            evaluate, (*setting, recovered, args.centroid_trial, args.normal_trial, args.flip_trial, args.shift_trial, args.frame_study)
+                            evaluate, (*setting, recovered, args.centroid_trial, args.normal_trial, args.flip_trial, args.shift_trial, args.frame_study or args.notch_study)
                         ).get(180)
                 except Exception as exc:
                     row = dict(
                         status="failed", reason=repr(exc), elapsed_seconds=perf_counter() - started
                     )
+                    if hasattr(exc, "trial"):
+                        row["local_split"] = exc.trial
                 case, route, divisions, level = setting
                 result["runs"].append(
                     dict(

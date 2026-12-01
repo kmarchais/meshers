@@ -353,6 +353,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     shift_trial: bool = False,
     frame_trial: bool = False,
     placement=None,
+    notch_trial=False,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
@@ -413,7 +414,12 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
             cell = _cell(grid, anchor, points[shell])
         except ValueError as exc:
             msg = f"Piece {piece_number}/{len(pieces)}: {exc}"
-            raise ValueError(msg) from exc
+            failure = ValueError(msg)
+            if notch_trial and "visibility kernel" in str(exc):
+                from tools.cad_notch_visibility import trial
+
+                failure.trial = trial(piece, history, deflection)
+            raise failure from exc
         vertices = np.vstack((points[np.unique(shell)], anchor))
         lower, upper = vertices.min(axis=0), vertices.max(axis=0)
         for other, other_lower, other_upper in occupied.get(cell, []):
