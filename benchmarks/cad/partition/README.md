@@ -1191,3 +1191,7 @@ Replay with the single-thread queue environment above, using
 [worker records](2026-12-01-notch-fidelity.json) retain the eight misses,
 all three sampling levels, worst triangle coordinates, energy results and
 stage costs. Other hardware configurations remain pending.
+
+The [curved Tet10 comparison](notch-curved.md) applies the same cubic load,
+4 mm bulk spacing and acceptance limits to public quadratic prism meshes and
+native quadratic Gmsh meshes on all four imports.

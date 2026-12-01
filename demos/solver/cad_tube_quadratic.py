@@ -129,9 +129,11 @@ _TRI_BARY, _TRI_WEIGHTS = _rule([
 
 
 def _stiffness(
-    xyz: Floats, cells: Indices, *, young: float = linear.YOUNG, poisson: float = linear.POISSON
+    xyz: Floats, cells: Indices, *, young: float = linear.YOUNG, poisson: float = linear.POISSON,
+    rule=(_TET_BARY, _TET_WEIGHTS),
 ) -> tuple[csr_matrix, dict[str, float]]:  # ruff: ignore[too-many-locals]
-    _, deriv = _shape(_TET_BARY, TET_EDGES)
+    bary, weights = rule
+    _, deriv = _shape(bary, TET_EDGES)
     mu = young / (2 * (1 + poisson))
     lam = 2 * mu * poisson / (1 - 2 * poisson)
     # Store one 3x3 block per adjacent node pair. Limit the quadrature tensors
@@ -159,7 +161,7 @@ def _stiffness(
         ratios.extend(det.min(axis=1) / det.max(axis=1))
         grad = deriv @ np.linalg.inv(jac)
         flat = grad.reshape(len(x), len(deriv), TET_NODES * 3)
-        gram = flat.transpose(0, 2, 1) @ (flat * (det * _TET_WEIGHTS / 6)[:, :, None])
+        gram = flat.transpose(0, 2, 1) @ (flat * (det * weights / 6)[:, :, None])
         gram = gram.reshape(len(x), TET_NODES, 3, TET_NODES, 3)
         local = lam * gram + mu * gram.swapaxes(2, 4)
         dot = mu * np.einsum("tiaja->tij", gram)
