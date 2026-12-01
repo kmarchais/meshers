@@ -14,12 +14,24 @@ import numpy as np
 from cad_t20 import CASE, TARGET, red_refine, reference_energy
 from convergence import ElementQuadrature, _solve_dirichlet
 from meshers import _meshers
+from OCP.BRepGProp import BRepGProp
+from OCP.GProp import GProp_GProps
+from OCP.TopAbs import TopAbs_FACE
+from meshers._cad_import import _read_shape, index_shapes
 from pueue_progress import Job
 from vtkmodules.util.numpy_support import vtk_to_numpy
 from vtkmodules.vtkIOHDF import vtkHDFReader
 
 from demos.solver import cad_tube_quadratic as tet
-from tools.cad_benchmark import FIXTURES, OPTIONS, _configuration, _digest, _gmsh_arrays, _hashes
+from tools.cad_benchmark import (
+    FIXTURES,
+    OPTIONS,
+    _sew_frustum,
+    _configuration,
+    _digest,
+    _gmsh_arrays,
+    _hashes,
+)
 from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
 from tools.cad_partition import FAN, _generate
 from tools.cad_tetrahedron import worker_peak_bytes
@@ -81,14 +93,57 @@ def integrals(mesh, displacement=None):
     )
 
 
+IGES = {
+    "t20.iges": "883ecdb6a9cdbe6d2f383cce27ae65725e8fe72e6ce33a06a3f6a27216a72c9b",
+    "t20-solid.iges": "70cdfe5f18d1b1e82c3c57f31898c1d16403d9d91cb71083c38792042bd21249",
+}
+
+
+def signatures(path):
+    rows = []
+    for face in index_shapes(_read_shape(path), TopAbs_FACE):
+        props = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(face, props, 1e-9)
+        rows.append([*props.CentreOfMass().Coord(), props.Mass()])
+    return np.array(rows)
+
+
+def correspondence(path, reference):
+    delta = signatures(path)[:, None] - signatures(reference)
+    distances = np.linalg.norm(delta[:, :, :3], axis=2)
+    matches = (distances < 1e-4) & (abs(delta[:, :, 3]) < 1e-3)
+    if (
+        matches.shape != (21, 21)
+        or not (matches.sum(0) == 1).all()
+        or not (matches.sum(1) == 1).all()
+    ):
+        raise ValueError("Expected unique STEP face area and centroid matches")
+    return dict(
+        iges_to_step=(matches.argmax(1) + 1).tolist(),
+        max_centroid_delta_mm=float(distances[matches].max()),
+        max_area_delta_mm2=float(abs(delta[:, :, 3][matches]).max()),
+    )
+
+
 def evaluate(case, route, divisions, level):
-    path = _wheel_files()[0][CASE] if case == CASE else FIXTURES / case
+    reference = _wheel_files()[0][CASE] if case == CASE or case in IGES else FIXTURES / case
+    path = FIXTURES.parent / "partition" / case if case in IGES else reference
     digest = _digest(path)
-    if digest != MODELS.get(case, _hashes()["tube.step"]):
-        raise ValueError("Unexpected STEP digest")
+    if digest != IGES.get(case, MODELS.get(case, _hashes()["tube.step"])):
+        raise ValueError("Unexpected CAD digest")
+    if case in IGES and _digest(reference) != MODELS[CASE]:
+        raise ValueError("Unexpected reference digest")
     start = perf_counter()
-    cad = _inspect(path)
-    center = reference_energy(path)[0]
+    cad = _inspect(reference)
+    center = reference_energy(reference)[0]
+    repair = {}
+    mapping = correspondence(path, reference) if case in IGES else {}
+    inspected = perf_counter()
+
+    def prepare(model):
+        _sew_frustum(model, repair)
+        model.model.occ.synchronize()
+
     size = cad["max_extent_mm"] / divisions
     if route == "fan10":
         arrays = _generate(path, cad, divisions, cad["max_extent_mm"] / 500, {})
@@ -100,10 +155,21 @@ def evaluate(case, route, divisions, level):
         cells, faces = topo["tetrahedra"], topo["surface"]
     elif route == "gmsh10":
         xyz, cells, faces, tags = tet.gmsh_quadratic(
-            path, size, import_options={"Mesh.SecondOrderLinear": 1}
+            path,
+            size,
+            import_options={"Mesh.SecondOrderLinear": 1},
+            prepare=prepare if case == "t20.iges" else None,
         )
+        if repair:
+            tags = np.array([repair["repaired_to_original"][int(t)] for t in tags])
     else:
-        xyz, cells, faces, tags = _gmsh_arrays(gmsh, path, size, "gmsh-delaunay")
+        xyz, cells, faces, tags = _gmsh_arrays(
+            gmsh, path, size, "gmsh-delaunay", repair=repair if case == "t20.iges" else None
+        )
+    if mapping:
+        if set(tags) != set(range(1, 22)):
+            raise ValueError("Missing or unexpected IGES face tags")
+        tags = np.array(mapping["iges_to_step"])[tags - 1]
     generated = perf_counter()
     if route != "gmsh4":
         np.testing.assert_allclose(
@@ -112,7 +178,7 @@ def evaluate(case, route, divisions, level):
         faces, tags = tet.quadratic_exterior(xyz, cells, faces, tags)
     used = np.unique(cells[:, :4])
     geometry = _audit(
-        path,
+        reference,
         cad,
         (xyz[used], used.searchsorted(cells[:, :4]), used.searchsorted(faces[:, :3]), tags),
     )
@@ -142,6 +208,9 @@ def evaluate(case, route, divisions, level):
     result = integrals(mesh, u)
     return dict(
         **result,
+        correspondence=mapping,
+        repair=repair,
+        generation_seconds=generated - inspected,
         status="accepted"
         if geometry["status"] == "ok" and result["relative_energy_error"] <= TARGET
         else "missed_target",
@@ -166,10 +235,11 @@ def evaluate(case, route, divisions, level):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--iges", action="store_true")
     args = parser.parse_args()
     settings = [
         (case, route, n, level)
-        for case, fan in [(CASE, 3), ("tube.step", 4)]
+        for case, fan in ([(c, 3) for c in IGES] if args.iges else [(CASE, 3), ("tube.step", 4)])
         for route in ["fan10", "gmsh10", "gmsh4"]
         for n, level in ([(fan, 0), (fan, 1)] if route == "fan10" else [(12, 0), (24, 0)])
     ]
@@ -180,6 +250,14 @@ def main():
         gmsh_options=OPTIONS,
         runs=[],
     )
+    if args.iges:
+        result["imports"] = {
+            c: {
+                **_inspect(FIXTURES.parent / "partition" / c),
+                **correspondence(FIXTURES.parent / "partition" / c, _wheel_files()[0][CASE]),
+            }
+            for c in IGES
+        }
     jobs = [(s, repeat) for s in settings for repeat in range(2)]
     labels = [f"{Path(c).stem} {r} {n} L{l} #{i + 1}" for (c, r, n, l), i in jobs]
     with Job(parts=labels) as job:

@@ -444,3 +444,48 @@ Generation, assembly and solve have separate timers. All 40 runs reproduced
 the baseline geometry records, verified face counts and solver values exactly.
 The [measurements and configuration](2026-12-01-audit.json) identify the
 four settings for the cubic driver above. Other machines remain unmeasured.
+
+### Cubic elasticity after IGES exchange
+
+Both IGES fixtures come from the pinned Gmsh tutorial t20 STEP solid. OCCT
+7.9 wrote the imported solid with `IGESControl_Writer("MM", mode)`,
+`AddShape(solid)` and `Write`. Mode 0 writes the 21 trimmed faces in
+`t20.iges`. Mode 1 also carries the solid topology in `t20-solid.iges`.
+Replay the cubic command above with `--iges` and a new output filename.
+
+Each imported face had exactly one STEP match within 0.0001 mm in centroid
+and 0.001 mm² in area. Both mappings preserved the original numbering. The
+largest centroid difference was 3.37e-9 mm and the largest area difference
+was 3.93e-7 mm². The mode 1 solid had one closed shell and a signed volume
+of 18,384.504518 mm³, versus 18,384.504524 mm³ in STEP. The driver audits
+each mesh against the original trimmed STEP faces in both directions and
+checks the remapped labels after VTKHDF readback.
+
+At 0.00001 mm tolerance, OCCT sewing took 0.030 s on the mode 0 export
+and left four free edges. Gmsh healing and face-centroid extraction took 0.040 s,
+returned zero solids and left three of 21 faces without a centroid match
+at that tolerance. All 12 face-set attempts failed before assembly.
+The [sewing measurements](2026-12-01-iges-sewing.json) include the
+candidate original labels for every repaired face.
+
+The solid-form IGES runs used the STEP study's 10% relative energy,
+1% relative volume and 0.370 mm sampled two-sided boundary limits. Times
+below are medians of two fresh workers on the Ryzen 7 7730U. Generation
+includes remapping. Total also includes reference inspection, face matching
+and post-solve integration.
+
+| Route | Divisions / red level | Energy error | Max distance (mm) | Volume error | Generate (s) | Audit and setup (s) | Assemble (s) | Solve (s) | Total (s) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| fan10 | 3 / 0 | 2.456% | 0.0386 | 0.131% | 0.498 | 2.590 | 0.105 | 0.020 | 3.513 |
+| fan10 | 3 / 1 | 0.624% | 0.0386 | 0.131% | 0.609 | 9.376 | 0.748 | 0.840 | 12.002 |
+| gmsh10 | 12 / 0 | 0.588% | 0.1414 | 0.519% | 0.196 | 3.034 | 0.228 | 0.055 | 3.817 |
+| gmsh10 | 24 / 0 | 0.157% | 0.0410 | 0.128% | 0.630 | 9.890 | 1.391 | 0.860 | 13.265 |
+| gmsh4 | 12 / 0 | 15.097% | 0.1414 | 0.519% | 0.165 | 2.982 | 0.037 | 0.003 | 3.479 |
+| gmsh4 | 24 / 0 | 7.543% | 0.0410 | 0.128% | 0.519 | 9.715 | 0.209 | 0.021 | 10.870 |
+
+At roughly 0.6% energy error, direct Tet10 finished sooner while the
+refined fan followed the trimmed faces more closely. At the common 10%
+energy ceiling, the coarse fan had the shortest passing total among the
+tested settings. Direct Tet4 needed 24 divisions to pass. Other machines
+remain pending because this host has no configured outbound route.
+[Raw runs and configuration](2026-12-01-iges-cubic.json)
