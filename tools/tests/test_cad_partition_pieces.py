@@ -9,13 +9,13 @@ pytest.importorskip("OCP")
 pytest.importorskip("scipy")
 pytest.importorskip("vtkmodules")
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeSphere
 from OCP.gp import gp_Pnt
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
 from tools.cad_corpus import _audit, _inspect
-from tools.cad_partition import FAN, _cell, _generate
+from tools.cad_partition import FAN, _cad_clearance, _cell, _generate
 
 
 @pytest.mark.skipif(not FAN.is_file(), reason="Build the experimental CAD fan executable")
@@ -33,7 +33,8 @@ def test_slot_separates_fans_in_one_cell(tmp_path):
     pairs = row["cooccupied_cell_pairs"]
     assert len(pairs) == 15
     for pair in pairs:
-        assert pair["cad_gap_mm"] == pytest.approx(2)
+        assert 1.999 < pair["cad_box_gap_lower_bound_mm"] <= 2
+        assert "cad_gap_mm" not in pair
         assert pair["fan_box_gap_mm"] == pytest.approx(2)
     audit = _audit(path, cad, arrays)
     assert audit["status"] == "ok"
@@ -45,3 +46,11 @@ def test_crossing_still_rejects():
     vertices = np.array([[[0, 0, 0], [1, 1, 1.000006], [0, 1, 0]]])
     with pytest.raises(ValueError, match="crosses its z cell bound"):
         _cell(grid, np.full(3, 0.5), vertices)
+
+
+def test_overlapping_cad_boxes_use_exact_distance():
+    first = BRepPrimAPI_MakeSphere(1).Solid()
+    second = BRepPrimAPI_MakeSphere(gp_Pnt(1.5, 1.5, 0), 1).Solid()
+    clearance = _cad_clearance(first, second)
+    assert clearance["cad_box_gap_lower_bound_mm"] < 0
+    assert clearance["cad_gap_mm"] == pytest.approx(np.sqrt(4.5) - 2)

@@ -626,3 +626,41 @@ the automatic trim selection experiment. The local Ryzen runs include
 generation, assembly and solve times, worker peak memory, per-pair
 clearances and failed-attempt elapsed times. Other configurations remain
 unmeasured. [Raw runs](2026-12-01-cell-pieces.json)
+
+### Cost of the five-division t20 fan
+
+On the Ryzen 7 7730U, import and splitting took 0.77–0.80 s, shell
+tessellation 0.10 s, and visibility anchor construction (one LP per
+piece) 0.16–0.17 s. These are two-run means for the two t20 imports.
+A box-center candidate certified against every shell facet and the
+narrowest box span avoided 15 of 130 LPs per import. It saved about
+0.01 s in generation. End-to-end time increased slightly in both
+comparisons. The four-division tube benefited more, with 32 of 64 LPs
+avoided. Commit `67db0c9a` preserves this experiment for replay.
+
+The retained change checks tolerance-expanded OCC geometry bounds on
+pieces sharing a grid cell. A separating axis certifies a lower bound
+on solid clearance. Overlapping or insufficiently separated boxes
+still require the OCC distance and containment check. Both paths also
+require separation of the boxes enclosing the fan tetrahedra.
+
+| Input | Baseline fan generation (s) | Revised fan (s) | Gmsh (s) | Baseline fan total (s) | Revised fan total (s) | Gmsh total (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| t20 STEP | 1.531 | 1.158 | 0.205 | 5.142 | 4.771 | 3.716 |
+| Recovered IGES | 1.530 | 1.092 | 0.190 | 5.355 | 5.012 | 3.886 |
+| Tube STEP, four fan divisions | 0.217 | 0.218 | 0.064 | 0.620 | 0.645 | 0.482 |
+
+Times are means of two runs at prescribed resolution. Both t20 inputs
+certified all ten pairs by bounds. Every completed fan retained its
+baseline geometry audit, verified label counts, minimum and fifth-percentile
+MMG quality, solver residual and energy error. The t20 fifth percentile
+was 0.0239 for the fan and 0.388–0.393 for Gmsh. Gmsh's cubic energy
+error was 0.586–0.600%, compared with 1.284–1.295% for the fan. The
+five-division tube still rejected on zero clearance in both repeats.
+Other machines remain unmeasured.
+
+Replay the cell-pieces driver above at the corresponding commit. The
+reports include input and binary hashes, settings, per-run timings and
+failed attempts. [LP baseline](2026-12-01-anchor-baseline.json) ·
+[Box-center experiment](2026-12-01-anchor-candidate.json) ·
+[CAD bounds](2026-12-01-anchor-bounds.json)

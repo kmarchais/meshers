@@ -18,8 +18,10 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from meshers._cad_import import index_shapes, read_solid  # ruff: ignore[import-private-name] - production CAD import and tag order.
+from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Tool
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
+from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
@@ -172,9 +174,8 @@ def _triangulation(  # ruff: ignore[too-many-arguments,too-many-positional-argum
     return np.array(ids)[triangles - 1]
 
 
-def _anchor(points: NDArray, shell: NDArray) -> tuple[NDArray, float, bool]:
-    vertices = points[shell]
-    a, b, c = vertices.transpose(1, 0, 2)
+def _anchor(points: NDArray, shell: NDArray) -> tuple[NDArray, float]:
+    a, b, c = points[shell].transpose(1, 0, 2)
     normals = np.cross(b - a, c - a)
     lengths = np.linalg.norm(normals, axis=1)
     if np.any(lengths == 0):
@@ -183,14 +184,6 @@ def _anchor(points: NDArray, shell: NDArray) -> tuple[NDArray, float, bool]:
     normals /= lengths[:, None]
     origin = a.mean(axis=0)
     offsets = np.einsum("ij,ij->i", a - origin, normals)
-    # An inscribed ball fits within the shell's narrowest bounding-box span.
-    # A center attaining that radius solves the same max-min problem as the LP.
-    lower = vertices.min(axis=(0, 1))
-    upper = vertices.max(axis=(0, 1))
-    center = (lower + upper) / 2
-    clearance = float(np.min(offsets - normals @ (center - origin)))
-    if clearance > SEAM_TOL_MM and clearance >= (upper - lower).min() / 2 - SEAM_TOL_MM:
-        return center, clearance, True
     # Maximize the minimum signed altitude to the oriented facets.
     opt = linprog(
         [0, 0, 0, -1],
@@ -207,7 +200,7 @@ def _anchor(points: NDArray, shell: NDArray) -> tuple[NDArray, float, bool]:
     if altitude <= SEAM_TOL_MM:
         msg = f"Empty or unresolved visibility kernel, best altitude {altitude:.9g} mm"
         raise ValueError(msg)
-    return opt.x[:3] + origin, altitude, False
+    return opt.x[:3] + origin, altitude
 
 
 def _cell(grid: NDArray, anchor: NDArray, vertices: NDArray) -> tuple:
@@ -268,6 +261,25 @@ def _tessellate(shape: TopoDS_Shape, history: dict, deflection: float) -> tuple:
     return face_ids, facets, tags, np.array(xyz)
 
 
+def _cad_bounds(piece: TopoDS_Solid) -> NDArray:
+    bounds = Bnd_Box()
+    BRepBndLib.AddOptimal_s(piece, bounds, useTriangulation=False, useShapeTolerance=True)
+    return np.array(bounds.Get()).reshape(2, 3)
+
+
+def _cad_clearance(first: TopoDS_Solid, second: TopoDS_Solid) -> dict:
+    lower, upper = _cad_bounds(first)
+    other_lower, other_upper = _cad_bounds(second)
+    gap = float(np.maximum(lower - other_upper, other_lower - upper).max())
+    result = {"cad_box_gap_lower_bound_mm": gap}
+    if gap <= SEAM_TOL_MM:
+        distance = BRepExtrema_DistShapeShape(first, second)
+        result["cad_gap_mm"] = (
+            distance.Value() if distance.IsDone() and not distance.InnerSolution() else None
+        )
+    return result
+
+
 def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming partition.
     path: Path,
     cad: dict,
@@ -287,7 +299,6 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     face_ids, facets, tags, points = _tessellate(shape, history, deflection)
     row["tessellate_seconds"] = time.perf_counter() - tess_start
     anchor_seconds = 0.0
-    box_centers = 0
     anchors, cells, skin, boundary_tags, altitudes = [], [], [], [], []
     row["partition_triangles"] = sum(len(f) for f in facets)
     occupied = {}
@@ -308,8 +319,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
         shell = np.vstack(shell)
         try:
             anchor_start = time.perf_counter()
-            anchor, altitude, certified = _anchor(points, shell)
-            box_centers += certified
+            anchor, altitude = _anchor(points, shell)
             anchor_seconds += time.perf_counter() - anchor_start
             cell = _cell(grid, anchor, points[shell])
         except ValueError as exc:
@@ -318,15 +328,10 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
         vertices = np.vstack((points[np.unique(shell)], anchor))
         lower, upper = vertices.min(axis=0), vertices.max(axis=0)
         for other, other_lower, other_upper in occupied.get(cell, []):
-            distance = BRepExtrema_DistShapeShape(piece, other)
             gap = float(np.maximum(lower - other_upper, other_lower - upper).max())
-            cad_gap = distance.Value() if distance.IsDone() else None
-            if (
-                gap <= SEAM_TOL_MM
-                or cad_gap is None
-                or distance.InnerSolution()
-                or cad_gap <= SEAM_TOL_MM
-            ):
+            clearance = _cad_clearance(piece, other)
+            cad_gap = clearance.get("cad_gap_mm", clearance["cad_box_gap_lower_bound_mm"])
+            if gap <= SEAM_TOL_MM or cad_gap is None or cad_gap <= SEAM_TOL_MM:
                 msg = (
                     f"Unable to certify disjoint pieces in cell {tuple(map(int, cell))}: "
                     f"CAD distance {cad_gap} mm, fan box gap {gap:.9g} mm"
@@ -334,7 +339,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
                 raise ValueError(msg)
             pair_checks.append({
                 "cell": list(map(int, cell)),
-                "cad_gap_mm": cad_gap,
+                **clearance,
                 "fan_box_gap_mm": gap,
             })
         occupied.setdefault(cell, []).append((piece, lower, upper))
@@ -344,7 +349,6 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     if not np.all(counts == np.where(tags, 1, 2)):
         msg = "CAD face history disagrees with partition interface incidence"
         raise ValueError(msg)
-    row["certified_box_centers"] = box_centers
     row["anchor_seconds"] = anchor_seconds
     row["cooccupied_cell_pairs"] = pair_checks
     row["minimum_kernel_altitude_mm"] = min(altitudes)
