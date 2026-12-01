@@ -33,6 +33,7 @@ from tools.cad_benchmark import (
     _hashes,
 )
 from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
+from tools.cad_fan_quality import diagnose
 from tools.cad_partition import FAN, _generate
 from tools.cad_tetrahedron import worker_peak_bytes
 
@@ -125,7 +126,7 @@ def correspondence(path, reference):
     )
 
 
-def evaluate(case, route, divisions, level, recovered=None):
+def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False):
     reference = _wheel_files()[0][CASE] if case == CASE or case in IGES else FIXTURES / case
     path = FIXTURES.parent / "partition" / case if case in IGES else reference
     digest = _digest(path)
@@ -153,7 +154,12 @@ def evaluate(case, route, divisions, level, recovered=None):
     partition = {}
     if route == "fan10":
         arrays = _generate(
-            path, repair.get("reimport", cad), divisions, cad["max_extent_mm"] / 500, partition
+            path,
+            repair.get("reimport", cad),
+            divisions,
+            cad["max_extent_mm"] / 500,
+            partition,
+            centroid_trial,
         )
         for _ in range(level):
             arrays = red_refine(arrays)
@@ -185,6 +191,8 @@ def evaluate(case, route, divisions, level, recovered=None):
             raise ValueError("Missing or unexpected IGES face tags")
         tags = np.array(mapping["iges_to_step"])[tags - 1]
     generated = perf_counter()
+    if route == "fan10" and level == 0:
+        partition["fan_quality"] = diagnose(xyz, cells)
     if route != "gmsh4":
         np.testing.assert_allclose(
             xyz[cells[:, 4:]], xyz[cells[:, tet.TET_EDGES]].mean(axis=2), rtol=0, atol=1e-11
@@ -257,6 +265,7 @@ def main():
         action="store_true",
         help="Compare five fan divisions on STEP, recovered IGES and tube",
     )
+    parser.add_argument("--centroid-trial", action="store_true")
     args = parser.parse_args()
     settings = [
         (case, route, n, level)
@@ -279,6 +288,7 @@ def main():
         ]
         settings.append(("tube.step", "fan10", 4, 0))
     result = dict(
+        centroid_trial=args.centroid_trial,
         configuration=_configuration(),
         script_sha256=_digest(Path(__file__)),
         partition_script_sha256=_digest(Path(_generate.__code__.co_filename)),
@@ -305,9 +315,13 @@ def main():
                 try:
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
                         recovered = args.recovered if setting[0] == "t20.iges" else None
-                        row = pool.apply_async(evaluate, (*setting, recovered)).get(180)
+                        row = pool.apply_async(
+                            evaluate, (*setting, recovered, args.centroid_trial)
+                        ).get(180)
                 except Exception as exc:
-                    row = dict(status="failed", reason=repr(exc), elapsed_seconds=perf_counter() - started)
+                    row = dict(
+                        status="failed", reason=repr(exc), elapsed_seconds=perf_counter() - started
+                    )
                 case, route, divisions, level = setting
                 result["runs"].append(
                     dict(

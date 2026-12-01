@@ -50,6 +50,8 @@ from tools.cad_corpus import (
     _wheel_files,
 )
 
+from tools.cad_fan_quality import centroid_candidate
+
 TUTORIAL = "tutorials/t20_data.step"
 BORE_AXIS = {TUTORIAL: 1, "tube.step": 2}
 SEAM_TOL_MM = 1e-6
@@ -286,6 +288,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     divisions: int,
     deflection: float,
     row: dict,
+    centroid_trial: bool = False,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
@@ -320,6 +323,12 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
         try:
             anchor_start = time.perf_counter()
             anchor, altitude = _anchor(points, shell)
+            if centroid_trial:
+                anchor, altitude, decision = centroid_candidate(
+                    points, shell, anchor, altitude, SEAM_TOL_MM
+                )
+                decisions = row.setdefault("centroid_decisions", {})
+                decisions[decision] = decisions.get(decision, 0) + 1
             anchor_seconds += time.perf_counter() - anchor_start
             cell = _cell(grid, anchor, points[shell])
         except ValueError as exc:
