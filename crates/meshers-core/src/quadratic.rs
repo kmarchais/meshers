@@ -178,22 +178,7 @@ pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
     group: impl Fn(usize, Point) -> K,
     check: impl Fn() -> Result<(), String>,
 ) -> Result<Quadratic, String> {
-    let mut index = HashMap::<[usize; 2], usize>::new();
-    let mut ends = Vec::new();
-    let mut tets = Vec::with_capacity(mesh.tets.len());
-    for t in &mesh.tets {
-        let mut q = [0; 10];
-        q[..4].copy_from_slice(t);
-        for (k, [i, j]) in EDGES.iter().enumerate() {
-            let e = key(t[*i], t[*j]);
-            q[4 + k] = mesh.points.len()
-                + *index.entry(e).or_insert_with(|| {
-                    ends.push(e);
-                    ends.len() - 1
-                });
-        }
-        tets.push(q);
-    }
+    let (ends, tets, surface) = edge_nodes(mesh.points.len(), &mesh.tets, &mesh.surface)?;
     let straight: Vec<Point> = ends
         .iter()
         .map(|&[a, b]| std::array::from_fn(|c| 0.5 * (mesh.points[a][c] + mesh.points[b][c])))
@@ -270,15 +255,6 @@ pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
     if minimum_ratio == f64::INFINITY {
         minimum_ratio = 1.;
     }
-    let mut surface = Vec::with_capacity(mesh.surface.len());
-    for f in &mesh.surface {
-        let mut s = [0; 6];
-        s[..3].copy_from_slice(f);
-        for k in 0..3 {
-            s[3 + k] = mesh.points.len() + index[&key(f[k], f[(k + 1) % 3])];
-        }
-        surface.push(s);
-    }
     let mut points = mesh.points.clone();
     points.extend(mid);
     if points.iter().flatten().any(|v| !v.is_finite()) {
@@ -296,6 +272,46 @@ pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
         minimum_jacobian_ratio: minimum_ratio,
         fit: None,
     })
+}
+
+/// Edge endpoints and elevated volume and boundary connectivity in VTK order.
+pub type EdgeNodes = (Vec<[usize; 2]>, Vec<[usize; 10]>, Vec<[usize; 6]>);
+
+/// Assign a shared node to every edge of the volume and its surface.
+pub fn edge_nodes(
+    node_count: usize,
+    cells: &[[usize; 4]],
+    faces: &[[usize; 3]],
+) -> Result<EdgeNodes, String> {
+    let mut index = HashMap::<[usize; 2], usize>::new();
+    let mut ends = Vec::new();
+    let mut tets = Vec::with_capacity(cells.len());
+    for t in cells {
+        let mut q = [0; 10];
+        q[..4].copy_from_slice(t);
+        for (k, [i, j]) in EDGES.iter().enumerate() {
+            let e = key(t[*i], t[*j]);
+            q[4 + k] = node_count
+                + *index.entry(e).or_insert_with(|| {
+                    ends.push(e);
+                    ends.len() - 1
+                });
+        }
+        tets.push(q);
+    }
+    let mut surface = Vec::with_capacity(faces.len());
+    for f in faces {
+        let mut s = [0; 6];
+        s[..3].copy_from_slice(f);
+        for k in 0..3 {
+            s[3 + k] = node_count
+                + *index
+                    .get(&key(f[k], f[(k + 1) % 3]))
+                    .ok_or("surface edge absent from tetrahedra")?;
+        }
+        surface.push(s);
+    }
+    Ok((ends, tets, surface))
 }
 
 /// Opposite node pairs over all quadratic nodes, per periodic axis.

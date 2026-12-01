@@ -348,17 +348,22 @@ def test_mapped_frustum_quality_and_budget(tmp_path):
 
 @pytest.mark.parametrize("ext", [".step", ".iges"])
 @pytest.mark.parametrize("method", ["polyhedral", "mapped"])
-def test_polyhedral_export_retains_trimmed_occ_faces(tmp_path, ext, method):
+@pytest.mark.parametrize("order", [1, 2])
+def test_polyhedral_export_retains_trimmed_occ_faces(tmp_path, ext, method, order):
     pv = pytest.importorskip("pyvista")
     path = tmp_path / ("frustum" + ext)
     _write(_frustum(), path)
-    mesh = meshers.generate_cad(path, size=1.5, method=method)
+    mesh = meshers.generate_cad(path, size=1.5, method=method, order=order)
     exported = tmp_path / "surface.vtkhdf"
     mesh.write_vtkhdf(exported, surface=True)
     skin = pv.read(exported)
     tags = skin.cell_data["BoundaryTag"]
     np.testing.assert_array_equal(tags, mesh.boundary_tags)
-    np.testing.assert_array_equal(skin.cell_connectivity.reshape(-1, 3), mesh.surface)
+    np.testing.assert_array_equal(skin.cell_connectivity.reshape(len(tags), -1), mesh.surface)
+    np.testing.assert_array_equal(skin.point_data["SurfaceConstraints"], mesh.constraint_masks)
+    for tag in np.unique(tags):
+        nodes = mesh.surface[tags == tag]
+        assert np.all(mesh.constraint_masks[nodes] & (1 << (int(tag) - 1)))
     faces = _faces_in_file(path)
     np.testing.assert_array_equal(np.unique(tags), np.arange(1, len(faces) + 1))
     for tag, face in enumerate(faces, 1):

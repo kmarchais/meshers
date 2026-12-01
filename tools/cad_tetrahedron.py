@@ -88,7 +88,47 @@ def _time_occt_sewing() -> Generator[dict]:
         importer.BRepBuilderAPI_Sewing = original
 
 
-def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff: ignore[too-many-locals, too-many-statements] - per-stage provenance and measurements.
+def _quadratic_gmsh(tet: ModuleType, path: Path, size: float, repair: dict | None) -> tuple:
+    def sew(model: ModuleType) -> None:
+        benchmark._sew_frustum(model, repair)  # ruff: ignore[private-member-access] - same sewing controls as Tet4.
+        model.model.occ.synchronize()
+
+    points, cells, faces, tags = tet.gmsh_quadratic(
+        path,
+        size,
+        prepare=sew if repair is not None else None,
+    )
+    if repair is not None:
+        original = tags.copy()
+        for new, old in repair["repaired_to_original"].items():
+            tags[original == new] = old
+    return points, cells, faces, tags
+
+
+def _planar_corners(arrays: tuple, row: dict) -> tuple:
+    import numpy as np  # ruff: ignore[import-outside-top-level] - worker only.
+
+    tet = importlib.import_module("cad_tube_quadratic")
+    points, cells, faces, tags = arrays
+    tet.quadratic_exterior(*arrays)
+    corner_ids, inverse = np.unique(cells[:, :4], return_inverse=True)
+    midpoints = points[cells[:, :4][:, tet.TET_EDGES]].mean(axis=2)
+    deviation = float(np.linalg.norm(points[cells[:, 4:]] - midpoints, axis=2).max())
+    row["maximum_midside_offset_mm"] = deviation
+    if deviation > DISTANCE_MM / 100:
+        msg = "Planar Tet10 midside departs from its edge midpoint"
+        raise ValueError(msg)
+    return (
+        points[corner_ids],
+        inverse.reshape(-1, 4),
+        corner_ids.searchsorted(faces[:, :3]),
+        tags,
+    )
+
+
+def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff: ignore[too-many-locals, too-many-statements, complex-structure, too-many-branches] - per-stage provenance and measurements.
+    route, _, degree = route.partition("-tet")
+    quadratic = degree == "10"
     frustum = suffix.startswith("frustum-")
     path = (
         benchmark.CAD / "frustum" / ("frustum.iges" if "iges" in suffix else "frustum.step")
@@ -105,7 +145,13 @@ def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff
         with sewing as repair:
             row["repair"] = repair
             loaded = time.perf_counter()
-            mesh = meshers.generate_cad(path, method=route, size=size, max_tetrahedra=MAX_TETS)
+            mesh = meshers.generate_cad(
+                path,
+                method=route,
+                size=size,
+                max_tetrahedra=MAX_TETS,
+                order=2 if quadratic else 1,
+            )
         if mesh.diagnostics["backend"] != f"cad-{route}":
             msg = "Unexpected CAD backend"
             raise ValueError(msg)
@@ -115,8 +161,14 @@ def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff
         repair = {} if suffix == "frustum-iges" else None
         row["repair"] = repair
         _save(output, row)
-        loaded = time.perf_counter()
-        arrays = benchmark._gmsh_arrays(gmsh, path, size, route, repair=repair)  # ruff: ignore[private-member-access] - same CAD import and controls as fixture study.
+        if quadratic:
+            tet = importlib.import_module("cad_tube_quadratic")
+
+            loaded = time.perf_counter()
+            arrays = _quadratic_gmsh(tet, path, size, repair)
+        else:
+            loaded = time.perf_counter()
+            arrays = benchmark._gmsh_arrays(gmsh, path, size, route, repair=repair)  # ruff: ignore[private-member-access] - same CAD import and controls as fixture study.
     end = time.perf_counter()
     row.update(
         stage="elasticity",
@@ -133,6 +185,8 @@ def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff
         return
     solver_start = time.perf_counter()
     fea = importlib.import_module("cad_tetrahedron")
+    if quadratic:
+        importlib.import_module("cad_tube_quadratic")
     row["solver_load_seconds"] = time.perf_counter() - solver_start
     try:
         row["fea"] = fea.solve(*arrays, distance_mm=DISTANCE_MM, frustum=frustum)
@@ -148,6 +202,8 @@ def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff
     row.update(stage="geometry", peak_through_fea_errors_bytes=worker_peak_bytes())
     _save(output, row)
     audit = importlib.import_module("tools.cad_corpus")
+    if quadratic:
+        arrays = _planar_corners(arrays, row)
     mesh_audit = audit._audit(path, audit._inspect(path), arrays)  # ruff: ignore[private-member-access] - independently audit trimmed OCC faces on the arrays consumed by the solver.
     row["audit"] = mesh_audit
     status = mesh_audit["status"]
@@ -308,7 +364,12 @@ def main() -> None:
         choices=("step", "iges", "frustum-step", "frustum-iges", "frustum-iges-raw"),
         default=["step", "iges"],
     )
-    parser.add_argument("--route", nargs="+", choices=(*ROUTES, "mapped"), default=ROUTES)
+    parser.add_argument(
+        "--route",
+        nargs="+",
+        choices=(*ROUTES, "mapped", "mapped-tet10", "polyhedral-tet10", "gmsh-delaunay-tet10"),
+        default=ROUTES,
+    )
     parser.add_argument("--divisions", nargs="+", type=int, choices=DIVISIONS, default=DIVISIONS)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--output", type=Path, required=True)
@@ -327,14 +388,18 @@ def main() -> None:
             Path(benchmark.__file__),
             Path(corpus.__file__),
             benchmark.CAD / "metrics.py",
+            benchmark.ROOT / "tools/performance_worker.py",
+            SOLVER / "cad_tube_quadratic.py",
             SOLVER / "convergence.py",
             SOLVER / "solver_checks.py",
             SOLVER / "cad_tetrahedron.py",
         )
     }
+    if "gmsh-delaunay-tet10" in args.route:
+        config["gmsh_algorithm_3d"]["gmsh-delaunay-tet10"] = 1
     inputs = _study_inputs(corpus, args.format)
     if "frustum-iges-raw" in args.format and any(
-        route in {"mapped", "polyhedral"} for route in args.route
+        route.partition("-tet")[0] in {"mapped", "polyhedral"} for route in args.route
     ):
         parser.error("The raw IGES control uses Gmsh with sewing disabled")
     runs = []

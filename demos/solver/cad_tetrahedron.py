@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+# ruff: file-ignore[private-member-access] - share quadratic assembly and quadrature with the tube study.
 import itertools
 from time import perf_counter
 from typing import TYPE_CHECKING
@@ -16,8 +17,11 @@ from solver_checks import require
 from tools.cad_tetrahedron import worker_peak_bytes
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from numpy.typing import NDArray
 
+TET10_NODES = 10
 LENGTH_MM = 6.0
 FACE_NAMES = ("x=0", "x+y+z=6", "z=0", "y=0")
 
@@ -98,6 +102,8 @@ def solve(  # ruff: ignore[too-many-locals, too-many-arguments] - keep timed sta
         require(all(abs(r).max() <= distance_mm for r in residuals), "Unexpected CAD face label")
         mesh = meshers.Mesh(points / LENGTH_MM, tets, np.vstack(patches), np.sort(tags), (), {})
         counts = dict(zip(FACE_NAMES, map(len, (x, tilted, z, y)), strict=True))
+    if tets.shape[1] == TET10_NODES:
+        return _solve_quadratic(mesh, counts, start, frustum=frustum)
     quadrature = ElementQuadrature.from_mesh(mesh, affine=False)
     matrix, rhs = quadrature.assemble()
     assembled = perf_counter()
@@ -124,4 +130,62 @@ def solve(  # ruff: ignore[too-many-locals, too-many-arguments] - keep timed sta
         "solve_seconds": solved - assembled,
         "error_integration_seconds": perf_counter() - solved,
         "peak_through_solve_bytes": solve_peak,
+    }
+
+
+def _solve_quadratic(mesh: meshers.Mesh, counts: dict, start: float, *, frustum: bool) -> dict:  # ruff: ignore[too-many-locals] - timed assembly, solve and error integration.
+    """Return sinusoidal elasticity errors and costs on the full Tet10 mapping."""
+    import cad_tube_quadratic as tet  # ruff: ignore[import-outside-top-level] - load only for Tet10.
+
+    x, cells = mesh.points, mesh.tetrahedra
+    matrix, geo = tet._stiffness(x, cells, young=2.5, poisson=0.25)
+    rhs = np.zeros_like(x)
+
+    def integrate(bary: NDArray, weights: NDArray) -> Iterator[tuple]:
+        basis, deriv = tet._shape(bary, tet.TET_EDGES)
+        for offset in range(0, len(cells), 128):
+            batch = cells[offset : offset + 128]
+            coords = x[batch]
+            jac = np.einsum("tni,qnr->tqir", coords - coords[:, :1], deriv)
+            yield (
+                batch,
+                basis,
+                deriv @ np.linalg.inv(jac),
+                np.linalg.det(jac) * weights / 6,
+                exact(basis @ coords),
+            )
+
+    for batch, basis, _, weights, (_, _, force) in integrate(tet._TET_BARY, tet._TET_WEIGHTS):
+        np.add.at(rhs, batch, np.einsum("tq,qn,tqa->tna", weights, basis, force))
+    assembled = perf_counter()
+    u, free, iterations, residual = _solve_dirichlet(mesh, matrix, rhs.ravel(), affine=False)
+    solved = perf_counter()
+    peak = worker_peak_bytes()
+    integrals = np.zeros(4)
+    for batch, basis, grad, weights, (value, gradient, _) in integrate(*_duffy(4)):
+        delta = basis @ u[batch] - value
+        diff = np.einsum("tna,tqnb->tqab", u[batch], grad) - gradient
+        for i, density in enumerate((
+            (delta**2).sum(axis=-1),
+            _energy_density(diff),
+            (value**2).sum(axis=-1),
+            _energy_density(gradient),
+        )):
+            integrals[i] += np.sum(weights * density)
+    norms = np.sqrt(integrals)
+    reference = norms[2:] if frustum else _reference_norms()
+    return {
+        "relative_l2": norms[0] / reference[0],
+        "relative_energy": norms[1] / reference[1],
+        "free_dofs": free,
+        "cg_iterations": iterations,
+        "relative_residual": residual,
+        "dirichlet_nodes_per_face": counts,
+        "reference_l2_dimensionless": reference[0],
+        "reference_energy_dimensionless": reference[1],
+        "minimum_quadrature_jacobian_ratio": geo["minimum_quadrature_jacobian_ratio"],
+        "assembly_seconds": assembled - start,
+        "solve_seconds": solved - assembled,
+        "error_integration_seconds": perf_counter() - solved,
+        "peak_through_solve_bytes": peak,
     }

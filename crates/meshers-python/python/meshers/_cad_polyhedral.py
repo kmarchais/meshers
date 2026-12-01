@@ -130,11 +130,18 @@ def _boundary_tags(mesh: Mesh, origins: np.ndarray, normals: np.ndarray) -> np.n
     return (indices + 1).astype(np.uint32)
 
 
-def mesh_polyhedron(path: Path, size: float, budget: int, *, mapped: bool = False) -> Mesh:
+def mesh_polyhedron(
+    path: Path,
+    size: float,
+    budget: int,
+    *,
+    mapped: bool = False,
+    order: int = 1,
+) -> Mesh:
     """Import one convex polyhedron and clip its oriented face halfspaces.
 
     Returns:
-        A Tet4 mesh with original one-based CAD face labels.
+        A Tet4 or straight-sided Tet10 mesh with original one-based CAD face labels.
 
     Raises:
         ValueError: The solid or the requested background grid cannot be admitted.
@@ -174,9 +181,38 @@ def mesh_polyhedron(path: Path, size: float, budget: int, *, mapped: bool = Fals
         cad_volume=cad_volume,
         polyhedral_constraints=len(faces),
     )
-    return replace(
+    mesh = replace(
         mesh,
         boundary_tags=_boundary_tags(mesh, origins, normals),
         parameters=None,
         periodic_transforms=None,
+    )
+
+    return mesh if order == 1 else _quadratic(mesh, cad_volume)
+
+
+def _quadratic(mesh: Mesh, cad_volume: float) -> Mesh:
+    topology = _meshers.edge_nodes(len(mesh.points), mesh.tetrahedra, mesh.surface)
+    a, b = topology["edges"].T
+    points = np.vstack((mesh.points, (mesh.points[a] + mesh.points[b]) / 2))
+    tets = topology["tetrahedra"]
+    volume = _meshers.quadratic_volumes(points, tets)
+    if not np.all(volume > 0) or not math.isclose(volume.sum(), cad_volume, rel_tol=1e-7):
+        msg = "Quadratic volume disagrees with the convex CAD solid"
+        raise _meshers.MeshingError(msg)
+    masks = mesh.constraint_masks
+    if masks is None:
+        msg = "Quadratic CAD mesh requires the parent's face labels"
+        raise _meshers.MeshingError(msg)
+    return replace(
+        mesh,
+        points=points,
+        tetrahedra=tets,
+        surface=topology["surface"],
+        constraint_masks=np.concatenate((masks, masks[a] & masks[b])),
+        diagnostics={
+            **mesh.diagnostics,
+            "linear_volume": mesh.diagnostics["volume"],
+            "volume": float(volume.sum()),
+        },
     )

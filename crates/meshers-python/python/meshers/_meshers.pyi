@@ -126,6 +126,11 @@ ADAPTIVE_RETAINED_INTERSECTIONS: bool
 
 def available_threads() -> int: ...
 def face_components(tetrahedra: NDArray[np.int64]) -> int: ...
+def edge_nodes(
+    nodes: int,
+    cells: NDArray[np.int64],
+    faces: NDArray[np.int64],
+) -> dict[str, NDArray[np.int64]]: ...
 def quadratic_volumes(
     points: NDArray[np.float64],
     tetrahedra: NDArray[np.int64],

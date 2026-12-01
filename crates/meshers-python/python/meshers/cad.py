@@ -41,7 +41,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
             The target spacing still limits arc length. Imported CAD modeling
             tolerances also contribute to the distance from the original surface.
         order: Use 2 for a prism with planar or full-height cylindrical walls, an annulus,
-            a ring torus, or a supported sleeve.
+            a ring torus, a supported sleeve, or either convex planar route.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"annular"`` uses radial rows between concentric circular walls.
             ``"revolution"`` sweeps the meridian of a complete ring torus or a
@@ -79,16 +79,20 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
     if method not in {"prism", "annular", "polyhedral", "mapped", "revolution"}:
         msg = "CAD method must be 'prism', 'annular', 'polyhedral', 'mapped' or 'revolution'"
         raise ValueError(msg)
-    if order not in {1, QUADRATIC_ORDER} or (
-        order == QUADRATIC_ORDER and method not in {"prism", "annular", "revolution"}
-    ):
-        msg = "CAD order must be 1, or 2 on a supported prism, annulus, ring torus, or sleeve"
+    if order not in {1, QUADRATIC_ORDER}:
+        msg = "CAD order must be 1 or 2"
         raise ValueError(msg)
     try:
         if method in {"polyhedral", "mapped"}:
             from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
 
-            return mesh_polyhedron(path, size, max_tetrahedra, mapped=method == "mapped")
+            return mesh_polyhedron(
+                path,
+                size,
+                max_tetrahedra,
+                mapped=method == "mapped",
+                order=order,
+            )
         return _sweep(path, size, max_tetrahedra, chord_tolerance, method, order=order)
     except ModuleNotFoundError as error:
         if error.name != "OCP":
