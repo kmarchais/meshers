@@ -183,7 +183,10 @@ pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
         .iter()
         .map(|&[a, b]| std::array::from_fn(|c| 0.5 * (mesh.points[a][c] + mesh.points[b][c])))
         .collect();
-    let mut mid = straight.clone();
+    let mut points = Vec::with_capacity(mesh.points.len() + straight.len());
+    points.extend_from_slice(&mesh.points);
+    points.extend_from_slice(&straight);
+    let mid = &mut points[mesh.points.len()..];
     let mut curved = vec![false; ends.len()];
     check()?;
     for (e, &edge) in ends.iter().enumerate() {
@@ -213,7 +216,7 @@ pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
             if (4..10).all(|n| !curved[q[n] - mesh.points.len()]) {
                 continue;
             }
-            let x = points_of(q, &mid);
+            let x = points_of(q, mid);
             let x = x.map(|p| crate::sub(p, x[0]));
             let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
             for &l in &sample {
@@ -255,8 +258,6 @@ pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
     if minimum_ratio == f64::INFINITY {
         minimum_ratio = 1.;
     }
-    let mut points = mesh.points.clone();
-    points.extend(mid);
     if points.iter().flatten().any(|v| !v.is_finite()) {
         return Err("nonfinite quadratic node".into());
     }
