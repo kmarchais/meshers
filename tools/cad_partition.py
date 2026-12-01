@@ -289,6 +289,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     deflection: float,
     row: dict,
     centroid_trial: bool = False,
+    normal_trial: bool = False,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
@@ -323,11 +324,11 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
         try:
             anchor_start = time.perf_counter()
             anchor, altitude = _anchor(points, shell)
-            if centroid_trial:
+            if centroid_trial or normal_trial:
                 anchor, altitude, decision = centroid_candidate(
-                    points, shell, anchor, altitude, SEAM_TOL_MM
+                    points, shell, anchor, altitude, SEAM_TOL_MM, normal_trial=normal_trial
                 )
-                decisions = row.setdefault("centroid_decisions", {})
+                decisions = row.setdefault("normal_decisions" if normal_trial else "centroid_decisions", {})
                 decisions[decision] = decisions.get(decision, 0) + 1
             anchor_seconds += time.perf_counter() - anchor_start
             cell = _cell(grid, anchor, points[shell])

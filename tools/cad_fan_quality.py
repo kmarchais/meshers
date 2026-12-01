@@ -21,10 +21,16 @@ def factors(triangles, anchor):
     return height, np.column_stack((shape, height_factor, offset_factor))
 
 
-def centroid_candidate(points, shell, anchor, altitude, tolerance):
+def centroid_candidate(points, shell, anchor, altitude, tolerance, *, normal_trial=False):
     triangles = points[shell]
     _, before = factors(triangles, anchor)
-    candidate = points[np.unique(shell)].mean(axis=0)
+    if normal_trial:
+        # Increase signed height at the lowest-quality shell facet.
+        a, b, c = triangles[before.prod(axis=1).argmin()]
+        normal = np.cross(b - a, c - a)
+        candidate = anchor - 0.5 * altitude * normal / np.linalg.norm(normal)
+    else:
+        candidate = points[np.unique(shell)].mean(axis=0)
     heights, after = factors(triangles, candidate)
     old, new = before.prod(axis=1), after.prod(axis=1)
     if heights.min() <= tolerance:
