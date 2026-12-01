@@ -742,3 +742,33 @@ Other configurations remain unmeasured.
 
 Replay the cell-pieces driver with the recovered input and `--flip-trial`.
 [Baseline](2026-12-01-quality-reference.json) · [Flip trial](2026-12-01-quality-flips.json)
+
+### Moving cutting planes away from trimmed edge extrema
+
+The experimental `--shift-trial` uses vertex coordinates and the axis
+bounds of each trimmed CAD edge. Vertex snapping runs first. A remaining
+interior plane within one eighth of a grid spacing of a projected feature
+may move by that amount if the shift increases its nearest clearance and
+crosses no projected feature. Planes within the seam tolerance stay fixed.
+The rule uses only the imported geometry.
+
+Each entry gives reference / trial values at fixed partition count.
+Total time averages two runs on the Ryzen 7 7730U.
+
+| Input | MMG minimum | MMG p05 | Free DOFs | Cubic energy error | Total seconds |
+|---|---:|---:|---:|---:|---:|
+| t20 STEP, 5 | .001238 / .000178 | .02390 / .04525 | 9393 / 8253 | 1.295 / 1.488% | 4.757 / 4.550 |
+| Recovered IGES, 5 | .001238 / .000178 | .02391 / .04526 | 9408 / 8280 | 1.284 / 1.491% | 4.957 / 4.853 |
+| Tube STEP, 4 | .13011 / .13011 | .16420 / .16420 | 5016 / 5016 | 1.441 / 1.441% | .636 / .629 |
+
+Four planes moved on each t20 import. Both passed topology and solver
+readback checks. The sampled two-sided boundary maximum rose from 0.0422
+and 0.0423 mm to 0.0438 mm. Relative volume errors rose from 0.101% and
+0.104% to 0.119% and 0.121%. The four-division tube kept its grid.
+Both five-division tube repeats failed the disjoint-piece check with zero
+clearance. Keep the reference grid as default. The shift improved p05 on
+t20 but degraded the worst element and increased error. The tube results
+give no evidence of improved shell triangles. Other machines remain unmeasured.
+
+Replay the cell-pieces driver with the recovered input and `--shift-trial`.
+[Reference](2026-12-01-quality-reference.json) · [Shift trial](2026-12-01-grid-shift.json)

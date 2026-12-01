@@ -64,11 +64,18 @@ FAN = Path(
 ).resolve()
 
 
-def _grid_planes(solid: TopoDS_Solid, box: NDArray, divisions: int) -> NDArray:
+def _grid_planes(solid: TopoDS_Solid, box: NDArray, divisions: int, shift_trial: bool = False) -> NDArray:
     grid = np.linspace(box[0], box[1], divisions + 1)
     vertices = [TopoDS.Vertex_s(v) for v in index_shapes(solid, TopAbs_VERTEX)]
     xyz = np.array([BRep_Tool.Pnt_s(v).Coord() for v in vertices])
     tolerance = np.array([BRep_Tool.Tolerance_s(v) for v in vertices])
+    if shift_trial:
+        extrema = [*xyz]
+        for edge in index_shapes(solid, TopAbs_EDGE):
+            bounds = Bnd_Box()
+            BRepBndLib.AddOptimal_s(edge, bounds, False, False)
+            extrema.extend(np.array(bounds.Get()).reshape(2, 3))
+        features = np.array(extrema)
     for axis, coordinates in enumerate(grid.T):
         for i in range(1, divisions):
             distance = np.abs(xyz[:, axis] - coordinates[i])
@@ -77,6 +84,17 @@ def _grid_planes(solid: TopoDS_Solid, box: NDArray, divisions: int) -> NDArray:
                 nearest = candidates[np.argmin(np.abs(candidates - coordinates[i]))]
                 if coordinates[i - 1] < nearest < coordinates[i + 1]:
                     coordinates[i] = nearest
+            if shift_trial and not len(candidates):
+                offsets = features[:, axis] - coordinates[i]
+                clearance = np.abs(offsets).min()
+                limit = (box[1, axis] - box[0, axis]) / divisions / 8
+                if SEAM_TOL_MM < clearance < limit:
+                    # Stay in the same interval between projected features.
+                    for shift in (-limit, limit):
+                        moved = offsets - shift
+                        if np.all(offsets * moved > 0) and np.abs(moved).min() > clearance:
+                            coordinates[i] += shift
+                            break
     return grid
 
 
@@ -293,11 +311,14 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     centroid_trial: bool = False,
     normal_trial: bool = False,
     flip_trial: bool = False,
+    shift_trial: bool = False,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
     box = np.array(cad["bounding_box_mm"])
-    grid = _grid_planes(solid, box, divisions)
+    grid = _grid_planes(solid, box, divisions, shift_trial)
+    if shift_trial:
+        row["grid_planes_mm"] = grid.tolist()
     shape, history = _split(solid, faces, box, grid)
     pieces = index_shapes(shape, TopAbs_SOLID)
     row["pieces"] = len(pieces)
