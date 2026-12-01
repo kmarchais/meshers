@@ -8,11 +8,23 @@ from pathlib import Path
 
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
-from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESControl import IGESControl_Writer
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
 from OCP.TCollection import TCollection_HAsciiString
+from OCP.TopoDS import TopoDS_Shape
+
+
+def _tilted_tube() -> TopoDS_Shape:
+    center, direction = gp_Pnt(-19, 27, -16), gp_Dir(-2, 3, 7)
+    radial = gp_Dir(3, 2, 0)
+    outer_axis = gp_Ax2(center, direction, radial)
+    inner_axis = gp_Ax2(center, direction, radial.Rotated(gp_Ax1(center, direction), 0.717))
+    return BRepAlgoAPI_Cut(
+        BRepPrimAPI_MakeCylinder(outer_axis, 5, 4).Shape(),
+        BRepPrimAPI_MakeCylinder(inner_axis, 3, 4).Shape(),
+    ).Shape()
 
 
 def main() -> None:
@@ -30,7 +42,14 @@ def main() -> None:
     plate = BRepAlgoAPI_Cut(box, BRepPrimAPI_MakeCylinder(axis, 1.5, 4.0).Shape()).Shape()
     axis.SetLocation(gp_Pnt(4.0, 0.0, 0.0))
     notch = BRepAlgoAPI_Cut(box, BRepPrimAPI_MakeCylinder(axis, 1.5, 4.0).Shape()).Shape()
-    for name, solid in {"box": box, "tube": tube, "plate": plate, "notch": notch}.items():
+    solids = {
+        "box": box,
+        "tube": tube,
+        "plate": plate,
+        "notch": notch,
+        "tilted-offset-tube": _tilted_tube(),
+    }
+    for name, solid in solids.items():
         target = Path(__file__).with_name(name)
         step = STEPControl_Writer()
         stream = io.BytesIO()

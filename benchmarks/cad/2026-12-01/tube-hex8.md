@@ -34,3 +34,15 @@ At 0.60 mm, Gmsh produced 0.517711 mm³ bore expansion on both formats, with 0.0
 A separate STEP worker rotated the imported tube 0.717 rad about its axis before partitioning. The seam moved in world coordinates and the bore-expansion error remained 0.690%. This holdout covers a common rotated seam. The tilted-axis, independently offset seams in the Meshers geometry holdout remain outside this four-quarter reference.
 
 Append `gmsh` to the worker command above to replay the reference, and append `gmsh 0.717` for the rotated case. [Gmsh trials and configuration](tube-gmsh-hex8.json)
+
+## Tilted tube with independent seams
+
+The pressure holdout keeps the 3 and 5 mm radii and 4 mm height of the pressure study. Its base is at (−19, 27, −16) mm, its axis points along (−2, 3, 7), and its bore seam is rotated 0.717 rad from the outer seam. Both files store a solid B-rep. Each route used the same fixture bytes for its 1.0 and 0.6 mm runs. Other machines remain pending.
+
+The solver reads the world-space volume and surface grids, then rotates both the elasticity problem and the cap constraints into the tube frame. Each bore quad contributes a consistent nodal pressure force from its bilinear mapping. The independent force check uses the exact integral of its affine vector area density against each shape function. At 0.6 mm the readback recovered eight connected nodes on each original seam, including both cap endpoints. Every exterior quad retained its imported face ID (outer 1, top 2, bottom 3, inner 4).
+
+Gmsh partitions along each original seam ray and its three quarter turns. The eight sectors cover the input volume and recover each original face area. Inner and outer arcs of the same sector use the count required by its outer arc. The partition timing includes import, rigid placement and face mapping. Meshers used its native annular grid. Neither route needed a separate repair step.
+
+At 0.6 mm the Meshers expansion error was 0.725% and Gmsh's was 0.693% in both formats. At 1.0 mm both missed the 1% target, with errors of 2.388% and 2.204%. The axial controls reproduced the earlier 0.6 mm results. Each timing is one fresh process on the Ryzen 7 7730U. The recorded rows include generation, Gmsh partition setup, readback, assembly, solve, free DOFs, peak memory and the failed coarse trials. [Pressure measurements](tube-offset-hex8.json)
+
+To replay, use the worker command above with `tilted-offset-tube.step` or `tilted-offset-tube.iges` in the same fixture directory and select `meshers` or `gmsh`.
