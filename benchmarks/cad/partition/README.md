@@ -1108,3 +1108,43 @@ and `--coarse-notch`. The 144 rows include 84 passes, 48 tolerance misses
 and 12 repair failures. The Ryzen 7 7730U ran the sweep. Other configurations
 remain pending because this host has no outgoing agent links or configured
 remote addresses. [Worker measurements](2026-12-01-coarse-notch.json)
+
+### Local Gmsh sizing at 4 mm bulk size
+
+The cubic notch comparison uses the corrected prism subdivision counts from
+`c6a691be`. Gmsh 4.15.2 reads each STEP or IGES file directly. Its Delaunay
+volume mesh uses seed 1 and affine Tet10 cells. The circle-edge tests use
+the existing chord-control driver to set the number of segments on each CAD
+arc from its radius, length and a 0.05 or 0.02 mm sag tolerance. The other
+curves and the bulk retain the 4 mm size setting. A second series enables
+Gmsh curvature sizing at 12 or 20 points per circle, with a zero lower
+size bound and the same 4 mm upper bound. Uniform 4 mm is the control.
+
+Each row below summarizes three fresh workers on the Ryzen 7 7730U. The
+Gmsh rows use 0.05 mm sag on every import. Distance is the maximum sampled
+in either direction. Pipeline and worker wall times and peak RSS are medians.
+Both routes use the cubic load, energy denominator, VTK skin readback and
+acceptance criteria above.
+
+| Import | Route | Free DOFs | Energy error | Distance (mm) | Pipeline (s) | Worker wall (s) | RSS (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| notch.step | Prism | 465 | 2.52% | 0.0128 | 0.171 | 1.071 | 449.0 |
+| notch.step | Gmsh | 714 | 2.50% | 0.0988 | 0.178 | 1.085 | 466.3 |
+| notch.iges | Prism | 465 | 2.52% | 0.0128 | 0.163 | 1.063 | 448.5 |
+| notch.iges | Gmsh | 714 | 2.50% | 0.0988 | 0.171 | 1.091 | 463.9 |
+| rotated-notch.step | Prism | 477 | 3.69% | 0.0128 | 0.175 | 1.098 | 449.4 |
+| rotated-notch.step | Gmsh | 708 | 3.64% | 0.0994 | 0.180 | 1.084 | 466.0 |
+| rotated-notch.iges | Prism | 465 | 3.60% | 0.0128 | 0.164 | 1.057 | 448.5 |
+| rotated-notch.iges | Gmsh | 672 | 4.20% | 0.0991 | 0.159 | 1.051 | 463.4 |
+
+All 48 locally sized Gmsh workers and all 12 corrected prism workers passed.
+All 12 uniform Gmsh workers missed the sampled geometry target. The
+0.05 mm circle-edge setting removes the need for the earlier uniform 1 mm
+mesh on these fixtures. The corrected prism uses fewer free DOFs on all
+four imports. Other hardware configurations remain pending on this host.
+
+Replay with the queued single-thread environment above, using
+`demos/solver/cad_notch_gmsh.py` and an output JSON path. The
+[worker measurements](2026-12-01-gmsh-local.json) include the control
+failures, effective settings, CAD hashes, per-face geometry checks,
+assembly and solve times, and peak RSS.

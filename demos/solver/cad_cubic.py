@@ -130,7 +130,7 @@ def correspondence(path, reference):
     )
 
 
-def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False, frame_study=False, size_mm=None):
+def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False, frame_study=False, size_mm=None, chord_tolerance=None, points_per_circle=None):
     warnings.filterwarnings("ignore", message="Unrecognized options detected:.*threads", category=OptimizeWarning)
     straight = route.endswith("-straight")
     route = route.removesuffix("-straight")
@@ -155,6 +155,10 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
     inspected = perf_counter()
 
     def prepare(model):
+        if points_per_circle:
+            model.option.setNumber("Mesh.MeshSizeMin", 0)
+            model.option.setNumber("Mesh.MeshSizeFromCurvature", points_per_circle)
+            return
         if straight:
             volumes = model.model.getEntities(3)
             rotation = Rotation.from_matrix(FRAME.T).as_rotvec()
@@ -200,7 +204,8 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             path,
             size,
             import_options={"Mesh.SecondOrderLinear": 1},
-            prepare=prepare if route == "gmsh10-sewn" or straight or (case == "t20.iges" and not recovered) else None,
+            chord_tolerance=chord_tolerance,
+            prepare=prepare if points_per_circle or route == "gmsh10-sewn" or straight or (case == "t20.iges" and not recovered) else None,
         )
         if straight:
             xyz = xyz @ FRAME.T + ORIGIN
