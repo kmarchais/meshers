@@ -172,8 +172,9 @@ def _triangulation(  # ruff: ignore[too-many-arguments,too-many-positional-argum
     return np.array(ids)[triangles - 1]
 
 
-def _anchor(points: NDArray, shell: NDArray) -> tuple[NDArray, float]:
-    a, b, c = points[shell].transpose(1, 0, 2)
+def _anchor(points: NDArray, shell: NDArray) -> tuple[NDArray, float, bool]:
+    vertices = points[shell]
+    a, b, c = vertices.transpose(1, 0, 2)
     normals = np.cross(b - a, c - a)
     lengths = np.linalg.norm(normals, axis=1)
     if np.any(lengths == 0):
@@ -182,6 +183,14 @@ def _anchor(points: NDArray, shell: NDArray) -> tuple[NDArray, float]:
     normals /= lengths[:, None]
     origin = a.mean(axis=0)
     offsets = np.einsum("ij,ij->i", a - origin, normals)
+    # An inscribed ball fits within the shell's narrowest bounding-box span.
+    # A center attaining that radius solves the same max-min problem as the LP.
+    lower = vertices.min(axis=(0, 1))
+    upper = vertices.max(axis=(0, 1))
+    center = (lower + upper) / 2
+    clearance = float(np.min(offsets - normals @ (center - origin)))
+    if clearance > SEAM_TOL_MM and clearance >= (upper - lower).min() / 2 - SEAM_TOL_MM:
+        return center, clearance, True
     # Maximize the minimum signed altitude to the oriented facets.
     opt = linprog(
         [0, 0, 0, -1],
@@ -198,7 +207,7 @@ def _anchor(points: NDArray, shell: NDArray) -> tuple[NDArray, float]:
     if altitude <= SEAM_TOL_MM:
         msg = f"Empty or unresolved visibility kernel, best altitude {altitude:.9g} mm"
         raise ValueError(msg)
-    return opt.x[:3] + origin, altitude
+    return opt.x[:3] + origin, altitude, False
 
 
 def _cell(grid: NDArray, anchor: NDArray, vertices: NDArray) -> tuple:
@@ -278,6 +287,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     face_ids, facets, tags, points = _tessellate(shape, history, deflection)
     row["tessellate_seconds"] = time.perf_counter() - tess_start
     anchor_seconds = 0.0
+    box_centers = 0
     anchors, cells, skin, boundary_tags, altitudes = [], [], [], [], []
     row["partition_triangles"] = sum(len(f) for f in facets)
     occupied = {}
@@ -298,7 +308,8 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
         shell = np.vstack(shell)
         try:
             anchor_start = time.perf_counter()
-            anchor, altitude = _anchor(points, shell)
+            anchor, altitude, certified = _anchor(points, shell)
+            box_centers += certified
             anchor_seconds += time.perf_counter() - anchor_start
             cell = _cell(grid, anchor, points[shell])
         except ValueError as exc:
@@ -333,6 +344,7 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     if not np.all(counts == np.where(tags, 1, 2)):
         msg = "CAD face history disagrees with partition interface incidence"
         raise ValueError(msg)
+    row["certified_box_centers"] = box_centers
     row["anchor_seconds"] = anchor_seconds
     row["cooccupied_cell_pairs"] = pair_checks
     row["minimum_kernel_altitude_mm"] = min(altitudes)
