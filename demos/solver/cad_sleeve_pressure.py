@@ -21,7 +21,7 @@ from tools.cad_benchmark import _configuration, _digest
 from tools.cad_tetrahedron import worker_peak_bytes
 
 
-def meridian(level):
+def meridian(level, refine=None):
     points = [(2, 0), (3.5, 0), (4, 0), (2, 2), (3.5, 2), (4, 2), (2, 3), (3, 3), (2, 5), (3, 5)]
     triangles = [
         (0, 1, 4),
@@ -34,6 +34,9 @@ def meridian(level):
         (6, 9, 8),
     ]
     mesh = fem.MeshTri(np.array(points).T, np.array(triangles).T).refined(level)
+    if refine is not None:
+        centers = mesh.p[:, mesh.t].mean(axis=1)
+        mesh = mesh.refined(np.flatnonzero(refine(*centers)))
     element = fem.ElementVector(fem.ElementTriP2())
     basis = fem.Basis(mesh, element, intorder=6)
 
