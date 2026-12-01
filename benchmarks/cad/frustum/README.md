@@ -40,3 +40,46 @@ All 60 repaired meshes passed the geometry checks. The largest sampled two-sided
 | gmsh-delaunay | 0.6 | 2906 | 651 | 2.67% | 19.52% | 2.57 | 84.0 | 242 | 115 |
 | gmsh-hxt | 0.5 | 4212 | 1014 | 2.15% | 17.56% | 2.62 | 87.1 | 234 | 126 |
 | polyhedral | 1 | 2572 | 597 | 2.63% | 17.13% | 0.66 | 87.4 | 713 | 372 |
+
+## Planar Tet10 elasticity, 2026-12-01
+
+The mapped and polyhedral routes support `order=2` on their admitted solids. Each Tet10 and Tri6 uses the same midside node wherever it shares an edge. Elevation takes the midpoint in physical coordinates after clipping or mapping. Original face indices and corner positions carry through to the solver.
+
+The comparison uses the sinusoidal displacement, body force, material and Dirichlet conditions above. Gmsh Delaunay supplies the external Tet4 and Tet10 controls. Tet10 uses the 14-point Keast rule for stiffness and load. Both orders use 64-point quadrature for the relative displacement and energy errors. The solver constrains all nodes of each tagged face, including midside nodes. The limits are 5% displacement error and 20% energy error. Each worker has 120 s, 2 GiB RSS and a 100,000-cell budget.
+
+For each Tet10 mesh the audit reconstructs the complete exterior and checks that every edge has one midside node throughout Tet10 and Tri6 connectivity. It measures the largest midside offset from the geometric midpoint before applying the two-sided trimmed-face audit to the corner mesh. Assembly integrates each quadratic cell volume and bounds the Jacobian determinant over the whole reference cell. Separate VTKHDF readback tests check the original IGES and STEP face tags, surface connectivity, point masks and face areas.
+
+Replay from the repository root with the CAD and solver dependencies installed.
+
+```sh
+qrun -l 'Repeat planar elasticity at both orders' --progress report --interrupt restart --check-start -- \
+  python -m tools.cad_tetrahedron --format frustum-step frustum-iges step \
+  --route mapped mapped-tet10 polyhedral polyhedral-tet10 gmsh-delaunay gmsh-delaunay-tet10 \
+  --divisions 4 6 --repeats 3 --output benchmarks/cad/frustum/2026-12-01-planar-orders.json
+```
+
+At 1.5 mm spacing on frustum STEP, mapped Tet10 met both targets in 43.6 ms. Gmsh Tet10 took 51.2 ms and used 103 MiB through the solve, compared with 359 MiB for mapped Tet10. Polyhedral Tet10 had the smallest energy error (2.53%) and took 125.0 ms. All three Tet4 routes missed the energy target at this spacing. The earlier, finer STEP sweep reached the same targets with mapped Tet4 in 60.2 ms at 0.6 mm and polyhedral Tet4 in 88.7 ms at 1.0 mm.
+
+The table gives medians of three fresh workers at 1.5 mm on the Ryzen 7 7730U. Each route uses its own mesh at the requested spacing. Total time covers mesh generation, assembly and solve. RSS covers the worker through the solve. The run records also include cold totals, errors at 1.0 mm, face distances by original label and cell quality distributions. [Run records and configuration](2026-12-01-planar-orders.json)
+
+| Fixture | Route | Cells | Nodes | Free DOFs | L² (%) | Energy (%) | Mesh (ms) | Assemble (ms) | Solve (ms) | Total (ms) | RSS (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Frustum STEP | Mapped Tet4 | 288 | 100 | 54 | 15.72 | 46.64 | 15.3 | 3.5 | 1.5 | 20.2 | 352 |
+| Frustum STEP | Mapped Tet10 | 288 | 567 | 735 | 1.04 | 7.33 | 15.3 | 23.1 | 5.2 | 43.6 | 359 |
+| Frustum STEP | Polyhedral Tet4 | 1,006 | 365 | 171 | 5.76 | 25.24 | 32.8 | 11.2 | 1.8 | 45.7 | 362 |
+| Frustum STEP | Polyhedral Tet10 | 1,006 | 2,041 | 2,445 | 0.24 | 2.53 | 33.9 | 77.6 | 13.5 | 125.0 | 378 |
+| Frustum STEP | Gmsh Tet4 | 306 | 115 | 18 | 13.88 | 43.56 | 16.4 | 3.9 | 1.3 | 21.6 | 96 |
+| Frustum STEP | Gmsh Tet10 | 306 | 642 | 636 | 1.01 | 6.77 | 19.6 | 27.0 | 4.6 | 51.2 | 103 |
+| Frustum IGES | Mapped Tet4 | 288 | 100 | 54 | 15.72 | 46.64 | 15.2 | 3.5 | 1.7 | 20.0 | 351 |
+| Frustum IGES | Mapped Tet10 | 288 | 567 | 735 | 1.04 | 7.33 | 14.7 | 23.6 | 5.2 | 43.0 | 358 |
+| Frustum IGES | Polyhedral Tet4 | 1,005 | 365 | 171 | 5.76 | 25.21 | 31.6 | 11.3 | 1.8 | 44.9 | 361 |
+| Frustum IGES | Polyhedral Tet10 | 1,005 | 2,040 | 2,442 | 0.24 | 2.53 | 33.6 | 75.7 | 12.3 | 123.5 | 378 |
+| Frustum IGES | Gmsh Tet4 | 298 | 114 | 15 | 14.61 | 42.88 | 14.2 | 3.9 | 1.3 | 19.4 | 96 |
+| Frustum IGES | Gmsh Tet10 | 298 | 632 | 606 | 1.05 | 6.82 | 16.1 | 24.4 | 3.9 | 44.7 | 103 |
+| Tetrahedron STEP | Polyhedral Tet4 | 252 | 109 | 33 | 7.72 | 27.30 | 18.3 | 3.5 | 1.3 | 22.8 | 356 |
+| Tetrahedron STEP | Polyhedral Tet10 | 252 | 565 | 537 | 0.51 | 2.62 | 17.1 | 20.9 | 3.2 | 41.0 | 362 |
+| Tetrahedron STEP | Gmsh Tet10 | 107 | 263 | 171 | 2.01 | 6.42 | 12.0 | 9.6 | 2.6 | 24.1 | 98 |
+
+Of 108 attempts, 57 met both field targets and 36 missed at least one. All 48 supported Tet10 attempts passed, including the polyhedral and Gmsh tetrahedral holdout runs. The mapped route rejected the four-face holdout at both orders in 12 attempts. Three coarse Gmsh Tet4 holdout runs had zero free DOFs. All workers stayed within budget.
+
+Across the quadratic meshes, the maximum sampled two-sided corner-mesh distance was 9.75 × 10⁻⁸ mm. The largest displacement of a midside node from its edge midpoint was 7.58 × 10⁻⁸ mm across Gmsh and Meshers. The minimum ratio of smallest to largest quadrature-point Jacobian determinant within any cell was 0.99999963 or higher. The largest relative corner-volume error was 4.97 × 10⁻⁹. OMEN, Lenovo, G3 and MacBook results are pending.
