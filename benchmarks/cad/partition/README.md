@@ -289,3 +289,53 @@ qrun -l "Compare native radial fans" --progress report --interrupt restart --che
   VTK_SMP_MAX_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python demos/solver/cad_radial.py \
   partition-meshes target/release/examples/cad_radial_fan radial.json
 ```
+
+### Straight-sided Tet10 on the archived fan
+
+Meshers assigns one shared midside node to each Tet4 edge. Placing it at the
+chord midpoint preserves the faceted domain and gives each Tet10 an affine
+coordinate map. All 1,528 coarse Tri6 faces and their 21 labels survived a
+VTKHDF write/read check, including the midside IDs. The solver independently
+reconstructed the exterior from the volume cells. The coarse fan therefore
+inherits the archived 0.03861 mm sampled distance and 0.131% volume error.
+The snapshot carries the parent distance for both levels. The separate Tet4
+audit samples additional points on the subdivided skin, reaching 0.03891 mm.
+
+The table uses the manufactured field, CAD reference norm and 10% ceiling
+above. The exact displacement belongs to the quadratic space on each
+straight-sided cell. Both Tet10 errors are at iterative solver precision,
+so their ratio gives no estimate of a convergence rate for general loads.
+
+| t20 route | Free DOFs | Relative energy error | Generation through solve (s) | Worker peak (MiB) |
+|---|---:|---:|---:|---:|
+| Fan Tet4, red level 1 | 3,756 | 0.1290 | 0.778 | 530 |
+| Fan Tet10, coarse | 3,756 | 6.03e−10 | 0.745 | 450 |
+| Fan Tet4, red level 2 | 45,576 | 0.0648 | 2.318 | 1,333 |
+| Fan Tet10, red level 1 | 45,576 | 1.34e−9 | 2.294 | 608 |
+| Gmsh HXT Tet4, 12 divisions | 453 | 0.0845 | 0.192 | 459 |
+
+Direct HXT met the same energy and CAD ceilings in the least time. Its
+maximum sampled CAD distance was 0.14138 mm. Fan timings combine the
+hash-matched STEP generation time with measured refinement, elevation,
+boundary setup, assembly and solve. Archive reads, reference integration and
+export verification sit outside the timers. RSS is a process high-water mark;
+the fan generation and geometry audit ran separately and peaked at 438 MiB on
+t20. The [Tet10 snapshot](2026-12-01-fan-tet10.json) gives each stage,
+Jacobian checks, residuals and tag counts. The [Tet4 refinement](2026-12-01-refinement.json)
+and [Gmsh controls](2026-12-01-elasticity.json) ran previously on the same CPU.
+
+On the independent four-division tube, the same manufactured field gave
+5.24e−10 relative energy error. All 1,056 tagged Tri6 faces survived export.
+The 1 MPa pressure check failed before assembly because the cylindrical
+wall's chord midpoints exceed its CAD vertex tolerance. These single-thread
+CPU measurements cover the Ryzen 7 7730U. Other configurations remain
+pending because this host has no configured outbound route.
+
+From the repository root, use the same environment and replay archives as
+the radial study.
+
+```sh
+qrun -l "Verify Tet10 fan Tri6 export" --progress report --interrupt restart --check-start -- \
+  env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 RAYON_NUM_THREADS=1 \
+  python demos/solver/cad_fan_tet10.py partition-meshes fan-tet10.json
+```

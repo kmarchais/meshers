@@ -159,15 +159,19 @@ def evaluate(route, divisions, archive, level=0):
     return solve_energy(step, arrays, audit, generation, refinement)
 
 
-def solve_energy(step, arrays, audit, generation, refinement):
+def reference_energy(step):
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(read_solid(step)[0], props, Eps=1e-9, OnlyClosed=True)
     inertia = props.MatrixOfInertia()
     second = np.array([inertia.Value(i, i) for i in (1, 2, 3)])
     moments = second.sum() / 2 - second
     norm = 2 * SCALE * np.sqrt(moments @ [3, 1, 1])
+    return props.CentreOfMass().Coord(), moments, norm
+
+
+def solve_energy(step, arrays, audit, generation, refinement):
+    center, moments, norm = reference_energy(step)
     points, tets, skin, tags = arrays
-    center = props.CentreOfMass().Coord()
     mesh = meshers.Mesh(points - center, tets, skin, tags, (), {})
     row = dict(
         geometry=audit,
