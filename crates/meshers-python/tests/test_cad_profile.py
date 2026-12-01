@@ -507,3 +507,14 @@ def test_hex8_rejects_an_interior_fold():
     )
     with pytest.raises(meshers.MeshingError, match="Jacobian"):
         grid.hex_metrics(points, np.arange(8)[None, :])
+
+
+@pytest.mark.parametrize("size", [0.25, 4.0])
+def test_genuine_excess_on_straight_sides_and_height(tmp_path, size):
+    path = tmp_path / "cube.step"
+    side = 4 * size + 1e-6
+    _write(primitives.BRepPrimAPI_MakeBox(side, side, side).Shape(), path)
+    profile = read_profile(path, size, 10_000)
+    assert list(Counter(profile[-2]).values()) == [5] * 4
+    mesh = meshers.generate_cad(path, method="prism", size=size)
+    assert mesh.diagnostics["layers"] == 5

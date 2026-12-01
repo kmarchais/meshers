@@ -28,9 +28,17 @@ if TYPE_CHECKING:
 
 # OCCT's IGES translator approximates some trimming curves at its default 1e-5 mm precision.
 LINEAR_MM = 1e-5
-# Match native axial_layers when imported cap coordinates straddle a size multiple.
-SIZE_RATIO_TOLERANCE = 1e-9
 _MIN_CIRCLE_SEGMENTS = 24
+
+
+def straight_size_ratio(length: float, size: float) -> float:
+    """Allow up to 1e-8 mm of exchange noise, capped at 1e-7 of one interval.
+
+    Returns:
+        Adjusted ratio for the subdivision budget check and ceiling.
+    """
+    # Keep this count consistent with axial_layers in meshers-core.
+    return length / size - min(1e-8 / size, 1e-7)
 
 
 def circle_angle(radius: float, chord_tolerance: float | None) -> float:

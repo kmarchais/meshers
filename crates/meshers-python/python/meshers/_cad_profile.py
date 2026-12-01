@@ -23,7 +23,7 @@ from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
-from ._cad_import import LINEAR_MM, SIZE_RATIO_TOLERANCE, circle_angle, index_shapes, read_solid
+from ._cad_import import LINEAR_MM, circle_angle, index_shapes, read_solid, straight_size_ratio
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -158,9 +158,11 @@ def _interior_points(
     if not valid:
         msg = "The CAD profile requires straight or circular edges"
         raise ValueError(msg)
-    count = max(minimum, GCPnts_AbscissaPoint.Length_s(curve) / spacing) if spacing else math.inf
+    length = GCPnts_AbscissaPoint.Length_s(curve)
     if radius is None:
-        count = max(1, count - SIZE_RATIO_TOLERANCE)
+        count = max(1, straight_size_ratio(length, size))
+    else:
+        count = max(minimum, length / spacing) if spacing else math.inf
     if count > remaining:
         msg = "Sampling the CAD boundary would exceed the tetrahedron budget"
         raise ValueError(msg)
@@ -295,7 +297,7 @@ def read_profile(
                 msg = "Quadratic prism rim and wall must share a cylinder"
                 raise ValueError(msg)
             cylinders.append((tag, circle.Location().Coord(), radius))
-    ratio = sweep.Magnitude() / size - SIZE_RATIO_TOLERANCE
+    ratio = straight_size_ratio(sweep.Magnitude(), size)
     if ratio > max_tetrahedra // 3:
         msg = "Requested layer count exceeds the tetrahedron budget"
         raise ValueError(msg)

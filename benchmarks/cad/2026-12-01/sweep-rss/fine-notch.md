@@ -17,3 +17,20 @@ Use revision 2dc432e3, its release extension, one OpenBLAS and one OpenMP thread
     python -m benchmarks.cad.coordinate_holdout benchmarks/cad/fixtures/rotated-notch.iges
 
 The adjacent fine-notch.json records both spacing probes. Each timing batch used four public order-2 prism calls per case and took the median of calls two through four. Cap counts use the first cap tag returned by read_profile. Free DOFs count three times the number of nodes absent from the returned Tri6 skin. Geometry and budget checks used the coordinate_holdout worker at the nominal spacing only.
+
+## Length-aware counting results, 2026-12-01
+
+Straight trims and axial layers now allow 1e-8 mm above a spacing multiple, capped at 1e-7 of one interval for small spacings. The full CAD length determines the returned coordinates. The two limits cover the exchange residuals in this study and preserve the extra subdivision for a genuine 1e-6 mm increase. A STEP cube with each side 1e-6 mm above four intervals needed five subdivisions on every side and five layers at both requested spacings.
+
+Both builds used the default release extension, one OpenBLAS thread and one OpenMP thread on the Ryzen 7 7730U configuration in the adjacent README. Baseline revision was 6f8ad717. The independent rotation used the replay parameters above. Other machines are pending.
+
+| IGES at 0.25 mm | Layers before / after | Cap triangles before / after | Tet10 cells before / after | Minimum curved determinant before / after |
+| --- | ---: | ---: | ---: | ---: |
+| Release | 17 / 16 | 5,304 / 5,333 | 270,504 / 255,984 | 0.004308 / 0.004511 |
+| Independent rotation | 16 / 16 | 5,296 / 5,325 | 254,208 / 255,600 | 0.004634 / 0.004511 |
+
+The independent IGES mesh gained 1,392 tetrahedra and 5,487 free displacement DOFs despite removing one straight segment. Both fine STEP meshes retained their counts. At 4 mm all counts matched their respective baselines, including the independent circular wall with 12 STEP segments and 13 IGES segments.
+
+All 16 meshes passed the Tri6 exterior conformity check, retained face tags 1 through 8, had positive minimum curved determinant and integrated to within 3.74e-7 relative error of the analytic volume. The public prism call accepted each exact budget and rejected one fewer cell. At the smallest positive binary64 spacing, prism, annular tetrahedra and annular Hex8 all rejected the tube on budget. At the largest finite spacing all returned one axial layer. Bidirectional surface distance, shape quantiles and solve costs remain unmeasured.
+
+The companion [measurements](length-aware-counts.json) give counts per wall, layers, cap triangles, total nodes and cells, free scalar displacement DOFs, Gmsh minimum determinant and Gauss3 volume for each case.

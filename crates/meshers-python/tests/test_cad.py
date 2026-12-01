@@ -140,7 +140,7 @@ def test_invalid_cad_chord_tolerance(sag):
 @pytest.mark.parametrize(("method", "order"), [("annular", 2), ("annular-hex8", 1), ("prism", 1)])
 def test_imported_axial_sizing(filename, method, order):
     pytest.importorskip("OCP")
-    for size, layers in ((4.0, 1), (3.999999, 2), (2.0, 2)):
+    for size, layers in ((4.0, 1), (3.999999, 2), (2.0, 2), (0.25, 16)):
         mesh = meshers.generate_cad(FIXTURES / filename, size=size, method=method, order=order)
         if method == "annular-hex8":
             assert mesh.diagnostics["grid_cells"][2] == layers
@@ -151,8 +151,21 @@ def test_imported_axial_sizing(filename, method, order):
 @pytest.mark.parametrize("extension", ["step", "iges"])
 def test_rotated_notch_integer_spacing(extension):
     pytest.importorskip("OCP")
-    for size, layers, segments in ((4.0, 1, 2), (3.999999, 2, 3)):
+    for size, layers, segments in ((4.0, 1, 2), (3.999999, 2, 3), (0.25, 16, 32)):
         mesh = meshers.generate_cad(FIXTURES / f"rotated-notch.{extension}", size=size)
         assert mesh.diagnostics["layers"] == layers
         for tag in (1, 7):  # The two 8 mm straight profile edges.
             assert np.count_nonzero(mesh.boundary_tags == tag) == 2 * layers * segments
+
+
+def test_straight_size_ratio():
+    straight_size_ratio = pytest.importorskip("meshers._cad_import").straight_size_ratio
+
+    # Eight nominal intervals, with either exchange noise or a real length increase.
+    for size in (0.25, 4.0):
+        assert np.ceil(straight_size_ratio(8 * size + 1e-9, size)) == 8
+        assert np.ceil(straight_size_ratio(8 * size + 2e-8, size)) == 9
+    # The fractional cap still resolves a real excess on a tiny part.
+    assert np.ceil(straight_size_ratio(8.000001e-12, 1e-12)) == 9
+    assert np.isinf(straight_size_ratio(4.0, float.fromhex("0x1p-1074")))
+    assert straight_size_ratio(4.0, float.fromhex("0x1.fffffffffffffp1023")) < 1

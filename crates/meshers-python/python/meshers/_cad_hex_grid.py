@@ -8,7 +8,7 @@ from itertools import combinations, permutations, product
 import numpy as np
 
 from . import _meshers
-from ._cad_import import LINEAR_MM, SIZE_RATIO_TOLERANCE
+from ._cad_import import LINEAR_MM, straight_size_ratio
 from .mesh import HexMesh, Mesh
 
 _MIN_RING_CELLS = 3
@@ -260,7 +260,7 @@ def annular_hex(annulus: tuple, size: float, sectors: int, budget: int) -> HexMe
         ValueError: The requested grid exceeds the cell budget.
     """
     sweep, (inner, outer) = annulus[3:5]
-    axial_ratio = math.hypot(*sweep) / size - SIZE_RATIO_TOLERANCE
+    axial_ratio = straight_size_ratio(math.hypot(*sweep), size)
     ratios = (math.tau * outer / size, (outer - inner) / size, axial_ratio)
     if max(ratios) > budget:
         msg = "Annular grid exceeds the cell budget"
