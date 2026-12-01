@@ -93,34 +93,7 @@ def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-m
     Returns:
         Mesh, geometry and elasticity measurements.
     """
-    require(cad._digest(path) == cad._hashes()[path.name], "Unexpected plate fixture")
-    supports = [_support(face) for face in read_solid(path)[1]]
-    start = perf_counter()
-    if route == "prism":
-        mesh = meshers.generate_cad(path, size=size, order=2)
-        xyz, cells, faces, tags = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
-    else:
-
-        def repair(gmsh: ModuleType) -> None:
-            gmsh.model.occ.healShapes(
-                tolerance=1e-7,
-                fixDegenerated=False,
-                fixSmallEdges=False,
-                fixSmallFaces=False,
-                sewFaces=True,
-                makeSolids=True,
-            )
-            gmsh.model.occ.synchronize()
-
-        xyz, cells, faces, tags = tet.gmsh_quadratic(
-            path,
-            size,
-            import_options=IMPORT_OPTIONS,
-            prepare=repair if route == "gmsh-sewn" else None,
-        )
-    generation = perf_counter() - start
-    faces, tags = tet.quadratic_exterior(xyz, cells, faces, tags)
-    require(set(tags) == set(range(1, len(supports) + 1)), "Missing face labels")
+    xyz, cells, faces, tags, supports, generation = plate_mesh(path, route, size)
     errors, reverse, caps = _boundary_geometry(xyz, faces, tags, supports)
     start = perf_counter()
     matrix, quality = tet._stiffness(xyz, cells, young=YOUNG, poisson=0.0)
@@ -158,6 +131,43 @@ def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-m
         relative_volume_error=volume_error,
         **quality,
     )
+
+
+def plate_mesh(path: Path, route: str, size: float) -> tuple:
+    """Read the pinned fixture and check the labelled quadratic exterior.
+
+    Returns:
+        Nodes, cells, faces, labels, supports and generation time.
+    """
+    require(cad._digest(path) == cad._hashes()[path.name], "Unexpected plate fixture")
+    supports = [_support(face) for face in read_solid(path)[1]]
+    start = perf_counter()
+    if route == "prism":
+        mesh = meshers.generate_cad(path, size=size, order=2)
+        xyz, cells, faces, tags = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
+    else:
+
+        def repair(gmsh: ModuleType) -> None:
+            gmsh.model.occ.healShapes(
+                tolerance=1e-7,
+                fixDegenerated=False,
+                fixSmallEdges=False,
+                fixSmallFaces=False,
+                sewFaces=True,
+                makeSolids=True,
+            )
+            gmsh.model.occ.synchronize()
+
+        xyz, cells, faces, tags = tet.gmsh_quadratic(
+            path,
+            size,
+            import_options=IMPORT_OPTIONS,
+            prepare=repair if route == "gmsh-sewn" else None,
+        )
+    generation = perf_counter() - start
+    faces, tags = tet.quadratic_exterior(xyz, cells, faces, tags)
+    require(set(tags) == set(range(1, len(supports) + 1)), "Missing face labels")
+    return xyz, cells, faces, tags, supports, generation
 
 
 def main() -> None:
