@@ -130,7 +130,7 @@ def correspondence(path, reference):
     )
 
 
-def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False, frame_study=False):
+def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False, frame_study=False, size_mm=None):
     warnings.filterwarnings("ignore", message="Unrecognized options detected:.*threads", category=OptimizeWarning)
     straight = route.endswith("-straight")
     route = route.removesuffix("-straight")
@@ -165,7 +165,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             _sew_frustum(model, repair)
         model.model.occ.synchronize()
 
-    size = cad["max_extent_mm"] / divisions
+    size = size_mm if size_mm is not None else cad["max_extent_mm"] / divisions
     partition = {}
     if route in ("fan10", "frame10", "local10", "radial10", "iterative10", "radial-iterative10"):
         arrays = _generate(
@@ -335,6 +335,7 @@ def main():
     parser.add_argument("--iterative-study", action="store_true")
     parser.add_argument("--radial-study", action="store_true")
     parser.add_argument("--notch-study", action="store_true")
+    parser.add_argument("--coarse-notch", action="store_true")
     args = parser.parse_args()
     settings = [
         (case, route, n, level)
@@ -382,6 +383,12 @@ def main():
     if args.iterative_study:
         settings.extend((case, "iterative10", n, 0) for case, route, n, _ in settings.copy() if route == "radial10")
         settings.extend((case, "radial-iterative10", 5, 0) for case in ("notch.step", "notch.iges"))
+    if args.coarse_notch:
+        args.notch_study = True
+        settings = [(case, route, n, 0)
+                    for case in ("notch.step", "notch.iges", "rotated-notch.step", "rotated-notch.iges")
+                    for route in ("iterative10", "prism10", "gmsh10")
+                    for n in range(1, 5)]
     result = dict(
         flip_trial=args.flip_trial,
         shift_trial=args.shift_trial,
@@ -404,18 +411,19 @@ def main():
             }
             for c in IGES
         }
-    jobs = [(s, repeat) for s in settings for repeat in range(1 if args.frame_study or args.notch_study else 2)]
+    jobs = [(s, repeat) for s in settings for repeat in range(3 if args.coarse_notch else 1 if args.frame_study or args.notch_study else 2)]
     labels = [f"{c} {r} {n} L{l} #{i + 1}" for (c, r, n, l), i in jobs]
     with Job(parts=labels) as job:
         for (setting, repeat), label in zip(jobs, labels, strict=True):
             with job.part(label) as part:
                 part.update(0, "Generate, verify and solve", divisions=setting[2], force=True)
+                size_mm = setting[2] if args.coarse_notch and setting[1] != "iterative10" else None
                 started = perf_counter()
                 try:
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
                         recovered = args.recovered if setting[0] == "t20.iges" else None
                         row = pool.apply_async(
-                            evaluate, (*setting, recovered, args.centroid_trial, args.normal_trial, args.flip_trial, args.shift_trial, args.frame_study or args.notch_study)
+                            evaluate, (*setting, recovered, args.centroid_trial, args.normal_trial, args.flip_trial, args.shift_trial, args.frame_study or args.notch_study, size_mm)
                         ).get(30 if "iterative" in setting[1] else 180)
                 except Exception as exc:
                     row = dict(
@@ -428,7 +436,8 @@ def main():
                     dict(
                         case=case,
                         route=route,
-                        divisions=divisions,
+                        **({"size_mm": size_mm} if size_mm else {"divisions": divisions}),
+                        worker_wall_seconds=perf_counter() - started,
                         red_level=level,
                         repeat=repeat + 1,
                         **row,

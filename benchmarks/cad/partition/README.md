@@ -1055,3 +1055,56 @@ additional common splits and bounds the entire iterative worker at 30 s.
 The measurements include the failed radial controls, per-round rejections,
 per-face distances, shape distributions, assembly and solve times and worker
 peak memory. [Full study](2026-12-01-notch-iterative.json)
+
+## Coarse notch settings at 10% cubic energy error
+
+The sweep compares Cartesian-start bounded repair at 1, 2, 3 and 4 grid
+divisions with prism and Gmsh Delaunay at 1, 2, 3 and 4 mm. Every setting
+uses three fresh workers on each of four imports. The holdout rotates the
+same notched solid by 0.63 radians about the (1, 2, 3) axis through (1, 2, 3)
+mm. Each route uses the cubic field above in centered world coordinates,
+including on the rotated solid. All routes use straight-sided Tet10 elements.
+Gmsh uses version 4.15.2, seed 1 and second-order linear nodes. Both
+exchange formats enter each route directly.
+
+A setting qualifies when all three workers pass the elasticity and geometry
+checks. Each mesh must have positive conforming cells, one component,
+the original face labels and adjacencies, and matching VTK skin readback.
+The volume tolerance is 1%. Both sampled boundary distances must be at most
+1% of the import's largest bounding-box extent. Rotation changes that extent.
+The energy denominator integrates the analytic solution on the returned
+mesh domain and is checked against an independent fourth moment.
+
+Rank settings by median time from CAD inspection through final energy
+integration. The worker wall column also includes process startup, imports
+and teardown. The raw rows give generation, audit and setup, assembly,
+solve, solver residual and worker peak RSS. The earlier five-division
+measurements used a single worker per case and are outside this ranking.
+
+| Import | Route | Fastest passing setting | Free DOFs | Energy error | Pipeline (s) | Worker wall (s) |
+|---|---|---:|---:|---:|---:|---:|
+| notch.step | Fan | 3 divisions | 1,455 | 6.04% | 0.333 | 1.224 |
+| notch.step | Prism | 4 mm | 465 | 2.52% | 0.171 | 1.072 |
+| notch.step | Gmsh | 1 mm | 5,529 | 0.43% | 0.590 | 1.504 |
+| notch.iges | Fan | 3 divisions | 1,455 | 6.04% | 0.321 | 1.225 |
+| notch.iges | Prism | 4 mm | 465 | 2.52% | 0.164 | 1.063 |
+| notch.iges | Gmsh | 1 mm | 5,529 | 0.43% | 0.588 | 1.476 |
+| rotated-notch.step | Fan | 3 divisions | 1,710 | 4.91% | 0.484 | 1.389 |
+| rotated-notch.step | Prism | 4 mm | 477 | 3.69% | 0.175 | 1.071 |
+| rotated-notch.step | Gmsh | 1 mm | 5,583 | 0.54% | 0.602 | 1.516 |
+| rotated-notch.iges | Fan | 3 divisions | 1,710 | 4.76% | 0.474 | 1.365 |
+| rotated-notch.iges | Prism | 4 mm | 1,341 | 2.74% | 0.203 | 1.090 |
+| rotated-notch.iges | Gmsh | 1 mm | 5,685 | 0.54% | 0.591 | 1.476 |
+
+One fan division stalled on all four imports. Two divisions passed the
+geometry checks but missed the energy target (10.60% original, 13.20%
+rotated). All 2–4 mm Gmsh meshes missed the sampled boundary-distance
+tolerance. The 4 mm prism had the lowest median time on every import,
+including process overhead. Rotated IGES needed 1,341 free DOFs on that
+route, compared with 477 on rotated STEP.
+
+Replay the cubic driver in the queued environment above with an output path
+and `--coarse-notch`. The 144 rows include 84 passes, 48 tolerance misses
+and 12 repair failures. The Ryzen 7 7730U ran the sweep. Other configurations
+remain pending because this host has no outgoing agent links or configured
+remote addresses. [Worker measurements](2026-12-01-coarse-notch.json)

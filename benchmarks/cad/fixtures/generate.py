@@ -7,8 +7,9 @@ import re
 from pathlib import Path
 
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
-from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESControl import IGESControl_Writer
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
@@ -42,12 +43,15 @@ def main() -> None:
     plate = BRepAlgoAPI_Cut(box, BRepPrimAPI_MakeCylinder(axis, 1.5, 4.0).Shape()).Shape()
     axis.SetLocation(gp_Pnt(4.0, 0.0, 0.0))
     notch = BRepAlgoAPI_Cut(box, BRepPrimAPI_MakeCylinder(axis, 1.5, 4.0).Shape()).Shape()
+    rotation = gp_Trsf()
+    rotation.SetRotation(gp_Ax1(gp_Pnt(1, 2, 3), gp_Dir(1, 2, 3)), 0.63)
     solids = {
         "box": box,
         "tube": tube,
         "plate": plate,
         "notch": notch,
         "tilted-offset-tube": _tilted_tube(),
+        "rotated-notch": BRepBuilderAPI_Transform(notch, rotation, True).Shape(),
     }
     for name, solid in solids.items():
         target = Path(__file__).with_name(name)
