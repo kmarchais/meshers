@@ -144,3 +144,43 @@ Scaling the tube and target size to one tenth while retaining its world origin e
 All 12 native cases passed the exact budget, rejected one fewer cell, had positive whole-cell Jacobian bounds and met the archived pressure limits. They include a 0.1 mm wall and offsets on either side of π/53 by 1.21 × 10⁻⁹ rad. At those half-sector offsets the independent Gmsh transfinite route passed all four trials with 1,568 cells versus 1,484 native at the same target size. For the four near-zero trials its CAD partition produced four of eight expected blocks and stopped before meshing. The Gmsh fixture assumes the original radii and height. Only the native route ran the thin and scaled controls. Other hosts remain unverified.
 
 Replay a case with `PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python demos/solver/cad_annular_trim_probe.py scaled iges meshers`. The archive records angular separations in radians and maximum endpoint distances in mm. [All 20 trials](tube-hex8-trims.json)
+
+### Why the scaled IGES bottom seam drifted
+
+On revision `02656234`, the prism reader selected the physical top cap as the
+base. Measured in the fixture frame, its imported vertices subtended 2.301264
+nrad. The bottom vertices subtended 0.821885 nrad. Sweeping the top seam
+straight down produced 2.301268 nrad at the bottom. The two recognized cylinder
+axes coincided with the source axis at measurement precision. The reconstructed
+cap center was 0.622 × 10⁻⁹ mm off-axis and its axis direction differed by
+6.21 × 10⁻¹⁷ rad. In that frame the separation magnitudes were 2.677 and
+1.198 nrad at the top and bottom respectively. Changing frames shifted both
+measurements and preserved their 1.479 nrad difference.
+
+The table gives distances from each imported vertex to the corresponding
+3D rim endpoint and to the start of its trim evaluated on each support.
+Units are 10⁻⁹ mm. OCCT reported 100 in these units for every vertex, edge,
+cap and wall. The largest source-to-import vertex displacement was 0.795.
+
+| Endpoint | 3D rim | Cap trim | Wall trim |
+|---|---:|---:|---:|
+| Inner bottom | 0.224 | 0.224 | 0.224 |
+| Outer bottom | 0.203 | 0.203 | 0.203 |
+| Inner top | 1.514 | 1.514 | 0.822 |
+| Outer top | 1.216 | 1.216 | 0.763 |
+
+The Hex8 grid now interpolates the two verified straight seam rails between
+their own imported vertices before the whole-cell Jacobian check. All four
+returned endpoints matched their imported coordinates exactly in 18 STEP and
+IGES trials, including a translation, two additional rotation axes, a 0.717 rad
+offset, wrapped offsets and both sides of the angular rounding tie. Exact cell
+budgets reproduced the coordinates and budgets one cell smaller failed. The
+VTKHDF pressure and labeled seam checks passed throughout. These endpoint errors
+measure agreement with the exchanged topology. The CAD tolerances still bound
+what can be inferred about the physical seam.
+
+Scaled IGES used 1,484 cells and 5,827 free DOFs, with a minimum whole-cell
+Jacobian bound of 0.000101377 mm³ and 0.725% expansion error. On the local
+Ryzen 7 7730U run, generation took 0.014 s, readback 0.019 s, assembly 0.248 s
+and the solve 0.070 s. The process high-water mark was 531 MB. These are
+single-run costs. [Measurements for both caps and all 18 trials](tube-hex8-rail-endpoints.json)

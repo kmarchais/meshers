@@ -285,7 +285,7 @@ def annular_hex_counts(  # ruff: ignore[too-many-locals] - grid topology and fac
     Raises:
         ValueError: Counts are too small or exceed the cell budget.
     """
-    center, u, v, sweep, (inner, outer), seams, walls, caps = annulus
+    center, u, v, sweep, (inner, outer), seams, walls, caps, rails = annulus
     if min(radial, axial) < 1 or angular < _MIN_RING_CELLS or radial * angular * axial > budget:
         msg = "Invalid annular grid counts or cell budget exceeded"
         raise ValueError(msg)
@@ -301,6 +301,11 @@ def annular_hex_counts(  # ruff: ignore[too-many-locals] - grid topology and fac
     )
     points = (base[:, :, None] + np.linspace(0, 1, axial + 1)[:, None] * sweep).reshape(-1, 3)
     ids = np.arange(len(points)).reshape(radial + 1, angular, axial + 1)
+    # The opposite cap can have a different trim endpoint after CAD exchange.
+    # Preserve both ends of each verified straight rail before certifying cells.
+    outer_column = round((seams[1] - angle[-1, 0]) / step) % angular
+    for column, ends in zip((ids[0, 0], ids[-1, outer_column]), rails, strict=True):
+        points[column] = np.linspace(*ends, axial + 1)
     wrapped = np.concatenate((ids, ids[:, :1]), axis=1)
     blocks = np.stack(
         [wrapped[r : r + radial, a : a + angular, z : z + axial] for r, a, z in HEX_CORNERS],

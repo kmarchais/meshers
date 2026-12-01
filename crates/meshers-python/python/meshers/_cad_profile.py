@@ -371,13 +371,15 @@ def read_annulus(
     tuple[float, float],
     tuple[int, int],
     tuple[int, int],
+    tuple[tuple[_Vector, ...], ...],
 ]:
     """Return the frame, radii, seam angles and imported face tags of a circular tube.
 
     Raises:
         ValueError: The imported prism has no concentric circular bore.
     """
-    frame, walls, sweep, caps = _prism(read_solid(path)[1])
+    _, faces = read_solid(path)
+    frame, walls, sweep, caps = _prism(faces)
     if len(walls) != _ANNULAR_WALLS or any(radius is None for _, radius, _ in walls):
         msg = "Annular meshing requires two concentric full cylindrical walls"
         raise ValueError(msg)
@@ -392,6 +394,16 @@ def read_annulus(
     if inner[1].Distance(outer[1]) > tolerance or inner[0] >= outer[0]:
         msg = "Annular meshing requires concentric circles of distinct radii"
         raise ValueError(msg)
+    rails = []
+    for tag in (inner[3], outer[3]):
+        vertices = index_shapes(faces[tag - 1], TopAbs_VERTEX)
+        endpoints = []
+        for cap in caps:
+            (vertex,) = (
+                v for v in index_shapes(faces[cap - 1], TopAbs_VERTEX) if vertices.Contains(v)
+            )
+            endpoints.append(BRep_Tool.Pnt_s(TopoDS.Vertex_s(vertex)).Coord())
+        rails.append(tuple(endpoints))
     return (
         outer[1].Coord(),
         u.Coord(),
@@ -401,4 +413,5 @@ def read_annulus(
         (inner[2], outer[2]),
         (inner[3], outer[3]),
         caps,
+        tuple(rails),
     )

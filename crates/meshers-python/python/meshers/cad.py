@@ -194,7 +194,7 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
             )
             return mesh
         result = _meshers.mesh_cad_annulus(
-            *annulus,
+            *annulus[:8],
             size,
             max_tetrahedra,
             sectors,
