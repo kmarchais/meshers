@@ -129,14 +129,14 @@ def test_profile_of_stepped_tapered_sleeve(tmp_path, ext):
             assert _distance(point, faces[tag - 1]) < 1e-5
 
 
-def _offset_bore(offset):
+def _offset_bore(offset, seam_angle=0.717):
     center = gp.gp_Pnt(-19, 27, -16)
     axis = gp.gp_Dir(-2, 3, 7)
     outer_frame = gp.gp_Ax2(center, axis)
     inner_frame = gp.gp_Ax2(
         center,
         axis,
-        outer_frame.XDirection().Rotated(gp.gp_Ax1(center, axis), 0.717),
+        outer_frame.XDirection().Rotated(gp.gp_Ax1(center, axis), seam_angle),
     )
     inner_frame.Translate(gp.gp_Vec(outer_frame.XDirection()) * offset)
     outer = primitives.BRepPrimAPI_MakeCylinder(outer_frame, 4, 3).Shape()
@@ -144,8 +144,9 @@ def _offset_bore(offset):
     return ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, inner).Shape(), (outer_frame, inner_frame)
 
 
-def test_tilted_tube_retains_both_seam_angles(tmp_path):
-    shape, frames = _offset_bore(0)
+@pytest.mark.parametrize("seam_angle", [0.717, 1.21e-9])
+def test_tilted_tube_retains_both_seam_angles(tmp_path, seam_angle):
+    shape, frames = _offset_bore(0, seam_angle)
     path = tmp_path / "tilted.step"
     _write(shape, path)
     origin, axial, radial, rz, _, _, seams = read_meridian(path, 0.5, 5000)

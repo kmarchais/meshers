@@ -36,3 +36,20 @@ On STEP, clamp refinement improved both routes' compliance at their frozen backg
 All nine native IGES solves missed the residual gate (2.72e-7 to 5.64e-7) despite passing the geometry and compliance checks. Raw Gmsh IGES produced no Tet10 volume cells. Sewing at 1e-5 mm joined seven disconnected patches into one solid, preserving all seven tags. The repair audit checked both quadratic traces on each of four periodic seams against the original trims. The rule remains experimental.
 
 [Measurements and configuration](2026-12-01-sleeve-transfer.json)
+
+## Native IGES residual diagnosis
+
+At commit `a74edda2`, replaying the uniform 0.9375 mm native case gave relative residuals of 2.723e-7 on IGES and 6.105e-14 on STEP. Both axis directions agree to within 5e-10 per component. Their axial origins differ by 25.4 mm along the axis. In the specimen frame both sections span radii 2.5–4 mm and heights 0–6 mm. IGES retained a second seam 1.207022926e-9 rad from the cut. The sweep connected the same section across this angle, adding 69 tetrahedra. One had a 3.018e-9 mm corner edge at bore radius 2.5 mm and height 0.857 mm. The longest corner edge on either mesh was 1.351 mm.
+
+| Uniform background measurement | STEP | IGES | IGES with second seam omitted experimentally |
+| --- | ---: | ---: | ---: |
+| Shortest corner edge (mm) | 0.25 | 3.018e-9 | 0.25 |
+| Minimum sampled curved Jacobian (mm³) | 0.1623 | 8.487e-10 | 0.1623 |
+| Clamped nodes on tag 1 | 270 | 280 | 270 |
+| Free stiffness diagonal range | 0.803–9.37 | 0.803–6.905e8 | 0.803–9.37 |
+| RCM solution residual, extended-precision matrix-vector product | 5.50e-14 | 2.48e-7 | 5.44e-14 |
+| Independent COLAMD factorization residual | 5.86e-14 | 4.59e-7 | 5.78e-14 |
+
+The experiment modified only the seam list returned by the reader. Each run recovered tags 1–7, a bore area of 94.24749 mm² on tag 7 and signed volume of 117.64525 mm³. Relative compliance error including allowance was 0.465% throughout. The clamp covers the full base, and the extra seam layer alone reproduces the stiffness scaling and loss of residual accuracy. The diagonal range measures scaling rather than a condition number.
+
+A separate tilted tube with a deliberately rotated bore retained two CAD seams after STEP round-trip at a separation of 1.21e-9 rad. That feature is within 0.3% of the failing separation. An angle cutoff that repairs this IGES by dropping close seams therefore lacks a reliable geometric basis. The diagnostic omission does not qualify as a production route. The fixed-error costs and failed attempts above still apply. The independent pinned Gmsh torus meridian test also passed.
