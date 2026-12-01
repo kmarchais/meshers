@@ -1,0 +1,158 @@
+"""Experimental per-rim rotation and solver-side checks for straight sleeve generators."""
+
+from itertools import combinations
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import math
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from cad_tube_quadratic import quadratic_exterior
+from tools.performance_worker import cell_geometry
+
+import meshers
+import numpy as np
+from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
+
+from meshers import _cad_revolution as cad
+from meshers._cad_import import _read_shape
+from OCP.BRepAdaptor import BRepAdaptor_Curve
+from OCP.TopAbs import TopAbs_FACE
+
+
+def constraints_for(path):
+    original = _read_shape(path)
+    solid, faces = cad.read_solid(path)
+    edges = cad.index_shapes(solid, cad.TopAbs_EDGE)
+    raw_faces = cad.index_shapes(original, TopAbs_FACE)
+    frame, _, sectors = cad._generators(faces, edges)
+    constraints = {}
+    print(path.name, "global seam angles", sectors)
+    for tag, face in enumerate(faces, 1):
+        if cad._axis(cad.BRepAdaptor_Surface(face)) is None:
+            continue
+        curve, rims = cad._revolved_face(face, edges)
+        raw_face = cad.TopoDS.Face_s(raw_faces.FindKey(tag))
+        ends = []
+        for shape in cad.index_shapes(raw_face, cad.TopAbs_EDGE):
+            edge = BRepAdaptor_Curve(cad.TopoDS.Edge_s(shape))
+            if not edge.IsClosed():
+                ends.append([edge.Value(t) for t in (edge.FirstParameter(), edge.LastParameter())])
+        for rim, t in zip(rims, [curve.FirstParameter(), curve.LastParameter()], strict=True):
+            endpoint = curve.Value(t)
+            for pair in ends:
+                point = min(pair, key=endpoint.Distance)
+                constraints.setdefault(rim, []).append((tag, point))
+    return frame, constraints
+
+
+def inspect(path):
+    frame, constraints = constraints_for(path)
+    for rim, endpoints in constraints.items():
+        for (i, p), (j, q) in combinations(endpoints, 2):
+            spoke = cad._spoke(frame, p)
+            angle = spoke.Angle(cad._spoke(frame, q))
+            print(f"rim {rim}, faces {i}/{j}, gap {p.Distance(q):.12g} mm, phase {angle:.12g} rad")
+
+
+generate = meshers.generate_cad
+
+
+def prototype(path, **kwargs):
+    frame, constraints = constraints_for(path)
+    origin, axis, radial = map(
+        np.array, (frame.Location().Coord(), frame.Direction().Coord(), frame.XDirection().Coord())
+    )
+    tangent = np.cross(axis, radial)
+    rz, phases = [], []
+    for endpoints in constraints.values():
+        points = np.array([point.Coord() for _, point in endpoints])
+        if np.max(np.linalg.norm(points - points[0], axis=1)) > 1e-10:
+            raise ValueError("Distinct trim endpoints require multiple phases on one rim")
+        offset = points[0] - origin
+        z = offset @ axis
+        rz.append((np.linalg.norm(offset - z * axis), z))
+        phases.append(math.atan2(offset @ tangent, offset @ radial))
+    if np.ptp(phases) >= math.pi:
+        raise ValueError("Prototype requires phases in a common open semicircle")
+
+    read = cad.read_revolution
+
+    def one_cut(*args):
+        section, torus = read(*args)
+        return (*section[:-1], [0.0]), torus
+
+    with patch.object(cad, "read_revolution", one_cut):
+        mesh = generate(path, **kwargs)
+    offset = mesh.points - origin
+    z = offset @ axis
+    spoke = offset - z[:, None] * axis
+    coords = np.column_stack((np.linalg.norm(spoke, axis=1), z))
+    angle = LinearNDInterpolator(rz, phases)(coords)
+    outside = np.isnan(angle)
+    if outside.any():
+        angle[outside] = NearestNDInterpolator(rz, phases)(coords[outside])
+    points = origin + z[:, None] * axis + np.cos(angle[:, None]) * spoke
+    points += np.sin(angle[:, None]) * np.cross(axis, spoke)
+    faces, tags = quadratic_exterior(points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
+    cut = (abs(offset @ tangent) < 1e-10) & (offset @ radial > 0)
+    for tag in sorted({tag for ends in constraints.values() for tag, _ in ends}):
+        ends = [
+            [np.array(p.Coord()) for label, p in group if label == tag]
+            for group in constraints.values()
+        ]
+        first, last = [group for group in ends if group]
+        patch_faces = faces[tags == tag]
+        chain = []
+        for i in range(3):
+            edges = patch_faces[:, [i, (i + 1) % 3, i + 3]]
+            chain.extend(edges[cut[edges].all(axis=1)])
+        chain = np.array(chain)
+        if len(chain) == 0:
+            raise ValueError(f"Missing solver seam on face {tag}")
+        worst = endpoint = 0.0
+        for a, b in zip(first, last, strict=True):
+            direction = b - a
+            xyz = points[chain]
+            t = np.clip((xyz - a) @ direction / (direction @ direction), 0, 1)
+            worst = max(worst, np.linalg.norm(xyz - a - t[..., None] * direction, axis=2).max())
+            endpoint = max(
+                endpoint, *(np.linalg.norm(xyz[:, :2] - p, axis=2).min() for p in (a, b))
+            )
+        print(f"face {tag}, endpoint {endpoint:.6g} mm, Tri6 corners/midpoints {worst:.6g} mm")
+    cell_geometry(points[mesh.tetrahedra])
+    return SimpleNamespace(
+        points=points,
+        tetrahedra=mesh.tetrahedra,
+        surface=mesh.surface,
+        boundary_tags=mesh.boundary_tags,
+    )
+
+
+if __name__ == "__main__":
+    from cad_sleeve_transfer import case
+    from test_cad_revolution import _offset_bore, _write
+
+    path = Path("benchmarks/cad/corpus/oblique-transfer.iges")
+    inspect(path)
+    for route, size in (("revolution", 0.9375), ("gmsh", 1.125), ("gmsh-sewn", 1.125)):
+        print(route, case(path, route, size, None))
+    with patch.object(meshers, "generate_cad", prototype):
+        print("prototype", case(path, "revolution", 0.9375, None))
+    for budget in (1863, 1862):
+        try:
+            result = prototype(
+                path, method="revolution", size=0.9375, order=2, max_tetrahedra=budget
+            )
+            print("budget", budget, "returned", len(result.tetrahedra))
+        except (ValueError, RuntimeError) as exc:
+            print("budget", budget, exc)
+    with TemporaryDirectory() as directory:
+        for angle in (1.21e-9, 0.717):
+            tube = Path(directory) / "tube.step"
+            _write(_offset_bore(0, angle)[0], tube)
+            try:
+                result = prototype(tube, method="revolution", size=0.75, order=2)
+                print("tube", angle, "valid cells", len(result.tetrahedra))
+            except (ValueError, RuntimeError) as exc:
+                print("tube", angle, exc)

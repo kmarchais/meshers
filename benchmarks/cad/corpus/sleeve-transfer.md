@@ -53,3 +53,22 @@ At commit `a74edda2`, replaying the uniform 0.9375 mm native case gave relative 
 The experiment modified only the seam list returned by the reader. Each run recovered tags 1–7, a bore area of 94.24749 mm² on tag 7 and signed volume of 117.64525 mm³. Relative compliance error including allowance was 0.465% throughout. The clamp covers the full base, and the extra seam layer alone reproduces the stiffness scaling and loss of residual accuracy. The diagonal range measures scaling rather than a condition number.
 
 A separate tilted tube with a deliberately rotated bore retained two CAD seams after STEP round-trip at a separation of 1.21e-9 rad. That feature is within 0.3% of the failing separation. An angle cutoff that repairs this IGES by dropping close seams therefore lacks a reliable geometric basis. The diagnostic omission does not qualify as a production route. The fixed-error costs and failed attempts above still apply. The independent pinned Gmsh torus meridian test also passed.
+
+## Per-rim phase experiment, 2026-12-01
+
+Starting at `9328c17a`, the experiment sweeps a single cut and rotates the resulting Tet10 nodes about the CAD axis. It assigns angles from the endpoints of the original 3D seam edges, linearly interpolates over a triangulation in radius and height, and uses the nearest rim outside the interpolation hull. It rejects a shared rim whose endpoints differ by more than 1e-10 mm. This cutoff is an experimental choice. Faces 4 and 5 share rim 7. Their original IGES endpoints agree within 9e-16 mm even though their sewn surface generators differ by 9.32e-9 mm.
+
+The table gives one single-threaded replay of the uniform background pressure problem above on Linux 7.0.0-44 x86_64, Ryzen 7 7730U, 16 logical CPUs, 30.25 GiB OS-visible RAM. Native spacing was 0.9375 mm and Gmsh spacing was 1.125 mm. Times include import through residual evaluation. The prototype also checks the final curved cells and Tri6 traces during generation.
+
+| IGES route | Cells / free DOFs | Relative residual | Compliance error with allowance | Pipeline seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Original native | 1932 / 10248 | 2.72e-7 (fails) | 0.465% | 1.215 |
+| Per-rim prototype | 1863 / 9882 | 6.13e-14 | 0.465% | 1.206 |
+| Gmsh raw | no Tet10 volume | | | 0.034 |
+| Gmsh sewn | 879 / 5016 | 3.63e-14 | 0.915% | 0.801 |
+
+The prototype passed the whole-cell Bernstein check, recovered tags 1–7, and accepted a budget of 1863 cells. A budget of 1862 failed. Signed volume was 117.64525 mm³ and bore area was 94.24749 mm². The maximum endpoint and quadratic edge-node errors against original straight trims were both 1.83e-8 mm on face 4. Rotation preserves the chosen radius and height, including small discrepancies introduced when reconstructing the profile.
+
+At 0.75 mm spacing the independent tilted STEP tube with a deliberate 1.21e-9 rad offset passed the whole-cell check on all 3264 cells. Both labelled walls had quadratic cut edges within 8.44e-12 mm of their own original trim. With a 0.717 rad bore rotation the same construction still placed the seam nodes within 8.44e-12 mm, but produced a nonpositive curved Jacobian. This failure rules out shipping the interpolated nodal rotation. The replay covers one machine and one pressure spacing. It does not establish a timing advantage or validate a general twist construction.
+
+Replay in the solver environment with the repository root and `crates/meshers-python/tests` on PYTHONPATH. Set OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and RAYON_NUM_THREADS to 1 and run `python demos/solver/cad_sleeve_phase.py`.
