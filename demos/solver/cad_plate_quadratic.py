@@ -133,7 +133,7 @@ def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-m
     )
 
 
-def plate_mesh(path: Path, route: str, size: float) -> tuple:
+def plate_mesh(path: Path, route: str, size: float, refinement: float | None = None) -> tuple:
     """Read the pinned fixture and check the labelled quadratic exterior.
 
     Returns:
@@ -143,7 +143,7 @@ def plate_mesh(path: Path, route: str, size: float) -> tuple:
     supports = [_support(face) for face in read_solid(path)[1]]
     start = perf_counter()
     if route == "prism":
-        mesh = meshers.generate_cad(path, size=size, order=2)
+        mesh = meshers.generate_cad(path, size=size, order=2, chord_tolerance=refinement)
         xyz, cells, faces, tags = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
     else:
 
@@ -158,11 +158,30 @@ def plate_mesh(path: Path, route: str, size: float) -> tuple:
             )
             gmsh.model.occ.synchronize()
 
+        def prepare(gmsh: ModuleType) -> None:
+            if route == "gmsh-sewn":
+                repair(gmsh)
+            if refinement is not None:
+                gmsh.option.setNumber("Mesh.MeshSizeMin", refinement)
+
+                def local_size(
+                    _dim: int,
+                    _tag: int,
+                    x: float,
+                    y: float,
+                    _z: float,
+                    _lc: float,
+                ) -> float:
+                    distance = max(0.0, np.hypot(x - 4, y - 3) - RADIUS)
+                    return refinement + (size - refinement) * min(1.0, distance / RADIUS)
+
+                gmsh.model.mesh.setSizeCallback(local_size)
+
         xyz, cells, faces, tags = tet.gmsh_quadratic(
             path,
             size,
             import_options=IMPORT_OPTIONS,
-            prepare=repair if route == "gmsh-sewn" else None,
+            prepare=prepare,
         )
     generation = perf_counter() - start
     faces, tags = tet.quadratic_exterior(xyz, cells, faces, tags)

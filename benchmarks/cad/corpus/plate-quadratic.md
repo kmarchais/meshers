@@ -58,3 +58,28 @@ The table gives the fastest accepted setting by full elapsed time among the test
 | IGES | Gmsh sewn | 0.8 | 17,913 | 1.057% | 0.094 | 0.200 | 2.878 | 4.20 | 717 |
 
 All 21 meshes passed the geometry and label checks. Twelve met the stress tolerance. The nine misses were Gmsh at 2, 1.4 and 1 mm across the three import variants. Refining Gmsh to 0.8 mm met the target in each variant. This comparison covers the default prism bore spacing and uniform Gmsh sizing. Local Gmsh refinement and other stress observables could change the ordering. [All reference levels and 3D runs](2026-12-01-plate-bore.json)
+
+### Local bore refinement
+
+The local study repeats the transverse load, independent reference and acceptance tests above. Gmsh 4.15.2 sets the target size on the bore to 0.5, 0.75 or 1 mm. Its size callback increases that target linearly with radial distance from the bore wall, reaching the bulk size one bore radius (1.5 mm) from the wall. Meshers sets the maximum chord sag when sampling the circular profile to 0.008, 0.025 or 0.075 mm before generating the quadratic mesh. Both routes use bulk sizes of 2 and 3 mm. The Gmsh wall size and the Meshers sag control different lengths.
+
+Each setting runs three times per format in fresh workers. Uniform Gmsh at 0.8 mm and the default Meshers chord setting at 2 mm also run three times as controls. Both routes import the pinned STEP and IGES fixtures directly with the same end displacements as above. Gmsh healing and sewing are disabled. The ranking requires all three runs to pass and uses median elapsed time from worker launch through exit, including geometry checks. Stage times and peak worker RSS are medians of the same three runs. Thread limits and package versions appear in the snapshot.
+
+Replay with the environment used for the transverse test.
+
+```sh
+python demos/solver/cad_plate_bore.py --local-refinement benchmarks/cad/corpus/2026-12-01-plate-bore-local.json
+```
+
+Both formats reached their fastest passing median at a bulk size of 3 mm. Gmsh used a 0.75 mm bore size and Meshers used 0.025 mm chord sag. The table includes the 0.0429% reference allowance in the stress error.
+
+| Format | Route | Cells | Nodes | Free DOFs | Stress error + allowance | Generation (s) | Assembly (s) | Solve (s) | Wall (s) | Peak RSS (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| STEP | Meshers prism | 612 | 1,180 | 3,164 | 1.293% | 0.008 | 0.038 | 0.053 | 1.109 | 438 |
+| STEP | Gmsh | 767 | 1,461 | 4,038 | 1.886% | 0.036 | 0.046 | 0.131 | 1.222 | 471 |
+| IGES | Meshers prism | 612 | 1,180 | 3,164 | 1.293% | 0.008 | 0.039 | 0.051 | 1.093 | 436 |
+| IGES | Gmsh | 767 | 1,461 | 4,038 | 1.886% | 0.035 | 0.048 | 0.130 | 1.199 | 469 |
+
+Local sizing reduced Gmsh wall time from 4.151 to 1.222 s on STEP and from 4.152 to 1.199 s on IGES. The Meshers controls took 1.219 and 1.211 s. With both routes tuned, Meshers finished about 0.11 s sooner in each format. These comparisons cover the tested settings on the Ryzen 7 7730U. Other machines remain pending because this host has no configured submission route to them.
+
+All 84 runs completed with seven CAD face labels, matching exterior connectivity and positive sampled cell Jacobians. Across the sweep, the largest sampled mesh-to-CAD and reverse distances were 0.000810 and 0.000619 mm (rounded upward). The largest relative volume error was 0.00256%. Sixty runs passed. All 24 misses exceeded the stress tolerance at a Gmsh bore size of 1 mm or a Meshers chord sag of 0.075 mm, at both bulk sizes and in both formats. The snapshot retains each repeat, including per-label triangle counts, sampled distances, volume and Jacobian metrics. [Reference and all 84 runs](2026-12-01-plate-bore-local.json)

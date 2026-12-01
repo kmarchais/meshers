@@ -93,13 +93,13 @@ def reference(n: int) -> dict:  # ruff: ignore[too-many-locals]
     }
 
 
-def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-many-locals]
+def evaluate(path: Path, route: str, size: float, refinement: float | None = None) -> dict:  # ruff: ignore[too-many-locals]
     """Solve transverse tension on one imported mesh.
 
     Returns:
         Stress, geometry, mesh quality and costs.
     """
-    xyz, cells, faces, tags, supports, generation = plate.plate_mesh(path, route, size)
+    xyz, cells, faces, tags, supports, generation = plate.plate_mesh(path, route, size, refinement)
     errors, reverse, caps = plate._boundary_geometry(xyz, faces, tags, supports)
     start = perf_counter()
     matrix, quality = tet._stiffness(xyz, cells, young=plate.YOUNG, poisson=0)
@@ -132,6 +132,7 @@ def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-m
         4 * np.pi * plate.RADIUS
     )
     return dict(
+        labelled_triangles={int(tag): int(np.sum(tags == tag)) for tag in np.unique(tags)},
         stress_MPa=stress,
         generation_s=generation,
         assembly_s=assembly,
@@ -172,11 +173,13 @@ def _assess(row: dict, refs: list[dict]) -> None:
     row["status"] = "accepted" if accepted else "missed_target"
 
 
-def main() -> None:
+def main() -> None:  # ruff: ignore[too-many-locals]
     """Run reference refinements and both exchange formats in fresh workers."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    output = parser.parse_args().output
+    parser.add_argument("--local-refinement", action="store_true")
+    options = parser.parse_args()
+    output = options.output
     result = {"configuration": cad._configuration(), "reference": [], "runs": []}
     result["configuration"]["gmsh_options"].update(
         {**plate.IMPORT_OPTIONS, "Mesh.ElementOrder": 2, "Mesh.Algorithm3D": 1},
@@ -187,26 +190,47 @@ def main() -> None:
     for script in (Path(__file__), Path(plate.__file__), Path(tet.__file__)):
         result["configuration"]["script_sha256"][script.name] = cad._digest(script)
     cases = [
-        (ext, r, h)
+        (ext, r, h, None, 1)
         for ext in ("step", "iges")
         for r in ("prism", "gmsh", "gmsh-sewn")
         if ext == "iges" or r != "gmsh-sewn"
         for h in ((2.0, 1.4, 1.0) if r == "prism" else (2.0, 1.4, 1.0, 0.8, 0.65))
     ]
-    labels = [f"reference {n}" for n in LEVELS] + [f"{ext} {r} {h}" for ext, r, h in cases]
+    if options.local_refinement:
+        cases = [
+            (ext, route, size, refinement, repeat)
+            for repeat in range(1, 4)
+            for ext in ("step", "iges")
+            for route in ("gmsh", "prism")
+            for size in (2.0, 3.0)
+            for refinement in ((0.5, 0.75, 1.0) if route == "gmsh" else (0.008, 0.025, 0.075))
+        ]
+        cases += [
+            (ext, route, size, None, repeat)
+            for repeat in range(1, 4)
+            for ext in ("step", "iges")
+            for route, size in (("gmsh", 0.8), ("prism", 2.0))
+        ]
+    labels = [f"reference {n}" for n in LEVELS] + [
+        f"{ext} {r} {h} {refinement} run {repeat}" for ext, r, h, refinement, repeat in cases
+    ]
     with Job(parts=labels) as job:
         for index, label in enumerate(labels):
             with job.part(label) as part:
-                part.update(0, label, force=True)
+                part.update(0, label, case=index + 1, total=len(labels), force=True)
                 start = perf_counter()
                 ref = index < len(LEVELS)
                 if ref:
                     row = {"n": LEVELS[index]}
                     function, args = reference, (row["n"],)
                 else:
-                    ext, route, size = cases[index - len(LEVELS)]
+                    ext, route, size, refinement, repeat = cases[index - len(LEVELS)]
                     row = {"format": ext, "route": route, "size_mm": size}
-                    function, args = evaluate, (cad.FIXTURES / f"plate.{ext}", route, size)
+                    if options.local_refinement:
+                        key = "bore_size_mm" if route == "gmsh" else "chord_tolerance_mm"
+                        row.update({key: refinement, "repeat": repeat})
+                    function = evaluate
+                    args = (cad.FIXTURES / f"plate.{ext}", route, size, refinement)
                 try:
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
                         row.update(pool.apply_async(function, args).get(240))
