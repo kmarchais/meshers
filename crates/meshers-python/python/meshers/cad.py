@@ -40,7 +40,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments] - public CAD controls.
             24 segments per full turn.
             The target spacing still limits arc length. Imported CAD modeling
             tolerances also contribute to the distance from the original surface.
-        order: Use 2 for a prism with planar walls or full circular rims, an annulus,
+        order: Use 2 for a prism with planar or full-height cylindrical walls, an annulus,
             a ring torus, or a supported sleeve.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"annular"`` uses radial rows between concentric circular walls.
