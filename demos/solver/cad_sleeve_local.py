@@ -31,7 +31,7 @@ def distance(zone, r, z):
     return np.hypot(r - 3.5, z - 2)
 
 
-def trial(path, route, size, fine, zone):
+def trial(path, route, size, fine, zone, *, band=1.0, pressure=solve):
     oblique = path.name.startswith("oblique")
     inverse = gp_Trsf()
     if oblique:
@@ -40,7 +40,7 @@ def trial(path, route, size, fine, zone):
     def spacing(x, y, z):
         x, y, z = gp_Pnt(x, y, z).Transformed(inverse).Coord()
         d = distance(zone, np.hypot(x, y), z)
-        return fine + (size - fine) * min(d, 1.0)
+        return fine + (size - fine) * min(d / band, 1.0)
 
     read = _cad_revolution.read_revolution
 
@@ -77,7 +77,7 @@ def trial(path, route, size, fine, zone):
         if fine:
             stack.enter_context(patch.object(_cad_revolution, "read_revolution", sampled))
             stack.enter_context(patch.object(sleeve, "gmsh_quadratic", gmsh_local))
-        return sleeve.evaluate(path, route, size, oblique=oblique, pressure=solve)
+        return sleeve.evaluate(path, route, size, oblique=oblique, pressure=pressure)
 
 
 def main():

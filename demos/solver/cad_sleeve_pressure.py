@@ -21,8 +21,10 @@ from tools.cad_benchmark import _configuration, _digest
 from tools.cad_tetrahedron import worker_peak_bytes
 
 
-def meridian(level, refine=None):
-    points = [(2, 0), (3.5, 0), (4, 0), (2, 2), (3.5, 2), (4, 2), (2, 3), (3, 3), (2, 5), (3, 5)]
+DEFAULT_POINTS = [(2, 0), (3.5, 0), (4, 0), (2, 2), (3.5, 2), (4, 2), (2, 3), (3, 3), (2, 5), (3, 5)]
+
+
+def meridian(level, refine=None, points=DEFAULT_POINTS):
     triangles = [
         (0, 1, 4),
         (0, 4, 3),
@@ -55,14 +57,14 @@ def meridian(level, refine=None):
     def pressure(v, w):
         return 2 * np.pi * w.x[0] * v[0]
 
-    bore = mesh.facets_satisfying(lambda x: x[0] == 2)
+    bore = mesh.facets_satisfying(lambda x: x[0] == points[0][0])
     force = pressure.assemble(fem.FacetBasis(mesh, element, facets=bore))
     fixed = basis.get_dofs(lambda x: x[1] == 0)
     u = fem.solve(*fem.condense(stiffness.assemble(basis), force, D=fixed))
     return float(force @ u)
 
 
-def solve(xyz, cells, faces, tags, profile_tags):
+def solve(xyz, cells, faces, tags, profile_tags, *, expected_bore_area=20 * np.pi, linear_solve=None):
     start = perf_counter()
     matrix, geo = _stiffness(xyz, cells, young=2.5, poisson=0.25)
     bore = faces[tags == profile_tags[6]]
@@ -73,7 +75,7 @@ def solve(xyz, cells, faces, tags, profile_tags):
     if np.any((normal[..., :2] * (shape @ coords)[..., :2]).sum(axis=-1) <= 0):
         raise ValueError("Inward pressure traction on bore")
     bore_area = float(np.linalg.norm(normal, axis=-1).sum(axis=0) @ (_TRI_WEIGHTS / 2))
-    if abs(bore_area / (20 * np.pi) - 1) > 0.001:
+    if abs(bore_area / expected_bore_area - 1) > 0.001:
         raise ValueError(f"Incorrect pressure area {bore_area} mm²")
     rhs = np.zeros_like(xyz)
     np.add.at(rhs, bore, np.einsum("q,qn,fqi->fni", _TRI_WEIGHTS / 2, shape, normal))
@@ -83,7 +85,7 @@ def solve(xyz, cells, faces, tags, profile_tags):
     k = matrix[free][:, free]
     f = rhs.ravel()[free]
     assembled = perf_counter()
-    u = spsolve(k, f)
+    u = (linear_solve or spsolve)(k, f)
     return dict(
         **geo,
         cells=len(cells),
