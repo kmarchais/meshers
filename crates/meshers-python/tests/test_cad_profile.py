@@ -250,8 +250,9 @@ def test_round_tripped_nurbs_tube(tmp_path):
     assert mesh.diagnostics["volume"] == pytest.approx(64 * math.pi, rel=0.005)
 
 
+@pytest.mark.parametrize("method", ["annular", "annular-hex8"])
 @pytest.mark.parametrize("offset_mm", [0.0, 1e-6, 0.18])
-def test_annulus_keeps_rotated_offset_seams(tmp_path, offset_mm):
+def test_annulus_keeps_rotated_offset_seams(tmp_path, offset_mm, method):
     import meshers  # ruff: ignore[import-outside-top-level] - exercise the complete adapter here.
 
     center = gp.gp_Pnt(-19, 27, -16)
@@ -270,10 +271,25 @@ def test_annulus_keeps_rotated_offset_seams(tmp_path, offset_mm):
     _write(ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, inner).Shape(), path)
     if offset_mm:
         with pytest.raises(ValueError, match="concentric"):
-            meshers.generate_cad(path, size=0.55, method="annular")
+            meshers.generate_cad(path, size=0.55, method=method)
         return
-    mesh = meshers.generate_cad(path, size=0.55, method="annular")
+    mesh = meshers.generate_cad(path, size=0.55, method=method)
     assert mesh.diagnostics["volume"] == pytest.approx(math.pi * (3.8**2 - 2.1**2) * 2.7, rel=0.004)
+    if method == "annular-hex8":
+        assert mesh.diagnostics["minimum_jacobian_bound"] > 0
+        faces = _faces_in_file(path)
+        for tag in range(1, 5):
+            nodes = np.unique(mesh.surface[mesh.boundary_tags == tag])
+            assert len(nodes) > 0
+            assert np.all(mesh.constraint_masks[nodes] & (1 << (tag - 1)))
+            assert max(_distance(p, faces[tag - 1]) for p in mesh.points[nodes]) < 1e-8
+        budget = len(mesh.hexahedra)
+        exact = meshers.generate_cad(path, size=0.55, method=method, max_tetrahedra=budget)
+        assert len(exact.hexahedra) == budget
+        with pytest.raises(ValueError, match="budget"):
+            meshers.generate_cad(path, size=0.55, method=method, max_tetrahedra=budget - 1)
+        with pytest.raises(ValueError, match="requires order=1"):
+            meshers.generate_cad(path, size=0.55, method=method, order=2)
     for axis, radius in ((outer_axis, 3.8), (inner_axis, 2.1)):
         rim = center.Translated(gp.gp_Vec(axis.XDirection()) * radius)
         for p in (rim, rim.Translated(gp.gp_Vec(direction) * 2.7)):

@@ -31,6 +31,7 @@ Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in mill
 | Method | Supported geometry |
 | --- | --- |
 | `prism` (default) | A right prism with planar or cylindrical walls, including through-holes. |
+| `annular-hex8` | A concentric cylindrical tube. Returns Hex8 cells with outward tagged quads. Requires `order=1`. The cell budget counts hexahedra. |
 | `annular` | A concentric cylindrical tube. Radial rows follow the inner and outer walls. |
 | `revolution` | A ring torus or full-turn coaxial sleeve with straight meridian segments. Every wall spans a full turn. The meridian must clear the axis. |
 | `polyhedral` | A convex solid with a distinct plane per face, such as a tetrahedron, bevelled block or frustum. |

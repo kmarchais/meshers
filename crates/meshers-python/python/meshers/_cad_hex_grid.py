@@ -247,3 +247,69 @@ def mapped_grid(  # ruff: ignore[too-many-arguments] - shared CAD controls.
         constraint_masks=masks,
         constraint_names=tuple(f"face{i + 1}" for i in range(6)),
     )
+
+
+def annular_hex(annulus: tuple, size: float, sectors: int, budget: int) -> HexMesh:  # ruff: ignore[too-many-locals] - grid topology and face labels.
+    """Sweep concentric rings between the imported caps.
+
+    Returns:
+        A certified Hex8 grid with shared seam nodes and outward boundary quads.
+
+    Raises:
+        ValueError: The requested grid exceeds the cell budget.
+    """
+    center, u, v, sweep, (inner, outer), seams, walls, caps = annulus
+    ratios = (math.tau * outer / size, (outer - inner) / size, math.hypot(*sweep) / size)
+    if max(ratios) > budget:
+        msg = "Annular grid exceeds the cell budget"
+        raise ValueError(msg)
+    angular, radial, axial = (max(1, math.ceil(value)) for value in ratios)
+    angular = max(angular, sectors, 3)
+    if radial * angular * axial > budget:
+        msg = "Annular grid exceeds the cell budget"
+        raise ValueError(msg)
+
+    step = math.tau / angular
+    fraction = np.linspace(0, 1, radial + 1)[:, None]
+    angle = (
+        seams[0] + np.arange(angular) * step + fraction * math.remainder(seams[1] - seams[0], step)
+    )
+    radius = inner + fraction * (outer - inner)
+    base = (
+        center + (radius * np.cos(angle))[..., None] * u + (radius * np.sin(angle))[..., None] * v
+    )
+    points = (base[:, :, None] + np.linspace(0, 1, axial + 1)[:, None] * sweep).reshape(-1, 3)
+    ids = np.arange(len(points)).reshape(radial + 1, angular, axial + 1)
+    wrapped = np.concatenate((ids, ids[:, :1]), axis=1)
+    blocks = np.stack(
+        [wrapped[r : r + radial, a : a + angular, z : z + axial] for r, a, z in HEX_CORNERS],
+        axis=-1,
+    )
+    cells = blocks.reshape(-1, 8)
+    volumes, minimum = hex_metrics(points, cells)
+    masks = np.zeros(len(points), dtype=np.uint32)
+    faces, tags = [], []
+    for slab, corners, tag in (
+        (blocks[0], [0, 4, 7, 3], walls[0]),
+        (blocks[-1], [1, 2, 6, 5], walls[1]),
+        (blocks[:, :, 0], [0, 3, 2, 1], caps[0]),
+        (blocks[:, :, -1], [4, 5, 6, 7], caps[1]),
+    ):
+        quad = slab.reshape(-1, 8)[:, corners]
+        faces.append(quad)
+        tags.append(np.full(len(quad), tag, dtype=np.uint32))
+        masks[quad] |= 1 << (tag - 1)
+    return HexMesh(
+        points,
+        cells,
+        np.concatenate(faces),
+        np.concatenate(tags),
+        (),
+        {
+            "volume": float(volumes.sum()),
+            "minimum_jacobian_bound": minimum,
+            "grid_cells": [radial, angular, axial],
+        },
+        masks,
+        tuple(f"face{i + 1}" for i in range(4)),
+    )

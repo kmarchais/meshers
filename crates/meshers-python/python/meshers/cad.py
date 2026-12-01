@@ -14,7 +14,15 @@ from . import _meshers
 from .mesh import HexMesh, Mesh
 
 QUADRATIC_ORDER = 2
-CadMethod = Literal["prism", "annular", "polyhedral", "mapped", "mapped-hex8", "revolution"]
+CadMethod = Literal[
+    "prism",
+    "annular",
+    "annular-hex8",
+    "polyhedral",
+    "mapped",
+    "mapped-hex8",
+    "revolution",
+]
 
 
 def generate_cad(  # ruff: ignore[too-many-arguments, complex-structure] - public CAD controls.
@@ -44,6 +52,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, complex-structure] - publi
             a ring torus, a supported sleeve, or either convex planar route.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"annular"`` uses radial rows between concentric circular walls.
+            Use ``"annular-hex8"`` for trilinear cells with tagged boundary quads.
             ``"revolution"`` sweeps the meridian of a complete ring torus or a
             coaxial sleeve with straight generators. The solid must clear its axis.
             Experimental ``"polyhedral"`` clips a grid at the requested spacing
@@ -76,14 +85,22 @@ def generate_cad(  # ruff: ignore[too-many-arguments, complex-structure] - publi
     if not 0 < max_tetrahedra <= np.iinfo(np.intp).max:
         msg = "max_tetrahedra must be a positive platform-sized integer"
         raise ValueError(msg)
-    if method not in {"prism", "annular", "polyhedral", "mapped", "mapped-hex8", "revolution"}:
+    if method not in {
+        "prism",
+        "annular",
+        "annular-hex8",
+        "polyhedral",
+        "mapped",
+        "mapped-hex8",
+        "revolution",
+    }:
         msg = f"Unsupported CAD method: {method!r}"
         raise ValueError(msg)
     if order not in {1, QUADRATIC_ORDER}:
         msg = "CAD order must be 1 or 2"
         raise ValueError(msg)
-    if method == "mapped-hex8" and order != 1:
-        msg = "mapped-hex8 requires order=1"
+    if method.endswith("-hex8") and order != 1:
+        msg = f"{method} requires order=1"
         raise ValueError(msg)
     try:
         if method in {"polyhedral", "mapped", "mapped-hex8"}:
@@ -112,7 +129,7 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
     method: str,
     *,
     order: int,
-) -> Mesh:
+) -> Mesh | HexMesh:
     from ._cad_import import circle_sectors  # ruff: ignore[import-outside-top-level] - optional OCP.
 
     start = perf_counter()
@@ -131,12 +148,22 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
             torus if order == QUADRATIC_ORDER else None,
             quadratic_sleeve=order == QUADRATIC_ORDER and torus is None,
         )
-    elif method == "annular":
+    elif method in {"annular", "annular-hex8"}:
         from ._cad_profile import read_annulus  # ruff: ignore[import-outside-top-level] - optional OCP.
 
         annulus = read_annulus(path)
         imported = perf_counter()
         sectors = circle_sectors(annulus[4][1], chord_tolerance, max_tetrahedra)
+        if method == "annular-hex8":
+            from ._cad_hex_grid import annular_hex  # ruff: ignore[import-outside-top-level] - optional CAD.
+
+            mesh = annular_hex(annulus, size, sectors, max_tetrahedra)
+            mesh.diagnostics.update(
+                backend="cad-annular-hex8",
+                chord_tolerance_mm=chord_tolerance,
+                cad_profile_seconds=imported - start,
+            )
+            return mesh
         result = _meshers.mesh_cad_annulus(
             *annulus,
             size,
