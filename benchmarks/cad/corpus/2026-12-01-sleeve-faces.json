@@ -1,0 +1,3982 @@
+{
+  "configuration": {
+    "utc": "2026-12-01T10:57:05+00:00",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "python": "3.12.16",
+    "versions": {
+      "gmsh": "4.15.2",
+      "cadquery-ocp-novtk": "7.9.3.1.1",
+      "numpy": "2.5.3",
+      "scipy": "1.18.1",
+      "vtk": "9.7.2",
+      "meshers": "0.3.0"
+    },
+    "git_head": "4cdaf1663fa90fd79f0bec113e70b92f549c397e",
+    "script_sha256": {
+      "tools/cad_benchmark.py": "8cd7c7c1b92edf2bed39256901163c840aea3e97b143f614219ed47df589f6a0",
+      "benchmarks/cad/metrics.py": "e39beaaab0227ada070092a414d684e30dd477a4189b97cc03606f3f67c40941",
+      "benchmarks/cad/fixtures/SHA256SUMS": "0561d111e0f01b351c68b3168a7fe48f841e04230cd458c01530f6b437c3ee89",
+      "demos/solver/cad_tube.py": "e58b5ca4fd316d9098ae9b8c60a13b84ac714787f1b8406a45fff0751dfb30ca",
+      "demos/solver/cad_sleeve_face_audit.py": "7ed6a79a29905c918a36f3fbdbf50742dccb4b138c67924d3a90641fd1a1c72d"
+    },
+    "installed_meshers_sha256": {
+      "__init__.py": "281805bf934aad3b0049c143e396494b4e1c6a99922dba5f5ee004ca7ae82dd1",
+      "_cad_hex_grid.py": "b110c689f5f5437bdfbaefdd9db05c578c8652c11b7e361e51291543d86e8aa8",
+      "_cad_import.py": "edc2a22c41800509e2464808b45ac86f1d44614ef3d5badfb068fe1b91cbd8c7",
+      "_cad_polyhedral.py": "b3a3b76e14e508e1841cd5d37c226d54acf35f91be30c932592e483a589e45eb",
+      "_cad_profile.py": "1707c93f6f03c5ed26683c99a4b3eb9cbf5691884e58bbb6bb02a46421bde26c",
+      "_cad_revolution.py": "3523462bd114a360f239f3d41338d7b01280cc4aaad34c9b344ff6dbf7f4c335",
+      "_options.py": "c59ce68ff2bdeaa57e79b2fb7cba26ed4b90ed13625d0718dd9631f25af57b72",
+      "_vtkhdf.py": "8704af3dd1589e0b13a49d5096b5337994d563d37d764407a2ca27992ffbb29b",
+      "cad.py": "4211d00150125c8a853531add197a2dec1cbaa4061a1c40ce3ef76d28dab4061",
+      "compiler.py": "36e6853c7909fdad1cc1ddc7daeb949b78dad06cff3c52d1310b3316e06df735",
+      "expression.py": "70bcafdb9a0b34b7fc4b203a7bfb75b01a6042e9c1ce093adf038c9f834d9735",
+      "intersection.py": "c4730aaeb52071e77b0329fa110e65cb91f5e5466ae51577a593cb8dc5e3fd34",
+      "mesh.py": "cb5350affebe55db38894a47d8bed2febfedee8fd43336188d68bd3f2e8393e1",
+      "surface.py": "5991f269c3638ddbd0c33fe6504a361c7edb30d34ce1f6b26f261e53c0bdf762",
+      "volume.py": "63415205b4b6fcc5c95a24303b2e95931e73e44b9da60b2e31a9836fcafe4f4b",
+      "_meshers.abi3.so": "c331b199d7920dc1b47913b6d670a3b858cd3b95f29912fdbfd1fcb365e39425"
+    },
+    "thread_environment": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": null,
+      "RAYON_NUM_THREADS": "1",
+      "VTK_SMP_MAX_THREADS": null,
+      "VECLIB_MAXIMUM_THREADS": null
+    },
+    "gmsh_options": {
+      "General.Terminal": 0,
+      "General.NumThreads": 1,
+      "Mesh.RandomSeed": 1,
+      "Mesh.Algorithm": 6,
+      "Mesh.ElementOrder": 2,
+      "Mesh.Optimize": 1,
+      "Mesh.OptimizeNetgen": 0,
+      "Mesh.MeshSizeFromCurvature": 0,
+      "Mesh.MeshSizeFromPoints": 1,
+      "Mesh.MeshSizeExtendFromBoundary": 1,
+      "Geometry.OCCSewFaces": 0,
+      "Mesh.Algorithm3D": 1
+    }
+  },
+  "runs": [
+    {
+      "ext": "step",
+      "angle": null,
+      "inner": 2,
+      "scale": 1,
+      "route": "native",
+      "input_sha256": "4c6a34bf6dc7aecd8f4f7435db03cd9aa0b33f10f9ec9c7e4d1e6aea8f799c87",
+      "size_mm": 0.9375,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.02351287502096966,
+      "volume_mm3": 117.64524995892799,
+      "cells": 1863,
+      "io_validity_s": 0.035578916023951024,
+      "faces": {
+        "1": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            1.0715602503225933e-05,
+            1.4064237705630657e-05,
+            1.4064237705630657e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.0715602503541533e-05,
+              "reverse_mm": 2.2797093646194767e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.4064237705113669e-05,
+              "reverse_mm": 2.2831241289943008e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.4064237705113669e-05,
+              "reverse_mm": 2.2858124257832902e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            1.7144964005095853e-05,
+            2.250278032685875e-05,
+            2.250278032685875e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.71449640054e-05,
+              "reverse_mm": 2.279709365163804e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 2.2502780326671967e-05,
+              "reverse_mm": 2.2831241999911286e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 2.2502780326671967e-05,
+              "reverse_mm": 2.28581248573201e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            1.6073403856941294e-05,
+            2.109635665678396e-05,
+            2.109635665678396e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.6073403855898505e-05,
+              "reverse_mm": 2.279709365253081e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 2.1096356656258308e-05,
+              "reverse_mm": 2.2831241999414965e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 2.1096356656258308e-05,
+              "reverse_mm": 2.285812485815348e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            0.0002240645998657334,
+            0.0002240645998657334,
+            0.0002321448370710117
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 0.0002240645998653592,
+              "reverse_mm": 0.0002246666786855998
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 0.0002240645998653592,
+              "reverse_mm": 0.0002246666786855998
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 0.0002321448370712163,
+              "reverse_mm": 0.0002304985682746699
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "5": {
+          "segment": 4,
+          "occ_forward_witness_mm": [
+            1.3930284388046927e-05,
+            1.8283510149129762e-05,
+            1.8283510149129762e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.3930284389118697e-05,
+              "reverse_mm": 1.8522638984318555e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.8283510149430526e-05,
+              "reverse_mm": 1.8550384649913487e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.8283510149430526e-05,
+              "reverse_mm": 1.857222704140103e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "6": {
+          "segment": 5,
+          "occ_forward_witness_mm": [
+            1.0715602771015325e-05,
+            1.4064237971581454e-05,
+            1.4064237971581454e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.0715602771327326e-05,
+              "reverse_mm": 1.8522638945387898e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.4064237971567195e-05,
+              "reverse_mm": 1.8550384592991646e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.4064237971567195e-05,
+              "reverse_mm": 1.857222704189742e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "7": {
+          "segment": 6,
+          "occ_forward_witness_mm": [
+            1.0715602502302703e-05,
+            1.4064237704319325e-05,
+            1.4064237704319325e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.071560353871348e-05,
+              "reverse_mm": 1.4248183746952837e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.406423873895335e-05,
+              "reverse_mm": 1.4269526711131284e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.406423873895335e-05,
+              "reverse_mm": 1.4286328603479695e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.8926692749955691,
+      "pressure_error": 0.00465470295316528,
+      "residual": 6.105142473674547e-14,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": null,
+      "inner": 2,
+      "scale": 1,
+      "route": "sector",
+      "input_sha256": "4c6a34bf6dc7aecd8f4f7435db03cd9aa0b33f10f9ec9c7e4d1e6aea8f799c87",
+      "size_mm": 0.9375,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.06561084400163963,
+      "volume_mm3": 117.64524995892799,
+      "cells": 1863,
+      "io_validity_s": 0.03232115801074542,
+      "faces": {
+        "1": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            1.0715602503758061e-05,
+            1.4064237704821177e-05,
+            1.4064237704821177e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.0715602503985622e-05,
+              "reverse_mm": 2.2797093646194767e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.406423770466958e-05,
+              "reverse_mm": 2.2831241289943008e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.406423770466958e-05,
+              "reverse_mm": 2.2858124257336513e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            1.714496400401382e-05,
+            2.2502780326102565e-05,
+            2.2502780326102565e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.71449640054e-05,
+              "reverse_mm": 2.2797093651931752e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 2.2502780327116056e-05,
+              "reverse_mm": 2.2831241999903737e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 2.2502780327116056e-05,
+              "reverse_mm": 2.2858124857911425e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            1.6073403856993376e-05,
+            2.1096356656970328e-05,
+            2.1096356656970328e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.6073403855898505e-05,
+              "reverse_mm": 2.279709365253081e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 2.1096356656258308e-05,
+              "reverse_mm": 2.2831241999911286e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 2.1096356656258308e-05,
+              "reverse_mm": 2.2858124858554933e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            0.0002240645998655173,
+            0.0002240645998655173,
+            0.00023214483707088254
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 0.00022406459986530535,
+              "reverse_mm": 0.00022466667868693263
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 0.00022406459986530535,
+              "reverse_mm": 0.00022466667868693263
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 0.0002321448370712163,
+              "reverse_mm": 0.00023049856827370176
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "5": {
+          "segment": 4,
+          "occ_forward_witness_mm": [
+            1.3930284388244186e-05,
+            1.8283510147996317e-05,
+            1.8283510147996317e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.3930284388674607e-05,
+              "reverse_mm": 1.8522638984318555e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.8283510148542348e-05,
+              "reverse_mm": 1.8550384649417163e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.8283510148542348e-05,
+              "reverse_mm": 1.857222704154306e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "6": {
+          "segment": 5,
+          "occ_forward_witness_mm": [
+            1.0715602771278691e-05,
+            1.406423797247043e-05,
+            1.406423797247043e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.0715602771327326e-05,
+              "reverse_mm": 1.8522638945387898e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.4064237972011284e-05,
+              "reverse_mm": 1.8550384592991646e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.4064237972011284e-05,
+              "reverse_mm": 1.857222704239381e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "7": {
+          "segment": 6,
+          "occ_forward_witness_mm": [
+            1.0715602501692932e-05,
+            1.4064237704034664e-05,
+            1.4064237704034664e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.0715603538269391e-05,
+              "reverse_mm": 1.4248183746712229e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.406423873850926e-05,
+              "reverse_mm": 1.4269526710452644e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.406423873850926e-05,
+              "reverse_mm": 1.4286328603764501e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.8922726420278195,
+      "pressure_error": 0.004654702953167524,
+      "residual": 6.001870891846245e-14,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": null,
+      "inner": 2,
+      "scale": 1,
+      "route": "gmsh",
+      "input_sha256": "4c6a34bf6dc7aecd8f4f7435db03cd9aa0b33f10f9ec9c7e4d1e6aea8f799c87",
+      "size_mm": 1.125,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.03740409199963324,
+      "volume_mm3": 117.6484007258521,
+      "cells": 882,
+      "io_validity_s": 0.019500993977999315,
+      "faces": {
+        "1": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            0.00014733471378608302,
+            0.0001933785927236085,
+            0.0001933785927236085
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 0.00014733471378614027,
+              "reverse_mm": 4.32605445139167e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 0.00019337859272416935,
+              "reverse_mm": 4.3318897006267544e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 0.00019337859272416935,
+              "reverse_mm": 4.337316519786222e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            3.932503634544425e-05,
+            5.161418949077171e-05,
+            5.161418949077171e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 3.932503634551665e-05,
+              "reverse_mm": 4.3260544519639654e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 5.1614189490845064e-05,
+              "reverse_mm": 4.33188962931274e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 5.1614189490845064e-05,
+              "reverse_mm": 5.212641159429873e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            4.385783410918222e-05,
+            5.7563512489439874e-05,
+            5.7563512489439874e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 4.385783410931765e-05,
+              "reverse_mm": 4.326054451453267e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 5.756351248908942e-05,
+              "reverse_mm": 4.33188970067095e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 5.756351248908942e-05,
+              "reverse_mm": 4.337316519786222e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            0.0005193148592284529,
+            0.0005193148592284529,
+            0.0005367462005009813
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 0.0005193148592283904,
+              "reverse_mm": 0.0004270665058528585
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 0.0005193148592283904,
+              "reverse_mm": 0.00047861407235628013
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 0.0005367462005017321,
+              "reverse_mm": 0.0005069491251229462
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "5": {
+          "segment": 4,
+          "occ_forward_witness_mm": [
+            9.408665169666711e-05,
+            0.0001234892889625977,
+            0.0001234892889625977
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 9.408665169718944e-05,
+              "reverse_mm": 7.537886099800761e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 0.00012348928896299682,
+              "reverse_mm": 0.00011705513279338609
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 0.00012348928896299682,
+              "reverse_mm": 0.00011743475239474988
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "6": {
+          "segment": 5,
+          "occ_forward_witness_mm": [
+            0.0001473347137488231,
+            0.00019337859269607128,
+            0.00019337859269607128
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 0.00014733471374883678,
+              "reverse_mm": 7.537886099709318e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 0.00019337859269663582,
+              "reverse_mm": 7.54615469872069e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 0.00019337859269663582,
+              "reverse_mm": 7.556568803478506e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "7": {
+          "segment": 6,
+          "occ_forward_witness_mm": [
+            0.00025740227577076457,
+            0.00033784592273922094,
+            0.00033784592273922094
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 0.0002574022757705741,
+              "reverse_mm": 0.00019296580895816442
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 0.00033784592274003805,
+              "reverse_mm": 0.00019602501668408796
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 0.00033784592274003805,
+              "reverse_mm": 0.0002235894657405973
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.7167806070065126,
+      "pressure_error": 0.009369620588731954,
+      "residual": 3.763686683463202e-14,
+      "pressure_pass": true
+    },
+    {
+      "ext": "iges",
+      "angle": null,
+      "inner": 2,
+      "scale": 1,
+      "route": "native",
+      "input_sha256": "15dcdce9b8adebec1386a99725435a41474896b839b258c4c530cee3270a6caf",
+      "size_mm": 0.9375,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.19149526502587833,
+      "volume_mm3": 117.64525023292757,
+      "cells": 1932,
+      "io_validity_s": 0.036908270994899794,
+      "faces": {
+        "1": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            1.071560274362353e-05,
+            1.4064237882959305e-05,
+            1.4064237882959305e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.0715602743772345e-05,
+              "reverse_mm": 2.2797093667813013e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.4064237883079843e-05,
+              "reverse_mm": 2.2831241404326283e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.4064237883079843e-05,
+              "reverse_mm": 2.2858124253343593e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            2.3956897240116154e-05,
+            2.925924217600441e-05,
+            2.925924217600441e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 2.3956897240116154e-05,
+              "reverse_mm": 2.8579856534651655e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 2.925924217600441e-05,
+              "reverse_mm": 2.8579856534651655e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 2.925924217600441e-05,
+              "reverse_mm": 2.8579856534651655e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            1.607373948389973e-05,
+            2.1096689970341982e-05,
+            2.1096689970341982e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.60737394830923e-05,
+              "reverse_mm": 2.279521959515144e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 2.1096689970074428e-05,
+              "reverse_mm": 2.283271418488026e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 2.1096689970074428e-05,
+              "reverse_mm": 2.2857787409214093e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            0.0002240684606862356,
+            0.0002240684606862356,
+            0.00023214873606222522
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 0.00022406846068703448,
+              "reverse_mm": 0.00022466792590179104
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 0.00022406846068703448,
+              "reverse_mm": 0.00022466792590179104
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 0.0002321487360642517,
+              "reverse_mm": 0.00023050156156599876
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "5": {
+          "segment": 4,
+          "occ_forward_witness_mm": [
+            1.946837483927101e-05,
+            2.377652762193938e-05,
+            2.377652762193938e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 1.946837483927101e-05,
+              "reverse_mm": 2.3224517847782874e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 2.377652762193938e-05,
+              "reverse_mm": 2.3224517847782874e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 2.377652762193938e-05,
+              "reverse_mm": 2.3224517847782874e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "6": {
+          "segment": 5,
+          "occ_forward_witness_mm": [
+            1.0715639474927126e-05,
+            1.4064268130383777e-05,
+            1.4064268130383777e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.071563947526654e-05,
+              "reverse_mm": 1.8518211797616346e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.406426813052487e-05,
+              "reverse_mm": 1.8553985034915235e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.406426813052487e-05,
+              "reverse_mm": 1.8572408142692607e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "7": {
+          "segment": 6,
+          "occ_forward_witness_mm": [
+            1.4970338751644574e-05,
+            1.8284174517747092e-05,
+            1.8284174517747092e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 1.4970338751644574e-05,
+              "reverse_mm": 1.7859271130447408e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 1.8284174517747092e-05,
+              "reverse_mm": 1.7859271130447408e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 1.8284174517747092e-05,
+              "reverse_mm": 1.7859271130447408e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 1.7814547029847745,
+      "pressure_error": 0.004654718942448917,
+      "residual": 2.7227018958577594e-07,
+      "pressure_pass": false
+    },
+    {
+      "ext": "iges",
+      "angle": null,
+      "inner": 2,
+      "scale": 1,
+      "route": "sector",
+      "input_sha256": "15dcdce9b8adebec1386a99725435a41474896b839b258c4c530cee3270a6caf",
+      "size_mm": 0.9375,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.22957645301357843,
+      "volume_mm3": 117.64525023293459,
+      "cells": 1863,
+      "io_validity_s": 0.03221266099717468,
+      "faces": {
+        "1": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            1.0715602752839197e-05,
+            1.4064237894439924e-05,
+            1.4064237894439924e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.0715602752598459e-05,
+              "reverse_mm": 2.2797093750571605e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.4064237894181091e-05,
+              "reverse_mm": 2.2831241449336313e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.4064237894181091e-05,
+              "reverse_mm": 2.2858124281944254e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            2.3956897270404937e-05,
+            2.9259242192988875e-05,
+            2.9259242192988875e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 2.3956897270404937e-05,
+              "reverse_mm": 2.85798565976368e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 2.9259242192988875e-05,
+              "reverse_mm": 2.85798565976368e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 2.9259242192988875e-05,
+              "reverse_mm": 2.85798565976368e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            1.6073739492260216e-05,
+            2.1096689984485968e-05,
+            2.1096689984485968e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.607373949286099e-05,
+              "reverse_mm": 2.27952195892726e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 2.109668998428438e-05,
+              "reverse_mm": 2.2832714232659175e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 2.109668998428438e-05,
+              "reverse_mm": 2.2857787421529e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            0.0002240684607470661,
+            0.0002240684607470661,
+            0.0002321487361160948
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 0.00022406846074605815,
+              "reverse_mm": 0.0002246679262141402
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 0.00022406846074605815,
+              "reverse_mm": 0.0002246679262141402
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 0.00023214873611982875,
+              "reverse_mm": 0.00023050156372413544
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "5": {
+          "segment": 4,
+          "occ_forward_witness_mm": [
+            1.946837484912604e-05,
+            2.3776527642325632e-05,
+            2.3776527642325632e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 1.946837484912604e-05,
+              "reverse_mm": 2.322451781973744e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 2.3776527642325632e-05,
+              "reverse_mm": 2.322451781973744e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 2.3776527642325632e-05,
+              "reverse_mm": 2.322451781973744e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "6": {
+          "segment": 5,
+          "occ_forward_witness_mm": [
+            1.0715639481393259e-05,
+            1.406426814031029e-05,
+            1.406426814031029e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.0715639481483798e-05,
+              "reverse_mm": 1.8518211902628245e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.406426814029473e-05,
+              "reverse_mm": 1.855398499646238e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.406426814029473e-05,
+              "reverse_mm": 1.857240817030114e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "7": {
+          "segment": 6,
+          "occ_forward_witness_mm": [
+            1.497033873798094e-05,
+            1.8284174507738876e-05,
+            1.8284174507738876e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 1.497033873798094e-05,
+              "reverse_mm": 1.785927116894252e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 1.8284174507738876e-05,
+              "reverse_mm": 1.785927116894252e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 1.8284174507738876e-05,
+              "reverse_mm": 1.785927116894252e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 1.685757505998481,
+      "pressure_error": 0.0046547058413378565,
+      "residual": 6.046871341985325e-14,
+      "pressure_pass": true
+    },
+    {
+      "ext": "iges",
+      "angle": null,
+      "inner": 2,
+      "scale": 1,
+      "route": "gmsh",
+      "input_sha256": "15dcdce9b8adebec1386a99725435a41474896b839b258c4c530cee3270a6caf",
+      "size_mm": 1.125,
+      "distance_limit_mm": 0.002,
+      "failure": "Expected Gmsh element type 11"
+    },
+    {
+      "ext": "iges",
+      "angle": null,
+      "inner": 2,
+      "scale": 1,
+      "route": "gmsh-sewn",
+      "input_sha256": "15dcdce9b8adebec1386a99725435a41474896b839b258c4c530cee3270a6caf",
+      "size_mm": 1.125,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.05504684700281359,
+      "volume_mm3": 117.64839323393682,
+      "cells": 879,
+      "io_validity_s": 0.01975874401978217,
+      "faces": {
+        "1": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            0.00014970619941539258,
+            0.00019594050473910993,
+            0.00019594050473910993
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 0.0001497061994151006,
+              "reverse_mm": 4.566590157530177e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 0.00019594050473944653,
+              "reverse_mm": 4.733433711172589e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 0.00019594050473944653,
+              "reverse_mm": 4.733433711172589e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            4.2712536249909766e-05,
+            5.6060297364996744e-05,
+            5.6060297364996744e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 4.2712536250988676e-05,
+              "reverse_mm": 4.566590044433965e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 5.606029736515729e-05,
+              "reverse_mm": 4.733433610356223e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 5.606029736515729e-05,
+              "reverse_mm": 5.685378562755497e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            4.773746454047773e-05,
+            6.124737133943491e-05,
+            6.124737133943491e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 4.7737464540660415e-05,
+              "reverse_mm": 4.566488199699879e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 6.124737133894412e-05,
+              "reverse_mm": 4.733641260947485e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 6.124737133894412e-05,
+              "reverse_mm": 4.733641260947485e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            0.0005195240745858324,
+            0.0005195240745858324,
+            0.0005369421323407443
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 0.0005195240745829576,
+              "reverse_mm": 0.0004272197511334632
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 0.0005195240745829576,
+              "reverse_mm": 0.0004787223106159595
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 0.0005369421323374007,
+              "reverse_mm": 0.0005071037952971029
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "5": {
+          "segment": 4,
+          "occ_forward_witness_mm": [
+            9.03081840627383e-05,
+            0.00011853000622633639,
+            0.00011853000622633639
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 9.030818406639959e-05,
+              "reverse_mm": 7.542257282056057e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 0.00011853000622739019,
+              "reverse_mm": 0.00010253087722912603
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 0.00011853000622739019,
+              "reverse_mm": 0.00011464118488496827
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "6": {
+          "segment": 5,
+          "occ_forward_witness_mm": [
+            0.00014970967296901869,
+            0.0001959441911716096,
+            0.0001959441911716096
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 0.00014970967296941664,
+              "reverse_mm": 7.530929866970294e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 0.00019594419117166715,
+              "reverse_mm": 7.5491895103668e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 0.00019594419117166715,
+              "reverse_mm": 7.553639585154462e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "7": {
+          "segment": 6,
+          "occ_forward_witness_mm": [
+            0.00025222211171626414,
+            0.0003310467408158811,
+            0.0003310467408158811
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 292,
+              "forward_mm": 0.0002522221117173084,
+              "reverse_mm": 0.00019336318682749442
+            },
+            {
+              "n": 8,
+              "cad_samples": 836,
+              "forward_mm": 0.0003310467408172237,
+              "reverse_mm": 0.00019609809784971747
+            },
+            {
+              "n": 16,
+              "cad_samples": 2692,
+              "forward_mm": 0.0003310467408172237,
+              "reverse_mm": 0.00022036216428768387
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 1.2827015109942295,
+      "pressure_error": 0.0091503859848892,
+      "residual": 3.633274713252542e-14,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 0.717,
+      "inner": 2,
+      "scale": 1,
+      "route": "native",
+      "input_sha256": "5347904d6fc99c81c6e9a8e8e8fc565392aa7ebcbc8085619565f3b249136224",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.009042507008416578,
+      "volume_mm3": 113.09706068842016,
+      "cells": 3264,
+      "io_validity_s": 0.05164142799912952,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            6.933847878135843e-06,
+            9.100677807110509e-06,
+            9.100677804804853e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.933847880641331e-06,
+              "reverse_mm": 9.14867822454285e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 9.1006778072944e-06,
+              "reverse_mm": 9.167341134649026e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 9.100677807322155e-06,
+              "reverse_mm": 9.244604278368366e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            3.4669316018932106e-06,
+            4.55034656232037e-06,
+            4.55034656232037e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.4669315991386895e-06,
+              "reverse_mm": 9.148678225798923e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.550346562659513e-06,
+              "reverse_mm": 9.167339968624484e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.550346562659513e-06,
+              "reverse_mm": 9.244601331026929e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            3.4669239406183453e-06,
+            4.550338903893569e-06,
+            4.550338903893569e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.4669239399320873e-06,
+              "reverse_mm": 9.148676713484417e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.5503389030088215e-06,
+              "reverse_mm": 9.167341133759684e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.5503389030088215e-06,
+              "reverse_mm": 9.244604275067436e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            3.4669299729837403e-06,
+            4.550345010783672e-06,
+            4.550345010783672e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 3.466927616328436e-06,
+              "reverse_mm": 4.5743438145406055e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 4.550342579626305e-06,
+              "reverse_mm": 4.583674242549285e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 4.550342579626305e-06,
+              "reverse_mm": 4.622305811973025e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.7034909419890027,
+      "pressure_error": 0.00033084212102270756,
+      "residual_n": 9.475861119453164e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 0.717,
+      "inner": 2,
+      "scale": 1,
+      "route": "sector",
+      "input_sha256": "af4171b4a40e08ae7b6334b5f6f042e40de55a123bce62890f71d2b696bf50b6",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.0708039189921692,
+      "volume_mm3": 113.09706100969936,
+      "cells": 3264,
+      "io_validity_s": 0.05199657200137153,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            6.823975281083237e-06,
+            8.956469937981299e-06,
+            8.956469937981299e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.823975280401129e-06,
+              "reverse_mm": 8.953278050482567e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 8.956469941701073e-06,
+              "reverse_mm": 9.072818809950527e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 8.956469941701073e-06,
+              "reverse_mm": 9.08773424522565e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            3.4119952973754112e-06,
+            4.478242629685859e-06,
+            4.478242629685859e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.411995298741033e-06,
+              "reverse_mm": 8.9532780526344e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.478242628280782e-06,
+              "reverse_mm": 9.07281881194111e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.478242628280782e-06,
+              "reverse_mm": 9.087734245643779e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            3.4119876392513205e-06,
+            4.478234970141488e-06,
+            4.478234970141488e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.411987640422609e-06,
+              "reverse_mm": 8.953274076437422e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.478234970406447e-06,
+              "reverse_mm": 9.072815730377456e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.478234970406447e-06,
+              "reverse_mm": 9.087730272889865e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            3.4119950340373983e-06,
+            4.4782423949936705e-06,
+            4.4782423949936705e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 3.4119913159308452e-06,
+              "reverse_mm": 4.476644688184678e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 4.47823864657989e-06,
+              "reverse_mm": 4.536414430513773e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 4.47823864657989e-06,
+              "reverse_mm": 4.543872798278942e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.691650891007157,
+      "pressure_error": 0.00033130920318944347,
+      "residual_n": 9.1530772763191e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 0.717,
+      "inner": 2,
+      "scale": 1,
+      "route": "gmsh",
+      "input_sha256": "dc7be10a7ff7ac25418df86f0ca40a8fd44d4e0c854b5655d612c213e5f76e6b",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.04858611398958601,
+      "volume_mm3": 113.09796182033018,
+      "cells": 1380,
+      "io_validity_s": 0.027688647009199485,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            9.82068596016334e-06,
+            1.2889655265373726e-05,
+            1.2889655265373726e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 9.82068595923817e-06,
+              "reverse_mm": 1.063606467478325e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.2889655265432929e-05,
+              "reverse_mm": 1.063606467478325e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.2889655265432929e-05,
+              "reverse_mm": 1.2583386695113943e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            5.435986500352556e-05,
+            7.134762610942985e-05,
+            7.134762610942985e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 5.435986500579311e-05,
+              "reverse_mm": 8.953274079323995e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 7.134762611027427e-05,
+              "reverse_mm": 9.072815732362747e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 7.134762611027427e-05,
+              "reverse_mm": 9.08773027569786e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            5.435986644638543e-05,
+            7.134762864820978e-05,
+            7.134762864820978e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 5.435986644730662e-05,
+              "reverse_mm": 8.953274079819254e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 7.134762864735579e-05,
+              "reverse_mm": 9.072815733250723e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 7.134762864735579e-05,
+              "reverse_mm": 9.08773027710186e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            0.00012392453361313645,
+            0.00016265252521869582,
+            0.00016265252521869582
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 0.00012392453361509403,
+              "reverse_mm": 7.230572593574517e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 0.00016265252522074114,
+              "reverse_mm": 0.00011111570383841166
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 0.00016265252522074114,
+              "reverse_mm": 0.00013671001851089742
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.5094370570150204,
+      "pressure_error": 0.0014750487370438928,
+      "residual_n": 9.209348247694697e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 1.21e-09,
+      "inner": 2,
+      "scale": 1,
+      "route": "native",
+      "input_sha256": "9231fbe9eef543a8601d4642f5ed835c02c9fc442db0cb93d308d64023811e92",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.008872032980434597,
+      "volume_mm3": 113.09706100969973,
+      "cells": 3360,
+      "io_validity_s": 0.05458055099006742,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            6.823975272930364e-06,
+            8.95646993107177e-06,
+            8.95646993107177e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.823975274627969e-06,
+              "reverse_mm": 8.953278006858657e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 8.956469933707467e-06,
+              "reverse_mm": 9.072818794856792e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 8.956469933707467e-06,
+              "reverse_mm": 9.087734248729208e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            3.4119952940966056e-06,
+            4.4782426217919894e-06,
+            4.4782426217919894e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.4119952938560516e-06,
+              "reverse_mm": 8.953278008345278e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.478242624728068e-06,
+              "reverse_mm": 9.072818795954106e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.478242624728068e-06,
+              "reverse_mm": 9.087734249437643e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            3.411987640197118e-06,
+            4.478234969589203e-06,
+            4.478234969589203e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.41198763997852e-06,
+              "reverse_mm": 8.953274120641568e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.478234969518269e-06,
+              "reverse_mm": 9.072815747461773e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.478234969518269e-06,
+              "reverse_mm": 9.087730287004649e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            3.411989468463567e-06,
+            4.478236876568712e-06,
+            4.478236876568712e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 3.411991316148999e-06,
+              "reverse_mm": 4.4766447209275045e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 4.478238645688748e-06,
+              "reverse_mm": 4.536414636128305e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 4.478238645688748e-06,
+              "reverse_mm": 4.5438727803702955e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.7078568650176749,
+      "pressure_error": 0.00033192297930147906,
+      "residual_n": 0.01995534650048086,
+      "pressure_pass": false
+    },
+    {
+      "ext": "step",
+      "angle": 1.21e-09,
+      "inner": 2,
+      "scale": 1,
+      "route": "sector",
+      "input_sha256": "46864a7dc07145dde5e9b69f4be05f82b185b5cc90a02b4c48fc8bbabdbf5611",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.06899025401799008,
+      "volume_mm3": 113.09706100969943,
+      "cells": 3264,
+      "io_validity_s": 0.0515705430007074,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            6.823975281083237e-06,
+            8.956469937981299e-06,
+            8.956469937981299e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.823975280401129e-06,
+              "reverse_mm": 8.953278050482567e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 8.956469941701073e-06,
+              "reverse_mm": 9.072818809950527e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 8.956469941701073e-06,
+              "reverse_mm": 9.08773424522565e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            3.4119952957118762e-06,
+            4.478242628913378e-06,
+            4.478242628913378e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.4119952978528545e-06,
+              "reverse_mm": 8.9532780526344e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.4782426296130495e-06,
+              "reverse_mm": 9.07281881194111e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.4782426296130495e-06,
+              "reverse_mm": 9.087734245643779e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            3.4119876427439905e-06,
+            4.478234973998879e-06,
+            4.478234973998879e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.411987642643055e-06,
+              "reverse_mm": 8.953274076437422e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.4782349730709825e-06,
+              "reverse_mm": 9.072815730377456e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.4782349730709825e-06,
+              "reverse_mm": 9.087730272889865e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            3.4119877141741028e-06,
+            4.478235007053833e-06,
+            4.478235007053833e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 3.4119913181474004e-06,
+              "reverse_mm": 4.47664470002109e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 4.478238649019417e-06,
+              "reverse_mm": 4.5364146297672635e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 4.478238649019417e-06,
+              "reverse_mm": 4.543872791714484e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.7099062690103892,
+      "pressure_error": 0.00033075739380247413,
+      "residual_n": 9.951575773229827e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 1.21e-09,
+      "inner": 2,
+      "scale": 1,
+      "route": "gmsh",
+      "input_sha256": "2b74f5a4580af6b0eeb3734d54bd252ee458c30b7c4a660e4798d4ebf83630b5",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.054600959992967546,
+      "volume_mm3": 113.09789159123503,
+      "cells": 1810,
+      "io_validity_s": 0.0346968199883122,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            9.82068596016334e-06,
+            1.2889655265373726e-05,
+            1.2889655265373726e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 9.82068595923817e-06,
+              "reverse_mm": 1.063606467437297e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.2889655265432929e-05,
+              "reverse_mm": 1.063606467437297e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.2889655265432929e-05,
+              "reverse_mm": 1.2583386694961345e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            5.4359864479864876e-05,
+            7.134762533256709e-05,
+            7.134762533256709e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 5.4359864479991436e-05,
+              "reverse_mm": 8.953274079323995e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 7.134762533222987e-05,
+              "reverse_mm": 9.072815732362747e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 7.134762533222987e-05,
+              "reverse_mm": 9.08773027569786e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            5.4359864475911244e-05,
+            7.134762532932171e-05,
+            7.134762532932171e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 5.43598644773269e-05,
+              "reverse_mm": 8.953274079819254e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 7.134762533000942e-05,
+              "reverse_mm": 9.072815733250723e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 7.134762533000942e-05,
+              "reverse_mm": 9.08773027710186e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            8.428481062920158e-05,
+            0.00011062454242230232,
+            0.00011062454242230232
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 8.428481063038128e-05,
+              "reverse_mm": 7.230572562655338e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 0.00011062454242272162,
+              "reverse_mm": 8.365160645870394e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 0.00011062454242272162,
+              "reverse_mm": 9.562763065096796e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.5356659409881104,
+      "pressure_error": 0.0014376719553005146,
+      "residual_n": 9.421255198327763e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": -0.46199891964555784,
+      "inner": 3.8,
+      "scale": 1,
+      "route": "native",
+      "input_sha256": "a913553a8ec507f05e6d475825930dc5875dfb0ae2be4561c0c729e2a5ba1bc5",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.007826858025509864,
+      "volume_mm3": 14.702621307061833,
+      "cells": 840,
+      "io_validity_s": 0.01861965999705717,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            6.407651568003787e-06,
+            8.410044784085778e-06,
+            8.410044784085778e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.407651567896799e-06,
+              "reverse_mm": 8.53948358262948e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 8.41004478630003e-06,
+              "reverse_mm": 8.539483585847094e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 8.41004478630003e-06,
+              "reverse_mm": 8.539487187802784e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            6.087276645064628e-06,
+            7.989550199349721e-06,
+            7.989550199349721e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 6.087276644084483e-06,
+              "reverse_mm": 8.53948281480047e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 7.989550198317374e-06,
+              "reverse_mm": 8.53948281480047e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 7.989550198317374e-06,
+              "reverse_mm": 8.539487187473736e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            6.087268988098441e-06,
+            7.989542545901837e-06,
+            7.989542545901837e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 6.087268987986505e-06,
+              "reverse_mm": 8.539483581890988e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 7.98954254577211e-06,
+              "reverse_mm": 8.539483583347043e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 7.98954254577211e-06,
+              "reverse_mm": 8.539483583868335e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            6.087276137881275e-06,
+            7.989549740129757e-06,
+            7.989549740129757e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.0872726650451625e-06,
+              "reverse_mm": 8.11251308001486e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 7.989546222830768e-06,
+              "reverse_mm": 8.112513757539833e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 7.989546222830768e-06,
+              "reverse_mm": 8.112517051411577e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.4775505760044325,
+      "pressure_error": 2.1946384076607425e-05,
+      "residual_n": 1.0112399033477911e-10,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": -0.46199891964555784,
+      "inner": 3.8,
+      "scale": 1,
+      "route": "sector",
+      "input_sha256": "d9ac3b6f660ad0514797cc3f4425a6df33823192cf3e8cc310ec831f7d1975c1",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.029714324977248907,
+      "volume_mm3": 14.702617931284209,
+      "cells": 816,
+      "io_validity_s": 0.017783913004677743,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            6.823975281083237e-06,
+            8.956469937981299e-06,
+            8.956469937981299e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.823975280401129e-06,
+              "reverse_mm": 8.953278050482567e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 8.956469941701073e-06,
+              "reverse_mm": 9.072818809950527e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 8.956469941701073e-06,
+              "reverse_mm": 9.08773424522565e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            6.482784174224676e-06,
+            8.508654099414791e-06,
+            8.508654099414791e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 6.4827841725900726e-06,
+              "reverse_mm": 8.9532780526344e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 8.508654098182689e-06,
+              "reverse_mm": 9.07281881194111e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 8.508654098182689e-06,
+              "reverse_mm": 9.087734245643779e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            6.4827765165294345e-06,
+            8.508646444907152e-06,
+            8.508646444907152e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 6.482776514715738e-06,
+              "reverse_mm": 8.953274076437422e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 8.508646443416978e-06,
+              "reverse_mm": 9.072815730377456e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 8.508646443416978e-06,
+              "reverse_mm": 9.087730272889865e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            6.4827838780324365e-06,
+            8.508653768895866e-06,
+            8.508653768895866e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.482780193106663e-06,
+              "reverse_mm": 8.505617608279457e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 8.508650119587458e-06,
+              "reverse_mm": 8.619182503963055e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 8.508650119587458e-06,
+              "reverse_mm": 8.633350903449378e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.4519649029825814,
+      "pressure_error": 3.9872298850802775e-05,
+      "residual_n": 9.197307890963537e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": -0.46199891964555784,
+      "inner": 3.8,
+      "scale": 1,
+      "route": "gmsh",
+      "input_sha256": "331286c7e75fe0ae5f9df83f1ec8a96f767e28366073cd9d909771ee1ee8e48d",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.03777958601131104,
+      "volume_mm3": 14.70268169713447,
+      "cells": 1045,
+      "io_validity_s": 0.022131620993604884,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            9.82068596016334e-06,
+            1.2889655265373726e-05,
+            1.2889655265373726e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 9.82068595923817e-06,
+              "reverse_mm": 1.063606467437297e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.2889655265432929e-05,
+              "reverse_mm": 1.063606467437297e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.2889655265432929e-05,
+              "reverse_mm": 1.2583386694961345e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            8.260327213767269e-06,
+            1.0841682966276058e-05,
+            1.0841682966276058e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 8.260327211573335e-06,
+              "reverse_mm": 8.953274079323995e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.0841682965168079e-05,
+              "reverse_mm": 9.072815732362747e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.0841682965168079e-05,
+              "reverse_mm": 9.08773027569786e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            8.260327217321803e-06,
+            1.0841682966594335e-05,
+            1.0841682966594335e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 8.260327213793779e-06,
+              "reverse_mm": 8.953274079819254e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 1.0841682966500347e-05,
+              "reverse_mm": 9.072815733250723e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 1.0841682966500347e-05,
+              "reverse_mm": 9.08773027710186e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            1.2501409182540504e-05,
+            1.6408107986035783e-05,
+            1.6408107986035783e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.2501409180481298e-05,
+              "reverse_mm": 5.9749086107264754e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.6408107984940115e-05,
+              "reverse_mm": 1.216278508607939e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.6408107984940115e-05,
+              "reverse_mm": 1.2470959262091863e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.39769857900682837,
+      "pressure_error": 1.5136331151655724e-05,
+      "residual_n": 9.636416743114496e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 6.283185207179586,
+      "inner": 2,
+      "scale": 1,
+      "route": "native",
+      "input_sha256": "9538755228c65722b1f1ddb08ca41ef182da311ed07065f2a196b32f725b2802",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.008838078007102013,
+      "volume_mm3": 113.09706100972116,
+      "cells": 3360,
+      "io_validity_s": 0.05512260098475963,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            6.823974842903757e-06,
+            8.956469371268234e-06,
+            8.956469371268234e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.823974844971659e-06,
+              "reverse_mm": 8.953281682171526e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 8.956469370602349e-06,
+              "reverse_mm": 9.072820173829608e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 8.956469370602349e-06,
+              "reverse_mm": 9.087733509148994e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            3.4119950760611787e-06,
+            4.478242342081116e-06,
+            4.478242342081116e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.4119950793609632e-06,
+              "reverse_mm": 8.953281684067582e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.478242343175509e-06,
+              "reverse_mm": 9.072820174932216e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.478242343175509e-06,
+              "reverse_mm": 9.087733509567125e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            3.4119874223250866e-06,
+            4.478234686644491e-06,
+            4.478234686644491e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.411987422374807e-06,
+              "reverse_mm": 8.953277705974546e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.4782346853011745e-06,
+              "reverse_mm": 9.072817092061906e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.4782346853011745e-06,
+              "reverse_mm": 9.087731548201512e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            3.4119881025130605e-06,
+            4.478238735866121e-06,
+            4.478238735866121e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 3.4119911003255296e-06,
+              "reverse_mm": 4.4766453393679535e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 4.478238362806883e-06,
+              "reverse_mm": 4.536413865645742e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 4.478238362806883e-06,
+              "reverse_mm": 4.543872938449543e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.6829991160193458,
+      "pressure_error": 0.00033075163305402387,
+      "residual_n": 0.00016427946355702168,
+      "pressure_pass": false
+    },
+    {
+      "ext": "step",
+      "angle": 6.283185207179586,
+      "inner": 2,
+      "scale": 1,
+      "route": "sector",
+      "input_sha256": "68b0c02520b585580c6f5add1135fffcb3df39c43efddb0432d629f137e66740",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.07013512900448404,
+      "volume_mm3": 113.09706100969933,
+      "cells": 3264,
+      "io_validity_s": 0.0517109610082116,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            6.823975281083237e-06,
+            8.956469937981299e-06,
+            8.956469937981299e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.823975280401129e-06,
+              "reverse_mm": 8.953278050482567e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 8.956469941701073e-06,
+              "reverse_mm": 9.072818809950527e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 8.956469941701073e-06,
+              "reverse_mm": 9.08773424522565e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            3.4119952962184405e-06,
+            4.478242627431801e-06,
+            4.478242627431801e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.411995296964676e-06,
+              "reverse_mm": 8.9532780526344e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.478242627836693e-06,
+              "reverse_mm": 9.07281881194111e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.478242627836693e-06,
+              "reverse_mm": 9.087734245643779e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            3.411987639602696e-06,
+            4.478234971771608e-06,
+            4.478234971771608e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 3.41198763997852e-06,
+              "reverse_mm": 8.953274076437422e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 4.4782349708505365e-06,
+              "reverse_mm": 9.072815730377456e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 4.4782349708505365e-06,
+              "reverse_mm": 9.087730272889865e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            3.411994447701266e-06,
+            4.478241719221702e-06,
+            4.478241719221702e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 3.4119913199276447e-06,
+              "reverse_mm": 4.476644699030573e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 4.478238650576691e-06,
+              "reverse_mm": 4.53641463354202e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 4.478238650576691e-06,
+              "reverse_mm": 4.543872790064019e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.680459681985667,
+      "pressure_error": 0.00033075739556041775,
+      "residual_n": 9.73035033191345e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 6.283185207179586,
+      "inner": 2,
+      "scale": 1,
+      "route": "gmsh",
+      "input_sha256": "ae18afa8adaea693e8b5c07f73a30639864346f842ba9462f89ea38b6cb20563",
+      "size_mm": 0.75,
+      "distance_limit_mm": 0.002,
+      "generation_s": 0.055143581004813313,
+      "volume_mm3": 113.09792504400221,
+      "cells": 1824,
+      "io_validity_s": 0.03477793399360962,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            9.82068596016334e-06,
+            1.2889655265373726e-05,
+            1.2889655265373726e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 9.82068595923817e-06,
+              "reverse_mm": 1.063606467437297e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.2889655265432929e-05,
+              "reverse_mm": 1.063606467437297e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.2889655265432929e-05,
+              "reverse_mm": 1.2583386694961345e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            5.4359864183389615e-05,
+            7.134762462748773e-05,
+            7.134762462748773e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 5.4359864184228e-05,
+              "reverse_mm": 8.953274079323995e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 7.13476246252398e-05,
+              "reverse_mm": 9.072815732362747e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 7.13476246252398e-05,
+              "reverse_mm": 9.08773027569786e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            5.435986521603362e-05,
+            7.134762636699029e-05,
+            7.134762636699029e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 5.4359865217179524e-05,
+              "reverse_mm": 8.953274079819254e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 7.134762636429319e-05,
+              "reverse_mm": 9.072815733250723e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 7.134762636429319e-05,
+              "reverse_mm": 9.08773027710186e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            8.45393304095183e-05,
+            0.00011095860403675986,
+            0.00011095860403675986
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 8.453933040878293e-05,
+              "reverse_mm": 7.230572562575266e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 0.00011095860403801216,
+              "reverse_mm": 7.237081206743425e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 0.00011095860403801216,
+              "reverse_mm": 9.717787652832787e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.537642406008672,
+      "pressure_error": 0.0014513928870623384,
+      "residual_n": 9.415556547517662e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 0.717,
+      "inner": 2,
+      "scale": 0.5,
+      "route": "native",
+      "input_sha256": "997210d7cd44558ea108ed5790176d91fa30dff6eb7549aecc90d878690ebf71",
+      "size_mm": 0.375,
+      "distance_limit_mm": 0.001,
+      "generation_s": 0.008616397011792287,
+      "volume_mm3": 14.137132586087901,
+      "cells": 3264,
+      "io_validity_s": 0.05321763199754059,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            3.466921249518555e-06,
+            4.55033890942221e-06,
+            4.55033890942221e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 3.4669239452611578e-06,
+              "reverse_mm": 4.5743396841037615e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 4.5503389085044255e-06,
+              "reverse_mm": 4.583670571116462e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 4.5503389085044255e-06,
+              "reverse_mm": 4.622302144665914e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            1.7334700424382866e-06,
+            2.275177524010846e-06,
+            2.275177524010846e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.7334700441740125e-06,
+              "reverse_mm": 4.5743396842607734e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 2.275177521493532e-06,
+              "reverse_mm": 4.583669017097958e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 2.275177521493532e-06,
+              "reverse_mm": 4.622299212563287e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            1.7334619717886171e-06,
+            2.275169454983703e-06,
+            2.275169454983703e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.7334619712983113e-06,
+              "reverse_mm": 4.574338362394542e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 2.2751694528366784e-06,
+              "reverse_mm": 4.58367057022712e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 2.2751694528366784e-06,
+              "reverse_mm": 4.622302141536647e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            1.7334637402839817e-06,
+            2.275171133797757e-06,
+            2.275171133797757e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.7334657789334053e-06,
+              "reverse_mm": 2.2871751774588754e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 2.2751732602463454e-06,
+              "reverse_mm": 2.2918390909693343e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 2.2751732602463454e-06,
+              "reverse_mm": 2.3111548754385254e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.671170435991371,
+      "pressure_error": 0.00033084211851497765,
+      "residual_n": 2.368990106013139e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 0.717,
+      "inner": 2,
+      "scale": 0.5,
+      "route": "sector",
+      "input_sha256": "8c053b7de27880c6179b2ffe85ac04f08b4fea9c876ffee6e18788743a4e12c8",
+      "size_mm": 0.375,
+      "distance_limit_mm": 0.001,
+      "generation_s": 0.0785808119981084,
+      "volume_mm3": 14.137132626247809,
+      "cells": 3264,
+      "io_validity_s": 0.05533577498863451,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            3.411990085283738e-06,
+            4.478233557253755e-06,
+            4.478233557253755e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 3.4119876446414565e-06,
+              "reverse_mm": 4.476641296058487e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 4.478234974847339e-06,
+              "reverse_mm": 4.53641136799422e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 4.478234974847339e-06,
+              "reverse_mm": 4.543869374300468e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            1.7060018961646623e-06,
+            2.2391255560170243e-06,
+            2.2391255560170243e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.7060018953074518e-06,
+              "reverse_mm": 4.476641296801373e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 2.239125557412791e-06,
+              "reverse_mm": 4.536411368301811e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 2.239125557412791e-06,
+              "reverse_mm": 4.543869374300468e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            1.705993821988081e-06,
+            2.239117488861899e-06,
+            2.239117488861899e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 1.7059938219876614e-06,
+              "reverse_mm": 4.476637040857656e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 2.239117487201625e-06,
+              "reverse_mm": 4.536407867722678e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 2.239117487201625e-06,
+              "reverse_mm": 4.543865139745862e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            1.7059963946349724e-06,
+            2.23912229915574e-06,
+            2.23912229915574e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.7059976300670769e-06,
+              "reverse_mm": 2.238326549497916e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 2.2391212949445347e-06,
+              "reverse_mm": 2.2682106090865206e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 2.2391212949445347e-06,
+              "reverse_mm": 2.271940624999493e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.6860116579919122,
+      "pressure_error": 0.0003313092006805355,
+      "residual_n": 2.292518247081263e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 0.717,
+      "inner": 2,
+      "scale": 0.5,
+      "route": "gmsh",
+      "input_sha256": "9530623877d4dfc360cb234bcbb6f25953c575896a102f8c23158838e6b30994",
+      "size_mm": 0.375,
+      "distance_limit_mm": 0.001,
+      "generation_s": 0.04809542201110162,
+      "volume_mm3": 14.137240181997921,
+      "cells": 1426,
+      "io_validity_s": 0.027905469993129373,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            7.84687915985447e-06,
+            1.0299035213619114e-05,
+            1.0299035213619114e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 7.846879161528389e-06,
+              "reverse_mm": 4.476641291209849e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.0299035213087175e-05,
+              "reverse_mm": 7.254370382773783e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.0299035213087175e-05,
+              "reverse_mm": 7.451170792173983e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            2.717993222802975e-05,
+            3.5673812428128395e-05,
+            3.5673812428128395e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 2.7179932228671453e-05,
+              "reverse_mm": 4.476637041062796e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 3.567381242586266e-05,
+              "reverse_mm": 4.536407867970839e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 3.567381242586266e-05,
+              "reverse_mm": 4.54386513855093e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            2.7179933328144756e-05,
+            3.567381451846071e-05,
+            3.567381451846071e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 2.717993332979063e-05,
+              "reverse_mm": 4.476637039909627e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 3.567381451929919e-05,
+              "reverse_mm": 4.536407867422181e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 3.567381451929919e-05,
+              "reverse_mm": 4.54386513855093e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            4.2149304490411054e-05,
+            5.532132649913693e-05,
+            5.532132649913693e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 4.214930449139251e-05,
+              "reverse_mm": 3.6152863001195587e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 5.5321326499738474e-05,
+              "reverse_mm": 3.618540790687634e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 5.5321326499738474e-05,
+              "reverse_mm": 4.952390678491937e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.5061093359836377,
+      "pressure_error": 0.0014297484831691046,
+      "residual_n": 2.462775740602305e-11,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 0.717,
+      "inner": 2,
+      "scale": 2,
+      "route": "native",
+      "input_sha256": "8a5ef44d675de3007d0a6f6c5e151966c1fa5e664ee68a09be166121b0eb5268",
+      "size_mm": 1.5,
+      "distance_limit_mm": 0.004,
+      "generation_s": 0.008777492999797687,
+      "volume_mm3": 904.7764855061996,
+      "cells": 3264,
+      "io_validity_s": 0.05418312601977959,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            1.3867695762312018e-05,
+            1.820135561656341e-05,
+            1.820135561656341e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.3867695763725152e-05,
+              "reverse_mm": 1.8297356039602712e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.8201355617170067e-05,
+              "reverse_mm": 1.833468227376109e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.82013556172117e-05,
+              "reverse_mm": 1.8489208563188982e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            6.9338565926442955e-06,
+            9.100686519517171e-06,
+            9.100686519517171e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 6.933856591118115e-06,
+              "reverse_mm": 1.8297356040858787e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 9.10068651904794e-06,
+              "reverse_mm": 1.8334682060462804e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 9.10068651904794e-06,
+              "reverse_mm": 1.848920468631313e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            6.933847879069967e-06,
+            9.10067780839673e-06,
+            9.10067780839673e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 6.933847878087818e-06,
+              "reverse_mm": 1.829735342948098e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 9.100677804241286e-06,
+              "reverse_mm": 1.8334682273750206e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 9.100677804241286e-06,
+              "reverse_mm": 1.8489208553928737e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            6.9338510662423115e-06,
+            9.100681486227998e-06,
+            9.100681486227998e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.933852215063118e-06,
+              "reverse_mm": 9.148681975178264e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 9.100682141216569e-06,
+              "reverse_mm": 9.167345467620772e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 9.100682141216569e-06,
+              "reverse_mm": 9.244608609817387e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.7314429999969434,
+      "pressure_error": 0.00035336616494749965,
+      "residual_n": 3.892166586612421e-10,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 0.717,
+      "inner": 2,
+      "scale": 2,
+      "route": "sector",
+      "input_sha256": "4c28a717682e858bd8650acff237270026ae17f4df532978d9043295b0e35cc4",
+      "size_mm": 1.5,
+      "distance_limit_mm": 0.004,
+      "generation_s": 0.07177648600190878,
+      "volume_mm3": 904.776488076433,
+      "cells": 3264,
+      "io_validity_s": 0.0528926249826327,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            1.3647950563954657e-05,
+            1.791293988117146e-05,
+            1.7912939888355527e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 1.3647950559692035e-05,
+              "reverse_mm": 1.7906552395758002e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 1.791293988376297e-05,
+              "reverse_mm": 1.8145634059098384e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 1.791293988469278e-05,
+              "reverse_mm": 1.817546483549787e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            6.823983988113346e-06,
+            8.956478651558796e-06,
+            8.956478651558796e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 6.8239839858819096e-06,
+              "reverse_mm": 1.7906552399162844e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 8.956478650290478e-06,
+              "reverse_mm": 1.8145634062804848e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 8.956478650290478e-06,
+              "reverse_mm": 1.8175464838722403e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            6.823975276802175e-06,
+            8.956469937606771e-06,
+            8.956469937606771e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 6.823975276404326e-06,
+              "reverse_mm": 1.7906548154855878e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 8.95646993726018e-06,
+              "reverse_mm": 1.8145631464725493e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 8.95646993726018e-06,
+              "reverse_mm": 1.8175460546765598e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            6.823976464675525e-06,
+            8.956471058508066e-06,
+            8.956471058508066e-06
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 6.823979616932341e-06,
+              "reverse_mm": 8.953282719200173e-06
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 8.956474277344088e-06,
+              "reverse_mm": 9.072823887724756e-06
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 8.956474277344088e-06,
+              "reverse_mm": 9.087738875011279e-06
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.6995545140234753,
+      "pressure_error": 0.00035398896904554353,
+      "residual_n": 3.921640113419585e-10,
+      "pressure_pass": true
+    },
+    {
+      "ext": "step",
+      "angle": 0.717,
+      "inner": 2,
+      "scale": 2,
+      "route": "gmsh",
+      "input_sha256": "f19fad3c422f0a528907598cd2efd72141cd9c66dedf52f598e0c008ac7ce06c",
+      "size_mm": 1.5,
+      "distance_limit_mm": 0.004,
+      "generation_s": 0.04838486202061176,
+      "volume_mm3": 904.7831225099437,
+      "cells": 1400,
+      "io_validity_s": 0.028107983991503716,
+      "faces": {
+        "1": {
+          "segment": 1,
+          "occ_forward_witness_mm": [
+            4.8921708062965303e-05,
+            6.420980318241177e-05,
+            6.420980318241177e-05
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 4.8921708062513394e-05,
+              "reverse_mm": 2.2323648549468185e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 6.420980318390973e-05,
+              "reverse_mm": 4.139019678692188e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 6.420980318390973e-05,
+              "reverse_mm": 4.835737287972572e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "2": {
+          "segment": 2,
+          "occ_forward_witness_mm": [
+            0.0001087197286202599,
+            0.0001426952499808562,
+            0.0001426952499808562
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 0.00010871972861714596,
+              "reverse_mm": 1.790654815864799e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 0.0001426952499796741,
+              "reverse_mm": 1.8145631466710786e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 0.0001426952499796741,
+              "reverse_mm": 1.8175460553217848e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "3": {
+          "segment": 0,
+          "occ_forward_witness_mm": [
+            0.00010871973048114782,
+            0.00014269525329521285,
+            0.00014269525329521285
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 226,
+              "forward_mm": 0.00010871973047876796,
+              "reverse_mm": 1.7906548157657473e-05
+            },
+            {
+              "n": 8,
+              "cad_samples": 706,
+              "forward_mm": 0.0001426952532952442,
+              "reverse_mm": 1.8145631465718138e-05
+            },
+            {
+              "n": 16,
+              "cad_samples": 2434,
+              "forward_mm": 0.0001426952532952442,
+              "reverse_mm": 1.817546055139572e-05
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        },
+        "4": {
+          "segment": 3,
+          "occ_forward_witness_mm": [
+            0.00014926807549183076,
+            0.00019591549146914943,
+            0.00019591549146914943
+          ],
+          "levels": [
+            {
+              "n": 4,
+              "cad_samples": 259,
+              "forward_mm": 0.00014926807549064947,
+              "reverse_mm": 0.00015009170838501515
+            },
+            {
+              "n": 8,
+              "cad_samples": 771,
+              "forward_mm": 0.00019591549147213172,
+              "reverse_mm": 0.00015781176995931858
+            },
+            {
+              "n": 16,
+              "cad_samples": 2563,
+              "forward_mm": 0.00019591549147213172,
+              "reverse_mm": 0.00017909495239472139
+            }
+          ],
+          "converged": true,
+          "within_tolerance": true
+        }
+      },
+      "face_audit_s": 0.5181065050128382,
+      "pressure_error": 0.0014628251408294792,
+      "residual_n": 3.4187958425396635e-10,
+      "pressure_pass": true
+    }
+  ]
+}
