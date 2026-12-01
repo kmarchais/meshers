@@ -29,12 +29,14 @@ from tools import cad_corpus as audit
 from tools.cad_tetrahedron import DISTANCE_MM, RELATIVE_ENERGY, RELATIVE_L2, worker_peak_bytes
 
 
-def _read_grid(path: Path) -> tuple:
+def _read_grid(path: Path, *, quadratic: bool = False) -> tuple:
     reader = vtkHDFReader()
     reader.SetFileName(str(path))
     reader.Update()
     grid = reader.GetOutput()
     width, cell_type = (4, 9) if path.stem == "surface" else (8, 12)
+    if quadratic:
+        width, cell_type = (6, 22) if path.stem == "surface" else (10, 24)
     if not np.all(vtk_to_numpy(grid.GetCellTypesArray()) == cell_type):
         msg = "Unexpected VTK cell type"
         raise ValueError(msg)

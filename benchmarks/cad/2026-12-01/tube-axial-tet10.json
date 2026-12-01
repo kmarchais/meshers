@@ -1,0 +1,2530 @@
+[
+  {
+    "fixture": "tube.step",
+    "route": "meshers",
+    "size_mm": 4,
+    "cold_seconds": 1.1780812810029602,
+    "generation_seconds": 0.008768419997068122,
+    "readback_seconds": 0.010637490995577537,
+    "free_dofs": 1005,
+    "assembly_seconds": 0.01543342300283257,
+    "solve_seconds": 0.019680041004903615,
+    "cg_status": 0,
+    "absolute_residual_n": 9.436385101903859e-11,
+    "signed_solid_volume_mm3": 201.05996612042026,
+    "minimum_signed_volume_mm3": 1.004009429683928,
+    "minimum_quadrature_jacobian_mm3": 5.826758021414223,
+    "minimum_quadrature_jacobian_ratio": 0.9365737681213673,
+    "p05_quadrature_jacobian_ratio": 0.9365737681213682,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 768,
+          "area_mm2": 125.64084736672518,
+          "mesh_to_cad_max_mm": 0.0027056618799798926,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 768,
+          "area_mm2": 75.3845084200351,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0016233678735494833,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618799798926
+    },
+    "relative_volume_error": 9.766688940593404e-06,
+    "work_n_mm": 0.0804239864481682,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766688939705226e-06,
+    "nodes": 432,
+    "tet10": 144,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 439881728,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "4e493cf3e0de26acc6d50463041f95235abfc4bb3f6de41fb46a89ddfe6a0734"
+  },
+  {
+    "fixture": "tube.step",
+    "route": "meshers",
+    "size_mm": 2,
+    "cold_seconds": 1.1555510550097097,
+    "generation_seconds": 0.00737634499091655,
+    "readback_seconds": 0.007467378003639169,
+    "free_dofs": 1869,
+    "assembly_seconds": 0.02469872700748965,
+    "solve_seconds": 0.0342502839921508,
+    "cg_status": 0,
+    "absolute_residual_n": 9.368071561309152e-11,
+    "signed_solid_volume_mm3": 201.05996612042026,
+    "minimum_signed_volume_mm3": 0.5020047148419637,
+    "minimum_quadrature_jacobian_mm3": 2.913379010707111,
+    "minimum_quadrature_jacobian_ratio": 0.936573768121367,
+    "p05_quadrature_jacobian_ratio": 0.9365737681213683,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1536,
+          "area_mm2": 125.64084736672518,
+          "mesh_to_cad_max_mm": 0.0027056618799798926,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 1536,
+          "area_mm2": 75.3845084200351,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0016233678735494833,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618799798926
+    },
+    "relative_volume_error": 9.766688940593404e-06,
+    "work_n_mm": 0.0804239864481676,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.76668894714372e-06,
+    "nodes": 720,
+    "tet10": 288,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 443457536,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "4e493cf3e0de26acc6d50463041f95235abfc4bb3f6de41fb46a89ddfe6a0734"
+  },
+  {
+    "fixture": "tube.step",
+    "route": "meshers",
+    "size_mm": 2,
+    "cold_seconds": 1.1613428089913214,
+    "generation_seconds": 0.007322282006498426,
+    "readback_seconds": 0.007707885000854731,
+    "free_dofs": 1869,
+    "assembly_seconds": 0.024480993000906892,
+    "solve_seconds": 0.034641067002667114,
+    "cg_status": 0,
+    "absolute_residual_n": 9.368071561309152e-11,
+    "signed_solid_volume_mm3": 201.05996612042026,
+    "minimum_signed_volume_mm3": 0.5020047148419637,
+    "minimum_quadrature_jacobian_mm3": 2.913379010707111,
+    "minimum_quadrature_jacobian_ratio": 0.936573768121367,
+    "p05_quadrature_jacobian_ratio": 0.9365737681213683,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1536,
+          "area_mm2": 125.64084736672518,
+          "mesh_to_cad_max_mm": 0.0027056618799798926,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 1536,
+          "area_mm2": 75.3845084200351,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0016233678735494833,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618799798926
+    },
+    "relative_volume_error": 9.766688940593404e-06,
+    "work_n_mm": 0.0804239864481676,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.76668894714372e-06,
+    "nodes": 720,
+    "tet10": 288,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 443981824,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "4e493cf3e0de26acc6d50463041f95235abfc4bb3f6de41fb46a89ddfe6a0734"
+  },
+  {
+    "fixture": "tube.step",
+    "route": "gmsh",
+    "size_mm": 4,
+    "cold_seconds": 1.1401932949956972,
+    "generation_seconds": 0.01765664700360503,
+    "readback_seconds": 0.006874961996800266,
+    "free_dofs": 659,
+    "assembly_seconds": 0.010102505009854212,
+    "solve_seconds": 0.012075251986971125,
+    "cg_status": 0,
+    "absolute_residual_n": 9.05561292147735e-11,
+    "signed_solid_volume_mm3": 201.01141130112794,
+    "minimum_signed_volume_mm3": 0.2946190952169984,
+    "minimum_quadrature_jacobian_mm3": 1.0121634514558564,
+    "minimum_quadrature_jacobian_ratio": 0.3820823028883636,
+    "p05_quadrature_jacobian_ratio": 0.46537642253513767,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 512,
+          "area_mm2": 125.58982145476097,
+          "mesh_to_cad_max_mm": 0.026376235658849723,
+          "cad_to_mesh_max_mm": 0.026278675187175547,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 304,
+          "area_mm2": 49.981767030536794,
+          "mesh_to_cad_max_mm": 0.021171452090903653,
+          "cad_to_mesh_max_mm": 0.026313315024885747,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 304,
+          "area_mm2": 49.981767030536794,
+          "mesh_to_cad_max_mm": 0.021171452090903653,
+          "cad_to_mesh_max_mm": 0.026313315024885747,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 448,
+          "area_mm2": 75.27271982177335,
+          "mesh_to_cad_max_mm": 0.021184575670987638,
+          "cad_to_mesh_max_mm": 0.021177428725109772,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.026376235658849723
+    },
+    "relative_volume_error": 0.0002512585483566143,
+    "work_n_mm": 0.08040407536002737,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 0.00025734075924832567,
+    "nodes": 256,
+    "tet10": 109,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 447471616,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "4e493cf3e0de26acc6d50463041f95235abfc4bb3f6de41fb46a89ddfe6a0734"
+  },
+  {
+    "fixture": "tube.step",
+    "route": "gmsh",
+    "size_mm": 2,
+    "cold_seconds": 1.1908857699891087,
+    "generation_seconds": 0.02559904698864557,
+    "readback_seconds": 0.00716248901153449,
+    "free_dofs": 1402,
+    "assembly_seconds": 0.01918869798828382,
+    "solve_seconds": 0.023006562012596987,
+    "cg_status": 0,
+    "absolute_residual_n": 9.656194628446656e-11,
+    "signed_solid_volume_mm3": 201.07586919847483,
+    "minimum_signed_volume_mm3": 0.24175142456873025,
+    "minimum_quadrature_jacobian_mm3": 1.0919777760382854,
+    "minimum_quadrature_jacobian_ratio": 0.6169779589730329,
+    "p05_quadrature_jacobian_ratio": 0.7845977653958015,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1120,
+          "area_mm2": 125.62307231622589,
+          "mesh_to_cad_max_mm": 0.006802413752951431,
+          "cad_to_mesh_max_mm": 0.006608720505973897,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 544,
+          "area_mm2": 50.25916161091838,
+          "mesh_to_cad_max_mm": 0.00981052497783974,
+          "cad_to_mesh_max_mm": 0.0061664959172079,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 544,
+          "area_mm2": 50.25916161091838,
+          "mesh_to_cad_max_mm": 0.00981052497783974,
+          "cad_to_mesh_max_mm": 0.0061664959172079,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 992,
+          "area_mm2": 75.34013317790607,
+          "mesh_to_cad_max_mm": 0.009891928390952653,
+          "cad_to_mesh_max_mm": 0.009826105559006088,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.009891928390952653
+    },
+    "relative_volume_error": 6.932873239540172e-05,
+    "work_n_mm": 0.08042940140648755,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 5.7562794119725424e-05,
+    "nodes": 531,
+    "tet10": 231,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 449957888,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "4e493cf3e0de26acc6d50463041f95235abfc4bb3f6de41fb46a89ddfe6a0734"
+  },
+  {
+    "fixture": "tube.step",
+    "route": "gmsh",
+    "size_mm": 2,
+    "cold_seconds": 1.2063127610017546,
+    "generation_seconds": 0.022420057997805998,
+    "readback_seconds": 0.007681465009227395,
+    "free_dofs": 1402,
+    "assembly_seconds": 0.019614906996139325,
+    "solve_seconds": 0.022944284006371163,
+    "cg_status": 0,
+    "absolute_residual_n": 9.656194628446656e-11,
+    "signed_solid_volume_mm3": 201.07586919847483,
+    "minimum_signed_volume_mm3": 0.24175142456873025,
+    "minimum_quadrature_jacobian_mm3": 1.0919777760382854,
+    "minimum_quadrature_jacobian_ratio": 0.6169779589730329,
+    "p05_quadrature_jacobian_ratio": 0.7845977653958015,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1120,
+          "area_mm2": 125.62307231622589,
+          "mesh_to_cad_max_mm": 0.006802413752951431,
+          "cad_to_mesh_max_mm": 0.006608720505973897,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 544,
+          "area_mm2": 50.25916161091838,
+          "mesh_to_cad_max_mm": 0.00981052497783974,
+          "cad_to_mesh_max_mm": 0.0061664959172079,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 544,
+          "area_mm2": 50.25916161091838,
+          "mesh_to_cad_max_mm": 0.00981052497783974,
+          "cad_to_mesh_max_mm": 0.0061664959172079,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 992,
+          "area_mm2": 75.34013317790607,
+          "mesh_to_cad_max_mm": 0.009891928390952653,
+          "cad_to_mesh_max_mm": 0.009826105559006088,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.009891928390952653
+    },
+    "relative_volume_error": 6.932873239540172e-05,
+    "work_n_mm": 0.08042940140648755,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 5.7562794119725424e-05,
+    "nodes": 531,
+    "tet10": 231,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 449478656,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "4e493cf3e0de26acc6d50463041f95235abfc4bb3f6de41fb46a89ddfe6a0734"
+  },
+  {
+    "fixture": "tube.iges",
+    "route": "meshers",
+    "size_mm": 4,
+    "cold_seconds": 1.1215586299949791,
+    "generation_seconds": 0.006418525008484721,
+    "readback_seconds": 0.00758795699221082,
+    "free_dofs": 1005,
+    "assembly_seconds": 0.01325598600669764,
+    "solve_seconds": 0.01980201300466433,
+    "cg_status": 0,
+    "absolute_residual_n": 9.436385101903859e-11,
+    "signed_solid_volume_mm3": 201.05996612042026,
+    "minimum_signed_volume_mm3": 1.004009429683928,
+    "minimum_quadrature_jacobian_mm3": 5.826758021414223,
+    "minimum_quadrature_jacobian_ratio": 0.9365737681213673,
+    "p05_quadrature_jacobian_ratio": 0.9365737681213682,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 768,
+          "area_mm2": 125.64084736672518,
+          "mesh_to_cad_max_mm": 0.0027056618799798926,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 768,
+          "area_mm2": 75.3845084200351,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0016233678735494833,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618799798926
+    },
+    "relative_volume_error": 9.766688940593404e-06,
+    "work_n_mm": 0.0804239864481682,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766688939705226e-06,
+    "nodes": 432,
+    "tet10": 144,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 438239232,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "d04ae060b49e6cf9ba9ad42ef01b404acc1e8162c7ad1ffc90cfd59d2a94aed7"
+  },
+  {
+    "fixture": "tube.iges",
+    "route": "meshers",
+    "size_mm": 2,
+    "cold_seconds": 1.1815524059929885,
+    "generation_seconds": 0.006628985007409938,
+    "readback_seconds": 0.007721820991719142,
+    "free_dofs": 1869,
+    "assembly_seconds": 0.024635356006911024,
+    "solve_seconds": 0.034444003002136014,
+    "cg_status": 0,
+    "absolute_residual_n": 9.368071561309152e-11,
+    "signed_solid_volume_mm3": 201.05996612042026,
+    "minimum_signed_volume_mm3": 0.5020047148419637,
+    "minimum_quadrature_jacobian_mm3": 2.913379010707111,
+    "minimum_quadrature_jacobian_ratio": 0.936573768121367,
+    "p05_quadrature_jacobian_ratio": 0.9365737681213683,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1536,
+          "area_mm2": 125.64084736672518,
+          "mesh_to_cad_max_mm": 0.0027056618799798926,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 1536,
+          "area_mm2": 75.3845084200351,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0016233678735494833,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618799798926
+    },
+    "relative_volume_error": 9.766688940593404e-06,
+    "work_n_mm": 0.0804239864481676,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.76668894714372e-06,
+    "nodes": 720,
+    "tet10": 288,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 442707968,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "d04ae060b49e6cf9ba9ad42ef01b404acc1e8162c7ad1ffc90cfd59d2a94aed7"
+  },
+  {
+    "fixture": "tube.iges",
+    "route": "meshers",
+    "size_mm": 2,
+    "cold_seconds": 1.1719104970106855,
+    "generation_seconds": 0.006608536001294851,
+    "readback_seconds": 0.0077016129944240674,
+    "free_dofs": 1869,
+    "assembly_seconds": 0.02438342799723614,
+    "solve_seconds": 0.03465451201191172,
+    "cg_status": 0,
+    "absolute_residual_n": 9.368071561309152e-11,
+    "signed_solid_volume_mm3": 201.05996612042026,
+    "minimum_signed_volume_mm3": 0.5020047148419637,
+    "minimum_quadrature_jacobian_mm3": 2.913379010707111,
+    "minimum_quadrature_jacobian_ratio": 0.936573768121367,
+    "p05_quadrature_jacobian_ratio": 0.9365737681213683,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1536,
+          "area_mm2": 125.64084736672518,
+          "mesh_to_cad_max_mm": 0.0027056618799798926,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 1536,
+          "area_mm2": 75.3845084200351,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0016233678735494833,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618799798926
+    },
+    "relative_volume_error": 9.766688940593404e-06,
+    "work_n_mm": 0.0804239864481676,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.76668894714372e-06,
+    "nodes": 720,
+    "tet10": 288,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 443097088,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "d04ae060b49e6cf9ba9ad42ef01b404acc1e8162c7ad1ffc90cfd59d2a94aed7"
+  },
+  {
+    "fixture": "tube.iges",
+    "route": "gmsh",
+    "size_mm": 4,
+    "cold_seconds": 1.1658573659951799,
+    "generation_seconds": 0.016917141998419538,
+    "readback_seconds": 0.0068766659969696775,
+    "free_dofs": 659,
+    "assembly_seconds": 0.010046758005046286,
+    "solve_seconds": 0.012023254006635398,
+    "cg_status": 0,
+    "absolute_residual_n": 8.96606689948872e-11,
+    "signed_solid_volume_mm3": 201.0114113011279,
+    "minimum_signed_volume_mm3": 0.2946190952169984,
+    "minimum_quadrature_jacobian_mm3": 1.0121634514558564,
+    "minimum_quadrature_jacobian_ratio": 0.3820823028883609,
+    "p05_quadrature_jacobian_ratio": 0.46537642253513767,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 512,
+          "area_mm2": 125.58982145476097,
+          "mesh_to_cad_max_mm": 0.026376235658849723,
+          "cad_to_mesh_max_mm": 0.026278675187175547,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 304,
+          "area_mm2": 49.981767030536794,
+          "mesh_to_cad_max_mm": 0.021171452090903653,
+          "cad_to_mesh_max_mm": 0.026313315024885747,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 304,
+          "area_mm2": 49.981767030536794,
+          "mesh_to_cad_max_mm": 0.021171452090903653,
+          "cad_to_mesh_max_mm": 0.026313315024885747,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 448,
+          "area_mm2": 75.27271982177335,
+          "mesh_to_cad_max_mm": 0.021184575670987638,
+          "cad_to_mesh_max_mm": 0.021177428725109772,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.026376235658849723
+    },
+    "relative_volume_error": 0.00025125854835672534,
+    "work_n_mm": 0.0804040753600275,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 0.00025734075924677136,
+    "nodes": 256,
+    "tet10": 109,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 446857216,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "d04ae060b49e6cf9ba9ad42ef01b404acc1e8162c7ad1ffc90cfd59d2a94aed7"
+  },
+  {
+    "fixture": "tube.iges",
+    "route": "gmsh",
+    "size_mm": 2,
+    "cold_seconds": 1.1901708110090112,
+    "generation_seconds": 0.021295130005455576,
+    "readback_seconds": 0.007099779002601281,
+    "free_dofs": 1402,
+    "assembly_seconds": 0.020195720993797295,
+    "solve_seconds": 0.023252359009347856,
+    "cg_status": 0,
+    "absolute_residual_n": 9.896516629893428e-11,
+    "signed_solid_volume_mm3": 201.07586919847483,
+    "minimum_signed_volume_mm3": 0.24175142456873025,
+    "minimum_quadrature_jacobian_mm3": 1.0919777760382854,
+    "minimum_quadrature_jacobian_ratio": 0.6169779589730329,
+    "p05_quadrature_jacobian_ratio": 0.7845977653958015,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1120,
+          "area_mm2": 125.62307231622589,
+          "mesh_to_cad_max_mm": 0.006802413752950542,
+          "cad_to_mesh_max_mm": 0.006608720505972327,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 544,
+          "area_mm2": 50.25916161091838,
+          "mesh_to_cad_max_mm": 0.00981052497783974,
+          "cad_to_mesh_max_mm": 0.0061664959172079,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 544,
+          "area_mm2": 50.25916161091838,
+          "mesh_to_cad_max_mm": 0.00981052497783974,
+          "cad_to_mesh_max_mm": 0.0061664959172079,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 992,
+          "area_mm2": 75.34013317790607,
+          "mesh_to_cad_max_mm": 0.009891928390952653,
+          "cad_to_mesh_max_mm": 0.009826105559006088,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.009891928390952653
+    },
+    "relative_volume_error": 6.932873239540172e-05,
+    "work_n_mm": 0.0804294014064836,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 5.756279407065357e-05,
+    "nodes": 531,
+    "tet10": 231,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 448413696,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "d04ae060b49e6cf9ba9ad42ef01b404acc1e8162c7ad1ffc90cfd59d2a94aed7"
+  },
+  {
+    "fixture": "tube.iges",
+    "route": "gmsh",
+    "size_mm": 2,
+    "cold_seconds": 1.172373035995406,
+    "generation_seconds": 0.0211305069969967,
+    "readback_seconds": 0.007021201003226452,
+    "free_dofs": 1402,
+    "assembly_seconds": 0.01942942499590572,
+    "solve_seconds": 0.022998507003649138,
+    "cg_status": 0,
+    "absolute_residual_n": 9.896516629893428e-11,
+    "signed_solid_volume_mm3": 201.07586919847483,
+    "minimum_signed_volume_mm3": 0.24175142456873025,
+    "minimum_quadrature_jacobian_mm3": 1.0919777760382854,
+    "minimum_quadrature_jacobian_ratio": 0.6169779589730329,
+    "p05_quadrature_jacobian_ratio": 0.7845977653958015,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1120,
+          "area_mm2": 125.62307231622589,
+          "mesh_to_cad_max_mm": 0.006802413752950542,
+          "cad_to_mesh_max_mm": 0.006608720505972327,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 544,
+          "area_mm2": 50.25916161091838,
+          "mesh_to_cad_max_mm": 0.00981052497783974,
+          "cad_to_mesh_max_mm": 0.0061664959172079,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 544,
+          "area_mm2": 50.25916161091838,
+          "mesh_to_cad_max_mm": 0.00981052497783974,
+          "cad_to_mesh_max_mm": 0.0061664959172079,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 992,
+          "area_mm2": 75.34013317790607,
+          "mesh_to_cad_max_mm": 0.009891928390952653,
+          "cad_to_mesh_max_mm": 0.009826105559006088,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.009891928390952653
+    },
+    "relative_volume_error": 6.932873239540172e-05,
+    "work_n_mm": 0.0804294014064836,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 5.756279407065357e-05,
+    "nodes": 531,
+    "tet10": 231,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 448827392,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "d04ae060b49e6cf9ba9ad42ef01b404acc1e8162c7ad1ffc90cfd59d2a94aed7"
+  },
+  {
+    "fixture": "tilted-offset-tube.step",
+    "route": "meshers",
+    "size_mm": 4,
+    "cold_seconds": 1.1976208050036803,
+    "generation_seconds": 0.008027331001358107,
+    "readback_seconds": 0.00819989999581594,
+    "free_dofs": 1869,
+    "assembly_seconds": 0.02730959700420499,
+    "solve_seconds": 0.03635369200492278,
+    "cg_status": 0,
+    "absolute_residual_n": 1.0382400777670081e-10,
+    "signed_solid_volume_mm3": 201.0599661206039,
+    "minimum_signed_volume_mm3": 0.5135343192072914,
+    "minimum_quadrature_jacobian_mm3": 3.0254254105550875,
+    "minimum_quadrature_jacobian_ratio": 0.962235394185248,
+    "p05_quadrature_jacobian_ratio": 0.9622353941852555,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1536,
+          "area_mm2": 125.64084736683989,
+          "mesh_to_cad_max_mm": 0.0027056618843461777,
+          "cad_to_mesh_max_mm": 0.0027056131269477426,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.22925810070377,
+          "mesh_to_cad_max_mm": 0.001623397131268245,
+          "cad_to_mesh_max_mm": 0.0027056131258708076,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397132353599,
+          "cad_to_mesh_max_mm": 0.0027056131269477426,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 1536,
+          "area_mm2": 75.38450842010394,
+          "mesh_to_cad_max_mm": 0.001623397132353599,
+          "cad_to_mesh_max_mm": 0.001611872644215283,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618843461777
+    },
+    "relative_volume_error": 9.766688027434967e-06,
+    "work_n_mm": 0.08042398644838843,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766686201340136e-06,
+    "nodes": 720,
+    "tet10": 288,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 444026880,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "78a31ee0099a347630dc3e614373e4478fa78f7715f1306f5b6a5b1cd99570c2"
+  },
+  {
+    "fixture": "tilted-offset-tube.step",
+    "route": "meshers",
+    "size_mm": 2,
+    "cold_seconds": 1.1991354339988902,
+    "generation_seconds": 0.00761174299987033,
+    "readback_seconds": 0.007733613005257212,
+    "free_dofs": 2733,
+    "assembly_seconds": 0.03699273499660194,
+    "solve_seconds": 0.052001912001287565,
+    "cg_status": 0,
+    "absolute_residual_n": 1.0028965566151564e-10,
+    "signed_solid_volume_mm3": 201.0599661206039,
+    "minimum_signed_volume_mm3": 0.3423562128048596,
+    "minimum_quadrature_jacobian_mm3": 2.016950273703382,
+    "minimum_quadrature_jacobian_ratio": 0.9622353941852446,
+    "p05_quadrature_jacobian_ratio": 0.9622353941852559,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 2304,
+          "area_mm2": 125.64084736683989,
+          "mesh_to_cad_max_mm": 0.0027056618843461777,
+          "cad_to_mesh_max_mm": 0.0027056131269477426,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.22925810070377,
+          "mesh_to_cad_max_mm": 0.001623397131268245,
+          "cad_to_mesh_max_mm": 0.0027056131258708076,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397132353599,
+          "cad_to_mesh_max_mm": 0.0027056131269477426,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 2304,
+          "area_mm2": 75.38450842010394,
+          "mesh_to_cad_max_mm": 0.001623397132353599,
+          "cad_to_mesh_max_mm": 0.001611872644215283,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618843461777
+    },
+    "relative_volume_error": 9.766688027768033e-06,
+    "work_n_mm": 0.08042398644838819,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766686204337738e-06,
+    "nodes": 1008,
+    "tet10": 432,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 448954368,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "78a31ee0099a347630dc3e614373e4478fa78f7715f1306f5b6a5b1cd99570c2"
+  },
+  {
+    "fixture": "tilted-offset-tube.step",
+    "route": "meshers",
+    "size_mm": 2,
+    "cold_seconds": 1.2372889840044081,
+    "generation_seconds": 0.0075447950075613335,
+    "readback_seconds": 0.007896512994193472,
+    "free_dofs": 2733,
+    "assembly_seconds": 0.035034785003517754,
+    "solve_seconds": 0.05349551000108477,
+    "cg_status": 0,
+    "absolute_residual_n": 1.0028965566151564e-10,
+    "signed_solid_volume_mm3": 201.0599661206039,
+    "minimum_signed_volume_mm3": 0.3423562128048596,
+    "minimum_quadrature_jacobian_mm3": 2.016950273703382,
+    "minimum_quadrature_jacobian_ratio": 0.9622353941852446,
+    "p05_quadrature_jacobian_ratio": 0.9622353941852559,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 2304,
+          "area_mm2": 125.64084736683989,
+          "mesh_to_cad_max_mm": 0.0027056618843461777,
+          "cad_to_mesh_max_mm": 0.0027056131269477426,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.22925810070377,
+          "mesh_to_cad_max_mm": 0.001623397131268245,
+          "cad_to_mesh_max_mm": 0.0027056131258708076,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397132353599,
+          "cad_to_mesh_max_mm": 0.0027056131269477426,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 2304,
+          "area_mm2": 75.38450842010394,
+          "mesh_to_cad_max_mm": 0.001623397132353599,
+          "cad_to_mesh_max_mm": 0.001611872644215283,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618843461777
+    },
+    "relative_volume_error": 9.766688027768033e-06,
+    "work_n_mm": 0.08042398644838819,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766686204337738e-06,
+    "nodes": 1008,
+    "tet10": 432,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 449052672,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "78a31ee0099a347630dc3e614373e4478fa78f7715f1306f5b6a5b1cd99570c2"
+  },
+  {
+    "fixture": "tilted-offset-tube.step",
+    "route": "gmsh",
+    "size_mm": 4,
+    "cold_seconds": 1.1206158779968973,
+    "generation_seconds": 0.020431840006494895,
+    "readback_seconds": 0.006876785992062651,
+    "free_dofs": 641,
+    "assembly_seconds": 0.009729274999699555,
+    "solve_seconds": 0.01103598800546024,
+    "cg_status": 0,
+    "absolute_residual_n": 8.652408491358005e-11,
+    "signed_solid_volume_mm3": 201.01291246277506,
+    "minimum_signed_volume_mm3": 0.4336235502892736,
+    "minimum_quadrature_jacobian_mm3": 1.3393416006273435,
+    "minimum_quadrature_jacobian_ratio": 0.33331444690157724,
+    "p05_quadrature_jacobian_ratio": 0.45392877928501385,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 512,
+          "area_mm2": 125.5898459924319,
+          "mesh_to_cad_max_mm": 0.026346810806026078,
+          "cad_to_mesh_max_mm": 0.02627867519023863,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 304,
+          "area_mm2": 49.98176703053401,
+          "mesh_to_cad_max_mm": 0.021171452094140175,
+          "cad_to_mesh_max_mm": 0.026313315028088716,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 304,
+          "area_mm2": 49.98176703053807,
+          "mesh_to_cad_max_mm": 0.021171452091952148,
+          "cad_to_mesh_max_mm": 0.026313315024934864,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 448,
+          "area_mm2": 75.27274028105197,
+          "mesh_to_cad_max_mm": 0.021185024328659097,
+          "cad_to_mesh_max_mm": 0.02118301323163268,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.026346810806026078
+    },
+    "relative_volume_error": 0.00024379238284044646,
+    "work_n_mm": 0.08040414158171007,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 0.00025651736017484605,
+    "nodes": 250,
+    "tet10": 103,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 447766528,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "78a31ee0099a347630dc3e614373e4478fa78f7715f1306f5b6a5b1cd99570c2"
+  },
+  {
+    "fixture": "tilted-offset-tube.step",
+    "route": "gmsh",
+    "size_mm": 2,
+    "cold_seconds": 1.1947674450057093,
+    "generation_seconds": 0.0222382719948655,
+    "readback_seconds": 0.007114617998013273,
+    "free_dofs": 1393,
+    "assembly_seconds": 0.01951440700213425,
+    "solve_seconds": 0.023641448002308607,
+    "cg_status": 0,
+    "absolute_residual_n": 8.195653355258639e-11,
+    "signed_solid_volume_mm3": 201.07699870736116,
+    "minimum_signed_volume_mm3": 0.2569271672657356,
+    "minimum_quadrature_jacobian_mm3": 1.1877980006951343,
+    "minimum_quadrature_jacobian_ratio": 0.6591784834989217,
+    "p05_quadrature_jacobian_ratio": 0.7884316777361962,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1120,
+          "area_mm2": 125.62321348886219,
+          "mesh_to_cad_max_mm": 0.006951432766030052,
+          "cad_to_mesh_max_mm": 0.006728860552160898,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 544,
+          "area_mm2": 50.25916161091628,
+          "mesh_to_cad_max_mm": 0.009810524981129998,
+          "cad_to_mesh_max_mm": 0.00616649592049856,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 544,
+          "area_mm2": 50.25916161091911,
+          "mesh_to_cad_max_mm": 0.009810524978652868,
+          "cad_to_mesh_max_mm": 0.006166495917253791,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 960,
+          "area_mm2": 75.33835647980479,
+          "mesh_to_cad_max_mm": 0.011660517293130557,
+          "cad_to_mesh_max_mm": 0.010197933084987372,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.011660517293130557
+    },
+    "relative_volume_error": 7.494644872441114e-05,
+    "work_n_mm": 0.08043024760266948,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 6.808438046190801e-05,
+    "nodes": 528,
+    "tet10": 231,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 449466368,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "78a31ee0099a347630dc3e614373e4478fa78f7715f1306f5b6a5b1cd99570c2"
+  },
+  {
+    "fixture": "tilted-offset-tube.step",
+    "route": "gmsh",
+    "size_mm": 2,
+    "cold_seconds": 1.1778988639998715,
+    "generation_seconds": 0.023132842004997656,
+    "readback_seconds": 0.007210901007056236,
+    "free_dofs": 1393,
+    "assembly_seconds": 0.019495870990795083,
+    "solve_seconds": 0.02395150699885562,
+    "cg_status": 0,
+    "absolute_residual_n": 8.195653355258639e-11,
+    "signed_solid_volume_mm3": 201.07699870736116,
+    "minimum_signed_volume_mm3": 0.2569271672657356,
+    "minimum_quadrature_jacobian_mm3": 1.1877980006951343,
+    "minimum_quadrature_jacobian_ratio": 0.6591784834989217,
+    "p05_quadrature_jacobian_ratio": 0.7884316777361962,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1120,
+          "area_mm2": 125.62321348886219,
+          "mesh_to_cad_max_mm": 0.006951432766030052,
+          "cad_to_mesh_max_mm": 0.006728860552160898,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 544,
+          "area_mm2": 50.25916161091628,
+          "mesh_to_cad_max_mm": 0.009810524981129998,
+          "cad_to_mesh_max_mm": 0.00616649592049856,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 544,
+          "area_mm2": 50.25916161091911,
+          "mesh_to_cad_max_mm": 0.009810524978652868,
+          "cad_to_mesh_max_mm": 0.006166495917253791,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 960,
+          "area_mm2": 75.33835647980479,
+          "mesh_to_cad_max_mm": 0.011660517293130557,
+          "cad_to_mesh_max_mm": 0.010197933084987372,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.011660517293130557
+    },
+    "relative_volume_error": 7.494644872441114e-05,
+    "work_n_mm": 0.08043024760266948,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 6.808438046190801e-05,
+    "nodes": 528,
+    "tet10": 231,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 449466368,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "78a31ee0099a347630dc3e614373e4478fa78f7715f1306f5b6a5b1cd99570c2"
+  },
+  {
+    "fixture": "tilted-offset-tube.iges",
+    "route": "meshers",
+    "size_mm": 4,
+    "cold_seconds": 1.1167247549892636,
+    "generation_seconds": 0.00643674899765756,
+    "readback_seconds": 0.007335848000366241,
+    "free_dofs": 1005,
+    "assembly_seconds": 0.013029866997385398,
+    "solve_seconds": 0.01940167200518772,
+    "cg_status": 0,
+    "absolute_residual_n": 8.824886512751517e-11,
+    "signed_solid_volume_mm3": 201.05996612011864,
+    "minimum_signed_volume_mm3": 1.0270686383984315,
+    "minimum_quadrature_jacobian_mm3": 6.050850820944349,
+    "minimum_quadrature_jacobian_ratio": 0.9622353941790585,
+    "p05_quadrature_jacobian_ratio": 0.9622353941790628,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 768,
+          "area_mm2": 125.64084736653669,
+          "mesh_to_cad_max_mm": 0.002705661879982557,
+          "cad_to_mesh_max_mm": 0.00270561312262555,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.22925810070376,
+          "mesh_to_cad_max_mm": 0.0016233971279904225,
+          "cad_to_mesh_max_mm": 0.0027056131226253486,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.22925810070377,
+          "mesh_to_cad_max_mm": 0.0016233971279890902,
+          "cad_to_mesh_max_mm": 0.0027056131226253486,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 768,
+          "area_mm2": 75.38450841992201,
+          "mesh_to_cad_max_mm": 0.0016233971279904225,
+          "cad_to_mesh_max_mm": 0.0016118726398994063,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.002705661879982557
+    },
+    "relative_volume_error": 9.7666904409488e-06,
+    "work_n_mm": 0.08042398644780618,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766693440993457e-06,
+    "nodes": 432,
+    "tet10": 144,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 438415360,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "54f0ffa1e643cc7b3774f946002d348c81e19fc9023e5e00bc94dbe2c1cccd20"
+  },
+  {
+    "fixture": "tilted-offset-tube.iges",
+    "route": "meshers",
+    "size_mm": 2,
+    "cold_seconds": 1.2101687870017486,
+    "generation_seconds": 0.00796594499843195,
+    "readback_seconds": 0.009123243988142349,
+    "free_dofs": 1869,
+    "assembly_seconds": 0.0297781270055566,
+    "solve_seconds": 0.04166649600665551,
+    "cg_status": 0,
+    "absolute_residual_n": 1.0001278254516468e-10,
+    "signed_solid_volume_mm3": 201.05996612011864,
+    "minimum_signed_volume_mm3": 0.5135343191992152,
+    "minimum_quadrature_jacobian_mm3": 3.025425410472169,
+    "minimum_quadrature_jacobian_ratio": 0.9622353941790555,
+    "p05_quadrature_jacobian_ratio": 0.9622353941790622,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1536,
+          "area_mm2": 125.64084736653669,
+          "mesh_to_cad_max_mm": 0.002705661879982557,
+          "cad_to_mesh_max_mm": 0.0027056131226263274,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.22925810070376,
+          "mesh_to_cad_max_mm": 0.0016233971279904225,
+          "cad_to_mesh_max_mm": 0.0027056131226253486,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.22925810070377,
+          "mesh_to_cad_max_mm": 0.0016233971279890902,
+          "cad_to_mesh_max_mm": 0.0027056131226253486,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 1536,
+          "area_mm2": 75.38450841992201,
+          "mesh_to_cad_max_mm": 0.0016233971279904225,
+          "cad_to_mesh_max_mm": 0.0016118726398998637,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.002705661879982557
+    },
+    "relative_volume_error": 9.766690440837777e-06,
+    "work_n_mm": 0.08042398644780624,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766693440327323e-06,
+    "nodes": 720,
+    "tet10": 288,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 442892288,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "54f0ffa1e643cc7b3774f946002d348c81e19fc9023e5e00bc94dbe2c1cccd20"
+  },
+  {
+    "fixture": "tilted-offset-tube.iges",
+    "route": "meshers",
+    "size_mm": 2,
+    "cold_seconds": 1.1993538189999526,
+    "generation_seconds": 0.007242199993925169,
+    "readback_seconds": 0.008599348002462648,
+    "free_dofs": 1869,
+    "assembly_seconds": 0.026900780998403206,
+    "solve_seconds": 0.038684129001921974,
+    "cg_status": 0,
+    "absolute_residual_n": 1.0001278254516468e-10,
+    "signed_solid_volume_mm3": 201.05996612011864,
+    "minimum_signed_volume_mm3": 0.5135343191992152,
+    "minimum_quadrature_jacobian_mm3": 3.025425410472169,
+    "minimum_quadrature_jacobian_ratio": 0.9622353941790555,
+    "p05_quadrature_jacobian_ratio": 0.9622353941790622,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1536,
+          "area_mm2": 125.64084736653669,
+          "mesh_to_cad_max_mm": 0.002705661879982557,
+          "cad_to_mesh_max_mm": 0.0027056131226263274,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.22925810070376,
+          "mesh_to_cad_max_mm": 0.0016233971279904225,
+          "cad_to_mesh_max_mm": 0.0027056131226253486,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.22925810070377,
+          "mesh_to_cad_max_mm": 0.0016233971279890902,
+          "cad_to_mesh_max_mm": 0.0027056131226253486,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 1536,
+          "area_mm2": 75.38450841992201,
+          "mesh_to_cad_max_mm": 0.0016233971279904225,
+          "cad_to_mesh_max_mm": 0.0016118726398998637,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.002705661879982557
+    },
+    "relative_volume_error": 9.766690440837777e-06,
+    "work_n_mm": 0.08042398644780624,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766693440327323e-06,
+    "nodes": 720,
+    "tet10": 288,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 442949632,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "54f0ffa1e643cc7b3774f946002d348c81e19fc9023e5e00bc94dbe2c1cccd20"
+  },
+  {
+    "fixture": "tilted-offset-tube.iges",
+    "route": "gmsh",
+    "size_mm": 4,
+    "cold_seconds": 1.1459141350060236,
+    "generation_seconds": 0.01695538499916438,
+    "readback_seconds": 0.006809316997532733,
+    "free_dofs": 641,
+    "assembly_seconds": 0.009663220000220463,
+    "solve_seconds": 0.011010620000888593,
+    "cg_status": 0,
+    "absolute_residual_n": 1.5155280549736938e-10,
+    "signed_solid_volume_mm3": 201.011406147197,
+    "minimum_signed_volume_mm3": 0.4342030187163596,
+    "minimum_quadrature_jacobian_mm3": 1.3261630756722909,
+    "minimum_quadrature_jacobian_ratio": 0.3333102402644033,
+    "p05_quadrature_jacobian_ratio": 0.45393128891869183,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 512,
+          "area_mm2": 125.58983561146908,
+          "mesh_to_cad_max_mm": 0.026392304345379536,
+          "cad_to_mesh_max_mm": 0.026278675206015623,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 304,
+          "area_mm2": 49.9817670311364,
+          "mesh_to_cad_max_mm": 0.021171452312965133,
+          "cad_to_mesh_max_mm": 0.02631331504340446,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 304,
+          "area_mm2": 49.98176703113639,
+          "mesh_to_cad_max_mm": 0.02117145231296691,
+          "cad_to_mesh_max_mm": 0.026313315043403836,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 448,
+          "area_mm2": 75.27274174351267,
+          "mesh_to_cad_max_mm": 0.02117145231296691,
+          "cad_to_mesh_max_mm": 0.021183008437458805,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.026392304345379536
+    },
+    "relative_volume_error": 0.00025128418190645263,
+    "work_n_mm": 0.08040406988262538,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 0.00025740886515479566,
+    "nodes": 250,
+    "tet10": 103,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 446689280,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "54f0ffa1e643cc7b3774f946002d348c81e19fc9023e5e00bc94dbe2c1cccd20"
+  },
+  {
+    "fixture": "tilted-offset-tube.iges",
+    "route": "gmsh",
+    "size_mm": 2,
+    "cold_seconds": 1.1867127099976642,
+    "generation_seconds": 0.023611140000866726,
+    "readback_seconds": 0.007666837002034299,
+    "free_dofs": 1384,
+    "assembly_seconds": 0.023469311010558158,
+    "solve_seconds": 0.027788316991063766,
+    "cg_status": 0,
+    "absolute_residual_n": 1.1694803586695368e-10,
+    "signed_solid_volume_mm3": 201.07509176676916,
+    "minimum_signed_volume_mm3": 0.20143513404102675,
+    "minimum_quadrature_jacobian_mm3": 0.9393430118222383,
+    "minimum_quadrature_jacobian_ratio": 0.6676789913173062,
+    "p05_quadrature_jacobian_ratio": 0.7830107883887513,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1120,
+          "area_mm2": 125.62320905320364,
+          "mesh_to_cad_max_mm": 0.006542568166417517,
+          "cad_to_mesh_max_mm": 0.006358803634375638,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 544,
+          "area_mm2": 50.2591616112756,
+          "mesh_to_cad_max_mm": 0.009810525195937725,
+          "cad_to_mesh_max_mm": 0.006166495933413069,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 544,
+          "area_mm2": 50.259161611275594,
+          "mesh_to_cad_max_mm": 0.009810525195939057,
+          "cad_to_mesh_max_mm": 0.006166495933412158,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 960,
+          "area_mm2": 75.34081563374212,
+          "mesh_to_cad_max_mm": 0.013820544689131076,
+          "cad_to_mesh_max_mm": 0.012606682034329412,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.013820544689131076
+    },
+    "relative_volume_error": 6.546210430569133e-05,
+    "work_n_mm": 0.08042972088150678,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 6.153514009676897e-05,
+    "nodes": 525,
+    "tet10": 228,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 448774144,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "54f0ffa1e643cc7b3774f946002d348c81e19fc9023e5e00bc94dbe2c1cccd20"
+  },
+  {
+    "fixture": "tilted-offset-tube.iges",
+    "route": "gmsh",
+    "size_mm": 2,
+    "cold_seconds": 1.1702684269985184,
+    "generation_seconds": 0.021396272000856698,
+    "readback_seconds": 0.006980993988690898,
+    "free_dofs": 1384,
+    "assembly_seconds": 0.019185362005373463,
+    "solve_seconds": 0.022926940000616014,
+    "cg_status": 0,
+    "absolute_residual_n": 1.1694803586695368e-10,
+    "signed_solid_volume_mm3": 201.07509176676916,
+    "minimum_signed_volume_mm3": 0.20143513404102675,
+    "minimum_quadrature_jacobian_mm3": 0.9393430118222383,
+    "minimum_quadrature_jacobian_ratio": 0.6676789913173062,
+    "p05_quadrature_jacobian_ratio": 0.7830107883887513,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1120,
+          "area_mm2": 125.62320905320364,
+          "mesh_to_cad_max_mm": 0.006542568166417517,
+          "cad_to_mesh_max_mm": 0.006358803634375638,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 544,
+          "area_mm2": 50.2591616112756,
+          "mesh_to_cad_max_mm": 0.009810525195937725,
+          "cad_to_mesh_max_mm": 0.006166495933413069,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 544,
+          "area_mm2": 50.259161611275594,
+          "mesh_to_cad_max_mm": 0.009810525195939057,
+          "cad_to_mesh_max_mm": 0.006166495933412158,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 960,
+          "area_mm2": 75.34081563374212,
+          "mesh_to_cad_max_mm": 0.013820544689131076,
+          "cad_to_mesh_max_mm": 0.012606682034329412,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.013820544689131076
+    },
+    "relative_volume_error": 6.546210430569133e-05,
+    "work_n_mm": 0.08042972088150678,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 6.153514009676897e-05,
+    "nodes": 525,
+    "tet10": 228,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 449064960,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "54f0ffa1e643cc7b3774f946002d348c81e19fc9023e5e00bc94dbe2c1cccd20"
+  },
+  {
+    "fixture": "tube.step",
+    "route": "meshers",
+    "size_mm": 4,
+    "cold_seconds": 1.145020415991894,
+    "generation_seconds": 0.007704297997406684,
+    "readback_seconds": 0.007872007001424208,
+    "free_dofs": 1005,
+    "assembly_seconds": 0.014014255997608416,
+    "solve_seconds": 0.021484790995600633,
+    "cg_status": 0,
+    "absolute_residual_n": 9.436385101903859e-11,
+    "signed_solid_volume_mm3": 201.05996612042026,
+    "minimum_signed_volume_mm3": 1.004009429683928,
+    "minimum_quadrature_jacobian_mm3": 5.826758021414223,
+    "minimum_quadrature_jacobian_ratio": 0.9365737681213673,
+    "p05_quadrature_jacobian_ratio": 0.9365737681213682,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 768,
+          "area_mm2": 125.64084736672518,
+          "mesh_to_cad_max_mm": 0.0027056618799798926,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 768,
+          "area_mm2": 75.3845084200351,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0016233678735494833,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618799798926
+    },
+    "relative_volume_error": 9.766688940593404e-06,
+    "work_n_mm": 0.0804239864481682,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766688939705226e-06,
+    "nodes": 432,
+    "tet10": 144,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 439537664,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "4e493cf3e0de26acc6d50463041f95235abfc4bb3f6de41fb46a89ddfe6a0734"
+  },
+  {
+    "fixture": "tube.step",
+    "route": "gmsh",
+    "size_mm": 4,
+    "cold_seconds": 1.156277414993383,
+    "generation_seconds": 0.019152318986016326,
+    "readback_seconds": 0.007673399013583548,
+    "free_dofs": 659,
+    "assembly_seconds": 0.010922241999651305,
+    "solve_seconds": 0.013284900996950455,
+    "cg_status": 0,
+    "absolute_residual_n": 9.05561292147735e-11,
+    "signed_solid_volume_mm3": 201.01141130112794,
+    "minimum_signed_volume_mm3": 0.2946190952169984,
+    "minimum_quadrature_jacobian_mm3": 1.0121634514558564,
+    "minimum_quadrature_jacobian_ratio": 0.3820823028883636,
+    "p05_quadrature_jacobian_ratio": 0.46537642253513767,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 512,
+          "area_mm2": 125.58982145476097,
+          "mesh_to_cad_max_mm": 0.026376235658849723,
+          "cad_to_mesh_max_mm": 0.026278675187175547,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 304,
+          "area_mm2": 49.981767030536794,
+          "mesh_to_cad_max_mm": 0.021171452090903653,
+          "cad_to_mesh_max_mm": 0.026313315024885747,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 304,
+          "area_mm2": 49.981767030536794,
+          "mesh_to_cad_max_mm": 0.021171452090903653,
+          "cad_to_mesh_max_mm": 0.026313315024885747,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 448,
+          "area_mm2": 75.27271982177335,
+          "mesh_to_cad_max_mm": 0.021184575670987638,
+          "cad_to_mesh_max_mm": 0.021177428725109772,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.026376235658849723
+    },
+    "relative_volume_error": 0.0002512585483566143,
+    "work_n_mm": 0.08040407536002737,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 0.00025734075924832567,
+    "nodes": 256,
+    "tet10": 109,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 447934464,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "4e493cf3e0de26acc6d50463041f95235abfc4bb3f6de41fb46a89ddfe6a0734"
+  },
+  {
+    "fixture": "tube.iges",
+    "route": "meshers",
+    "size_mm": 4,
+    "cold_seconds": 1.1192938359890832,
+    "generation_seconds": 0.006397053992259316,
+    "readback_seconds": 0.007306151004740968,
+    "free_dofs": 1005,
+    "assembly_seconds": 0.013130056991940364,
+    "solve_seconds": 0.019660995007143356,
+    "cg_status": 0,
+    "absolute_residual_n": 9.436385101903859e-11,
+    "signed_solid_volume_mm3": 201.05996612042026,
+    "minimum_signed_volume_mm3": 1.004009429683928,
+    "minimum_quadrature_jacobian_mm3": 5.826758021414223,
+    "minimum_quadrature_jacobian_ratio": 0.9365737681213673,
+    "p05_quadrature_jacobian_ratio": 0.9365737681213682,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 768,
+          "area_mm2": 125.64084736672518,
+          "mesh_to_cad_max_mm": 0.0027056618799798926,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0027056131225824003,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 768,
+          "area_mm2": 75.3845084200351,
+          "mesh_to_cad_max_mm": 0.001623397127987758,
+          "cad_to_mesh_max_mm": 0.0016233678735494833,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618799798926
+    },
+    "relative_volume_error": 9.766688940593404e-06,
+    "work_n_mm": 0.0804239864481682,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766688939705226e-06,
+    "nodes": 432,
+    "tet10": 144,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 438415360,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "d04ae060b49e6cf9ba9ad42ef01b404acc1e8162c7ad1ffc90cfd59d2a94aed7"
+  },
+  {
+    "fixture": "tube.iges",
+    "route": "gmsh",
+    "size_mm": 4,
+    "cold_seconds": 1.155202673005988,
+    "generation_seconds": 0.01669313599995803,
+    "readback_seconds": 0.006682868013740517,
+    "free_dofs": 659,
+    "assembly_seconds": 0.010147669992875308,
+    "solve_seconds": 0.011822001994005404,
+    "cg_status": 0,
+    "absolute_residual_n": 8.96606689948872e-11,
+    "signed_solid_volume_mm3": 201.0114113011279,
+    "minimum_signed_volume_mm3": 0.2946190952169984,
+    "minimum_quadrature_jacobian_mm3": 1.0121634514558564,
+    "minimum_quadrature_jacobian_ratio": 0.3820823028883609,
+    "p05_quadrature_jacobian_ratio": 0.46537642253513767,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 512,
+          "area_mm2": 125.58982145476097,
+          "mesh_to_cad_max_mm": 0.026376235658849723,
+          "cad_to_mesh_max_mm": 0.026278675187175547,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 304,
+          "area_mm2": 49.981767030536794,
+          "mesh_to_cad_max_mm": 0.021171452090903653,
+          "cad_to_mesh_max_mm": 0.026313315024885747,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 304,
+          "area_mm2": 49.981767030536794,
+          "mesh_to_cad_max_mm": 0.021171452090903653,
+          "cad_to_mesh_max_mm": 0.026313315024885747,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 448,
+          "area_mm2": 75.27271982177335,
+          "mesh_to_cad_max_mm": 0.021184575670987638,
+          "cad_to_mesh_max_mm": 0.021177428725109772,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.026376235658849723
+    },
+    "relative_volume_error": 0.00025125854835672534,
+    "work_n_mm": 0.0804040753600275,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 0.00025734075924677136,
+    "nodes": 256,
+    "tet10": 109,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 446857216,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "d04ae060b49e6cf9ba9ad42ef01b404acc1e8162c7ad1ffc90cfd59d2a94aed7"
+  },
+  {
+    "fixture": "tilted-offset-tube.step",
+    "route": "meshers",
+    "size_mm": 4,
+    "cold_seconds": 1.1926316559984116,
+    "generation_seconds": 0.007444023998687044,
+    "readback_seconds": 0.007563720995676704,
+    "free_dofs": 1869,
+    "assembly_seconds": 0.024769210009253584,
+    "solve_seconds": 0.03412188099173363,
+    "cg_status": 0,
+    "absolute_residual_n": 1.0382400777670081e-10,
+    "signed_solid_volume_mm3": 201.0599661206039,
+    "minimum_signed_volume_mm3": 0.5135343192072914,
+    "minimum_quadrature_jacobian_mm3": 3.0254254105550875,
+    "minimum_quadrature_jacobian_ratio": 0.962235394185248,
+    "p05_quadrature_jacobian_ratio": 0.9622353941852555,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 1536,
+          "area_mm2": 125.64084736683989,
+          "mesh_to_cad_max_mm": 0.0027056618843461777,
+          "cad_to_mesh_max_mm": 0.0027056131269477426,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.22925810070377,
+          "mesh_to_cad_max_mm": 0.001623397131268245,
+          "cad_to_mesh_max_mm": 0.0027056131258708076,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.229258100703774,
+          "mesh_to_cad_max_mm": 0.001623397132353599,
+          "cad_to_mesh_max_mm": 0.0027056131269477426,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 1536,
+          "area_mm2": 75.38450842010394,
+          "mesh_to_cad_max_mm": 0.001623397132353599,
+          "cad_to_mesh_max_mm": 0.001611872644215283,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.0027056618843461777
+    },
+    "relative_volume_error": 9.766688027434967e-06,
+    "work_n_mm": 0.08042398644838843,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766686201340136e-06,
+    "nodes": 720,
+    "tet10": 288,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 443940864,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "78a31ee0099a347630dc3e614373e4478fa78f7715f1306f5b6a5b1cd99570c2"
+  },
+  {
+    "fixture": "tilted-offset-tube.step",
+    "route": "gmsh",
+    "size_mm": 4,
+    "cold_seconds": 1.1301323999941815,
+    "generation_seconds": 0.019301292006275617,
+    "readback_seconds": 0.007494949997635558,
+    "free_dofs": 641,
+    "assembly_seconds": 0.010577296998235397,
+    "solve_seconds": 0.011954543006140739,
+    "cg_status": 0,
+    "absolute_residual_n": 8.652408491358005e-11,
+    "signed_solid_volume_mm3": 201.01291246277506,
+    "minimum_signed_volume_mm3": 0.4336235502892736,
+    "minimum_quadrature_jacobian_mm3": 1.3393416006273435,
+    "minimum_quadrature_jacobian_ratio": 0.33331444690157724,
+    "p05_quadrature_jacobian_ratio": 0.45392877928501385,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 512,
+          "area_mm2": 125.5898459924319,
+          "mesh_to_cad_max_mm": 0.026346810806026078,
+          "cad_to_mesh_max_mm": 0.02627867519023863,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 304,
+          "area_mm2": 49.98176703053401,
+          "mesh_to_cad_max_mm": 0.021171452094140175,
+          "cad_to_mesh_max_mm": 0.026313315028088716,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 304,
+          "area_mm2": 49.98176703053807,
+          "mesh_to_cad_max_mm": 0.021171452091952148,
+          "cad_to_mesh_max_mm": 0.026313315024934864,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 448,
+          "area_mm2": 75.27274028105197,
+          "mesh_to_cad_max_mm": 0.021185024328659097,
+          "cad_to_mesh_max_mm": 0.02118301323163268,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.026346810806026078
+    },
+    "relative_volume_error": 0.00024379238284044646,
+    "work_n_mm": 0.08040414158171007,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 0.00025651736017484605,
+    "nodes": 250,
+    "tet10": 103,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 448049152,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "78a31ee0099a347630dc3e614373e4478fa78f7715f1306f5b6a5b1cd99570c2"
+  },
+  {
+    "fixture": "tilted-offset-tube.iges",
+    "route": "meshers",
+    "size_mm": 4,
+    "cold_seconds": 1.1806993749924004,
+    "generation_seconds": 0.006608174997381866,
+    "readback_seconds": 0.007453311001881957,
+    "free_dofs": 1005,
+    "assembly_seconds": 0.013756888001807965,
+    "solve_seconds": 0.019887595990439877,
+    "cg_status": 0,
+    "absolute_residual_n": 8.824886512751517e-11,
+    "signed_solid_volume_mm3": 201.05996612011864,
+    "minimum_signed_volume_mm3": 1.0270686383984315,
+    "minimum_quadrature_jacobian_mm3": 6.050850820944349,
+    "minimum_quadrature_jacobian_ratio": 0.9622353941790585,
+    "p05_quadrature_jacobian_ratio": 0.9622353941790628,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 768,
+          "area_mm2": 125.64084736653669,
+          "mesh_to_cad_max_mm": 0.002705661879982557,
+          "cad_to_mesh_max_mm": 0.00270561312262555,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 768,
+          "area_mm2": 50.22925810070376,
+          "mesh_to_cad_max_mm": 0.0016233971279904225,
+          "cad_to_mesh_max_mm": 0.0027056131226253486,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 768,
+          "area_mm2": 50.22925810070377,
+          "mesh_to_cad_max_mm": 0.0016233971279890902,
+          "cad_to_mesh_max_mm": 0.0027056131226253486,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 768,
+          "area_mm2": 75.38450841992201,
+          "mesh_to_cad_max_mm": 0.0016233971279904225,
+          "cad_to_mesh_max_mm": 0.0016118726398994063,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.002705661879982557
+    },
+    "relative_volume_error": 9.7666904409488e-06,
+    "work_n_mm": 0.08042398644780618,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 9.766693440993457e-06,
+    "nodes": 432,
+    "tet10": 144,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 438624256,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "54f0ffa1e643cc7b3774f946002d348c81e19fc9023e5e00bc94dbe2c1cccd20"
+  },
+  {
+    "fixture": "tilted-offset-tube.iges",
+    "route": "gmsh",
+    "size_mm": 4,
+    "cold_seconds": 1.1511701599956723,
+    "generation_seconds": 0.018577276001451537,
+    "readback_seconds": 0.007570633999421261,
+    "free_dofs": 641,
+    "assembly_seconds": 0.010760825010947883,
+    "solve_seconds": 0.012459833989851177,
+    "cg_status": 0,
+    "absolute_residual_n": 1.5155280549736938e-10,
+    "signed_solid_volume_mm3": 201.011406147197,
+    "minimum_signed_volume_mm3": 0.4342030187163596,
+    "minimum_quadrature_jacobian_mm3": 1.3261630756722909,
+    "minimum_quadrature_jacobian_ratio": 0.3333102402644033,
+    "p05_quadrature_jacobian_ratio": 0.45393128891869183,
+    "geometry": {
+      "faces": {
+        "outer": {
+          "tag": 1,
+          "triangles": 512,
+          "area_mm2": 125.58983561146908,
+          "mesh_to_cad_max_mm": 0.026392304345379536,
+          "cad_to_mesh_max_mm": 0.026278675206015623,
+          "cad_probes": 2176
+        },
+        "z+": {
+          "tag": 2,
+          "triangles": 304,
+          "area_mm2": 49.9817670311364,
+          "mesh_to_cad_max_mm": 0.021171452312965133,
+          "cad_to_mesh_max_mm": 0.02631331504340446,
+          "cad_probes": 2176
+        },
+        "z-": {
+          "tag": 3,
+          "triangles": 304,
+          "area_mm2": 49.98176703113639,
+          "mesh_to_cad_max_mm": 0.02117145231296691,
+          "cad_to_mesh_max_mm": 0.026313315043403836,
+          "cad_probes": 2176
+        },
+        "bore": {
+          "tag": 4,
+          "triangles": 448,
+          "area_mm2": 75.27274174351267,
+          "mesh_to_cad_max_mm": 0.02117145231296691,
+          "cad_to_mesh_max_mm": 0.021183008437458805,
+          "cad_probes": 2176
+        }
+      },
+      "mislabelled_triangles": 0,
+      "all_faces_present": true,
+      "two_sided_max_mm": 0.026392304345379536
+    },
+    "relative_volume_error": 0.00025128418190645263,
+    "work_n_mm": 0.08040406988262538,
+    "reference_work_n_mm": 0.0804247719318987,
+    "relative_error": 0.00025740886515479566,
+    "nodes": 250,
+    "tet10": 103,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "peak_bytes": 446918656,
+    "accepted": true,
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "fixture_sha256": "54f0ffa1e643cc7b3774f946002d348c81e19fc9023e5e00bc94dbe2c1cccd20"
+  }
+]

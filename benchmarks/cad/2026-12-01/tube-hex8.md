@@ -82,3 +82,18 @@ The fixed-count sweep holds two radial cells and 48 circumferential cells and va
 | 16 | 7,053 | 0.674–0.681% |
 
 Sixteen layers was the first tested setting to meet the 1% work target on all eight route/file combinations. Its 1,536 cells used 2,448 nodes. Across eight passing workers per route, median cold time and peak process memory were 2.105 s and 483 MiB for Meshers, and 2.188 s and 501 MiB for Gmsh. Each repeat reproduced its first work value. All 24 coarse failures and 16 passing measurements include fixture hashes, boundary tags, signed-volume error, geometry quality, timings, peak memory and hardware. Other hosts remain pending because the benchmark host has no configured outbound access. [Axial convergence trials](tube-axial-hex8.json)
+
+### Curved Tet10 on the same axial load
+
+At the same work, volume and boundary-distance tolerances, a 4 mm Tet10 size reduced median cold worker time by 45% on the native route and 47% on the Gmsh route relative to the archived 16-layer Hex8 runs. Times cover generation, VTKHDF export and readback, assembly, CG, geometry checks and worker startup. Each median covers two fresh processes per route on each of the four exchange files. The Tet10 and Hex8 solvers use different assembly implementations, so the timings compare the complete routes.
+
+| Route | Free DOFs | Maximum work error | Generation (s) | Readback (s) | Assembly (s) | CG (s) | Cold (s) | Peak (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native annular Tet10 | 1,005–1,869 | 0.00098% | 0.007 | 0.008 | 0.014 | 0.020 | 1.162 | 419 |
+| Native annular Hex8 | 7,053 | 0.675% | 0.018 | 0.026 | 0.835 | 0.100 | 2.105 | 483 |
+| Gmsh Delaunay Tet10 | 641–659 | 0.0258% | 0.018 | 0.007 | 0.010 | 0.012 | 1.149 | 426 |
+| Gmsh transfinite Hex8 | 7,053 | 0.681% | 0.045 | 0.024 | 0.846 | 0.099 | 2.188 | 501 |
+
+The Tet10 solve uses the readback coordinates and connectivity. It reconstructs the oriented Tri6 exterior, checks shared midside node identities, classifies both caps and walls in the local tube frame and applies the same cap constraints and in-plane pins as Hex8. It integrates the body load with the 14-point volume rule and wall traction with a 5 × 5 transformed Gauss rule. The geometry check integrates signed volume, certifies positive curved Jacobians by Bernstein subdivision and samples each tagged Tri6 as 16 linear facets in the two-sided CAD distance audit. The largest sampled distance was 0.0264 mm across both tested sizes.
+
+To replay a worker, run `python demos/solver/cad_annular_tet10.py benchmarks/cad/fixtures/tube.step meshers 4` in the benchmark environment. Substitute `gmsh` for the pinned Gmsh 4.15.2 quadratic Delaunay route (seed 1, no sewing). Sizes 2 and 4 mm both passed in all 32 workers. Each repeat reproduced its work value. All fixture hashes and hardware snapshots match the Hex8 archive. Other machines remain pending because the Mini has no configured outbound access. [Tet10 worker results](tube-axial-tet10.json)
