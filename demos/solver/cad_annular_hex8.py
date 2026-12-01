@@ -3,6 +3,7 @@
 """Measure plane-strain tube expansion using the exported Hex8 volume and quads."""
 
 # ruff: file-ignore[private-member-access, import-private-name] - reuse the tube solver and VTK reader.
+import argparse
 import hashlib
 import json
 import sys
@@ -25,9 +26,18 @@ RELATIVE_TOLERANCE = 0.01
 DISTANCE_MM = 0.1
 
 
-def _measure(path: Path, size: float) -> dict:  # ruff: ignore[too-many-locals] - timed assembly and independent load audit.
+def _measure(path: Path, size: float, route: str = "meshers", rotation: float = 0.0) -> dict:  # ruff: ignore[too-many-locals] - timed assembly and independent load audit.
+    if route == "gmsh":
+        from demos.solver.cad_gmsh_annular_hex8 import generate  # ruff: ignore[import-outside-top-level] - optional backend.
+    elif route != "meshers" or rotation:
+        msg = "Unexpected route or rotation"
+        raise ValueError(msg)
     start = perf_counter()
-    mesh = meshers.generate_cad(path, method="annular-hex8", size=size)
+    mesh = (
+        generate(path, size, rotation)
+        if route == "gmsh"
+        else meshers.generate_cad(path, method="annular-hex8", size=size)
+    )
     generation = perf_counter() - start
     with tempfile.TemporaryDirectory() as folder:
         volume, surface = (Path(folder) / f"{stem}.vtkhdf" for stem in ("volume", "surface"))
@@ -67,12 +77,21 @@ def _measure(path: Path, size: float) -> dict:  # ruff: ignore[too-many-locals] 
     np.testing.assert_allclose(force, independent.ravel(), rtol=0, atol=1e-12)
     displacement, stats = tube._linear_solve(matrix, force, caps, tube._pins(xyz, caps), assembly)
     expansion = float(np.sum(area * displacement[bore].mean(axis=1)))
+    np.testing.assert_allclose(force @ displacement.ravel(), tube.PRESSURE * expansion, rtol=1e-12)
     reference = tube._lame_bore_expansion()
     error = abs(expansion / reference - 1)
     sectors = mesh.diagnostics["grid_cells"][1]
     sag = tube.OUTER * (1 - np.cos(np.pi / sectors))
     volume_error = abs(volumes.sum() / (np.pi * tube.HEIGHT * (tube.OUTER**2 - tube.INNER**2)) - 1)
     return dict(
+        route=route,
+        rotation_rad=rotation,
+        pressure_work_n_mm=float(force @ displacement.ravel()),
+        **{
+            k: mesh.diagnostics[k]
+            for k in ("partition_setup_seconds", "partition_face_map")
+            if k in mesh.diagnostics
+        },
         fixture=path.name,
         fixture_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
         size_mm=size,
@@ -102,4 +121,10 @@ def _measure(path: Path, size: float) -> dict:  # ruff: ignore[too-many-locals] 
 
 
 if __name__ == "__main__":
-    sys.stdout.write(json.dumps(_measure(Path(sys.argv[1]), float(sys.argv[2]))) + "\n")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    parser.add_argument("size", type=float)
+    parser.add_argument("route", nargs="?", choices=("meshers", "gmsh"), default="meshers")
+    parser.add_argument("rotation", nargs="?", type=float, default=0.0)
+    args = parser.parse_args()
+    sys.stdout.write(json.dumps(_measure(args.path, args.size, args.route, args.rotation)) + "\n")

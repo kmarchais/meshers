@@ -7,6 +7,7 @@ The following IGES trials used the same 3 and 5 mm radii, 4 mm height and 1 MPa 
 | Route | Size (mm) | Cells | Free DOFs | Bore error | Generation (s) | Assembly (s) | CG (s) | Peak (MiB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Meshers annular Hex8 | 0.60 | 1,484 | 5,827 | 0.725% | 0.017 | 0.762 | 0.079 | 484 |
+| Gmsh transfinite Hex8 | 0.60 | 1,568 | 6,157 | 0.690% | 0.035 | 0.823 | 0.053 | 486 |
 | Meshers annular Tet4 | 0.40 | 23,700 | 14,691 | 0.983% | 0.010 | 0.147 | 0.216 | 464 |
 | Gmsh HXT Tet4 | 0.32 | 26,820 | 17,265 | 0.968% | 0.190 | 0.208 | 0.292 | 223 |
 | Meshers annular Tet10 | 2.00 | 288 | 1,869 | 0.411% | 0.008 | 0.021 | 0.035 | 358 |
@@ -23,3 +24,13 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python demos/solver/cad_an
 ```
 
 [Hex8 trials and configuration](tube-hex8.json) · [Tet4 and Tet10 studies](../2026-11-30/tube.md)
+
+## Gmsh transfinite Hex8 reference
+
+Gmsh 4.15.2 imported each exchange file as one solid. Four radial cuts starting at the imported seam split the solid into quarter tubes. Each block retained one quarter of the imported volume, and each wall or cap patch retained one quarter of its original face area. The worker mapped the 16 exterior patches back to the four imported face IDs and checked that every original seam vertex appeared in the mesh. Transfinite curves used equal spacing, with the angular count rounded up on each outer quarter arc. The solver's exterior-facet check covered all exported quads and would expose an unjoined block interface.
+
+At 0.60 mm, Gmsh produced 0.517711 mm³ bore expansion on both formats, with 0.00787 mm outer wall sag and 0.210% signed-volume error. Median IGES generation time included 0.017 s for CAD import, partitioning, face mapping and grid setup. VTKHDF write and read took another 0.022 s. Both Hex8 routes used the same pressure, quadrature, constraints, solver and acceptance limits. Gmsh bore-expansion errors at 1.00 and 0.75 mm were 2.391% and 1.168%. Each format and setting ran in three fresh workers.
+
+A separate STEP worker rotated the imported tube 0.717 rad about its axis before partitioning. The seam moved in world coordinates and the bore-expansion error remained 0.690%. This holdout covers a common rotated seam. The tilted-axis, independently offset seams in the Meshers geometry holdout remain outside this four-quarter reference.
+
+Append `gmsh` to the worker command above to replay the reference, and append `gmsh 0.717` for the rotated case. [Gmsh trials and configuration](tube-gmsh-hex8.json)
