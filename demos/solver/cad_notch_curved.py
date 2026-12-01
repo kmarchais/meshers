@@ -30,19 +30,19 @@ def rotation(path):
     return Rotation.from_rotvec(angle * axis / np.linalg.norm(axis)).as_matrix()
 
 
-def reference(path, center):
+def reference(path, center, frame=None, height=4):
     # Independent rectangular and polar tensor-product integration on the CAD solid.
     x, w = np.polynomial.legendre.leggauss(16)
     a, b, c = np.meshgrid((x + 1) / 2, (x + 1) / 2, (x + 1) / 2, indexing="ij")
     weights = np.einsum("i,j,k->ijk", w, w, w) / 8
-    direction = rotation(path)[0]
+    direction = (rotation(path) if frame is None else frame)[0]
 
     def density(x, y, z):
         return 27 * S**2 * (direction[0] * x + direction[1] * y + direction[2] * z - center[0]) ** 4
 
-    box = 384 * density(12 * a, 8 * b, 4 * c)
+    box = 96 * height * density(12 * a, 8 * b, height * c)
     hole = (
-        9 * np.pi * a * density(4 + 1.5 * a * np.cos(np.pi * b), 1.5 * a * np.sin(np.pi * b), 4 * c)
+        2.25 * height * np.pi * a * density(4 + 1.5 * a * np.cos(np.pi * b), 1.5 * a * np.sin(np.pi * b), height * c)
     )
     return float(np.sqrt(np.sum(weights * (box - hole))))
 
@@ -79,9 +79,10 @@ def integrate(mesh, quadrature, displacement=None):
     return rhs.ravel() if displacement is None else float(np.sqrt(energy))
 
 
-def geometry(path, xyz, faces, tags):
-    local = xyz @ rotation(path)
-    centers = signatures(path)[:, :3] @ rotation(path)
+def geometry(path, xyz, faces, tags, frame=None, offset=0):
+    frame = rotation(path) if frame is None else frame
+    local = (xyz - offset) @ frame
+    centers = (signatures(path)[:, :3] - offset) @ frame
     assert set(tags) == set(range(1, 9))
     levels = []
     for n in (4, 8, 16, 32, 64):
@@ -147,20 +148,21 @@ def geometry(path, xyz, faces, tags):
     return levels, False
 
 
-def worker(case, route, sag, size, stiffness=tet._stiffness):
+def worker(case, route, sag, size, stiffness=tet._stiffness, *, bulk=4, path=None, frame=None, offset=0):
     start = perf_counter()
-    path = FIXTURES / case
-    assert _digest(path) == _hashes()[case]
+    if path is None:
+        path = FIXTURES / case
+        assert _digest(path) == _hashes()[case]
     center = reference_energy(path)[0]
-    norm = reference(path, center)
+    norm = reference(path, np.asarray(center) - offset, frame)
     before = perf_counter()
     if route == "prism":
-        m = meshers.generate_cad(path, method="prism", order=2, size=4, chord_tolerance=sag)
+        m = meshers.generate_cad(path, method="prism", order=2, size=bulk, chord_tolerance=sag)
         xyz, cells, faces, tags = m.points, m.tetrahedra, m.surface, m.boundary_tags
     else:
         xyz, cells, faces, tags = tet.gmsh_quadratic(
             path,
-            4,
+            bulk,
             sag,
             import_options={"Mesh.SecondOrderLinear": 0},
             prepare=partial(size_face, size) if size else None,
@@ -179,7 +181,7 @@ def worker(case, route, sag, size, stiffness=tet._stiffness):
         read_tags = vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag"))
         np.testing.assert_array_equal(read_faces, faces)
         np.testing.assert_array_equal(read_tags, tags)
-        levels, converged = geometry(path, xyz, read_faces, read_tags)
+        levels, converged = geometry(path, xyz, read_faces, read_tags, frame, offset)
     ready = perf_counter()
     q = rule(5)
     matrix, quality = stiffness(mesh.points, cells, young=2.5, poisson=0.25, rule=q)
