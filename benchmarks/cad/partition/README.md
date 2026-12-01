@@ -339,3 +339,56 @@ qrun -l "Verify Tet10 fan Tri6 export" --progress report --interrupt restart --c
   env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 RAYON_NUM_THREADS=1 \
   python demos/solver/cad_fan_tet10.py partition-meshes fan-tet10.json
 ```
+
+### Cubic elasticity on straight-sided tetrahedra
+
+The solver prescribes $u=(s x^3,0,0)$ on every boundary node, including
+midside nodes. Here $x$ is the first coordinate in mm relative to the OCC
+centroid and $s=10^{-4}$ mm⁻². With $E=2.5$ MPa and $\nu=0.25$, both Lamé
+constants are 1 MPa, the body force is $(-18s x,0,0)$ and the exact energy
+density $\sigma:\epsilon$ is $27s^2 x^4$. Both element orders approximate
+this field. Diagonally preconditioned CG uses relative tolerance
+$10^{-10}$, absolute tolerance $10^{-12}$ and a 10,000-iteration cap.
+
+The relative energy error integrates the strain difference over each
+returned polyhedron. Its denominator uses that polyhedron's exact fourth
+moment. On one tetrahedron the mean of $x^4$ is the sum of all 35
+degree-four monomials in its four corner coordinates, divided by 35.
+The driver checks this result against the 14-point degree-five Keast
+rule to a relative tolerance of $2\times10^{-12}$. The same rule integrates
+the squared strain error (degree four) and the Tet10 load (degree three).
+The Tet4 load uses the four-point degree-two rule. Geometric error enters
+the separate CAD acceptance checks.
+
+Each worker starts from STEP. The fan uses the experimental partition
+generator and native fan executable with three divisions on t20 and four
+on the independent tube holdout. One red refinement splits each parent
+into eight before edge elevation. Both Gmsh controls use direct Delaunay
+with target size equal to the largest bounding-box extent divided by 12 or
+24, seed 1 and one thread. Gmsh generates its own Tet10 with
+`Mesh.SecondOrderLinear=1`. Every Tet10 midside coordinate must agree with
+its chord midpoint to within $10^{-11}$ mm. The linear corner geometry
+therefore suffices for the volume, orientation, quality and sampled
+two-sided CAD checks. Each run also writes the solver skin to VTKHDF and
+checks the connectivity and face labels on readback.
+
+Acceptance requires the corpus topology and face checks, sampled CAD
+distance at most 1% of the largest extent, volume error at most 1% and
+relative energy error at most 10%. Each setting runs twice in fresh
+workers. Total time starts at CAD inspection and ends after the energy
+and moment checks. It includes mesh generation, refinement, geometry audit,
+VTKHDF readback, assembly and solve. Worker startup, STEP lookup, digest
+verification and result serialization sit outside the timer. Peak RSS is
+the solver worker's own high-water mark. The fan executable runs in a
+separate process.
+
+Build the fan executable as above. With the solver dependencies and the
+repository, solver demos, Python tests and Workbench progress module on
+`PYTHONPATH`, run from the repository root.
+
+```sh
+qrun -l "Compare cubic elasticity on t20 and tube" --progress report --interrupt restart --check-start -- \
+  env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 RAYON_NUM_THREADS=1 \
+  VTK_SMP_MAX_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+  python demos/solver/cad_cubic.py benchmarks/cad/partition/2026-12-01-cubic.json
+```

@@ -1,0 +1,172 @@
+# Copyright (c) 2026 Kevin Marchais
+"""Compare straight-sided tetrahedra on a non-exact manufactured elasticity field."""
+
+import argparse
+import json
+import multiprocessing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter
+
+import gmsh
+import meshers
+import numpy as np
+from cad_t20 import CASE, TARGET, red_refine, reference_energy
+from convergence import ElementQuadrature, _solve_dirichlet
+from meshers import _meshers
+from pueue_progress import Job
+from vtkmodules.util.numpy_support import vtk_to_numpy
+from vtkmodules.vtkIOHDF import vtkHDFReader
+
+from demos.solver import cad_tube_quadratic as tet
+from tools.cad_benchmark import FIXTURES, OPTIONS, _configuration, _digest, _gmsh_arrays, _hashes
+from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
+from tools.cad_partition import FAN, _generate
+from tools.cad_tetrahedron import worker_peak_bytes
+
+S = 1e-4  # mm^-2
+
+
+def field(points, *, affine=False):
+    x = points[..., 0]
+    u = np.zeros_like(points)
+    grad = np.zeros((*points.shape, 3))
+    force = np.zeros_like(points)
+    u[..., 0] = S * x**3
+    grad[..., 0, 0] = 3 * S * x**2
+    force[..., 0] = -18 * S * x
+    return u, grad, force
+
+
+def integrals(mesh, displacement=None):
+    """Integrate load or energy on affine cells with the degree-five Keast rule."""
+    cells = mesh.tetrahedra
+    bary, weights = tet._TET_BARY, tet._TET_WEIGHTS
+    basis = bary
+    deriv = np.broadcast_to(np.vstack((-np.ones(3), np.eye(3))), (len(bary), 4, 3))
+    if cells.shape[1] == 10:
+        basis, deriv = tet._shape(bary, tet.TET_EDGES)
+    rhs = np.zeros_like(mesh.points)
+    exact = error = moment = 0.0
+    for start in range(0, len(cells), 512):
+        batch = cells[start : start + 512]
+        corners = mesh.points[batch[:, :4]]
+        jac = (corners[:, 1:] - corners[:, :1]).transpose(0, 2, 1)
+        volume = np.linalg.det(jac) / 6
+        x = corners[:, :, 0] @ bary.T
+        if displacement is None:
+            np.add.at(rhs[:, 0], batch, (-18 * S * x * weights) @ basis * volume[:, None])
+            continue
+        grad = deriv @ np.linalg.inv(jac)[:, None]
+        delta = np.einsum("tna,tqnb->tqab", displacement[batch], grad)
+        delta[:, :, 0, 0] -= 3 * S * x**2
+        strain = (delta + delta.swapaxes(-1, -2)) / 2
+        density = 2 * (strain**2).sum(axis=(-1, -2)) + strain.trace(axis1=-1, axis2=-2)**2
+        error += volume @ (density @ weights)
+        exact += volume @ ((27 * S**2 * x**4) @ weights)
+        # Uniform tetrahedral barycentric moments give mean(x^4) = h4 / 35.
+        h = np.zeros((len(batch), 5))
+        h[:, 0] = 1
+        for vertex in corners[:, :, 0].T:
+            for degree in range(1, 5):
+                h[:, degree] += vertex * h[:, degree - 1]
+        moment += 27 * S**2 * (volume @ h[:, 4]) / 35
+    if displacement is None:
+        return rhs.ravel()
+    np.testing.assert_allclose(exact, moment, rtol=2e-12, atol=0)
+    return dict(relative_energy_error=float(np.sqrt(error / moment)),
+                exact_energy_norm=float(np.sqrt(moment)), quadrature_norm=float(np.sqrt(exact)))
+
+
+def evaluate(case, route, divisions, level):
+    path = _wheel_files()[0][CASE] if case == CASE else FIXTURES / case
+    digest = _digest(path)
+    if digest != MODELS.get(case, _hashes()["tube.step"]):
+        raise ValueError("Unexpected STEP digest")
+    start = perf_counter()
+    cad = _inspect(path)
+    center = reference_energy(path)[0]
+    size = cad["max_extent_mm"] / divisions
+    if route == "fan10":
+        arrays = _generate(path, cad, divisions, cad["max_extent_mm"] / 500, {})
+        for _ in range(level):
+            arrays = red_refine(arrays)
+        xyz, cells, faces, tags = arrays
+        topo = _meshers.edge_nodes(len(xyz), cells, faces)
+        xyz = np.vstack((xyz, xyz[topo["edges"]].mean(axis=1)))
+        cells, faces = topo["tetrahedra"], topo["surface"]
+    elif route == "gmsh10":
+        xyz, cells, faces, tags = tet.gmsh_quadratic(
+            path, size, import_options={"Mesh.SecondOrderLinear": 1})
+    else:
+        xyz, cells, faces, tags = _gmsh_arrays(gmsh, path, size, "gmsh-delaunay")
+    generated = perf_counter()
+    if route != "gmsh4":
+        np.testing.assert_allclose(xyz[cells[:, 4:]], xyz[cells[:, tet.TET_EDGES]].mean(axis=2),
+                                   rtol=0, atol=1e-11)
+        faces, tags = tet.quadratic_exterior(xyz, cells, faces, tags)
+    used = np.unique(cells[:, :4])
+    geometry = _audit(path, cad, (xyz[used], used.searchsorted(cells[:, :4]),
+                                  used.searchsorted(faces[:, :3]), tags))
+    mesh = meshers.Mesh(xyz - center, cells, faces, tags, (), {})
+    with TemporaryDirectory() as folder:
+        out = Path(folder) / "skin.vtkhdf"
+        mesh.write_vtkhdf(out, surface=True)
+        reader = vtkHDFReader()
+        reader.SetFileName(str(out))
+        reader.Update()
+        grid = reader.GetOutput()
+        np.testing.assert_array_equal(vtk_to_numpy(grid.GetCells().GetConnectivityArray()), faces.ravel())
+        np.testing.assert_array_equal(vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag")), tags)
+    ready = perf_counter()
+    if route == "gmsh4":
+        matrix, rhs = ElementQuadrature.from_mesh(mesh, affine=False, field=field).assemble()
+    else:
+        matrix, _ = tet._stiffness(mesh.points, cells, young=2.5, poisson=0.25)
+        rhs = integrals(mesh)
+    assembled = perf_counter()
+    u, free, iterations, residual = _solve_dirichlet(mesh, matrix, rhs, affine=False, field=field)
+    solved = perf_counter()
+    result = integrals(mesh, u)
+    return dict(**result, status="accepted" if geometry["status"] == "ok" and
+                result["relative_energy_error"] <= TARGET else "missed_target",
+                geometry=geometry, sha256=digest, centroid_mm=center, nodes=len(xyz),
+                tetrahedra=len(cells), free_dofs=free, cg_iterations=iterations,
+                relative_residual=residual, verified_faces_per_tag={
+                    int(t): int(sum(tags == t)) for t in np.unique(tags)},
+                inspection_and_generation_seconds=generated-start,
+                audit_readback_setup_seconds=ready-generated, assembly_seconds=assembled-ready,
+                solve_seconds=solved-assembled, total_seconds=perf_counter()-start,
+                worker_peak_bytes=worker_peak_bytes())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    settings = [(case, route, n, level)
+                for case, fan in [(CASE, 3), ("tube.step", 4)]
+                for route in ["fan10", "gmsh10", "gmsh4"]
+                for n, level in ([(fan, 0), (fan, 1)] if route == "fan10" else [(12, 0), (24, 0)])]
+    result = dict(configuration=_configuration(), script_sha256=_digest(Path(__file__)),
+                  fan_binary_sha256=_digest(Path(FAN)), gmsh_options=OPTIONS, runs=[])
+    jobs = [(s, repeat) for s in settings for repeat in range(2)]
+    labels = [f"{Path(c).stem} {r} {n} L{l} #{i+1}" for (c,r,n,l),i in jobs]
+    with Job(parts=labels) as job:
+        for (setting, repeat), label in zip(jobs, labels, strict=True):
+            with job.part(label) as part:
+                part.update(0, "Generate, verify and solve", divisions=setting[2], force=True)
+                try:
+                    with multiprocessing.get_context("spawn").Pool(1) as pool:
+                        row = pool.apply_async(evaluate, setting).get(180)
+                except Exception as exc:
+                    row = dict(status="failed", reason=repr(exc))
+                case, route, divisions, level = setting
+                result["runs"].append(dict(case=case, route=route, divisions=divisions,
+                                           red_level=level, repeat=repeat+1, **row))
+                args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+                job.result(label, accepted=int(row["status"] == "accepted"))
+
+
+if __name__ == "__main__":
+    main()
