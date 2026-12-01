@@ -887,3 +887,62 @@ ablation. A mask of -1 enables every proposed move.
 
 [Cut-edge driver](../../../demos/solver/cad_cut_edges.py) ·
 [All 38 measurements and configuration](2026-12-01-cut-edges.json)
+
+### Does a geometry-derived frame make tube partitions repeat across rotations?
+
+The four-division frame produced accepted fans on the offset-seam tube in
+both placements and both exchange formats. The Cartesian grid passed in the
+straight placement and lost the visibility kernel when tilted. At five
+divisions the tilted Cartesian grid passed, but straight Cartesian and both
+frame placements failed to certify disjoint pieces. Keep the frame experimental.
+
+Each straight-placement control rigidly moves the *same imported solid* before
+meshing. The driver brings the nodes back before measuring against the original
+CAD faces and applying the cubic field. The independent straight tube with
+aligned seams exercises a different topology. The original tilted input's
+maximum extent sets the deflection and Gmsh size for both placements.
+
+The frame groups principal moments within a relative gap of 1e-7 of the
+largest moment. It resolves the smallest-dimensional eigenspace first and
+projects ordered CAD vertex offsets into each space to choose the axes.
+A cross product completes the right-handed basis. An earlier rule tried
+to resolve the entire repeated radial eigenspace first. The aligned tube's
+seam vertices span only one radial direction, so all four of its frame runs
+failed. The regression test rotates boxes with equal transverse dimensions
+and differences of 1e-8 and 1e-4 mm. The axes tracked the rotation in each
+test. The choice depends on imported topology order.
+
+Single-run results below use the tilted STEP input, affine Tet10 cells,
+E = 2.5 and Poisson ratio 0.25. The solver prescribes the centered cubic
+x-displacement on the full boundary, integrates its body force and measures
+relative energy error against that field on the mesh domain. The target is
+10%. These are fixed generation settings, with different cell counts.
+
+| Route and divisions | Tets | Free DOFs | MMG min / p05 | Bore radius (mm) | Energy error | Generate / assemble / solve (s) | Total (s) | Peak worker MiB |
+|---|---:|---:|---|---:|---:|---|---:|---:|
+| Frame 4 | 1,904 | 4,719 | .0564 / .1671 | 2.9920 | 1.396% | .220 / .105 / .023 | .600 | 480 |
+| Cartesian 5 | 3,880 | 9,510 | .0000382 / .00585 | 2.9815 | 1.393% | .447 / .225 / .191 | 1.317 | 499 |
+| Gmsh 12 | 1,740 | 4,131 | .2590 / .5264 | 2.9625 | .540% | .058 / .099 / .016 | .453 | 485 |
+
+The four-cut STEP frame kept 1,904 tets and MMG p05 of .1671 in the straight
+control. The energy error there was 1.390%. The two meshes differed slightly
+despite equivalent partition axes. In both formats, accepted tubes passed
+the face adjacency and exported Tri6 tag checks. Boundary edges covered the
+full 4 mm of each cylindrical seam. Triangle-to-axis clearance uses the full
+triangles, while two-sided CAD distance uses samples. On tilted STEP, the
+frame's sampled maximum distance was .0107 mm and volume error was .261%.
+Every returned Tet10 passed the midpoint check and had positive corner
+orientation. The fan also checks each piece's shell winding, visibility and
+cell ownership before returning tetrahedra.
+
+On the independent notch, both fan grids failed visibility at both counts.
+Gmsh passed with .426% energy error. The aligned-seam tube passed both
+four-cut grids and failed both five-cut grids in STEP and IGES. Only the
+Ryzen 7 7730U configuration was measured. Other hosts remain pending.
+
+Replay the cubic driver with its output path and `--frame-study` in the
+queued environment used for the other cubic runs. Each record includes the
+route, divisions, status and either measurements or the rejection reason.
+
+[Initial frame and failures](2026-12-01-frame.json) ·
+[Revised frame, placement controls and holdout](2026-12-01-frame-final.json)

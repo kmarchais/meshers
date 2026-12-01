@@ -54,3 +54,18 @@ def test_overlapping_cad_boxes_use_exact_distance():
     clearance = _cad_clearance(first, second)
     assert clearance["cad_box_gap_lower_bound_mm"] < 0
     assert clearance["cad_gap_mm"] == pytest.approx(np.sqrt(4.5) - 2)
+
+
+@pytest.mark.parametrize("difference", [0.0, 1e-8, 1e-4])
+def test_partition_frame_rotates_with_nearly_square_box(difference):
+    from demos.solver.cad_tube_frame import FRAME, ORIGIN
+    from tools.cad_partition import _partition_frame, _place
+
+    solid = BRepPrimAPI_MakeBox(5, 5 + difference, 2).Solid()
+    center, axes, moments = _partition_frame(solid)
+    moved, _ = _place(solid, [], ORIGIN, FRAME.T)
+    new_center, new_axes, new_moments = _partition_frame(moved)
+    np.testing.assert_allclose(new_center, (center - ORIGIN) @ FRAME, atol=1e-9)
+    np.testing.assert_allclose(new_moments, moments, rtol=1e-10)
+    np.testing.assert_allclose(new_axes, axes @ FRAME, atol=1e-8)
+    np.testing.assert_allclose(np.linalg.det(new_axes), 1, atol=1e-12)

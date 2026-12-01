@@ -315,7 +315,8 @@ def _partition_frame(solid):
         BRep_Tool.Pnt_s(TopoDS.Vertex_s(v)).Coord() for v in index_shapes(solid, TopAbs_VERTEX)
     ]) - center
     basis = []
-    for group in np.split(np.arange(3), np.where(np.diff(moments) > moments[-1] * 1e-7)[0] + 1):
+    groups = np.split(np.arange(3), np.where(np.diff(moments) > moments[-1] * 1e-7)[0] + 1)
+    for group in sorted(groups, key=len):
         space = axes[:, group]
         projector = space @ space.T
         for _ in group:
@@ -333,6 +334,13 @@ def _partition_frame(solid):
     raise ValueError("Incomplete partition frame")
 
 
+def _place(solid, faces, center, axes):
+    transform = gp_Trsf()
+    transform.SetValues(*np.column_stack((axes, -axes @ center)).ravel())
+    location = TopLoc_Location(transform)
+    return TopoDS.Solid_s(solid.Moved(location)), [TopoDS.Face_s(face.Moved(location)) for face in faces]
+
+
 def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming partition.
     path: Path,
     cad: dict,
@@ -344,17 +352,17 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     flip_trial: bool = False,
     shift_trial: bool = False,
     frame_trial: bool = False,
+    placement=None,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
     box = np.array(cad["bounding_box_mm"])
+    if placement is not None:
+        solid, faces = _place(solid, faces, *placement)
+        box = _cad_bounds(solid)
     if frame_trial:
         center, axes, moments = _partition_frame(solid)
-        transform = gp_Trsf()
-        transform.SetValues(*np.column_stack((axes, -axes @ center)).ravel())
-        location = TopLoc_Location(transform)
-        solid = TopoDS.Solid_s(solid.Moved(location))
-        faces = [TopoDS.Face_s(face.Moved(location)) for face in faces]
+        solid, faces = _place(solid, faces, center, axes)
         box = _cad_bounds(solid)
         row["frame"] = dict(center=center.tolist(), axes=axes.tolist(), moments=moments.tolist())
     grid = _grid_planes(solid, box, divisions, shift_trial)
@@ -434,8 +442,12 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     row["cooccupied_cell_pairs"] = pair_checks
     row["minimum_kernel_altitude_mm"] = min(altitudes)
     xyz = np.vstack((points, anchors))
+    if frame_trial:
+        xyz = xyz @ axes + center
+    if placement is not None:
+        xyz = xyz @ placement[1] + placement[0]
     return (
-        xyz @ axes + center if frame_trial else xyz,
+        xyz,
         _tetrahedra(points, cells),
         np.vstack(skin),
         np.concatenate(boundary_tags),

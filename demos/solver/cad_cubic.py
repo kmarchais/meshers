@@ -11,6 +11,8 @@ from time import perf_counter
 import gmsh
 import meshers
 import numpy as np
+from cad_tube_frame import FRAME, OFFSET, ORIGIN
+from scipy.spatial.transform import Rotation
 from cad_t20 import CASE, TARGET, red_refine, reference_energy
 from convergence import ElementQuadrature, _solve_dirichlet
 from meshers import _meshers
@@ -127,6 +129,9 @@ def correspondence(path, reference):
 
 
 def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False, normal_trial=False, flip_trial=False, shift_trial=False, frame_study=False):
+    straight = route.endswith("-straight")
+    route = route.removesuffix("-straight")
+    placement = (ORIGIN, FRAME.T) if straight else None
     reference = _wheel_files()[0][CASE] if case == CASE or case in IGES else FIXTURES / case
     path = FIXTURES.parent / "partition" / case if case in IGES else reference
     digest = _digest(path)
@@ -147,7 +152,14 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
     inspected = perf_counter()
 
     def prepare(model):
-        _sew_frustum(model, repair)
+        if straight:
+            volumes = model.model.getEntities(3)
+            rotation = Rotation.from_matrix(FRAME.T).as_rotvec()
+            angle = np.linalg.norm(rotation)
+            model.model.occ.translate(volumes, *-ORIGIN)
+            model.model.occ.rotate(volumes, 0, 0, 0, *(rotation / angle), angle)
+        else:
+            _sew_frustum(model, repair)
         model.model.occ.synchronize()
 
     size = cad["max_extent_mm"] / divisions
@@ -164,6 +176,7 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             flip_trial,
             shift_trial,
             route == "frame10",
+            placement,
         )
         for _ in range(level):
             arrays = red_refine(arrays)
@@ -176,8 +189,10 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
             path,
             size,
             import_options={"Mesh.SecondOrderLinear": 1},
-            prepare=prepare if case == "t20.iges" and not recovered else None,
+            prepare=prepare if straight or (case == "t20.iges" and not recovered) else None,
         )
+        if straight:
+            xyz = xyz @ FRAME.T + ORIGIN
         if "repaired_to_original" in repair:
             tags = np.array([repair["repaired_to_original"][int(t)] for t in tags])
     else:
@@ -213,11 +228,32 @@ def evaluate(case, route, divisions, level, recovered=None, centroid_trial=False
         if not geometry["face_adjacency"]["match"]:
             geometry["status"] = "face_adjacency_mismatch"
         if "tube" in case:
-            from cad_tube_frame import FRAME, ORIGIN
             tilted = case.startswith("tilted")
             local = (xyz - ORIGIN) @ FRAME if tilted else xyz
             geometry["bore"] = _bore(path, np.array([[-5,-5,0],[5,5,4]]), 2, local, faces[:, :3],
                                       (ORIGIN, FRAME) if tilted else None)
+            bore = geometry["bore"]
+            if abs(bore["mesh_clearance_mm"] - bore["occ_clearance_mm"]) > 0.01 * cad["max_extent_mm"]:
+                geometry["status"] = "bore_mismatch"
+            # Inspect the union of boundary edges lying on each cylindrical seam.
+            triangles = local[faces[:, :3]]
+            seams = []
+            for radius, angle in ((5, 0), (3, OFFSET if tilted else 0)):
+                xy = radius * np.array([np.cos(angle), np.sin(angle)])
+                on = np.linalg.norm(triangles[:, :, :2] - xy, axis=2) < 1e-6
+                spans = []
+                for i in range(3):
+                    j = (i + 1) % 3
+                    spans.extend(np.sort(triangles[on[:, i] & on[:, j]][:, [i, j], 2], axis=1))
+                end = 0.
+                for lo, hi in sorted(map(tuple, spans)):
+                    if lo > end + 1e-6:
+                        break
+                    end = max(end, hi)
+                seams.append(float(end))
+            geometry["seam_contiguous_lengths_mm"] = seams
+            if min(seams) < 4 - 1e-6:
+                geometry["status"] = "incomplete_seam"
     mesh = meshers.Mesh(xyz - center, cells, faces, tags, (), {})
     with TemporaryDirectory() as folder:
         out = Path(folder) / "skin.vtkhdf"
@@ -313,6 +349,8 @@ def main():
                     for case in ("tube.step", "tube.iges", "tilted-offset-tube.step",
                                  "tilted-offset-tube.iges", "notch.step")
                     for route, n in (("fan10",4), ("frame10",4), ("fan10",5), ("frame10",5), ("gmsh10",12))]
+        settings += [(case, route + "-straight", n, level) for case, route, n, level in settings
+                     if case.startswith("tilted")]
     result = dict(
         flip_trial=args.flip_trial,
         shift_trial=args.shift_trial,
