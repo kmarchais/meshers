@@ -4,6 +4,7 @@
 
 # ruff: file-ignore[private-member-access] - reuse the verified Tet10 assembly and CAD audits.
 import argparse
+import itertools
 import json
 import multiprocessing
 from pathlib import Path
@@ -29,13 +30,13 @@ REFERENCE_TOL = 0.002
 STRESS_TOL = 0.02
 
 
-def stress_integrand(x: np.ndarray, u: np.ndarray) -> np.ndarray:
+def stress_integrand(x: np.ndarray, u: np.ndarray, *, notch: bool = False) -> np.ndarray:
     """Integrate hoop strain by parts on the circular bore with weight sin²(theta).
 
     Returns:
         Displacement-based stress density in MPa.
     """
-    radial = x[..., :2] - [4, 3]
+    radial = x[..., :2] - [4, 0 if notch else 3]
     radial /= np.linalg.norm(radial, axis=-1, keepdims=True)
     c, s = radial[..., 0], radial[..., 1]
     normal = u[..., 0] * c + u[..., 1] * s
@@ -43,24 +44,30 @@ def stress_integrand(x: np.ndarray, u: np.ndarray) -> np.ndarray:
     return plate.YOUNG / plate.RADIUS * (normal * s**2 - tangent * 2 * s * c)
 
 
-def reference(n: int) -> dict:  # ruff: ignore[too-many-locals]
+def reference(n: int, fixture: str = "plate") -> dict:  # ruff: ignore[too-many-locals]
     """Solve the exact extrusion reduction with independent linear plane triangles.
 
     Returns:
         Weighted hoop stress and reference costs.
     """
     start = perf_counter()
+    notch = fixture == "notch"
     corners = np.array([[0, 0], [12, 0], [12, 8], [0, 8]])
+    corners = corners[[1, 2, 3, 0]] if notch else corners[[0, 1, 2, 3, 0]]
     outer = np.concatenate([
-        np.linspace(a, b, n, endpoint=False)
-        for a, b in zip(corners, np.roll(corners, -1, axis=0), strict=True)
+        np.linspace(a, b, n, endpoint=False) for a, b in itertools.pairwise(corners)
     ])
-    directions = outer - [4, 3]
-    inner = [4, 3] + plate.RADIUS * directions / np.linalg.norm(directions, axis=1)[:, None]
+    if notch:
+        outer = np.vstack((outer, corners[-1]))
+    center = [4, 0 if notch else 3]
+    directions = outer - center
+    inner = center + plate.RADIUS * directions / np.linalg.norm(directions, axis=1)[:, None]
     xy = np.linspace(inner, outer, n + 1).reshape(-1, 2)
     rings = np.arange(len(xy)).reshape(n + 1, -1)
     a, d = rings[:-1], rings[1:]
     b, c = np.roll(a, -1, axis=1), np.roll(d, -1, axis=1)
+    if notch:
+        a, b, c, d = (v[:, :-1] for v in (a, b, c, d))
     tri = np.stack([a, d, c, a, c, b], axis=-1).reshape(-1, 3)
     p = xy[tri]
     jac = np.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]], axis=2)
@@ -80,9 +87,12 @@ def reference(n: int) -> dict:  # ruff: ignore[too-many-locals]
     free = ~fixed
     u.ravel()[free] = spsolve(matrix[free][:, free], -(matrix @ u.ravel())[free])
     angles = np.unwrap(np.arctan2(directions[:, 1], directions[:, 0]))
-    widths = np.diff(np.r_[angles, angles[0] + 2 * np.pi])
-    stress = (
-        np.sum(stress_integrand(inner, u[rings[0]]) * (widths + np.roll(widths, 1)) / 2) / np.pi
+    density = stress_integrand(inner, u[rings[0]], notch=notch)
+    if not notch:
+        angles = np.r_[angles, angles[0] + 2 * np.pi]
+        density = np.r_[density, density[0]]
+    stress = np.sum(np.diff(angles) * (density[:-1] + density[1:]) / 2) / (
+        np.pi / 2 if notch else np.pi
     )
     return {
         "n": n,
@@ -100,7 +110,14 @@ def evaluate(path: Path, route: str, size: float, refinement: float | None = Non
         Stress, geometry, mesh quality and costs.
     """
     xyz, cells, faces, tags, supports, generation = plate.plate_mesh(path, route, size, refinement)
-    errors, reverse, caps = plate._boundary_geometry(xyz, faces, tags, supports)
+    notch = path.stem == "notch"
+    errors, reverse, caps = plate._boundary_geometry(
+        xyz,
+        faces,
+        tags,
+        supports,
+        notch_bounds=plate._notch_bounds(path),
+    )
     start = perf_counter()
     matrix, quality = tet._stiffness(xyz, cells, young=plate.YOUNG, poisson=0)
     assembly = perf_counter() - start
@@ -128,9 +145,10 @@ def evaluate(path: Path, route: str, size: float, refinement: float | None = Non
     x = xyz[bore]
     jac = np.einsum("fni,qnr->fqri", x - x[:, :1], deriv)
     area = np.linalg.norm(np.cross(jac[:, :, 0], jac[:, :, 1]), axis=-1)
-    stress = np.sum(area * stress_integrand(shape @ x, shape @ u[bore]) * tet._TRI_WEIGHTS / 2) / (
-        4 * np.pi * plate.RADIUS
-    )
+    stress = np.sum(
+        area * stress_integrand(shape @ x, shape @ u[bore], notch=notch) * tet._TRI_WEIGHTS / 2,
+    ) / (4 * np.pi * plate.RADIUS * (0.5 if notch else 1))
+    solid_area = 96 - np.pi * plate.RADIUS**2 / 2 if notch else plate.AREA
     return dict(
         labelled_triangles={int(tag): int(np.sum(tags == tag)) for tag in np.unique(tags)},
         stress_MPa=stress,
@@ -143,7 +161,7 @@ def evaluate(path: Path, route: str, size: float, refinement: float | None = Non
         peak_rss_bytes=worker_peak_bytes(),
         face_sample_errors_mm=errors,
         reverse_face_witness_mm=reverse,
-        relative_volume_error=abs(quality["signed_solid_volume_mm3"] / (4 * plate.AREA) - 1),
+        relative_volume_error=abs(quality["signed_solid_volume_mm3"] / (4 * solid_area) - 1),
         **quality,
     )
 
@@ -178,6 +196,7 @@ def main() -> None:  # ruff: ignore[too-many-locals]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--local-refinement", action="store_true")
+    parser.add_argument("--fixture", choices=("plate", "notch"), default="plate")
     options = parser.parse_args()
     output = options.output
     result = {"configuration": cad._configuration(), "reference": [], "runs": []}
@@ -186,7 +205,10 @@ def main() -> None:  # ruff: ignore[too-many-locals]
     )
     for key in ("gmsh_algorithm_3d", "gmsh_sweep"):
         del result["configuration"][key]
-    result["inputs"] = {f"plate.{ext}": cad._hashes()[f"plate.{ext}"] for ext in ("step", "iges")}
+    result["inputs"] = {
+        f"{options.fixture}.{ext}": cad._hashes()[f"{options.fixture}.{ext}"]
+        for ext in ("step", "iges")
+    }
     for script in (Path(__file__), Path(plate.__file__), Path(tet.__file__)):
         result["configuration"]["script_sha256"][script.name] = cad._digest(script)
     cases = [
@@ -211,6 +233,8 @@ def main() -> None:  # ruff: ignore[too-many-locals]
             for ext in ("step", "iges")
             for route, size in (("gmsh", 0.8), ("prism", 2.0))
         ]
+        if options.fixture == "notch":
+            cases += [("iges", "gmsh-sewn", 2.0, 0.75, i) for i in range(1, 4)]
     labels = [f"reference {n}" for n in LEVELS] + [
         f"{ext} {r} {h} {refinement} run {repeat}" for ext, r, h, refinement, repeat in cases
     ]
@@ -222,15 +246,15 @@ def main() -> None:  # ruff: ignore[too-many-locals]
                 ref = index < len(LEVELS)
                 if ref:
                     row = {"n": LEVELS[index]}
-                    function, args = reference, (row["n"],)
+                    function, args = reference, (row["n"], options.fixture)
                 else:
                     ext, route, size, refinement, repeat = cases[index - len(LEVELS)]
                     row = {"format": ext, "route": route, "size_mm": size}
                     if options.local_refinement:
-                        key = "bore_size_mm" if route == "gmsh" else "chord_tolerance_mm"
+                        key = "bore_size_mm" if route.startswith("gmsh") else "chord_tolerance_mm"
                         row.update({key: refinement, "repeat": repeat})
                     function = evaluate
-                    args = (cad.FIXTURES / f"plate.{ext}", route, size, refinement)
+                    args = (cad.FIXTURES / f"{options.fixture}.{ext}", route, size, refinement)
                 try:
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
                         row.update(pool.apply_async(function, args).get(240))

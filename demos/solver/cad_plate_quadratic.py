@@ -106,6 +106,19 @@ def _boundary_geometry(  # ruff: ignore[too-many-locals]
     return errors, reverse, caps
 
 
+def _notch_bounds(path: Path) -> dict | None:
+    bounds = None
+    if path.stem == "notch":
+        bounds = {}
+        for tag, face in enumerate(read_solid(path)[1], 1):
+            xs = [
+                BRep_Tool.Pnt_s(TopoDS.Vertex_s(vertex)).X()
+                for vertex in index_shapes(face, TopAbs_VERTEX)
+            ]
+            bounds[tag] = min(xs), max(xs)
+    return bounds
+
+
 def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-many-locals]
     """Run one plate comparison.
 
@@ -115,16 +128,9 @@ def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-m
     xyz, cells, faces, tags, supports, generation = plate_mesh(path, route, size)
     notch = path.stem == "notch"
     area = 96 - 0.5 * np.pi * RADIUS**2 if notch else AREA
-    bounds = None
-    if notch:
-        bounds = {}
-        for tag, face in enumerate(read_solid(path)[1], 1):
-            xs = [
-                BRep_Tool.Pnt_s(TopoDS.Vertex_s(vertex)).X()
-                for vertex in index_shapes(face, TopAbs_VERTEX)
-            ]
-            bounds[tag] = min(xs), max(xs)
-    errors, reverse, caps = _boundary_geometry(xyz, faces, tags, supports, notch_bounds=bounds)
+    errors, reverse, caps = _boundary_geometry(
+        xyz, faces, tags, supports, notch_bounds=_notch_bounds(path),
+    )
     start = perf_counter()
     matrix, quality = tet._stiffness(xyz, cells, young=YOUNG, poisson=0.0)
     assembly = perf_counter() - start
@@ -202,7 +208,9 @@ def plate_mesh(path: Path, route: str, size: float, refinement: float | None = N
                     _z: float,
                     _lc: float,
                 ) -> float:
-                    distance = max(0.0, np.hypot(x - 4, y - 3) - RADIUS)
+                    distance = max(
+                        0.0, np.hypot(x - 4, y - (0 if path.stem == "notch" else 3)) - RADIUS,
+                    )
                     return refinement + (size - refinement) * min(1.0, distance / RADIUS)
 
                 gmsh.model.mesh.setSizeCallback(local_size)
