@@ -12,7 +12,11 @@ from tools.performance_worker import cell_geometry
 
 import meshers
 import numpy as np
-from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
+from scipy.spatial import cKDTree
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import laplacian
+from scipy.sparse.linalg import spsolve
+from cad_tube_quadratic import TET_EDGES
 
 from meshers import _cad_revolution as cad
 from meshers._cad_import import _read_shape
@@ -56,6 +60,40 @@ def inspect(path):
 
 
 generate = meshers.generate_cad
+
+
+def section_angles(mesh, coords, cut, rz, phases, groups, indices):
+    """Extend wall angles over the quotient of the swept Tet4 edge graph."""
+    cells = mesh.tetrahedra
+    corners = np.unique(cells[:, :4])
+    section = coords[corners[cut[corners]]]
+    distance, vertex = cKDTree(section).query(coords[corners])
+    if distance.max() > 1e-8 or len(np.unique(vertex)) != len(section):
+        raise ValueError("Ambiguous meridian corner correspondence")
+    ids = np.full(len(coords), -1)
+    ids[corners] = vertex
+    edges = ids[cells[:, TET_EDGES]].reshape(-1, 2)
+    a, b = np.unique(np.sort(edges, axis=1), axis=0).T
+    keep = a != b
+    a, b = a[keep], b[keep]
+    graph = coo_matrix((np.ones(len(a)), (a, b)), shape=(len(section), len(section)))
+    matrix = laplacian(graph + graph.T).tocsr()
+    values = np.full(len(section), np.nan)
+    for tag in {tag for group in groups for tag, _ in group}:
+        i, j = [i for i, group in enumerate(groups) if any(t == tag for t, _ in group)]
+        if indices[i] != indices[j]:
+            raise ValueError(f"Seam changes sector on face {tag}")
+        wall = np.unique(ids[mesh.surface[mesh.boundary_tags == tag, :3]])
+        delta = rz[j] - rz[i]
+        t = np.clip((section[wall] - rz[i]) @ delta / (delta @ delta), 0, 1)
+        values[wall] = phases[i] + t * (phases[j] - phases[i])
+    free = np.isnan(values)
+    if free.any():
+        values[free] = spsolve(matrix[free][:, free], -matrix[free][:, ~free] @ values[~free])
+    angle = np.empty(len(coords))
+    angle[corners] = values[vertex]
+    angle[cells[:, 4:]] = angle[cells[:, TET_EDGES]].mean(axis=2)
+    return angle
 
 
 def prototype(path, *, reindex=False, radial_control=False, audit=None, **kwargs):
@@ -107,10 +145,10 @@ def prototype(path, *, reindex=False, radial_control=False, audit=None, **kwargs
         indices %= count
         audit.update(sectors=count, rim_residual_rad=phases.tolist())
         print("sector count", count, "rim sectors", indices, "residuals", phases)
-    angle = LinearNDInterpolator(rz, phases)(coords)
-    outside = np.isnan(angle)
-    if outside.any():
-        angle[outside] = NearestNDInterpolator(rz, phases)(coords[outside])
+    cut = (abs(offset @ tangent) < 1e-9) & (offset @ radial > 0)
+    angle = section_angles(
+        mesh, coords, cut, np.asarray(rz), phases, list(constraints.values()), indices
+    )
     if radial_control:
         # Diagnostic for the two constant-radius walls of a straight tube.
         radii = np.array(rz)[:, 0]
@@ -188,7 +226,6 @@ def prototype(path, *, reindex=False, radial_control=False, audit=None, **kwargs
                     vertex=int(vertex),
                     angle_rad=angle[nodes].tolist(),
                     rz_mm=coords[nodes].tolist(),
-                    nearest_fallback=outside[nodes].tolist(),
                 )
         raise
     return SimpleNamespace(

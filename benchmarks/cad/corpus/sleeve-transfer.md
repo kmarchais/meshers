@@ -97,3 +97,19 @@ Each route ran once, single-threaded, in one shared Python process on the Ryzen 
 The mapping remains experimental. It still uses the discontinuous fallback, and a half-sector bound alone gives no Jacobian guarantee for thinner walls or finer meridian rings. These trials cover straight trims and uniform sweeps. Replay with the solver environment and thread settings above, using `demos/solver/cad_sleeve_sector.py` as the queued script.
 
 [Per-route measurements and rejected trials](2026-12-01-sleeve-sector.json)
+
+## Continuous meridian phase, 2026-12-01
+
+Starting at `2f59f601`, the prototype matches the swept mesh corners to their radius-height vertices on the zero-angle cut. Collapsing repeated sectors gives the edges of the conforming meridian triangulation, including cap edges. The wall labels prescribe a linear phase between the two rims of each straight generator. At each free vertex the phase equals the mean of its graph neighbors. Each Tet10 midpoint receives the mean of its two corner phases, including on edges that cross between sectors. This defines a continuous piecewise linear phase on the section. The final curved Jacobian still needs a separate check after rotating the nodes.
+
+At the original failing 0.717 rad bore rotation, even the full-angle control now passes the whole-cell Bernstein check and the pressure solve, with 0.061% Lamé error. On the deliberately close 1.21e-9 rad seam, the sector prototype reduced the native absolute residual from 0.020 N to 9.95e-11 N. Both stepped-sleeve exports met the 1% compliance tolerance on 1863 prototype cells. The relative residual on IGES dropped from 2.72e-7 to 6.05e-14. Sewn Gmsh met the same tolerance at 0.915% error on 879 cells.
+
+For the tilted tube with a 0.2 mm wall and a nominal half-sector tie, native, prototype and Gmsh gave Lamé errors of 0.00219%, 0.00399% and 0.00151% at 0.75 mm spacing. The prototype accepted 816 cells and rejected a budget of 815. The JSON includes the half-sector perturbations, wraparound, wall trace bounds, individual pressure solves, budget replays and a synthetic incompatible endpoint on a shared IGES rim.
+
+At π, the full-angle control inverted a curved cell. The sector prototype selected sector 17 and passed.
+
+The experiment covers uniform angular sweeps, coaxial straight generators, Tet10 cells and one spacing per route and specimen. The corner correspondence uses a fixed 1e-8 mm distance tolerance. These runs do not establish safe tolerances for differently scaled CAD models, curved trims or nonuniform sectors. Boundary checks cover solver labels, integrated measures and original seam curves. Bidirectional distances over entire CAD faces remain unmeasured. Production exposure would also require transferring the returned coordinates and diagnostics through the native mesh API.
+
+Replay the sector script with the solver environment and single-thread settings above. The dated hardware snapshot is in the tilted-tube rows. Runs on the other machines remain pending because this host has no configured outbound addresses for them.
+
+[Continuous-phase pressure runs and budgets](2026-12-01-sleeve-continuous.json)
