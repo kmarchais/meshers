@@ -20,6 +20,7 @@ from vtkmodules.vtkIOHDF import vtkHDFReader
 plate = stress.plate
 cad = stress.cad
 REFERENCE = cad.CAD / "corpus/2026-12-01-notch-stress.json"
+BORE_REFERENCE = cad.CAD / "corpus/2026-12-01-plate-bore.json"
 # route, bulk or cap spacing, layer count or local wall size
 SETTINGS = [
     ("prism", 1.125, 3),
@@ -46,6 +47,8 @@ def measure(
 ):
     route, size, setting = settings[index]
     stem = "notch" if shape == "original" else "rotated-notch"
+    if shape == "bore":
+        stem = "plate"
     path = (holdout if shape == "holdout" else cad.FIXTURES) / f"{stem}.{ext}"
     digest = cad._digest(path)
     if shape != "holdout":
@@ -67,14 +70,14 @@ def measure(
         ]
         bounds[tag] = min(xs), max(xs)
     before = perf_counter()
-    if route.startswith("prism"):
+    if route.startswith("prism") or route == "graded-prism":
         m = plate.meshers.generate_cad(
             path,
-            method="prism",
+            method="graded-prism" if route == "graded-prism" else "prism",
             size=size,
             order=2,
             axial_layers=setting if route == "prism" else None,
-            chord_tolerance=setting if route == "prism-sag" else None,
+            chord_tolerance=setting if route in {"prism-sag", "graded-prism"} else None,
         )
         if route == "prism":
             assert m.diagnostics["layers"] == setting
@@ -84,9 +87,31 @@ def measure(
         def prepare(gmsh):
             gmsh.option.setNumber("Mesh.MeshSizeMin", setting)
 
+            if route == "gmsh-field":
+                # Distance to the circular wall in specimen coordinates.
+                local = [
+                    "("
+                    + "+".join(
+                        f"({c:.17g})*{v}" for c, v in zip(row, ("x", "y", "z", "1"), strict=True)
+                    )
+                    + ")"
+                    for row in matrix[:2]
+                ]
+                dy = f"({local[1]}-3)" if shape == "bore" else local[1]
+                distance = f"(Sqrt(({local[0]}-4)^2+{dy}^2)-{plate.RADIUS})"
+                field = gmsh.model.mesh.field
+                tag = field.add("MathEval")
+                field.setString(
+                    tag, "F", f"{setting}+({size}-{setting})*Min(1,Max(0,{distance}/{extent_mm}))"
+                )
+                field.setAsBackgroundMesh(tag)
+                return
+
             def local_size(dim, tag, x, y, z, lc):
                 lx, ly, _ = matrix[:, :3] @ [x, y, z] + matrix[:, 3]
-                distance = max(0, np.hypot(lx - 4, ly) - plate.RADIUS)
+                distance = max(
+                    0, np.hypot(lx - 4, ly - (3 if shape == "bore" else 0)) - plate.RADIUS
+                )
                 return setting + (size - setting) * min(1, distance / extent_mm)
 
             gmsh.model.mesh.setSizeCallback(local_size)
@@ -95,12 +120,12 @@ def measure(
             path,
             size,
             import_options=plate.IMPORT_OPTIONS,
-            prepare=prepare if route == "gmsh-local" else None,
+            prepare=prepare if route in {"gmsh-local", "gmsh-field"} else None,
         )
     generation = perf_counter() - before
     xyz = xyz @ matrix[:, :3].T + matrix[:, 3]
     faces, tags = stress.tet.quadratic_exterior(xyz, cells, faces, tags)
-    assert set(tags) == set(range(1, 9))
+    assert set(tags) == set(range(1, 8 if shape == "bore" else 9))
     mesh = plate.meshers.Mesh(xyz, cells, faces, tags, (), {})
     with tempfile.TemporaryDirectory() as folder:
         skin = Path(folder) / "skin.vtkhdf"
@@ -113,10 +138,19 @@ def measure(
         read_tags = vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag"))
         np.testing.assert_array_equal(read_faces, faces)
         np.testing.assert_array_equal(read_tags, tags)
-        row = solve(xyz, cells, read_faces, read_tags, supports, generation, bounds)
+        row = solve(
+            xyz,
+            cells,
+            read_faces,
+            read_tags,
+            supports,
+            generation,
+            None if shape == "bore" else bounds,
+        )
     row["pipeline_s"] = perf_counter() - start
     if solve is stress.solve_mesh:
-        stress._assess(row, json.loads(REFERENCE.read_text())["reference"])
+        reference = BORE_REFERENCE if shape == "bore" else REFERENCE
+        stress._assess(row, json.loads(reference.read_text())["reference"])
     return dict(sha256=digest, **row)
 
 

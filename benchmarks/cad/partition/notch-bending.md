@@ -94,3 +94,5 @@ Two fresh workers used `generate_cad(path, size=2, order=2, axial_layers=3)` wit
 | Independent rotation | 1341 / 2324 / 6594 | 0.2085% / 1.5281% | 9.1 / 76 / 308 | 0.585 | 503 |
 
 The release pipeline took 2 ms less and the holdout took 16 ms more than their first archived workers. Each replay ran once on an AMD Ryzen 7 7730U with 16 logical CPUs and 31,715,784 KiB usable RAM, Ubuntu 26.04.1 LTS x86_64, with one numerical thread. Other configurations remain pending.
+
+The graded-prism comparison measures exterior triangle shape, tetrahedron quality and generation time under this bending load. [Triangle quality on the notched prism](prism-surface-quality.md)
