@@ -22,6 +22,7 @@ from OCP.TopoDS import TopoDS
 from pueue_progress import Job
 from scipy.sparse.linalg import spsolve
 
+from benchmarks.cad.metrics import _reverse_distance
 from demos.solver import cad_tube_quadratic as tet
 from demos.solver.solver_checks import require
 from tools import cad_benchmark as cad
@@ -52,7 +53,8 @@ def _boundary_geometry(  # ruff: ignore[too-many-locals]
     notch_bounds: dict | None = None,
 ) -> tuple:
     bary = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
-    basis, _ = tet._shape(bary, tet.TRI_EDGES)
+    linear = faces.shape[1] == tet.linear.SPACE_DIM
+    basis = bary if linear else tet._shape(bary, tet.TRI_EDGES)[0]
     reverse = {}
     notch = notch_bounds is not None
     center = [4, 0 if notch else 3]
@@ -101,7 +103,11 @@ def _boundary_geometry(  # ruff: ignore[too-many-locals]
                 )
                 error = np.hypot(error, penetration)
                 caps[round(support.Location().Z())] = np.unique(tri)
-        reverse[tag] = reverse_distance(xyz, tri, bary, samples, targets)
+        reverse[tag] = (
+            _reverse_distance(xyz, tri, targets)
+            if linear
+            else reverse_distance(xyz, tri, bary, samples, targets)
+        )
         errors[tag] = float(np.max(np.abs(error)))
     return errors, reverse, caps
 

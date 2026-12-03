@@ -1,11 +1,11 @@
 use meshers_core::cad::{
-    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_sweep,
+    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_lattice,
     mesh_revolution_with_phase,
 };
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{prelude::*, types::PyDict};
 
-#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None, graded_planar_tags=None))]
+#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None, graded_planar_tags=None, lattice=false))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mesh_cad_prism<'py>(
     py: Python<'py>,
@@ -22,6 +22,7 @@ pub(crate) fn mesh_cad_prism<'py>(
     cylinders: Option<Vec<(u32, [f64; 3], f64)>>,
     axial_layers: Option<usize>,
     graded_planar_tags: Option<Vec<u32>>,
+    lattice: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     let profile = PrismProfile {
         origin,
@@ -34,14 +35,20 @@ pub(crate) fn mesh_cad_prism<'py>(
         cap_tags,
     };
     let graded = graded_planar_tags.is_some();
+    if lattice && cylinders.is_some() {
+        return Err(crate::MeshingFailure::new_err(
+            "lattice-prism requires Tet4",
+        ));
+    }
     let result = py
         .detach(|| {
-            mesh_prism_sweep(
+            mesh_prism_with_lattice(
                 profile,
                 size,
                 max_tetrahedra,
                 axial_layers,
                 graded_planar_tags.as_deref(),
+                lattice,
             )
         })
         .map_err(crate::MeshingFailure::new_err)?;

@@ -4,7 +4,12 @@
 use super::{CadMesh, Mesh, Point, Section, determinant, norm, sweep_mmg_quality};
 use crate::{cross, dot, sub};
 
-fn boundary_columns(section: &Section, height: f64, layers: usize) -> Vec<(usize, f64)> {
+fn boundary_columns(
+    section: &Section,
+    height: f64,
+    layers: usize,
+    lattice_walls: Option<&[u32]>,
+) -> (Vec<(usize, f64)>, Vec<usize>) {
     let n = section.xy.len();
     let mut next = vec![usize::MAX; n];
     let mut width = vec![0.; n];
@@ -39,19 +44,82 @@ fn boundary_columns(section: &Section, height: f64, layers: usize) -> Vec<(usize
         .collect();
     // Walk every closed loop, including holes. Offset alternate interior
     // heights by a quarter step to stagger the wall triangles.
-    for start in 0..n {
+    let mut ranks = Vec::new();
+    let mut planar = Vec::new();
+    let mut corners = Vec::new();
+    if let Some(walls) = lattice_walls {
+        ranks.extend(0..n);
+        let mut tag_at = vec![0; n];
+        for &(a, _, tag) in &section.sides {
+            tag_at[a] = tag;
+        }
+        planar.extend(tag_at.iter().map(|tag| walls.contains(tag)));
+        // Start planar strip diagonals at an actual CAD rail when available.
+        corners.extend(
+            section
+                .sides
+                .iter()
+                .filter_map(|&(a, b, _)| (tag_at[a] != tag_at[b]).then_some(b)),
+        );
+    }
+    let mut rank = 0;
+    for start in corners.into_iter().chain(0..n) {
         let mut a = start;
         let mut shift = 0.25;
         while next[a] != usize::MAX {
             let b = std::mem::replace(&mut next[a], usize::MAX);
             let spacing = (width[a] * width[b]).sqrt() * (2. / 3_f64.sqrt());
-            let intervals = ((height / spacing).round() as usize).max(layers);
-            columns[b] = (intervals, shift);
+            let across = lattice_walls.is_some() && planar[a] && planar[b];
+            let spacing = if across { spacing * 0.75 } else { spacing };
+            let intervals = if across {
+                // Both cap rims have the same samples. An even number of rows
+                // gives both end strips the same staggered connectivity.
+                let pairs = (height / (2. * spacing)).round() as usize;
+                pairs.max(layers.div_ceil(2)).saturating_mul(2)
+            } else {
+                ((height / spacing).round() as usize).max(layers)
+            };
+            columns[b] = (intervals, if across { 0. } else { shift });
+            if !ranks.is_empty() {
+                ranks[b] = rank;
+                rank += 1;
+            }
             shift = -shift;
             a = b;
         }
     }
-    columns
+    if lattice_walls.is_some() {
+        // Separate the heights of neighboring interior columns. Equal counts
+        // otherwise put three corners on the same level throughout the solid.
+        let mut neighbors = vec![Vec::new(); n];
+        for tri in &section.triangles {
+            for j in 0..3 {
+                neighbors[tri[j]].push(tri[(j + 1) % 3]);
+            }
+        }
+        for _ in 0..3 {
+            for (i, near) in neighbors.iter().enumerate() {
+                if width[i] > 0. {
+                    continue;
+                }
+                let phases = [0., -1. / 3., 1. / 3.];
+                let score = |s: f64| {
+                    near.iter()
+                        .filter(|&&j| columns[j].0 == columns[i].0)
+                        .map(|&j| {
+                            let d = (s - columns[j].1).abs();
+                            d.min(1. - d)
+                        })
+                        .sum::<f64>()
+                };
+                columns[i].1 = phases
+                    .into_iter()
+                    .max_by(|a, b| score(*a).total_cmp(&score(*b)))
+                    .unwrap();
+            }
+        }
+    }
+    (columns, ranks)
 }
 
 // Keep cap and feature vertices on their original supports. On a planar
@@ -62,6 +130,7 @@ fn relax_walls(
     walls: &[[usize; 3]],
     freedoms: &[(usize, Option<Point>)],
     axis: Point,
+    lattice: bool,
 ) {
     let mut faces_at = vec![Vec::new(); points.len()];
     let mut cells_at = vec![Vec::new(); points.len()];
@@ -83,7 +152,8 @@ fn relax_walls(
         .collect();
     // Descend the sum of inverse eighth powers of incident triangle quality. Shorten
     // moves until the surface objective improves and the volume stays valid.
-    for _ in 0..20 {
+    let (passes, quality_floor) = if lattice { (32, 0.72) } else { (20, 0.85) };
+    for _ in 0..passes {
         for &(v, tangent) in freedoms {
             let at = &faces_at[v];
             let mut delta = [0.; 3];
@@ -124,7 +194,8 @@ fn relax_walls(
                 if cost < before
                     && cells_at[v].iter().all(|&i| {
                         let cell = tets[i].map(|n| if n == v { trial } else { points[n] });
-                        determinant(cell) > 0. && crate::quality(cell) >= 0.85 * qualities[i]
+                        determinant(cell) > 0.
+                            && crate::quality(cell) >= quality_floor * qualities[i]
                     })
                 {
                     points[v] = trial;
@@ -135,6 +206,7 @@ fn relax_walls(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn sweep(
     section: &Section,
     base: Vec<Point>,
@@ -143,8 +215,10 @@ pub(super) fn sweep(
     cap_tags: [u32; 2],
     budget: usize,
     planar_tags: &[u32],
+    lattice: bool,
 ) -> Result<CadMesh, String> {
-    let columns = boundary_columns(section, norm(sweep), layers);
+    let (columns, ranks) =
+        boundary_columns(section, norm(sweep), layers, lattice.then_some(planar_tags));
     // Each advance creates exactly one tet at each incident cap triangle.
     let count = section
         .triangles
@@ -177,7 +251,14 @@ pub(super) fn sweep(
         } else {
             levels[node] + levels[node + 1]
         };
-        (middle, col)
+        let rank = if !lattice {
+            col
+        } else if (node - offsets[col]).is_multiple_of(2) {
+            ranks[col]
+        } else {
+            usize::MAX - ranks[col]
+        };
+        (middle, rank, col)
     };
     let mut tets = Vec::with_capacity(count);
     let mut surface = Vec::new();
@@ -232,6 +313,7 @@ pub(super) fn sweep(
         &surface[wall_start..],
         &freedoms,
         sweep.map(|x| x / height),
+        lattice,
     );
     let mut volume = 0.;
     let mut minimum_mmg_quality = 1_f64;

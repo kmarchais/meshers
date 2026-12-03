@@ -17,6 +17,7 @@ QUADRATIC_ORDER = 2
 CadMethod = Literal[
     "prism",
     "graded-prism",
+    "lattice-prism",
     "annular",
     "annular-hex8",
     "polyhedral",
@@ -57,6 +58,8 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"graded-prism"`` adjusts column heights to the local rim spacing and
             relaxes cap and wall triangles to improve their shape.
+            For Tet4, ``"lattice-prism"`` seeds a triangular lattice inside each
+            cap and staggers the axial columns to improve tetrahedron shape.
             ``"annular"`` uses radial rows between concentric circular walls.
             Use ``"annular-hex8"`` for trilinear cells with tagged boundary quads.
             ``"revolution"`` sweeps the meridian of a complete ring torus or a
@@ -94,6 +97,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
     if method not in {
         "prism",
         "graded-prism",
+        "lattice-prism",
         "annular",
         "annular-hex8",
         "polyhedral",
@@ -106,7 +110,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
     if order not in {1, QUADRATIC_ORDER}:
         msg = "CAD order must be 1 or 2"
         raise ValueError(msg)
-    if method.endswith("-hex8") and order != 1:
+    if (method.endswith("-hex8") or method == "lattice-prism") and order != 1:
         msg = f"{method} requires order=1"
         raise ValueError(msg)
     if axial_layers is not None:
@@ -208,7 +212,7 @@ def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD 
         from ._cad_profile import read_prism  # ruff: ignore[import-outside-top-level] - optional OCP.
 
         cylinders = [] if order == QUADRATIC_ORDER else None
-        planar_tags: list[int] | None = [] if method == "graded-prism" else None
+        planar_tags: list[int] | None = [] if method in {"graded-prism", "lattice-prism"} else None
         profile, layers = read_prism(
             path,
             size,
@@ -226,8 +230,9 @@ def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD 
             cylinders,
             layers,
             planar_tags,
+            lattice=method == "lattice-prism",
         )
-    if method == "graded-prism":
+    if method in {"graded-prism", "lattice-prism"}:
         result["diagnostics"]["minimum_axial_intervals"] = result["diagnostics"].pop("layers")
     result["diagnostics"].update({
         "backend": f"cad-{method}",

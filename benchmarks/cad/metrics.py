@@ -192,6 +192,13 @@ def _topology(tets: NDArray, surface: NDArray, volumes: NDArray) -> dict:  # ruf
     }
 
 
+def triangle_quality(points: NDArray) -> NDArray:
+    """Return normalized MMG shape scores for triangles in three dimensions."""
+    edges = np.roll(points, -1, axis=-2) - points
+    twice_area = np.linalg.norm(np.cross(edges[..., 0, :], edges[..., 1, :]), axis=-1)
+    return 2 * np.sqrt(3) * twice_area / np.sum(edges**2, axis=(-2, -1))
+
+
 def _percentiles(values: NDArray) -> dict:
     percentiles = (0, 5, 50, 95, 100)
     return dict(
@@ -268,6 +275,7 @@ def measure(case: str, points: NDArray, tets: NDArray, surface: NDArray, tags: N
         "exact_volume_mm3": exact,
         "relative_volume_error": float(abs(signed.sum() / exact - 1)),
         "mmg_quality": _percentiles(quality),
+        "boundary_triangle_mmg": _percentiles(triangle_quality(points[surface])),
         "cell_min_dihedral_degrees": _percentiles(angles.min(axis=0)),
         "cell_max_dihedral_degrees": _percentiles(angles.max(axis=0)),
         **geometry,

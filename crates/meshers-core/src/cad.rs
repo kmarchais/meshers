@@ -1,5 +1,6 @@
 //! Tetrahedralize a right prism from the closed boundary loops of one planar cap.
 
+mod cap_lattice;
 mod cap_quality;
 mod graded;
 
@@ -100,6 +101,21 @@ pub fn mesh_prism_sweep(
     layers: Option<usize>,
     graded_walls: Option<&[u32]>,
 ) -> Result<CadMesh, String> {
+    mesh_prism_with_lattice(profile, size, max_tetrahedra, layers, graded_walls, false)
+}
+
+/// Mesh a prism with an optional regular grid of interior cap sites.
+///
+/// # Errors
+/// Returns an error for an invalid profile, budget or final cell.
+pub fn mesh_prism_with_lattice(
+    profile: PrismProfile,
+    size: f64,
+    max_tetrahedra: usize,
+    layers: Option<usize>,
+    graded_walls: Option<&[u32]>,
+    lattice: bool,
+) -> Result<CadMesh, String> {
     let PrismProfile {
         origin,
         u,
@@ -115,6 +131,9 @@ pub fn mesh_prism_sweep(
     if layers == 0 {
         return Err("axial_layers must be positive".into());
     }
+    if lattice && graded_walls.is_none() {
+        return Err("a lattice prism requires graded wall tags".into());
+    }
     let mut section = triangulate(
         xy,
         segments,
@@ -122,6 +141,7 @@ pub fn mesh_prism_sweep(
         size,
         max_tetrahedra / 3 / layers,
         orientation < 0.,
+        lattice,
     )?;
     if graded_walls.is_some() {
         cap_quality::improve(&mut section);
@@ -140,6 +160,7 @@ pub fn mesh_prism_sweep(
             cap_tags,
             max_tetrahedra,
             tags,
+            lattice,
         );
     }
     sweep_triangles(
@@ -165,6 +186,7 @@ fn triangulate(
     size: f64,
     max_triangles: usize,
     reverse: bool,
+    lattice: bool,
 ) -> Result<Section, String> {
     // Any connected triangulated polygon with B boundary vertices has at least B - 2 triangles.
     if max_triangles == 0 || xy.len().saturating_sub(2) > max_triangles {
@@ -186,14 +208,24 @@ fn triangulate(
         return Err("CAD boundary loops must be closed and disjoint".into());
     }
     let count = xy.len();
-    let vertices = xy.into_iter().map(|[x, y]| Point2::new(x, y)).collect();
+    let seeds = if lattice {
+        cap_lattice::seeds(&xy, &segments, size, max_triangles)?
+    } else {
+        Vec::new()
+    };
+    let vertex_count = count + seeds.len();
+    let vertices = xy
+        .into_iter()
+        .map(|[x, y]| Point2::new(x, y))
+        .chain(seeds)
+        .collect();
     let mut conflict = false;
     let mut cdt =
         ConstrainedDelaunayTriangulation::<_>::try_bulk_load_cdt(vertices, segments, |_| {
             conflict = true
         })
         .map_err(|error| error.to_string())?;
-    if conflict || cdt.num_vertices() != count || cdt.num_constraints() != count {
+    if conflict || cdt.num_vertices() != vertex_count || cdt.num_constraints() != count {
         return Err("CAD boundary segments overlap, cross or coincide".into());
     }
     let refinement = cdt.refine(
@@ -601,6 +633,7 @@ pub fn mesh_revolution_with_phase(
         size,
         max_tetrahedra / 3 / layers,
         true,
+        false,
     )?;
     let n = section.xy.len();
     let mut section_phase = Vec::new();

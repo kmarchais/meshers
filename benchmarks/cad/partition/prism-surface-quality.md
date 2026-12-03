@@ -4,6 +4,8 @@ On the rotated IGES plate, the original prism put a 0.39 mm rim segment beside a
 
 ![Exterior triangle quality on the release IGES mesh. The original prism has thin triangles along the notch. The graded prism and Gmsh give that wall more nearly equilateral triangles.](2026-12-03-prism-surface-quality.png)
 
+The [linear Tet4 comparison](prism-tet4-quality.md) measures the lattice prism on the same bending problem.
+
 ## Surface and volume quality
 
 Each row uses the same 12 × 8 × 4 mm CAD solid and the same curved Tet10 bending problem. Triangle quality is the normalized MMG measure, $4\sqrt{3}A / \sum_e |e|^2$. A score of one denotes an equilateral triangle. The table scores the three corners of every solver-read exterior Tri6. It gives each triangle equal weight. The Tet10 column scores its four corners with the normalized MMG tetrahedron measure.

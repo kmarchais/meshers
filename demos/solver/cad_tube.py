@@ -124,6 +124,9 @@ def _patches(
 def _stiffness(
     points: NDArray[np.float64],
     cells: NDArray[np.intp],
+    *,
+    young: float = YOUNG,
+    poisson: float = POISSON,
 ) -> tuple[csr_matrix, float]:
     xyz = points[cells]
     jac = xyz[:, 1:] - xyz[:, :1]
@@ -132,8 +135,8 @@ def _stiffness(
     gradients = np.empty((len(cells), TET_NODES, SPACE_DIM))
     gradients[:, 1:] = np.linalg.inv(jac).transpose(0, 2, 1)
     gradients[:, 0] = -gradients[:, 1:].sum(axis=1)
-    mu = YOUNG / (2 * (1 + POISSON))
-    lam = 2 * mu * POISSON / (1 - 2 * POISSON)
+    mu = young / (2 * (1 + poisson))
+    lam = 2 * mu * poisson / (1 - 2 * poisson)
     dot = np.einsum("tia,tja->tij", gradients, gradients)
     blocks = (
         lam * np.einsum("tia,tjb->tiajb", gradients, gradients)

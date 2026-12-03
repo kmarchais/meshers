@@ -14,7 +14,8 @@ from time import perf_counter
 import cad_notch_transfer as transfer
 import numpy as np
 from pueue_progress import Job
-from scipy.sparse.linalg import spsolve
+from scipy.sparse import diags
+from scipy.sparse.linalg import cg, spsolve
 from skfem import Basis, ElementHex2, ElementVector, FacetBasis, MeshHex, MeshHex2, asm
 from skfem.models.elasticity import linear_elasticity
 
@@ -71,10 +72,28 @@ def bending_stress(x, u, area):
     return float(np.sum(area * density * (x[..., 2] - 2)) * 1.5 / (2 * np.pi * plate.RADIUS))
 
 
+def _solve_tet4(reduced, rhs):
+    solution, info = cg(reduced, rhs, rtol=1e-10, atol=0, M=diags(1 / reduced.diagonal()))
+    residual = float(np.linalg.norm(reduced @ solution - rhs) / np.linalg.norm(rhs))
+    if info or not residual <= 2e-10:
+        msg = f"Tet4 equilibrium solve failed: {info=}, {residual=}"
+        raise ValueError(msg)
+    return solution, residual
+
+
 def solve(xyz, cells, faces, tags, supports, generation, bounds):
     forward, reverse, _ = plate._boundary_geometry(xyz, faces, tags, supports, notch_bounds=bounds)
     start = perf_counter()
-    k, quality = stress.tet._stiffness(xyz, cells, young=1000, poisson=0)
+    linear = cells.shape[1] == stress.tet.linear.TET_NODES
+    if linear:
+        k, minimum_volume = stress.tet.linear._stiffness(xyz, cells, young=1000, poisson=0)
+        corners = xyz[cells]
+        quality = dict(
+            signed_solid_volume_mm3=float(np.linalg.det(corners[:, 1:] - corners[:, :1]).sum() / 6),
+            minimum_signed_volume_mm3=minimum_volume,
+        )
+    else:
+        k, quality = stress.tet._stiffness(xyz, cells, young=1000, poisson=0)
     assembly = perf_counter() - start
     fixed = np.zeros(len(xyz), dtype=bool)
     u = np.zeros_like(xyz)
@@ -93,18 +112,31 @@ def solve(xyz, cells, faces, tags, supports, generation, bounds):
     assert set(ends) == {0, 12}
     free = np.repeat(~fixed, 3)
     start = perf_counter()
-    u.ravel()[free] = spsolve(k[free][:, free], -(k @ u.ravel())[free])
+    reduced = k[free][:, free]
+    rhs = -(k @ u.ravel())[free]
+    if linear:
+        u.ravel()[free], quality["relative_residual"] = _solve_tet4(reduced, rhs)
+    else:
+        u.ravel()[free] = spsolve(reduced, rhs)
     solve_time = perf_counter() - start
     (wall_tag,) = [
         i for i, support in enumerate(supports, 1) if isinstance(support, stress.gp_Cylinder)
     ]
     wall = faces[tags == wall_tag]
-    shape, deriv = stress.tet._shape(stress.tet._TRI_BARY, stress.tet.TRI_EDGES)
     coords = xyz[wall]
-    jac = np.einsum("fni,qnr->fqri", coords - coords[:, :1], deriv)
-    area = (
-        np.linalg.norm(np.cross(jac[:, :, 0], jac[:, :, 1]), axis=-1) * stress.tet._TRI_WEIGHTS / 2
-    )
+    shape = stress.tet._TRI_BARY
+    if linear:
+        jac = coords[:, 1:] - coords[:, :1]
+        areas = np.linalg.norm(np.cross(jac[:, 0], jac[:, 1]), axis=1) / 2
+        area = areas[:, None] * stress.tet._TRI_WEIGHTS
+    else:
+        shape, deriv = stress.tet._shape(shape, stress.tet.TRI_EDGES)
+        jac = np.einsum("fni,qnr->fqri", coords - coords[:, :1], deriv)
+        area = (
+            np.linalg.norm(np.cross(jac[:, :, 0], jac[:, :, 1]), axis=-1)
+            * stress.tet._TRI_WEIGHTS
+            / 2
+        )
     hoop = bending_stress(shape @ coords, shape @ u[wall], area)
     volume_error = abs(quality["signed_solid_volume_mm3"] / (4 * (96 - np.pi * 1.5**2 / 2)) - 1)
     return dict(

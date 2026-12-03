@@ -32,6 +32,7 @@ Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in mill
 | --- | --- |
 | `prism` (default) | A right prism with planar or cylindrical walls, including through-holes. |
 | `graded-prism` | A right prism with planar or cylindrical walls. Grades the cap edges and axial spacing near fine features to improve triangle shape. Supports Tet4 and Tet10. |
+| `lattice-prism` | A right prism with planar or cylindrical walls. Seeds a triangular lattice inside the cap and staggers neighboring columns through the solid. Returns Tet4 cells and tagged Tri3 faces. |
 | `annular-hex8` | A concentric cylindrical tube. Returns Hex8 cells with outward tagged quads. Requires `order=1`. The cell budget counts hexahedra. |
 | `annular` | A concentric cylindrical tube. Radial rows follow the inner and outer walls. |
 | `revolution` | A ring torus or full-turn coaxial sleeve with straight meridian segments. Every wall spans a full turn. The meridian must clear the axis. |

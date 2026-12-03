@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Kevin Marchais
-"""Measure exterior triangle shape and bending error on quadratic notch meshes."""
+"""Measure exterior triangle shape and bending error on CAD prism meshes."""
 
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ import cad_notch_bending_stress as bending
 import numpy as np
 from pueue_progress import Job
 
+from benchmarks.cad.metrics import triangle_quality
+
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
@@ -31,14 +33,54 @@ SETTINGS = [
     ("gmsh-field", 2, 0.65),
     ("gmsh", 1.1, 0),
 ]
+# Recorded workers refer to these settings by index. The third value is wall size
+# for local Gmsh, chord sag for graded and lattice prisms, or layers for prism.
+TET4_SETTINGS = [
+    ("prism", 2, 3),
+    ("graded-prism", 2, 0.06),
+    ("gmsh-field", 2, 0.65),
+    ("graded-prism", 0.8, 0.006),
+    ("graded-prism", 0.55, 0.006),
+    ("graded-prism", 0.4, 0.006),
+    ("gmsh-field", 0.8, 0.24),
+    ("gmsh-field", 0.55, 0.24),
+    ("gmsh-field", 0.4, 0.24),
+    ("gmsh", 0.32, 0),
+    ("gmsh-field-hxt", 0.55, 0.24),
+    ("graded-prism", 0.42, 0.003),
+    ("graded-prism", 0.4, 0.003),
+    ("graded-prism", 0.38, 0.003),
+    ("gmsh-field", 0.32, 0.19),
+    ("gmsh-field-hxt", 0.32, 0.19),
+    ("gmsh-hxt", 0.28, 0),
+    ("lattice-prism", 0.41, 0.008),
+    ("gmsh", 0.28, 0),
+    ("lattice-prism", 0.36, 0.004),
+    ("gmsh-field-hxt", 0.30, 0.18),
+    ("gmsh-field-hxt", 0.32, 0.16),
+    ("gmsh-field", 0.30, 0.18),
+    ("gmsh-hxt", 0.24, 0),
+    ("lattice-prism", 0.34, 0.003),
+    ("lattice-prism", 0.32, 0.003),
+    ("lattice-prism", 0.36, 0.003),
+    ("lattice-prism", 0.35, 0.0025),
+    ("lattice-prism", 0.30, 0.0045),
+    ("lattice-prism", 1 / 3, 0.008),
+    ("lattice-prism", 0.36, 0.008),
+    ("lattice-prism", 0.35, 0.006),
+    ("lattice-prism", 0.38, 0.0045),
+    ("lattice-prism", 0.39, 0.0045),
+    ("lattice-prism", 0.35, 0.0045),
+    ("lattice-prism", 0.34, 0.0045),
+    ("lattice-prism", 0.32, 0.006),
+    ("gmsh-field-hxt", 0.31, 0.19),
+    ("gmsh-field-hxt", 0.30, 0.20),
+    ("gmsh-hxt", 0.22, 0),
+    ("lattice-prism", 0.275, 0.0045),
+    ("lattice-prism", 0.28, 0.0045),
+    ("gmsh-hxt", 0.31, 0),
+]
 SUBTRIANGLES = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]
-
-
-def triangle_quality(points: NDArray) -> NDArray:
-    """Return normalized MMG shape scores for triangles in three dimensions."""
-    edges = np.roll(points, -1, axis=-2) - points
-    twice_area = np.linalg.norm(np.cross(edges[..., 0, :], edges[..., 1, :]), axis=-1)
-    return 2 * np.sqrt(3) * twice_area / np.sum(edges**2, axis=(-2, -1))
 
 
 def _quantiles(values: NDArray) -> dict[str, float]:
@@ -65,18 +107,36 @@ def solve(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
     row.update(
         faces=len(faces),
         triangle=_quantiles(q),
-        tri6_subtriangles=_quantiles(triangle_quality(xyz[faces[:, SUBTRIANGLES]])),
         tetrahedron=_quantiles(12 * np.sqrt(3) * det / lengths_squared**1.5),
         face_tags={
             int(t): dict(count=int(np.count_nonzero(tags == t)), **_quantiles(q[tags == t]))
             for t in np.unique(tags)
         },
     )
+    if faces.shape[1] == bending.stress.tet.TRI_NODES:
+        row["tri6_subtriangles"] = _quantiles(triangle_quality(xyz[faces[:, SUBTRIANGLES]]))
     return row
 
 
-def main() -> None:
-    """Run the release screen or repeat frozen settings on each orientation."""
+def _configuration(archive: dict, *, tet4: bool) -> dict:
+    config = bending.transfer.cad._configuration()  # ruff: ignore[private-member-access] - shared CAD snapshot.
+    config["thread_environment"] = {name: os.getenv(name) for name in config["thread_environment"]}
+    config["gmsh_options"] = archive["configuration"]["gmsh_options"]
+    for field in ("gmsh_algorithm_3d", "gmsh_sweep"):
+        config.pop(field)
+    if tet4:
+        config["gmsh_options"] = {**config["gmsh_options"], "Mesh.ElementOrder": 1}
+        config["gmsh_options"].pop("Mesh.Algorithm3D")
+        config["gmsh_algorithm_3d_by_route"] = {
+            "gmsh": 1,
+            "gmsh-field": 1,
+            "gmsh-hxt": 10,
+            "gmsh-field-hxt": 10,
+        }
+    return config
+
+
+def _arguments() -> tuple[argparse.Namespace, list]:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("holdout", type=Path)
     parser.add_argument("output", type=Path)
@@ -84,6 +144,10 @@ def main() -> None:
     phase = parser.add_mutually_exclusive_group()
     phase.add_argument("--screen", action="store_true")
     phase.add_argument("--bore", action="store_true")
+    phase.add_argument("--tet4", action="store_true")
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--shapes", nargs="+", choices=("release", "original", "holdout"))
+    parser.add_argument("--formats", nargs="+", choices=("step", "iges"))
     parser.add_argument("--settings", type=int, nargs="+")
     args = parser.parse_args()
     settings = (
@@ -91,6 +155,18 @@ def main() -> None:
         if args.screen
         else SETTINGS
     )
+    if args.tet4:
+        settings = TET4_SETTINGS
+    if args.repeats < 1:
+        parser.error("--repeats must be positive")
+    if args.settings and any(i < 0 or i >= len(settings) for i in args.settings):
+        parser.error("--settings must index the selected settings table")
+    return args, settings
+
+
+def main() -> None:
+    """Run the release screen or repeat frozen settings on each orientation."""
+    args, settings = _arguments()
     reference = bending.transfer.BORE_REFERENCE if args.bore else ARCHIVE
     archive = json.loads(reference.read_text(encoding="utf-8"))
     if args.case:
@@ -106,6 +182,7 @@ def main() -> None:
             settings=settings,
             solve=solve,
             extent_mm=3,
+            order=1 if args.tet4 else 2,
         )
         if args.bore:
             bending.stress._assess(row, archive["reference"])  # ruff: ignore[private-member-access] - same bore reference and acceptance limits.
@@ -114,15 +191,11 @@ def main() -> None:
             bending.assess(row, archive["curved_reference"])
         args.output.write_text(json.dumps(row), encoding="utf-8")
         return
-    config = bending.transfer.cad._configuration()  # ruff: ignore[private-member-access] - shared CAD snapshot.
-    config["thread_environment"] = {name: os.getenv(name) for name in config["thread_environment"]}
-    config["gmsh_options"] = archive["configuration"]["gmsh_options"]
-    for field in ("gmsh_algorithm_3d", "gmsh_sweep"):
-        config.pop(field)
     data = {
+        "order": 1 if args.tet4 else 2,
         "settings": settings,
         "gmsh_local_transition_mm": 3,
-        "configuration": config,
+        "configuration": _configuration(archive, tet4=args.tet4),
         "reference": str(
             reference.relative_to(Path.cwd()) if reference.is_absolute() else reference,
         ),
@@ -133,9 +206,9 @@ def main() -> None:
     cases = [
         (shape, ext, indices[(i + repeat) % len(indices)], repeat + 1)
         for repeat, shape, ext, i in itertools.product(
-            range(1 if args.screen else 3),
-            ("release",) if args.screen else shapes,
-            ("step", "iges"),
+            range(1 if args.screen else args.repeats),
+            ("release",) if args.screen else (args.shapes or shapes),
+            args.formats or ("step", "iges"),
             range(len(indices)),
         )
     ]
@@ -160,6 +233,7 @@ def main() -> None:
                         worker,
                         *(["--screen"] if args.screen else []),
                         *(["--bore"] if args.bore else []),
+                        *(["--tet4"] if args.tet4 else []),
                         "--case",
                         shape,
                         ext,

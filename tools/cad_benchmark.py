@@ -199,6 +199,7 @@ def _gmsh_arrays(  # ruff: ignore[complex-structure, too-many-arguments] - share
     *,
     prepare: Callable[[ModuleType], object] | None = None,
     curvature_segments: int = 0,
+    import_options: dict[str, int] | None = None,
     repair: dict | None = None,
 ) -> tuple[NDArray, ...]:
     import numpy as np  # ruff: ignore[import-outside-top-level] - import only in the worker.
@@ -209,7 +210,7 @@ def _gmsh_arrays(  # ruff: ignore[complex-structure, too-many-arguments] - share
         if version != GMSH_VERSION:
             msg = f"Expected libgmsh {GMSH_VERSION}, found {version}"
             raise ValueError(msg)
-        for option, value in OPTIONS.items():
+        for option, value in (OPTIONS | (import_options or {})).items():
             gmsh.option.setNumber(option, value)
         gmsh.option.setNumber("Mesh.Algorithm3D", 10 if route == "gmsh-hxt" else 1)
         if (
@@ -284,14 +285,14 @@ def _worker(trial: _Trial, output: Path) -> None:
         raise ValueError(msg)
     memory = importlib.import_module("psutil" if sys.platform == "win32" else "resource")
     cold_start = time.perf_counter()
-    if trial.route in {"meshers", "meshers-annular"}:
+    if trial.route in {"meshers", "meshers-annular", "meshers-lattice-prism"}:
         generate = importlib.import_module("meshers").generate_cad
         importlib.import_module("OCP")
         started = time.perf_counter()
         mesh = generate(
             path,
             size=trial.size,
-            method="annular" if trial.route == "meshers-annular" else "prism",
+            method=trial.route.removeprefix("meshers-") if trial.route != "meshers" else "prism",
             chord_tolerance=trial.chord_tolerance,
         )
         arrays = (mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
@@ -540,7 +541,7 @@ def main() -> None:
     parser.add_argument(
         "--route",
         nargs="+",
-        choices=(*ROUTES, "meshers-annular", "gmsh-sweep"),
+        choices=(*ROUTES, "meshers-annular", "meshers-lattice-prism", "gmsh-sweep"),
         default=list(ROUTES),
     )
     parser.add_argument("--size", nargs="+", type=_positive, default=[2.0], metavar="MM")

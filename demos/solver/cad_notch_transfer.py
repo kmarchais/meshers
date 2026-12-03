@@ -2,6 +2,7 @@
 """Replay cubic and stress-selected settings on transverse notch tension."""
 
 import argparse
+import importlib
 import itertools
 import json
 import subprocess
@@ -44,6 +45,7 @@ def measure(
     settings=SETTINGS,
     solve=stress.solve_mesh,
     extent_mm=plate.RADIUS,
+    order=2,
 ):
     route, size, setting = settings[index]
     stem = "notch" if shape == "original" else "rotated-notch"
@@ -70,14 +72,14 @@ def measure(
         ]
         bounds[tag] = min(xs), max(xs)
     before = perf_counter()
-    if route.startswith("prism") or route == "graded-prism":
+    if route.startswith("prism") or route in {"graded-prism", "lattice-prism"}:
         m = plate.meshers.generate_cad(
             path,
-            method="graded-prism" if route == "graded-prism" else "prism",
+            method="prism" if route.startswith("prism") else route,
             size=size,
-            order=2,
+            order=order,
             axial_layers=setting if route == "prism" else None,
-            chord_tolerance=setting if route in {"prism-sag", "graded-prism"} else None,
+            chord_tolerance=setting if route != "prism" else None,
         )
         if route == "prism":
             assert m.diagnostics["layers"] == setting
@@ -87,7 +89,7 @@ def measure(
         def prepare(gmsh):
             gmsh.option.setNumber("Mesh.MeshSizeMin", setting)
 
-            if route == "gmsh-field":
+            if route in {"gmsh-field", "gmsh-field-hxt"}:
                 # Distance to the circular wall in specimen coordinates.
                 local = [
                     "("
@@ -116,15 +118,29 @@ def measure(
 
             gmsh.model.mesh.setSizeCallback(local_size)
 
-        xyz, cells, faces, tags = stress.tet.gmsh_quadratic(
-            path,
-            size,
-            import_options=plate.IMPORT_OPTIONS,
-            prepare=prepare if route in {"gmsh-local", "gmsh-field"} else None,
-        )
+        sizing = prepare if route in {"gmsh-local", "gmsh-field", "gmsh-field-hxt"} else None
+        if order == 1:
+            xyz, cells, faces, tags = cad._gmsh_arrays(
+                importlib.import_module("gmsh"),
+                path,
+                size,
+                "gmsh-hxt" if route.endswith("-hxt") else "gmsh-delaunay",
+                import_options=plate.IMPORT_OPTIONS,
+                prepare=sizing,
+            )
+        else:
+            xyz, cells, faces, tags = stress.tet.gmsh_quadratic(
+                path,
+                size,
+                import_options=plate.IMPORT_OPTIONS,
+                prepare=sizing,
+            )
     generation = perf_counter() - before
     xyz = xyz @ matrix[:, :3].T + matrix[:, 3]
-    faces, tags = stress.tet.quadratic_exterior(xyz, cells, faces, tags)
+    if order == 1:
+        faces, tags = stress.tet.linear._exterior(cells, faces, tags)
+    else:
+        faces, tags = stress.tet.quadratic_exterior(xyz, cells, faces, tags)
     assert set(tags) == set(range(1, 8 if shape == "bore" else 9))
     mesh = plate.meshers.Mesh(xyz, cells, faces, tags, (), {})
     with tempfile.TemporaryDirectory() as folder:
@@ -134,7 +150,7 @@ def measure(
         reader.SetFileName(str(skin))
         reader.Update()
         grid = reader.GetOutput()
-        read_faces = vtk_to_numpy(grid.GetCells().GetConnectivityArray()).reshape(-1, 6)
+        read_faces = vtk_to_numpy(grid.GetCells().GetConnectivityArray()).reshape(faces.shape)
         read_tags = vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag"))
         np.testing.assert_array_equal(read_faces, faces)
         np.testing.assert_array_equal(read_tags, tags)

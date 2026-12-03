@@ -328,6 +328,10 @@ def test_polyhedral_solid(tmp_path, make_shape, volume, ext):
     assert signed.min() > 0
     assert signed.sum() == pytest.approx(volume, rel=1e-7)
     assert mesh.diagnostics["volume"] == pytest.approx(signed.sum())
+    _check_tet4_faces(mesh)
+
+
+def _check_tet4_faces(mesh):
     faces = mesh.tetrahedra[:, [[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]]].reshape(-1, 3)
     keys, inverse, counts = np.unique(
         np.sort(faces, axis=1),
@@ -338,8 +342,12 @@ def test_polyhedral_solid(tmp_path, make_shape, volume, ext):
     a, b, c = faces.T
     signs = np.where((a > b) ^ (a > c) ^ (b > c), -1, 1)
     assert counts.max() == 2
-    assert np.all(np.bincount(inverse.ravel(), weights=signs)[counts == 2] == 0)
-    exterior = np.unique(np.sort(mesh.surface, axis=1), axis=0)
+    winding = np.bincount(inverse.ravel(), weights=signs)
+    assert np.all(winding[counts == 2] == 0)
+    exterior, indices = np.unique(np.sort(mesh.surface, axis=1), axis=0, return_index=True)
+    a, b, c = mesh.surface[indices].T
+    skin_signs = np.where((a > b) ^ (a > c) ^ (b > c), -1, 1)
+    np.testing.assert_array_equal(skin_signs, winding[counts == 1])
     assert len(exterior) == len(mesh.surface)
     np.testing.assert_array_equal(exterior, keys[counts == 1])
     assert len(np.unique(mesh.points, axis=0)) == len(mesh.points)
@@ -458,8 +466,42 @@ def test_graded_prism_notch_quality_and_exact_budget(order):
         meshers.generate_cad(path, max_tetrahedra=count - 1, **options)
 
 
-@pytest.mark.parametrize("order", [1, 2])
-@pytest.mark.parametrize("method", ["prism", "graded-prism"])
+def test_lattice_prism_tet4_quality_and_budget():
+    path = Path(__file__).resolve().parents[3] / "benchmarks/cad/fixtures/rotated-notch.iges"
+    options = {"method": "lattice-prism", "size": 0.39, "chord_tolerance": 0.0045}
+    mesh = meshers.generate_cad(path, **options)
+    assert mesh.diagnostics["backend"] == "cad-lattice-prism"
+    assert mesh.tetrahedra.shape[1] == 4
+    np.testing.assert_array_equal(np.unique(mesh.boundary_tags), np.arange(1, 9))
+    np.testing.assert_array_equal(np.unique(mesh.tetrahedra), np.arange(len(mesh.points)))
+    _check_tet4_faces(mesh)
+
+    p = mesh.points[mesh.tetrahedra]
+    det = np.linalg.det(p[:, 1:] - p[:, :1])
+    edges2 = sum(np.sum((p[:, a] - p[:, b]) ** 2, axis=1) for a in range(4) for b in range(a))
+    quality = 12 * np.sqrt(3) * det / edges2**1.5
+    assert quality.min() == pytest.approx(mesh.diagnostics["minimum_mmg_quality"])
+    assert quality.min() > 0
+    assert np.quantile(quality, 0.05) > 0.72
+    corners = mesh.points[mesh.surface]
+    edges = np.roll(corners, -1, axis=1) - corners
+    twice_area = np.linalg.norm(np.cross(edges[:, 0], edges[:, 1]), axis=1)
+    triangle = 2 * np.sqrt(3) * twice_area / (edges**2).sum(axis=(1, 2))
+    assert np.quantile(triangle, 0.05) > 0.94
+
+    count = len(p)
+    exact = meshers.generate_cad(path, max_tetrahedra=count, **options)
+    np.testing.assert_array_equal(exact.tetrahedra, mesh.tetrahedra)
+    with pytest.raises(meshers.MeshingError, match="max_tetrahedra"):
+        meshers.generate_cad(path, max_tetrahedra=count - 1, **options)
+    with pytest.raises(ValueError, match="lattice-prism requires order=1"):
+        meshers.generate_cad(path, order=2, **options)
+
+
+@pytest.mark.parametrize(
+    ("order", "method"),
+    [(1, "prism"), (2, "prism"), (1, "graded-prism"), (2, "graded-prism"), (1, "lattice-prism")],
+)
 def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path, order, method):
     import meshers  # ruff: ignore[import-outside-top-level] - import the package with the optional CAD reader.
 
