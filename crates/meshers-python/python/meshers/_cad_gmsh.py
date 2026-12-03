@@ -200,6 +200,7 @@ def _generate(  # ruff: ignore[too-many-arguments] - pass the solid's volume as 
     budget: int,
     *,
     cad_volume: float,
+    curvature_segments: int | None,
 ) -> Mesh:
     gmsh.initialize(readConfigFiles=False, interruptible=False)
     for option, value in _OPTIONS.items():
@@ -207,7 +208,9 @@ def _generate(  # ruff: ignore[too-many-arguments] - pass the solid's volume as 
     if "Hxt" not in gmsh.option.getString("General.BuildOptions").split():
         msg = "HXT is unavailable in this Gmsh build"
         raise MeshingError(msg)
-    gmsh.option.setNumber("Mesh.MeshSizeMin", size)
+    if curvature_segments is not None:
+        gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", curvature_segments)
+    gmsh.option.setNumber("Mesh.MeshSizeMin", size if curvature_segments is None else 0)
     gmsh.option.setNumber("Mesh.MeshSizeMax", size)
     gmsh.model.occ.importShapes(str(brep))
     gmsh.model.occ.synchronize()
@@ -229,11 +232,18 @@ def _generate(  # ruff: ignore[too-many-arguments] - pass the solid's volume as 
         gmsh_algorithm_3d="HXT",
         gmsh_version=gmsh.option.getString("General.Version"),
         gmsh_mesh_seconds=generated - started,
+        curvature_segments=curvature_segments,
     )
     return mesh
 
 
-def mesh_gmsh(path: Path, size: float, budget: int) -> Mesh:
+def mesh_gmsh(
+    path: Path,
+    size: float,
+    budget: int,
+    *,
+    curvature_segments: int | None = None,
+) -> Mesh:
     """Mesh one validated CAD solid in an independent Gmsh session.
 
     Returns:
@@ -273,7 +283,15 @@ def mesh_gmsh(path: Path, size: float, budget: int) -> Mesh:
             raise OSError(msg)
         imported = perf_counter()
         try:
-            mesh = _generate(gmsh, brep, faces, size, budget, cad_volume=cad_volume)
+            mesh = _generate(
+                gmsh,
+                brep,
+                faces,
+                size,
+                budget,
+                cad_volume=cad_volume,
+                curvature_segments=curvature_segments,
+            )
         except Exception as error:
             # The generated Gmsh Python bindings raise plain Exception for API errors.
             if type(error) is not Exception:

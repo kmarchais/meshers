@@ -39,6 +39,8 @@ Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in mill
 | `polyhedral` | A convex solid with a distinct plane per face, such as a tetrahedron, bevelled block or frustum. |
 | `mapped` | Experimental mapped grid for a convex solid bounded by six planar quadrilaterals. Subdivisions follow the mean CAD edge length in each of the three grid directions. |
 | `mapped-hex8` | Experimental Hex8 output for the same six planar quadrilaterals. Use `order=1`. The returned `HexMesh.hexahedra` and tagged `surface` quads use VTK node order. The cell budget counts hexahedra. |
+| `orthogonal` | A solid whose straight-edged planar faces lie in three perpendicular directions. Supports reentrant corners, steps and enclosed cavities. Returns Tet4 cells. |
+| `gmsh` | Optional Gmsh HXT for general single STEP or IGES solids, including trimmed curved surfaces and cavities. Returns Tet4 cells tagged with the original OCC face indices. |
 
 For Tet4 stresses near a cylindrical wall, `lattice-prism` accepts `rim_growth` with `chord_tolerance`. The sag tolerance sets the arc subdivisions. A growth of 0.25 lets the target cap spacing increase by 0.25 mm for each millimetre away from a sampled rim, up to the bulk `size`. The sweep uses the resulting local cap spacing to choose the heights of its columns. Smaller growth values put more cells near the wall.
 
@@ -60,6 +62,18 @@ An oblique prism has parallel polygonal caps related by one translation, with a 
 The polyhedral method requires a single closed convex solid with straight edges and one distinct planar support per face. Open CASCADE must identify each underlying curve as a line and each surface as a plane. A coplanar split gives two original face tags to one clipping plane, so the importer rejects it. A vertex within `1e-5` mm of an unrelated face plane also prevents an unambiguous fit.
 
 Each face uses one constraint bit. The standard build accepts up to eight faces and a `wide-constraints` build accepts up to 32. The cutter uses 4 to 128 background intervals along each axis and applies `max_tetrahedra` to both the full background grid and its clipped output. A thin or rotated part can exhaust that budget in the surrounding box. Clipping can leave short edges and sliver tetrahedra. Meshers checks the returned signed volume against the CAD volume to relative tolerance `1e-7`. The diagnostics include both volumes and the minimum MMG quality. The surface VTKHDF file stores the one-based imported face tags in `BoundaryTag`.
+
+The orthogonal method partitions the solid at its CAD planes before subdividing the occupied boxes. Each original trimmed face keeps its own tag. The route supports up to 32 faces and 100,000 boxes between the CAD planes. The tetrahedron budget bounds the final subdivision. Use `order=1` and leave `chord_tolerance`, `axial_layers`, and `rim_growth` unset.
+
+Install the optional backend with `python -m pip install gmsh` alongside `meshers[cad]`. Choose `method="gmsh"` explicitly. Meshers validates and orients the Open CASCADE solid, transfers its BRep to HXT, and maps the output triangles back to the original face tags. Call it from the main thread with Gmsh uninitialized. This route checks the tetrahedron budget after HXT generates its mesh.
+
+```python
+mesh = meshers.generate_cad(
+    "filleted-bracket.step", method="gmsh", size=2.0, curvature_segments=48,
+)
+```
+
+In the Gmsh route, `size` sets the target spacing. With `curvature_segments`, Gmsh can reduce spacing on curved features to target that many segments per full turn. The setting controls sizing. Measure the resulting boundary distance if the analysis requires a specific tolerance. Use `order=1` and leave `chord_tolerance`, `axial_layers`, and `rim_growth` unset.
 
 ::: meshers.generate_cad
 

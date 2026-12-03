@@ -85,7 +85,7 @@ def _assert_imported_tags(path, mesh):
 def test_gmsh_blind_bore(tmp_path, gmsh, ext):
     path = tmp_path / ("blind-bore" + ext)
     _write(_drill(2.5, 3.5), path)
-    with pytest.raises(ValueError, match="right prism"):
+    with pytest.raises(ValueError, match="matching caps"):
         meshers.generate_cad(path, size=1)
 
     mesh = meshers.generate_cad(path, method="gmsh", size=0.8)
@@ -142,6 +142,8 @@ def test_gmsh_rejects_open_geometry(tmp_path, gmsh):
         {"chord_tolerance": 0.1},
         {"rim_growth": 0.25},
         {"axial_layers": 2},
+        {"curvature_segments": 0},
+        {"curvature_segments": True},
         {"max_tetrahedra": 0},
         {"size": math.inf},
     ],
@@ -163,6 +165,18 @@ def test_gmsh_budget_and_finalize(gmsh, box_path):
         meshers.generate_cad(box_path, method="gmsh", size=1.5, max_tetrahedra=count - 1)
     assert not gmsh.isInitialized()
     assert signal.getsignal(signal.SIGINT) is handler
+
+
+def test_gmsh_curvature_sizing_on_blind_bore(tmp_path, gmsh):
+    path = tmp_path / "blind-bore.step"
+    _write(_drill(2.5, 3.5), path)
+    coarse = meshers.generate_cad(path, method="gmsh", size=2)
+    fine = meshers.generate_cad(path, method="gmsh", size=2, curvature_segments=48)
+    assert not gmsh.isInitialized()
+    assert fine.diagnostics["curvature_segments"] == 48
+    assert len(fine.tetrahedra) > len(coarse.tetrahedra)
+    _assert_conforming(fine)
+    _assert_imported_tags(path, fine)
 
 
 def test_gmsh_releases_resources_on_api_error(gmsh, box_path, monkeypatch):

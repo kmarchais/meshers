@@ -25,6 +25,7 @@ CadMethod = Literal[
     "mapped-hex8",
     "revolution",
     "gmsh",
+    "orthogonal",
 ]
 
 
@@ -37,6 +38,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
     order: Literal[1, 2] = 1,
     axial_layers: int | None = None,
     rim_growth: float | None = None,
+    curvature_segments: int | None = None,
     method: CadMethod = "prism",
 ) -> Mesh | HexMesh:
     """Mesh a single STEP or IGES solid.
@@ -61,6 +63,8 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         rim_growth: For a lattice prism, grow the target spacing from sampled circular
             rims into the cap by this many millimetres per millimetre of distance.
             Smaller values extend the fine region. The bulk target remains ``size``.
+        curvature_segments: For ``method="gmsh"``, request this many segments per full
+            turn from the curvature size field. ``size`` remains the maximum target.
         method: The default ``"prism"`` sweeps a right or oblique prism with planar walls,
             including through-holes. Oblique prisms have matching polygonal caps joined by
             straight rails along one translation. Right prisms also support cylindrical walls.
@@ -78,10 +82,13 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             along its three families of edges. The mean edge length in each
             family sets the subdivision count. Use "mapped-hex8" to keep each block
             as one trilinear hexahedron with four-node boundary faces.
+            ``"orthogonal"`` uses a conforming grid for solids whose planar faces
+            lie in three perpendicular directions. It supports steps, reentrant
+            corners and cavities and returns Tet4 cells.
             ``"gmsh"`` uses the optional Gmsh Python module with HXT for general
             single solids, including solids with valid cavity shells. Install it
             with ``python -m pip install gmsh`` in addition to ``meshers[cad]``.
-            It uses ``size`` as the uniform target and supports only ``order=1``.
+            It supports only ``order=1``.
             Leave ``chord_tolerance``, ``axial_layers``, and ``rim_growth`` unset.
             Call it on the main thread with Gmsh uninitialized. This method checks
             the tetrahedron budget after HXT generates the mesh.
@@ -115,12 +122,25 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
     if order not in {1, QUADRATIC_ORDER}:
         msg = "CAD order must be 1 or 2"
         raise ValueError(msg)
-    if (method.endswith("-hex8") or method in {"lattice-prism", "gmsh"}) and order != 1:
+    if order != 1 and (
+        method.endswith("-hex8") or method in {"lattice-prism", "gmsh", "orthogonal"}
+    ):
         msg = f"{method} requires order=1"
         raise ValueError(msg)
-    if method == "gmsh" and chord_tolerance is not None:
-        msg = "method='gmsh' does not support chord_tolerance"
+    if method in {"gmsh", "orthogonal"} and chord_tolerance is not None:
+        msg = f"method={method!r} does not support chord_tolerance"
         raise ValueError(msg)
+    if curvature_segments is not None:
+        if method != "gmsh":
+            msg = "curvature_segments requires method='gmsh'"
+            raise ValueError(msg)
+        if isinstance(curvature_segments, (bool, np.bool_)):
+            msg = "curvature_segments must be a positive integer"
+            raise ValueError(msg)
+        curvature_segments = index(curvature_segments)
+        if curvature_segments <= 0:
+            msg = "curvature_segments must be a positive integer"
+            raise ValueError(msg)
     if rim_growth is not None:
         if method != "lattice-prism":
             msg = "rim_growth requires method='lattice-prism'"
@@ -143,11 +163,15 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         if axial_layers <= 0:
             msg = "axial_layers must be a positive integer"
             raise ValueError(msg)
-    try:
+    try:  # ruff: ignore[too-many-statements-in-try-clause] - translate optional CAD import errors.
         if method == "gmsh":
             from ._cad_gmsh import mesh_gmsh  # ruff: ignore[import-outside-top-level] - optional CAD.
 
-            return mesh_gmsh(path, size, max_tetrahedra)
+            return mesh_gmsh(path, size, max_tetrahedra, curvature_segments=curvature_segments)
+        if method == "orthogonal":
+            from ._cad_orthogonal import mesh_orthogonal  # ruff: ignore[import-outside-top-level] - optional CAD.
+
+            return mesh_orthogonal(path, size, max_tetrahedra)
         if method in {"polyhedral", "mapped", "mapped-hex8"}:
             from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
 

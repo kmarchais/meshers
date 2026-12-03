@@ -22,7 +22,7 @@ from OCP.TopAbs import TopAbs_EDGE, TopAbs_IN, TopAbs_OUT, TopAbs_REVERSED, TopA
 from OCP.TopoDS import TopoDS
 
 from . import _meshers
-from ._cad_hex_grid import _tetrahedra
+from ._cad_hex_grid import _cell_metrics
 from ._cad_import import LINEAR_MM, index_shapes, read_solid, straight_size_ratio
 from .mesh import Mesh
 
@@ -33,8 +33,15 @@ if TYPE_CHECKING:
 
 _ANGULAR_TOL = 1e-8
 _TETS_PER_BOX = 6
+_METRIC_BATCH = 65_536
 _MAX_MACRO_BOXES = 100_000
 _FACE_BITS = np.iinfo(np.uint32).bits
+# Freudenthal split in the same order as the mapped grid, with positive
+# winding in the right-handed CAD frame. Corners are binary (i, j, k).
+_CORNERS = np.array(list(product((0, 1), repeat=3)))
+_BOX_TETS = _CORNERS[
+    [[0, 4, 6, 7], [0, 5, 4, 7], [0, 6, 2, 7], [0, 2, 3, 7], [0, 1, 5, 7], [0, 3, 1, 7]]
+]
 
 
 def _vertices(shape: TopoDS_Face | TopoDS_Solid) -> np.ndarray:
@@ -225,6 +232,20 @@ def _triangles(ids: np.ndarray, axis: int, side: int) -> np.ndarray:
     ))
 
 
+def _grid_metrics(points: np.ndarray, cells: np.ndarray) -> dict[str, float]:
+    volume = 0.0
+    minimum_quality = math.inf
+    for start in range(0, len(cells), _METRIC_BATCH):
+        det, edges2 = _cell_metrics(points, cells[start : start + _METRIC_BATCH])
+        if np.any(~np.isfinite(det) | (det <= 0)):
+            msg = "Orthogonal grid produced a degenerate or inverted tetrahedron"
+            raise _meshers.MeshingError(msg)
+        volume += float(det.sum() / 6)
+        quality = np.sqrt(432) * det / edges2**1.5
+        minimum_quality = min(minimum_quality, float(quality.min()))
+    return {"volume": volume, "minimum_mmg_quality": minimum_quality}
+
+
 def _grid_mesh(  # ruff: ignore[too-many-arguments, too-many-locals] - connectivity and boundary data.
     coordinates: list[np.ndarray],
     offsets: list[np.ndarray],
@@ -243,7 +264,7 @@ def _grid_mesh(  # ruff: ignore[too-many-arguments, too-many-locals] - connectiv
         ])
         return np.einsum("ni,ij->nj", local, frame) + origin
 
-    keys, tets, surface, tags, metrics = [], [], [], [], []
+    keys, tets, surface, tags = [], [], [], []
     start = 0
     # Number each box locally for the cube split, then merge exact structured node IDs.
     for box, boundary in patches.items():
@@ -252,10 +273,12 @@ def _grid_mesh(  # ruff: ignore[too-many-arguments, too-many-locals] - connectiv
         ]
         grid = np.ravel_multi_index(np.ix_(*lattice), shape)
         ids = np.arange(grid.size, dtype=np.int64).reshape(grid.shape)
-        cells, quality = _tetrahedra(points(grid.ravel()), ids)
-        metrics.append(quality)
+        base = ids[:-1, :-1, :-1].ravel()
+        strides = np.array(ids.strides) // ids.itemsize
+        corners = _BOX_TETS @ strides
+        cells = (base[None, :, None] + corners[:, None, :] + start).reshape(-1, 4)
         keys.append(grid.ravel())
-        tets.append(cells + start)
+        tets.append(cells)
         for axis, side, tag in boundary:
             triangles = _triangles(ids, axis, side)
             surface.append(triangles + start)
@@ -267,15 +290,16 @@ def _grid_mesh(  # ruff: ignore[too-many-arguments, too-many-locals] - connectiv
     labels = np.concatenate(tags)
     masks = np.zeros(len(node_keys), dtype=np.uint32)
     np.bitwise_or.at(masks, boundary.ravel(), np.repeat(np.uint32(1) << (labels - 1), 3))
+    xyz = points(node_keys)
+    cells = remap[np.concatenate(tets)]
     return Mesh(
-        points(node_keys),
-        remap[np.concatenate(tets)],
+        xyz,
+        cells,
         boundary,
         labels,
         tuple(np.empty((0, 2), dtype=np.int64) for _ in range(3)),
         {
-            "volume": math.fsum(m["volume"] for m in metrics),
-            "minimum_mmg_quality": min(m["minimum_mmg_quality"] for m in metrics),
+            **_grid_metrics(xyz, cells),
             "occupied_macro_boxes": len(patches),
         },
         constraint_masks=masks,
