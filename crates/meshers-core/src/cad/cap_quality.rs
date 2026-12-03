@@ -284,6 +284,7 @@ mod tests {
                 1000,
                 reverse,
                 false,
+                None,
             )
             .unwrap();
             let winding = if reverse { -1. } else { 1. };

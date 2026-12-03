@@ -108,6 +108,75 @@ pub(super) fn seeds(
     Ok(seeds)
 }
 
+// A chord influences only centers within (bulk - chord) / growth of its
+// segment. Sort by midpoint so distant walls do not cost a distance test.
+struct Chord {
+    mid: [f64; 2],
+    tangent: [f64; 2],
+    length: f64,
+}
+
+pub(super) struct RimSizing {
+    chords: Vec<Chord>,
+    growth: f64,
+    reach: f64,
+}
+
+impl RimSizing {
+    pub(super) fn new(
+        xy: &[[f64; 2]],
+        segments: &[[usize; 2]],
+        tags: &[u32],
+        planar: &[u32],
+        bulk: f64,
+        growth: f64,
+    ) -> Self {
+        let mut chords = Vec::new();
+        let mut reach: f64 = 0.;
+        for (&[a, b], tag) in segments.iter().zip(tags) {
+            if planar.contains(tag) {
+                continue;
+            }
+            let delta = [xy[b][0] - xy[a][0], xy[b][1] - xy[a][1]];
+            let length = delta[0].hypot(delta[1]);
+            if length > 0. && length < bulk {
+                chords.push(Chord {
+                    mid: std::array::from_fn(|i| xy[a][i] + 0.5 * delta[i]),
+                    tangent: delta.map(|v| v / length),
+                    length,
+                });
+                reach = reach.max(0.5 * length + (bulk - length) / growth);
+            }
+        }
+        chords.sort_unstable_by(|a, b| a.mid[0].total_cmp(&b.mid[0]));
+        Self {
+            chords,
+            growth,
+            reach,
+        }
+    }
+
+    pub(super) fn refine(&self, center: Point2<f64>, area: f64) -> bool {
+        let spacing = (4. * area / 3_f64.sqrt()).sqrt();
+        let first = self
+            .chords
+            .partition_point(|c| c.mid[0] < center.x - self.reach);
+        self.chords[first..]
+            .iter()
+            .take_while(|c| c.mid[0] <= center.x + self.reach)
+            .any(|c| {
+                let radius = (spacing - c.length) / self.growth;
+                let (x, y) = (center.x - c.mid[0], center.y - c.mid[1]);
+                if radius <= 0. || y.abs() > radius + 0.5 * c.length {
+                    return false;
+                }
+                let [u, v] = c.tangent;
+                let t = (x * u + y * v).clamp(-0.5 * c.length, 0.5 * c.length);
+                (x - t * u).hypot(y - t * v) < radius
+            })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

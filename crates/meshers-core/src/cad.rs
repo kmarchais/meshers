@@ -116,6 +116,33 @@ pub fn mesh_prism_with_lattice(
     graded_walls: Option<&[u32]>,
     lattice: bool,
 ) -> Result<CadMesh, String> {
+    mesh_prism_with_rim_growth(
+        profile,
+        size,
+        max_tetrahedra,
+        layers,
+        graded_walls,
+        lattice,
+        None,
+    )
+}
+
+/// Sweep a graded Tet4 lattice with optional local sizing around its curved walls.
+///
+/// # Errors
+/// Returns an error for an invalid profile, growth rate, budget or final cell.
+pub fn mesh_prism_with_rim_growth(
+    profile: PrismProfile,
+    size: f64,
+    max_tetrahedra: usize,
+    layers: Option<usize>,
+    graded_walls: Option<&[u32]>,
+    lattice: bool,
+    rim_growth: Option<f64>,
+) -> Result<CadMesh, String> {
+    if rim_growth.is_some_and(|g| !lattice || !g.is_finite() || g <= 0.) {
+        return Err("rim_growth requires a lattice and a finite positive growth rate".into());
+    }
     let PrismProfile {
         origin,
         u,
@@ -142,6 +169,7 @@ pub fn mesh_prism_with_lattice(
         max_tetrahedra / 3 / layers,
         orientation < 0.,
         lattice,
+        rim_growth.zip(graded_walls),
     )?;
     if graded_walls.is_some() {
         cap_quality::improve(&mut section);
@@ -179,6 +207,7 @@ struct Section {
     sides: Vec<(usize, usize, u32)>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn triangulate(
     xy: Vec<[f64; 2]>,
     segments: Vec<[usize; 2]>,
@@ -187,6 +216,7 @@ fn triangulate(
     max_triangles: usize,
     reverse: bool,
     lattice: bool,
+    rim: Option<(f64, &[u32])>,
 ) -> Result<Section, String> {
     // Any connected triangulated polygon with B boundary vertices has at least B - 2 triangles.
     if max_triangles == 0 || xy.len().saturating_sub(2) > max_triangles {
@@ -197,7 +227,7 @@ fn triangulate(
     }
     let mut tags = HashMap::with_capacity(segments.len());
     let mut degree = vec![0; xy.len()];
-    for (&[a, b], tag) in segments.iter().zip(side_tags) {
+    for (&[a, b], tag) in segments.iter().zip(side_tags.iter().copied()) {
         if a >= xy.len() || b >= xy.len() || a == b || tags.insert(ordered([a, b]), tag).is_some() {
             return Err("invalid or duplicate CAD boundary segment".into());
         }
@@ -207,6 +237,9 @@ fn triangulate(
     if degree.iter().any(|&d| d != 2) {
         return Err("CAD boundary loops must be closed and disjoint".into());
     }
+    let sizing = rim.map(|(growth, planar)| {
+        cap_lattice::RimSizing::new(&xy, &segments, &side_tags, planar, size, growth)
+    });
     let count = xy.len();
     let seeds = if lattice {
         cap_lattice::seeds(&xy, &segments, size, max_triangles)?
@@ -228,21 +261,46 @@ fn triangulate(
     if conflict || cdt.num_vertices() != vertex_count || cdt.num_constraints() != count {
         return Err("CAD boundary segments overlap, cross or coincide".into());
     }
-    let refinement = cdt.refine(
-        RefinementParameters::new()
-            .keep_constraint_edges()
-            .exclude_outer_faces(true)
-            .with_max_allowed_area(3_f64.sqrt() * 0.25 * size * size)
-            .with_max_additional_vertices(max_triangles.saturating_add(1)),
-    );
-    if !refinement.refinement_complete {
-        return Err("CAD profile refinement exceeds max_tetrahedra".into());
-    }
-    let excluded: HashSet<_> = refinement.excluded_faces.into_iter().collect();
+    let excluded = loop {
+        let refinement = cdt.refine(
+            RefinementParameters::new()
+                .keep_constraint_edges()
+                .exclude_outer_faces(true)
+                .with_max_allowed_area(3_f64.sqrt() * 0.25 * size * size)
+                .with_max_additional_vertices(max_triangles.saturating_add(1)),
+        );
+        if !refinement.refinement_complete {
+            return Err("CAD profile refinement exceeds max_tetrahedra".into());
+        }
+        let excluded: HashSet<_> = refinement.excluded_faces.into_iter().collect();
+        let triangles = cdt.num_inner_faces() - excluded.len();
+        if triangles == 0 || triangles > max_triangles {
+            return Err("empty CAD profile or CAD mesh exceeds max_tetrahedra".into());
+        }
+        let Some(field) = &sizing else { break excluded };
+        let mut sites = Vec::new();
+        for face in cdt.inner_faces().filter(|f| !excluded.contains(&f.fix())) {
+            let center = face.center();
+            if field.refine(center, face.area()) {
+                // Inserting a point inside a material face creates two more triangles.
+                if sites.len() >= (max_triangles - triangles) / 2 {
+                    return Err("CAD rim refinement exceeds max_tetrahedra".into());
+                }
+                sites.push(center);
+            }
+        }
+        if sites.is_empty() {
+            break excluded;
+        }
+        for site in sites {
+            let previous = cdt.num_vertices();
+            cdt.insert(site).map_err(|error| error.to_string())?;
+            if cdt.num_vertices() == previous {
+                return Err("CAD rim refinement reached coordinate precision".into());
+            }
+        }
+    };
     let triangle_count = cdt.num_inner_faces() - excluded.len();
-    if triangle_count == 0 || triangle_count > max_triangles {
-        return Err("empty CAD profile or CAD mesh exceeds max_tetrahedra".into());
-    }
     // Spade can insert points along the convex hull outside a concave profile.
     // Only vertices incident to a material triangle may enter the solver mesh.
     let mut index = vec![usize::MAX; cdt.num_vertices()];
@@ -634,6 +692,7 @@ pub fn mesh_revolution_with_phase(
         max_tetrahedra / 3 / layers,
         true,
         false,
+        None,
     )?;
     let n = section.xy.len();
     let mut section_phase = Vec::new();

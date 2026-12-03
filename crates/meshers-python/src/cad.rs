@@ -1,11 +1,11 @@
 use meshers_core::cad::{
-    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_lattice,
+    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_rim_growth,
     mesh_revolution_with_phase,
 };
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{prelude::*, types::PyDict};
 
-#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None, graded_planar_tags=None, lattice=false))]
+#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None, graded_planar_tags=None, lattice=false, rim_growth=None))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mesh_cad_prism<'py>(
     py: Python<'py>,
@@ -23,6 +23,7 @@ pub(crate) fn mesh_cad_prism<'py>(
     axial_layers: Option<usize>,
     graded_planar_tags: Option<Vec<u32>>,
     lattice: bool,
+    rim_growth: Option<f64>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let profile = PrismProfile {
         origin,
@@ -42,13 +43,14 @@ pub(crate) fn mesh_cad_prism<'py>(
     }
     let result = py
         .detach(|| {
-            mesh_prism_with_lattice(
+            mesh_prism_with_rim_growth(
                 profile,
                 size,
                 max_tetrahedra,
                 axial_layers,
                 graded_planar_tags.as_deref(),
                 lattice,
+                rim_growth,
             )
         })
         .map_err(crate::MeshingFailure::new_err)?;

@@ -35,6 +35,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
     chord_tolerance: float | None = None,
     order: Literal[1, 2] = 1,
     axial_layers: int | None = None,
+    rim_growth: float | None = None,
     method: CadMethod = "prism",
 ) -> Mesh | HexMesh:
     """Mesh a single STEP or IGES solid.
@@ -55,6 +56,9 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
             a ring torus, a supported sleeve, or either convex planar route.
         axial_layers: Positive number of equal-height layers for the prism method.
             Omit to derive the count from size. Cap spacing still follows size.
+        rim_growth: For a lattice prism, grow the target spacing from sampled circular
+            rims into the cap by this many millimetres per millimetre of distance.
+            Smaller values extend the fine region. The bulk target remains ``size``.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
             ``"graded-prism"`` adjusts column heights to the local rim spacing and
             relaxes cap and wall triangles to improve their shape.
@@ -113,6 +117,17 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
     if (method.endswith("-hex8") or method == "lattice-prism") and order != 1:
         msg = f"{method} requires order=1"
         raise ValueError(msg)
+    if rim_growth is not None:
+        if method != "lattice-prism":
+            msg = "rim_growth requires method='lattice-prism'"
+            raise ValueError(msg)
+        if (
+            isinstance(rim_growth, (bool, np.bool_))
+            or not math.isfinite(rim_growth)
+            or rim_growth <= 0
+        ):
+            msg = "rim_growth must be finite and positive"
+            raise ValueError(msg)
     if axial_layers is not None:
         if method != "prism":
             msg = "axial_layers requires method='prism'"
@@ -143,6 +158,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
             method,
             order=order,
             axial_layers=axial_layers,
+            rim_growth=rim_growth,
         )
     except ModuleNotFoundError as error:
         if error.name != "OCP":
@@ -160,6 +176,7 @@ def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD 
     *,
     order: int,
     axial_layers: int | None,
+    rim_growth: float | None,
 ) -> Mesh | HexMesh:
     from ._cad_import import circle_sectors  # ruff: ignore[import-outside-top-level] - optional OCP.
 
@@ -220,6 +237,7 @@ def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD 
             chord_tolerance,
             cylinders=cylinders,
             graded_planar_tags=planar_tags,
+            rim_growth=rim_growth,
             axial_layers=axial_layers,
         )
         imported = perf_counter()
@@ -231,9 +249,12 @@ def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD 
             layers,
             planar_tags,
             lattice=method == "lattice-prism",
+            **({"rim_growth": rim_growth} if rim_growth is not None else {}),
         )
     if method in {"graded-prism", "lattice-prism"}:
         result["diagnostics"]["minimum_axial_intervals"] = result["diagnostics"].pop("layers")
+    if rim_growth is not None:
+        result["diagnostics"]["rim_growth"] = rim_growth
     result["diagnostics"].update({
         "backend": f"cad-{method}",
         "chord_tolerance_mm": chord_tolerance,

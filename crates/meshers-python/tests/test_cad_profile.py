@@ -498,6 +498,57 @@ def test_lattice_prism_tet4_quality_and_budget():
         meshers.generate_cad(path, order=2, **options)
 
 
+def test_rim_growth_refines_material_near_a_bore_and_respects_budget():
+    path = Path(__file__).resolve().parents[3] / "benchmarks/cad/fixtures/plate.step"
+    options = {"size": 0.8, "method": "lattice-prism", "chord_tolerance": 0.003}
+    base = meshers.generate_cad(path, **options)
+    graded = meshers.generate_cad(path, **options, rim_growth=0.2)
+
+    def near_and_far_area(mesh):
+        skin = mesh.points[mesh.surface]
+        cap = skin[np.all(np.abs(skin[:, :, 2]) < 1e-7, axis=1)]
+        radius = np.linalg.norm(cap.mean(axis=1)[:, :2] - [4, 3], axis=1)
+        area = np.linalg.norm(np.cross(cap[:, 1] - cap[:, 0], cap[:, 2] - cap[:, 0]), axis=1) / 2
+        return np.mean(area[radius < 2.2]), np.mean(area[radius > 5.5])
+
+    near, far = near_and_far_area(base)
+    refined_near, refined_far = near_and_far_area(graded)
+    assert refined_near < 0.75 * near
+    assert refined_far == pytest.approx(far, rel=0.15)
+    np.testing.assert_array_equal(np.unique(graded.boundary_tags), np.unique(base.boundary_tags))
+    _check_tet4_faces(graded)
+    assert graded.diagnostics["minimum_mmg_quality"] > 0
+    count = len(graded.tetrahedra)
+    exact = meshers.generate_cad(path, **options, rim_growth=0.2, max_tetrahedra=count)
+    np.testing.assert_array_equal(exact.points, graded.points)
+    np.testing.assert_array_equal(exact.tetrahedra, graded.tetrahedra)
+    with pytest.raises(meshers.MeshingError, match="max_tetrahedra"):
+        meshers.generate_cad(path, **options, rim_growth=0.2, max_tetrahedra=count - 1)
+
+
+def test_nearly_constant_rim_spacing_stays_ordered():
+    length, spacing = 2.981740348367764, 0.03295621231654795
+    edge = builders.BRepBuilderAPI_MakeEdge(gp.gp_Pnt(0, 0, 0), gp.gp_Pnt(length, 0, 0)).Edge()
+    curve = ocp.BRepAdaptor.BRepAdaptor_Curve(edge)
+    sample = import_module("meshers._cad_profile")._graded_points  # ruff: ignore[private-member-access] - exercise the arc-length inversion at roundoff.
+    interior = sample(curve, length, 1, (spacing, 1), 200, growth=4.976756458628367e-18)
+    distances = np.diff([0, *(p.X() for p in interior), length])
+    np.testing.assert_allclose(distances, length / math.ceil(length / spacing), atol=1e-12)
+
+
+def test_rim_growth_on_planar_walls_and_invalid_inputs():
+    path = Path(__file__).resolve().parents[3] / "benchmarks/cad/fixtures/box.iges"
+    base = meshers.generate_cad(path, size=1, method="lattice-prism")
+    graded = meshers.generate_cad(path, size=1, method="lattice-prism", rim_growth=0.2)
+    for name in ("points", "tetrahedra", "surface", "boundary_tags"):
+        np.testing.assert_array_equal(getattr(base, name), getattr(graded, name))
+    with pytest.raises(ValueError, match="requires method"):
+        meshers.generate_cad(path, size=1, rim_growth=0.2)
+    for growth in (0, -0.5, True, np.inf, np.nan):
+        with pytest.raises(ValueError, match="finite and positive"):
+            meshers.generate_cad(path, size=1, method="lattice-prism", rim_growth=growth)
+
+
 @pytest.mark.parametrize(
     ("order", "method"),
     [(1, "prism"), (2, "prism"), (1, "graded-prism"), (2, "graded-prism"), (1, "lattice-prism")],

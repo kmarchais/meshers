@@ -190,6 +190,7 @@ def mesh_cad_prism(
     axial_layers: int | None = None,
     graded_planar_tags: Sequence[int] | None = None,
     lattice: bool = False,
+    rim_growth: float | None = None,
 ) -> _CadResult: ...
 def mesh_cad_annulus(
     center: Sequence[float],

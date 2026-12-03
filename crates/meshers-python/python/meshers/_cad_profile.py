@@ -139,12 +139,14 @@ def _walls(
     return walls if covered == face_edges[base] | face_edges[lid] else None
 
 
-def _graded_points(
+def _graded_points(  # ruff: ignore[too-many-arguments] - sizing ramp and sampling budget.
     curve: BRepAdaptor_Curve,
     length: float,
     size: float,
     ends: tuple[float, float],
     remaining: int,
+    *,
+    growth: float,
 ) -> Iterator[gp_Pnt]:
     """Distribute samples along a straight trim between two rim junctions.
 
@@ -154,16 +156,21 @@ def _graded_points(
     Raises:
         ValueError: Sampling exceeds the budget or Open CASCADE cannot locate a point.
     """
-    # The target length grows by half a millimetre per millimetre of travel.
     # Integrate 1/h along each linear ramp and invert it at equal intervals.
     a, b = ends
     if min(a, b) <= 0:
         msg = "Sampling the CAD boundary would exceed the tetrahedron budget"
         raise ValueError(msg)
-    peak = min(size, (a + b + 0.5 * length) / 2, a + 0.5 * length, b + 0.5 * length)
+    # When the requested size changes by less than sqrt(eps) relative across
+    # the whole trim, use the smaller endpoint spacing throughout. Recovering a
+    # ramp length by subtracting nearly equal spacings can reverse two samples.
+    if growth * length <= math.sqrt(math.ulp(1.0)) * min(a, b):
+        a = b = min(a, b)
+        size = a
+    peak = min(size, (a + b + growth * length) / 2, a + growth * length, b + growth * length)
     a, b = min(a, peak), min(b, peak)
-    left, right = 2 * math.log(peak / a), 2 * math.log(peak / b)
-    plateau = max(0.0, length - 2 * (peak - a) - 2 * (peak - b))
+    left, right = math.log(peak / a) / growth, math.log(peak / b) / growth
+    plateau = max(0.0, length - (peak - a) / growth - (peak - b) / growth)
     total = left + plateau / peak + right
     if not math.isfinite(total) or total > remaining:
         msg = "Sampling the CAD boundary would exceed the tetrahedron budget"
@@ -172,11 +179,11 @@ def _graded_points(
     for j in range(1, count):
         t = total * j / count
         if t < left:
-            distance = 2 * a * math.expm1(t / 2)
+            distance = a * math.expm1(t * growth) / growth
         elif total - t < right:
-            distance = length - 2 * b * math.expm1((total - t) / 2)
+            distance = length - b * math.expm1((total - t) * growth) / growth
         else:
-            distance = 2 * (peak - a) + (t - left) * peak
+            distance = (peak - a) / growth + (t - left) * peak
         # A recognized straight trim can have nonuniform B-spline parameters.
         point = GCPnts_AbscissaPoint(curve, distance, curve.FirstParameter())
         if not point.IsDone():
@@ -193,6 +200,7 @@ def _interior_points(  # ruff: ignore[too-many-arguments] - optional endpoint sp
     chord_tolerance: float | None,
     *,
     end_sizes: tuple[float, float] | None = None,
+    growth: float = 0.5,
 ) -> Iterator[gp_Pnt]:
     curve = BRepAdaptor_Curve(edge)
     recognize = ShapeAnalysis_CanonicalRecognition(edge)
@@ -208,7 +216,7 @@ def _interior_points(  # ruff: ignore[too-many-arguments] - optional endpoint sp
         raise ValueError(msg)
     length = GCPnts_AbscissaPoint.Length_s(curve)
     if end_sizes is not None and min(end_sizes) < size:
-        yield from _graded_points(curve, length, size, end_sizes, remaining)
+        yield from _graded_points(curve, length, size, end_sizes, remaining, growth=growth)
         return
     if radius is None:
         count = max(1, straight_size_ratio(length, size))
@@ -253,6 +261,7 @@ def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each
     chord_tolerance: float | None,
     *,
     graded: bool = False,
+    growth: float = 0.5,
 ) -> tuple[list[tuple[float, float]], list[tuple[int, int]], list[int]]:
     xy: list[tuple[float, float]] = []
     segments: list[tuple[int, int]] = []
@@ -291,6 +300,7 @@ def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each
             budget - len(segments),
             chord_tolerance,
             end_sizes=ends,
+            growth=growth,
         )
         chain = [endpoint(lo)]
         chain.extend(add_point(point) for point in points)
@@ -369,6 +379,7 @@ def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
     *,
     axial_layers: int | None = None,
     graded_planar_tags: list[int] | None = None,
+    rim_growth: float | None = None,
     cylinders: list[tuple[int, _Vector, float]] | None = None,
 ) -> tuple[_Profile, int]:
     """Read one right prism in millimetres and sample its cap, including through holes.
@@ -417,6 +428,7 @@ def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
         budget,
         chord_tolerance,
         graded=graded_planar_tags is not None,
+        growth=0.5 if rim_growth is None else rim_growth,
     )
     return (
         frame.Location().Coord(),
