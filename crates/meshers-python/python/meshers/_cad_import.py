@@ -13,6 +13,7 @@ from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepLib import BRepLib
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESControl import IGESControl_Reader
+from OCP.ShapeFix import ShapeFix_Solid
 from OCP.STEPControl import STEPControl_Reader
 from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp
@@ -114,14 +115,62 @@ def _read_shape(path: Path) -> TopoDS_Shape:
     return reader.OneShape()
 
 
-def read_solid(path: Path) -> tuple[TopoDS_Solid, list[TopoDS_Face]]:
-    """Read the solid in millimetres and orient its shell.
+def _sew_solid(
+    shape: TopoDS_Shape,
+    faces: list[TopoDS_Face],
+    *,
+    allow_cavities: bool,
+) -> tuple[TopoDS_Solid, list[TopoDS_Face]]:
+    sew = BRepBuilderAPI_Sewing(LINEAR_MM)
+    sew.Add(shape)
+    sew.Perform()
+    sewn = sew.SewedShape()
+    closed = not (
+        sewn.IsNull() or sew.NbFreeEdges() or sew.NbMultipleEdges() or sew.NbDeletedFaces()
+    )
+    if closed and sewn.ShapeType() == TopAbs_SHELL:
+        solid = BRepBuilderAPI_MakeSolid(TopoDS.Shell_s(sewn)).Solid()
+    elif closed and allow_cavities:
+        solid = _solid_from_shells(sewn)
+    else:
+        msg = "CAD faces must sew to one watertight shell without loose geometry"
+        raise ValueError(msg)
+    return solid, [TopoDS.Face_s(sew.ModifiedSubShape(face)) for face in faces]
+
+
+def _solid_from_shells(sewn: TopoDS_Shape) -> TopoDS_Solid:
+    shells = list(_parts(sewn))
+    if not shells or any(
+        shell.ShapeType() != TopAbs_SHELL or not BRep_Tool.IsClosed_s(shell) for shell in shells
+    ):
+        msg = "IGES cavity faces must sew to closed shells without loose geometry"
+        raise ValueError(msg)
+    builder = BRepBuilderAPI_MakeSolid()
+    for shell in shells:
+        builder.Add(TopoDS.Shell_s(shell))
+    fix = ShapeFix_Solid(builder.Solid())
+    # Classify and orient the shells while preserving the original face topology.
+    fix.FixShellMode = 0
+    fix.Perform()
+    fixed = fix.Shape()
+    if fixed.IsNull() or fixed.ShapeType() != TopAbs_SOLID:
+        msg = "Sewn IGES shells must enclose one solid with cavities"
+        raise ValueError(msg)
+    return TopoDS.Solid_s(fixed)
+
+
+def read_solid(
+    path: Path,
+    *,
+    allow_cavities: bool = False,
+) -> tuple[TopoDS_Solid, list[TopoDS_Face]]:
+    """Read one solid in millimetres and orient its shells.
 
     Returns:
         The validated solid and its oriented faces in the imported OCC tag order.
 
     Raises:
-        ValueError: The file contains extra geometry or cannot form one valid closed shell.
+        ValueError: The file contains extra geometry or cannot form one valid solid.
     """
     shape = _read_shape(path)
     parts = list(_parts(shape))
@@ -130,33 +179,25 @@ def read_solid(path: Path) -> tuple[TopoDS_Solid, list[TopoDS_Face]]:
     if len(parts) == 1 and parts[0].ShapeType() == TopAbs_SOLID:
         solid = TopoDS.Solid_s(parts[0])
     elif parts and all(part.ShapeType() in {TopAbs_FACE, TopAbs_SHELL} for part in parts):
-        sew = BRepBuilderAPI_Sewing(LINEAR_MM)
-        sew.Add(shape)
-        sew.Perform()
-        shell = sew.SewedShape()
-        if (
-            shell.IsNull()
-            or shell.ShapeType() != TopAbs_SHELL
-            or sew.NbFreeEdges()
-            or sew.NbMultipleEdges()
-            or sew.NbDeletedFaces()
-        ):
-            msg = "CAD faces must sew to one watertight shell without loose geometry"
-            raise ValueError(msg)
-        solid = BRepBuilderAPI_MakeSolid(TopoDS.Shell_s(shell)).Solid()
-        faces = [TopoDS.Face_s(sew.ModifiedSubShape(face)) for face in faces]
+        is_iges = path.suffix.lower() in {".igs", ".iges"}
+        solid, faces = _sew_solid(shape, faces, allow_cavities=allow_cavities and is_iges)
     else:
         msg = "Expected one solid without loose edges, vertices, or additional bodies"
         raise ValueError(msg)
 
     shells = index_shapes(solid, TopAbs_SHELL)
+    valid_shell_count = len(shells) > 0 if allow_cavities else len(shells) == 1
     if (
-        len(shells) != 1
-        or not BRep_Tool.IsClosed_s(shells.FindKey(1))
+        not valid_shell_count
+        or any(not BRep_Tool.IsClosed_s(shell) for shell in shells)
         or not BRepLib.OrientClosedSolid_s(solid)
         or not BRepCheck_Analyzer(solid).IsValid()
     ):
-        msg = "Expected one valid watertight shell without internal cavities"
+        msg = (
+            "Expected one valid watertight solid"
+            if allow_cavities
+            else "Expected one valid watertight shell without internal cavities"
+        )
         raise ValueError(msg)
     oriented = index_shapes(solid, TopAbs_FACE)
     order = [oriented.FindIndex(face) for face in faces]

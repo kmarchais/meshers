@@ -6,7 +6,7 @@ import math
 from operator import index
 from pathlib import Path
 from time import perf_counter
-from typing import Literal
+from typing import Literal, get_args
 
 import numpy as np
 
@@ -24,10 +24,11 @@ CadMethod = Literal[
     "mapped",
     "mapped-hex8",
     "revolution",
+    "gmsh",
 ]
 
 
-def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex-structure] - public CAD controls.
+def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-many-statements, complex-structure] - public CAD controls.
     path: str | Path,
     *,
     size: float,
@@ -77,6 +78,13 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
             along its three families of edges. The mean edge length in each
             family sets the subdivision count. Use "mapped-hex8" to keep each block
             as one trilinear hexahedron with four-node boundary faces.
+            ``"gmsh"`` uses the optional Gmsh Python module with HXT for general
+            single solids, including solids with valid cavity shells. Install it
+            with ``python -m pip install gmsh`` in addition to ``meshers[cad]``.
+            It uses ``size`` as the uniform target and supports only ``order=1``.
+            Leave ``chord_tolerance``, ``axial_layers``, and ``rim_growth`` unset.
+            Call it on the main thread with Gmsh uninitialized. This method checks
+            the tetrahedron budget after HXT generates the mesh.
 
     Returns:
         Mesh with coordinates in millimetres and a positive integer boundary tag
@@ -85,7 +93,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
 
     Raises:
         ValueError: Invalid method, size, budget, file type or unsupported solid.
-        ModuleNotFoundError: The optional CAD reader is unavailable.
+        ModuleNotFoundError: The optional CAD reader or requested Gmsh module is unavailable.
     """
     path = Path(path)
     if path.suffix.lower() not in {".step", ".stp", ".iges", ".igs"}:
@@ -101,24 +109,17 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
     if not 0 < max_tetrahedra <= np.iinfo(np.intp).max:
         msg = "max_tetrahedra must be a positive platform-sized integer"
         raise ValueError(msg)
-    if method not in {
-        "prism",
-        "graded-prism",
-        "lattice-prism",
-        "annular",
-        "annular-hex8",
-        "polyhedral",
-        "mapped",
-        "mapped-hex8",
-        "revolution",
-    }:
+    if method not in get_args(CadMethod):
         msg = f"Unsupported CAD method: {method!r}"
         raise ValueError(msg)
     if order not in {1, QUADRATIC_ORDER}:
         msg = "CAD order must be 1 or 2"
         raise ValueError(msg)
-    if (method.endswith("-hex8") or method == "lattice-prism") and order != 1:
+    if (method.endswith("-hex8") or method in {"lattice-prism", "gmsh"}) and order != 1:
         msg = f"{method} requires order=1"
+        raise ValueError(msg)
+    if method == "gmsh" and chord_tolerance is not None:
+        msg = "method='gmsh' does not support chord_tolerance"
         raise ValueError(msg)
     if rim_growth is not None:
         if method != "lattice-prism":
@@ -143,6 +144,10 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
             msg = "axial_layers must be a positive integer"
             raise ValueError(msg)
     try:
+        if method == "gmsh":
+            from ._cad_gmsh import mesh_gmsh  # ruff: ignore[import-outside-top-level] - optional CAD.
+
+            return mesh_gmsh(path, size, max_tetrahedra)
         if method in {"polyhedral", "mapped", "mapped-hex8"}:
             from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
 
