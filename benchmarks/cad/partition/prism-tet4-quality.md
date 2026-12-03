@@ -46,6 +46,8 @@ At the fine end, a 0.28 mm lattice prism used 131,434 Tet4s against 140,445 for 
 
 On independent STEP and IGES, the 0.28 mm lattice prism scored 0.958–0.959 for exterior triangle p05 and 0.742 for Tet4 p05. Uniform HXT scored 0.956–0.957 and 0.463–0.465. Meshers passed both bending checks. Gmsh's wall-stress discrepancies were 2.08% and 2.07%. Each final-build holdout replay ran once. On overlapping settings, the final build reproduced the previous exterior and volume quality distributions, element counts, free DOFs, and energy and stress results.
 
+A follow-up Fedoo study measures the raw bending stress near the curved rim and straight edges across five refinement levels. [Local stress convergence](notch-fedoo-edges.md)
+
 ## Independent geometries
 
 Moving the notch into the plate gives a complete bore. At the same requested 0.39 mm spacing and 0.0045 mm rim sag, Meshers used 50,322 tetrahedra and gave a triangle p05 of 0.943 in both formats. Gmsh HXT used 28,359–28,502 and scored 0.935. Meshers reached a sampled two-sided boundary error of 0.00440 mm. Gmsh reached 0.01033–0.01039 mm against the 0.01 mm limit.

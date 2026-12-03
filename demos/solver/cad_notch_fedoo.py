@@ -1,0 +1,426 @@
+# Copyright (c) 2026 Kevin Marchais
+"""Fedoo Tet4 convergence at the edges of a notched plate in bending."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from time import perf_counter
+
+import cad_notch_edge_fields as fields
+import cad_notch_transfer as transfer
+import fedoo as fd
+import numpy as np
+from fedoo_convergence import _audit_free_equations
+from pueue_progress import Job
+from scipy.spatial import cKDTree
+
+from benchmarks.cad.metrics import triangle_quality
+
+LEVELS = {
+    # Cap spacing and a sag that scales with h² so the circular chords also refine.
+    "lattice-prism": [(h, 0.0045 * (h / 0.39) ** 2) for h in (0.78, 0.55, 0.39, 0.28, 0.20)],
+    "lattice-fine-rim": [(h, 0.001125 * (h / 0.39) ** 2) for h in (0.78, 0.55, 0.39, 0.28, 0.20)],
+    "gmsh-hxt": [(h, 0) for h in (0.62, 0.44, 0.31, 0.22, 0.16)],
+    "gmsh-field-hxt": [(h, 0.6 * h) for h in (0.60, 0.425, 0.30, 0.215, 0.155)],
+}
+HEX_LEVELS = (7, 9, 13, 17)
+
+
+def feature_edges(points, faces, tags, supports):
+    # Recover physical CAD edges from the two solver-read face IDs at each edge.
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    order = np.lexsort(edges.T)
+    pairs = order.reshape(-1, 2)
+    assert np.array_equal(edges[pairs[:, 0]], edges[pairs[:, 1]])
+    owners = pairs // 3
+    different = tags[owners[:, 0]] != tags[owners[:, 1]]
+    nodes = edges[pairs[different, 0]]
+    facepair = tags[owners[different]]
+    xyz = points[nodes]
+    test_points = np.concatenate((xyz, xyz.mean(axis=1, keepdims=True)), axis=1)
+    squared = np.zeros(test_points.shape[:2])
+    for tag, support in enumerate(supports, 1):
+        ids = np.any(facepair == tag, axis=1)
+        if isinstance(support, transfer.stress.gp_Cylinder):
+            error = np.linalg.norm(test_points[ids, :, :2] - [4, 0], axis=2) - 1.5
+        else:
+            error = (
+                test_points[ids] - support.Location().Coord()
+            ) @ support.Axis().Direction().Coord()
+        squared[ids] += error**2
+    quality = triangle_quality(points[faces])
+    touches = np.isin(faces, nodes).any(axis=1)
+    return {
+        "feature_segments": len(nodes),
+        "feature_tag_pairs": len(np.unique(np.sort(facepair, axis=1), axis=0)),
+        "edge_vertex_max_mm": np.sqrt(squared[:, :2].max()),
+        "edge_midpoint_max_mm": np.sqrt(squared[:, 2].max()),
+        "edge_incident_triangles": int(touches.sum()),
+        "edge_triangle_min_p05_median": np.quantile(quality[touches], [0, 0.05, 0.5]).tolist(),
+        "away_triangle_min_p05_median": np.quantile(quality[~touches], [0, 0.05, 0.5]).tolist(),
+    }
+
+
+def _fedoo(points, cells, faces, tags, supports):
+    start = perf_counter()
+    fd.ModelingSpace("3D")
+    mesh = fd.Mesh(points.copy(), cells.copy(), "tet4")
+    weak = fd.weakform.StressEquilibrium(fd.constitutivelaw.ElasticIsotrop(1000, 0))
+    assembly = fd.Assembly.create(weak, mesh, n_elm_gp=1)
+    problem = fd.problem.Linear(assembly)
+    ends = {}
+    for tag, support in enumerate(supports, 1):
+        if (
+            isinstance(support, transfer.stress.gp_Cylinder)
+            or abs(support.Axis().Direction().X()) < 0.99
+        ):
+            continue
+        x = round(support.Location().X())
+        nodes = np.unique(faces[tags == tag])
+        np.testing.assert_allclose(points[nodes, 0], x, atol=1e-8)
+        ends[x] = nodes
+        values = np.zeros((len(nodes), 3))
+        if x == 12:
+            values[:, 0] = 0.003 * (points[nodes, 2] - 2)
+        for i, component in enumerate(("DispX", "DispY", "DispZ")):
+            problem.bc.add("Dirichlet", nodes, component, values[:, i])
+    assert set(ends) == {0, 12}
+    iterations = 0
+
+    def count(_):
+        nonlocal iterations
+        iterations += 1
+
+    problem.set_solver("cg", precond=True, rtol=1e-10, atol=0, maxiter=10000, callback=count)
+    assembly.get_global_matrix()
+    assembled = perf_counter()
+    problem.solve()
+    solved = perf_counter()
+    u = problem.get_disp().T
+    fixed = np.r_[ends[0], ends[12]]
+    prescribed = np.zeros_like(u[fixed])
+    prescribed[len(ends[0]) :, 0] = 0.003 * (points[ends[12], 2] - 2)
+    np.testing.assert_allclose(u[fixed], prescribed, atol=1e-12, rtol=0)
+    free, residual = _audit_free_equations(problem, u, fixed)
+    if residual > 2e-10:
+        raise ValueError(f"Reduced equilibrium residual {residual}")
+    sigma = assembly.sv["Stress"].to_tensor().transpose(2, 0, 1)
+    matrix = problem.get_A()
+    energy = float(u.T.ravel() @ (matrix @ u.T.ravel()) / 2)
+    return (
+        u,
+        sigma,
+        dict(
+            energy_Nmm=energy,
+            free_dofs=free,
+            cg_iterations=iterations,
+            residual=residual,
+            assembly_s=assembled - start,
+            solve_s=solved - assembled,
+        ),
+    )
+
+
+def _sample_tet(points, cells, u, sigma, xyz):
+    vertices = points[cells]
+    inverse = np.linalg.inv((vertices[:, 1:] - vertices[:, :1]).transpose(0, 2, 1))
+    tree = cKDTree(vertices.mean(axis=1))
+    owners = np.full(len(xyz), -1)
+    for count in (8, 32, 128, 512):
+        missing = np.flatnonzero(owners < 0)
+        if not len(missing):
+            break
+        candidates = tree.query(xyz[missing], k=min(len(cells), count))[1].reshape(len(missing), -1)
+        delta = xyz[missing, None] - vertices[candidates, 0]
+        weights = np.einsum("nkij,nkj->nki", inverse[candidates], delta)
+        lower = np.minimum(weights.min(axis=2), 1 - weights.sum(axis=2))
+        best = lower.argmax(axis=1)
+        valid = lower[np.arange(len(best)), best] >= -1e-10
+        owners[missing[valid]] = candidates[np.flatnonzero(valid), best[valid]]
+    if (owners < 0).any():
+        raise ValueError(f"{(owners < 0).sum()} common probes outside the Tet4s")
+    ids = cells[owners]
+    p = vertices[owners]
+    inverse = inverse[owners]
+    local = np.einsum("nij,nj->ni", inverse, xyz - p[:, 0])
+    shape = np.column_stack((1 - local.sum(axis=1), local))
+    assert np.min(shape) > -2e-7
+    np.testing.assert_allclose(np.einsum("ni,nij->nj", shape, p), xyz, atol=1e-10, rtol=0)
+    nodal = u[ids]
+    gradient = (nodal[:, 1:] - nodal[:, :1]).transpose(0, 2, 1) @ inverse
+    # Compare Fedoo's raw Gauss-point stresses with an independent displacement gradient.
+    np.testing.assert_allclose(sigma[owners], fields.stress(gradient), rtol=1e-9, atol=1e-10)
+    return np.einsum("ni,nij->nj", shape, nodal), sigma[owners]
+
+
+def field_errors(u, sigma, reference, groups):
+    regions = {}
+    for i, region in enumerate(fields.REGIONS):
+        ids = np.flatnonzero(groups == i)
+        diff = sigma[ids] - reference["sigma"][ids]
+        scale = np.linalg.norm(reference["sigma"][ids]) / np.sqrt(len(ids))
+        error = fields.relative_rms(sigma[ids], reference["sigma"][ids])
+        half = ids[: len(ids) // 2]
+        regions[region] = {
+            "samples": len(ids),
+            "displacement_rms_error": fields.relative_rms(u[ids], reference["u"][ids]),
+            "stress_rms_error": error,
+            "stress_error_p95_over_reference_rms": np.quantile(
+                np.linalg.norm(diff, axis=(1, 2)), 0.95
+            )
+            / scale,
+            "half_sample_stress_rms_error": fields.relative_rms(
+                sigma[half], reference["sigma"][half]
+            ),
+        }
+    return regions
+
+
+def crown_stress(xyz, sigma, groups):
+    radial = xyz[:, :2] - [4, 0]
+    theta = np.arctan2(radial[:, 1], radial[:, 0])
+    crown = (groups == 1) & (theta >= np.pi / 3) & (theta <= 2 * np.pi / 3)
+    tangent = np.column_stack((-np.sin(theta[crown]), np.cos(theta[crown]), np.zeros(crown.sum())))
+    hoop = np.einsum("ni,nij,nj->n", tangent, sigma[crown], tangent)
+    return float(np.mean(np.sign(xyz[crown, 2] - 2) * hoop))
+
+
+def cap_traction(points, cells, faces, tags, supports, sigma):
+    """Area-weighted RMS traction on the two unloaded caps, in MPa."""
+    numerators = np.zeros(2)
+    areas = np.zeros(2)
+    n_caps = 0
+    for tag, support in enumerate(supports, 1):
+        if (
+            isinstance(support, transfer.stress.gp_Cylinder)
+            or abs(support.Axis().Direction().Z()) < 0.99
+        ):
+            continue
+        n_caps += 1
+        skin = np.sort(faces[tags == tag], axis=1)
+        on_cap = np.isin(cells, np.unique(skin))
+        owners = np.flatnonzero(on_cap.sum(axis=1) == 3)
+        triangles = np.sort(cells[owners][on_cap[owners]].reshape(-1, 3), axis=1)
+        np.testing.assert_array_equal(triangles[np.lexsort(triangles.T)], skin[np.lexsort(skin.T)])
+        p = points[triangles]
+        area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2
+        x, y, _ = np.moveaxis(transfer.stress.tet._TRI_BARY @ p, -1, 0)
+        radius = np.hypot(x - 4, y)
+        weights = area[:, None] * transfer.stress.tet._TRI_WEIGHTS
+        normal = support.Axis().Direction().Coord()
+        traction_sq = np.sum((sigma[owners] @ normal) ** 2, axis=1)
+        for i, mask in enumerate((
+            (radius >= 1.51) & (radius <= 1.9),
+            (y >= 7.6) & (x >= 1) & (x <= 11),
+        )):
+            band_area = (weights * mask).sum(axis=1)
+            areas[i] += band_area.sum()
+            numerators[i] += band_area @ traction_sq
+    assert n_caps == 2 and np.all(areas > 0)
+    return {
+        region: {"rms_MPa": rms, "sampled_area_mm2": area}
+        for region, rms, area in zip(
+            ("notch rim", "straight cap edge"), np.sqrt(numerators / areas), areas, strict=True
+        )
+    }
+
+
+def trial(shape, ext, route, level, holdout, folder):
+    h, wall = LEVELS[route][level]
+    reference = dict(np.load(folder / f"ref-{HEX_LEVELS[-1]}.npz"))
+    previous = dict(np.load(folder / f"ref-{HEX_LEVELS[-2]}.npz"))
+    xyz, groups = fields.probes()
+
+    def solve(points, cells, faces, tags, supports, generation, bounds):
+        u, sigma, row = _fedoo(points, cells, faces, tags, supports)
+        sample_u, sample_sigma = _sample_tet(points, cells, u, sigma, xyz)
+        forward, reverse, _ = transfer.plate._boundary_geometry(
+            points, faces, tags, supports, notch_bounds=bounds
+        )
+        p = points[cells]
+        volume = np.linalg.det(p[:, 1:] - p[:, :1]) / 6
+        if volume.min() <= 0:
+            raise ValueError("Nonpositive signed Tet4 volume")
+        (tag,) = [
+            i
+            for i, support in enumerate(supports, 1)
+            if isinstance(support, transfer.stress.gp_Cylinder)
+        ]
+        wall_faces = faces[tags == tag]
+        x = points[wall_faces]
+        weights = transfer.stress.tet._TRI_WEIGHTS
+        area = np.linalg.norm(np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), axis=1) / 2
+        bary = transfer.stress.tet._TRI_BARY
+        hoop = fields.bending.bending_stress(
+            bary @ x, bary @ u[wall_faces], area[:, None] * weights
+        )
+        return dict(
+            **row,
+            cells=len(cells),
+            nodes=len(points),
+            faces=len(faces),
+            generation_s=generation,
+            peak_bytes=transfer.stress.worker_peak_bytes(),
+            volume_mm3=volume.sum(),
+            min_cell_volume_mm3=volume.min(),
+            forward_mm=max(forward.values()),
+            reverse_mm=max(reverse.values()),
+            crown_MPa=crown_stress(xyz, sample_sigma, groups),
+            hoop_MPa=hoop,
+            regions=field_errors(sample_u, sample_sigma, reference, groups),
+            free_cap_traction=cap_traction(points, cells, faces, tags, supports, sigma),
+            stress_rms_vs_previous={
+                region: fields.relative_rms(
+                    sample_sigma[groups == i], previous["sigma"][groups == i]
+                )
+                for i, region in enumerate(fields.REGIONS)
+            },
+            **feature_edges(points, faces, tags, supports),
+        )
+
+    method = "lattice-prism" if route == "lattice-fine-rim" else route
+    return transfer.measure(
+        shape, ext, 0, holdout, settings=[(method, h, wall)], solve=solve, extent_mm=3, order=1
+    )
+
+
+def run_worker(arguments, output):
+    result = subprocess.run(
+        [sys.executable, __file__, *map(str, arguments), str(output)],
+        capture_output=True,
+        text=True,
+        timeout=1200,
+    )
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip().splitlines()[-1])
+    return json.loads(output.read_text())
+
+
+def reference_report(folder):
+    xyz, groups = fields.probes()
+    levels = []
+    previous = None
+    for level in HEX_LEVELS:
+        ref = dict(np.load(folder / f"ref-{level}.npz"))
+        row = json.loads((folder / f"ref-{level}.json").read_text())
+        row["crown_MPa"] = crown_stress(xyz, ref["sigma"], groups)
+        if previous is not None:
+            row["previous_level_change"] = field_errors(
+                previous["u"], previous["sigma"], ref, groups
+            )
+        levels.append(row)
+        previous = ref
+    return levels
+
+
+def compare(folder, holdout, output):
+    cases = [
+        (shape, ext, route, level)
+        for shape, ext in (("release", "iges"), ("holdout", "step"))
+        for route in LEVELS
+        for level in range(len(LEVELS[route]))
+    ]
+    refs = reference_report(folder)
+    data = {
+        "reference": refs,
+        "levels": LEVELS,
+        "configuration": transfer.cad._configuration(),
+        "fedoo": importlib.metadata.version("fedoo"),
+        "simcoon": importlib.metadata.version("simcoon"),
+        "scikit_fem": importlib.metadata.version("scikit-fem"),
+        "runs": [],
+    }
+    config = data["configuration"]
+    config["thread_environment"] = {key: os.getenv(key) for key in config["thread_environment"]}
+    config["gmsh_options"].update(transfer.plate.IMPORT_OPTIONS)
+    names = [f"{shape}/{route}/{level}" for shape, _, route, level in cases]
+    with Job(parts=names) as job, tempfile.TemporaryDirectory() as temp:
+        for name, (shape, ext, route, level) in zip(names, cases, strict=True):
+            row = dict(shape=shape, format=ext, route=route, level=level)
+            try:
+                with job.part(name) as part:
+                    part.update(0, f"Solve {name}", spacing=LEVELS[route][level][0], force=True)
+                    row.update(
+                        run_worker(
+                            ("worker", folder, holdout, shape, ext, route, level),
+                            Path(temp) / "case.json",
+                        )
+                    )
+                    part.update(1, "Sampled raw element stresses", cells=row["cells"], force=True)
+                row["energy_error"] = abs(row["energy_Nmm"] / refs[-1]["energy_Nmm"] - 1)
+                row["crown_error"] = abs(row["crown_MPa"] / refs[-1]["crown_MPa"] - 1)
+                row["wall_moment_error"] = abs(row["hoop_MPa"] / refs[-1]["hoop_MPa"] - 1)
+                job.result(
+                    f"{shape}/{route}/{level}",
+                    cells=row["cells"],
+                    rim_error=row["regions"]["notch rim"]["stress_rms_error"],
+                )
+            except (RuntimeError, subprocess.TimeoutExpired) as e:
+                row["error"] = str(e)
+            data["runs"].append(row)
+            output.write_text(json.dumps(data, allow_nan=False) + "\n")
+        job.update(1, "Fedoo refinement study finished", cases=len(cases), force=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    ref = commands.add_parser("reference")
+    ref.add_argument("folder", type=Path)
+    one = commands.add_parser("ref-worker")
+    one.add_argument("n", type=int)
+    one.add_argument("values", type=Path)
+    one.add_argument("output", type=Path)
+    batch = commands.add_parser("compare")
+    worker = commands.add_parser("worker")
+    for command in (batch, worker):
+        command.add_argument("folder", type=Path)
+        command.add_argument("holdout", type=Path)
+    worker.add_argument("shape")
+    worker.add_argument("ext")
+    worker.add_argument("route", choices=LEVELS)
+    worker.add_argument("level", type=int)
+    for command in (batch, worker):
+        command.add_argument("output", type=Path)
+    args = parser.parse_args()
+    if args.command == "ref-worker":
+        start = perf_counter()
+        row = fields.reference_level(args.n, args.values)
+        args.output.write_text(json.dumps(dict(**row, wall_s=perf_counter() - start)))
+    elif args.command == "reference":
+        args.folder.mkdir(exist_ok=True, parents=True)
+        names = [f"Hex level {n}" for n in HEX_LEVELS]
+        with Job(parts=names) as job:
+            for n, name in zip(HEX_LEVELS, names, strict=True):
+                with job.part(name) as part:
+                    part.update(0, name, level=n, force=True)
+                    row = run_worker(
+                        ("ref-worker", n, args.folder / f"ref-{n}.npz"),
+                        args.folder / f"ref-{n}.json",
+                    )
+                    part.update(1, "Sampled reference field", dofs=row["dofs"], force=True)
+                job.result(name, dofs=row["dofs"], energy=row["energy_Nmm"])
+            job.update(1, "Reference fields saved", levels=len(HEX_LEVELS), force=True)
+    elif args.command == "worker":
+        # Load both mesh-generation backends before the generation clock.
+        importlib.import_module("gmsh")
+        importlib.import_module("meshers._cad_profile")
+        args.output.write_text(
+            json.dumps(
+                trial(args.shape, args.ext, args.route, args.level, args.holdout, args.folder),
+                allow_nan=False,
+            )
+        )
+    else:
+        compare(args.folder, args.holdout, args.output)
+
+
+if __name__ == "__main__":
+    main()

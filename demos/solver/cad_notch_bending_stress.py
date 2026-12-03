@@ -29,7 +29,7 @@ SETTINGS = [transfer.SETTINGS[i] for i in (1, 0, 2, 3, 4, 5, 6)] + [
 ]
 
 
-def reference(n, curved=False):
+def reference_solution(n, curved, solve_free):
     # Tensor coordinates walk the three outer rectangle edges, from (12,0)
     # to (0,0). Join each ray's circular intersection to its outer point.
     mesh = MeshHex.init_tensor(
@@ -56,14 +56,20 @@ def reference(n, curved=False):
     axial = basis.split_indices()[0]
     end = axial[np.isclose(x[axial], 12)]
     u[end] = 0.003 * (z[end] - 2)
-    u[~fixed] = spsolve(k[~fixed][:, ~fixed], -(k @ u)[~fixed])
+    u[~fixed] = solve_free(k[~fixed][:, ~fixed], -(k @ u)[~fixed])
+    return basis, u, float(u @ (k @ u) / 2)
+
+
+def reference(n, curved=False):
+    basis, u, energy = reference_solution(n, curved, spsolve)
+    mesh = basis.mesh
     radial = np.linalg.norm(mesh.p[:2].T - [4, 0], axis=1)
     wall = np.flatnonzero(np.isclose(radial[mesh.facets], plate.RADIUS).all(axis=0))
     surface = FacetBasis(mesh, basis.elem, facets=wall, intorder=6)
     coords = np.moveaxis(surface.global_coordinates(), 0, -1)
     displacement = np.moveaxis(surface.interpolate(u), 0, -1)
     hoop = bending_stress(coords, displacement, surface.dx)
-    return dict(hoop_MPa=hoop, n=n, dofs=int(basis.N), energy_Nmm=float(u @ (k @ u) / 2))
+    return dict(hoop_MPa=hoop, n=n, dofs=int(basis.N), energy_Nmm=energy)
 
 
 def bending_stress(x, u, area):
