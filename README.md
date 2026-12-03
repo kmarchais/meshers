@@ -23,7 +23,7 @@ Use `meshers` alone for NumPy arrays. Meshers 0.3.0 requires Python 3.11+. Insta
 
 ## STEP and IGES on this branch
 
-Install this checkout with `python -m pip install "./crates/meshers-python[cad]"` on Python 3.11 through 3.14. Meshers reads one watertight solid in millimetres and returns linear tetrahedra. The default method sweeps a right prism with planar or cylindrical walls. For a concentric tube, use `method="annular"`. Ring tori and coaxial sleeves can use `"revolution"`. Convex solids with planar faces can use `"polyhedral"`. Curved walls use straight chords. The surface tags reference the imported CAD faces.
+Install this checkout with `python -m pip install "./crates/meshers-python[cad]"` on Python 3.11 through 3.14. Meshers reads one watertight solid in millimetres and returns linear tetrahedra. The default method sweeps a right or oblique prism with planar walls. Right prisms also support cylindrical walls. For a concentric tube, use `method="annular"`. Ring tori and coaxial sleeves can use `"revolution"`. Convex solids with planar faces can use `"polyhedral"`. Curved walls use straight chords. The surface tags reference the imported CAD faces.
 
 ```python
 import meshers

@@ -1,4 +1,4 @@
-//! Tetrahedralize a right prism from the closed boundary loops of one planar cap.
+//! Tetrahedralize a prism from the closed boundary loops of one planar cap.
 
 mod cap_lattice;
 mod cap_quality;
@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 /// Coordinates are in the same physical units as the requested edge length.
 /// Segments form disjoint closed loops, including the boundaries of through-holes.
 /// Face tags come from the CAD solid's face map.
+/// The sweep translates the cap along a vector transverse to its plane.
 pub struct PrismProfile {
     pub origin: Point,
     pub u: Point,
@@ -36,27 +37,34 @@ fn ordered(mut pair: [usize; 2]) -> [usize; 2] {
     pair
 }
 
-fn frame_height_and_orientation(
+fn sweep_length_and_orientation(
     origin: Point,
     u: Point,
     v: Point,
     sweep: Point,
     size: f64,
+    perpendicular: bool,
 ) -> Result<(f64, f64), String> {
-    let height = norm(sweep);
+    let length = norm(sweep);
     let orientation = dot(cross(u, v), sweep);
-    if !(size.is_finite() && size > 0. && height.is_finite() && height > 0.)
+    if !(size.is_finite() && size > 0. && length.is_finite() && length > 0.)
         || !origin.iter().all(|a| a.is_finite())
         || !orientation.is_finite()
+        || orientation.abs() <= 1e-10 * length
         || (norm(u) - 1.).abs() > 1e-10
         || (norm(v) - 1.).abs() > 1e-10
         || dot(u, v).abs() > 1e-10
-        || dot(u, sweep).abs() > 1e-10 * height
-        || dot(v, sweep).abs() > 1e-10 * height
     {
-        return Err("expected a finite positive size and orthogonal sweep axes".into());
+        return Err(
+            "expected a finite positive size, orthonormal cap axes and a transverse sweep".into(),
+        );
     }
-    Ok((height, orientation))
+    if perpendicular
+        && (dot(u, sweep).abs() > 1e-10 * length || dot(v, sweep).abs() > 1e-10 * length)
+    {
+        return Err("expected orthogonal sweep axes".into());
+    }
+    Ok((length, orientation))
 }
 
 // Imported caps can straddle a size multiple. Sweep the full CAD height.
@@ -153,8 +161,8 @@ pub fn mesh_prism_with_rim_growth(
         side_tags,
         cap_tags,
     } = profile;
-    let (height, orientation) = frame_height_and_orientation(origin, u, v, sweep, size)?;
-    let layers = layers.unwrap_or_else(|| axial_layers(height, size));
+    let (length, orientation) = sweep_length_and_orientation(origin, u, v, sweep, size, false)?;
+    let layers = layers.unwrap_or_else(|| axial_layers(length, size));
     if layers == 0 {
         return Err("axial_layers must be positive".into());
     }
@@ -373,7 +381,7 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
         wall_tags,
         cap_tags,
     } = section;
-    let (height, orientation) = frame_height_and_orientation(center, u, v, sweep, size)?;
+    let (height, orientation) = sweep_length_and_orientation(center, u, v, sweep, size, true)?;
     let layers = axial_layers(height, size);
     if !(0. < inner && inner < outer && outer.is_finite() && orientation > 0.)
         || !seam_angles.iter().all(|a| a.is_finite())
@@ -640,7 +648,7 @@ pub fn mesh_revolution_with_phase(
     } = meridian;
     let tangent = cross(axis, radial);
     // radial × axis = -tangent, so reverse the (radius, z) winding before the sweep.
-    frame_height_and_orientation(origin, radial, axis, tangent, size)?;
+    sweep_length_and_orientation(origin, radial, axis, tangent, size, true)?;
     if rz.is_empty()
         || rz.iter().any(|p| !p[0].is_finite() || p[0] <= 0.)
         || seam_angles.iter().any(|a| !a.is_finite())

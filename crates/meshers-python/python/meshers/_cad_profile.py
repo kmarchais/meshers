@@ -1,12 +1,12 @@
 # Copyright (c) 2026 Kevin Marchais
 
-"""Extract a planar cross section and its face labels from a right prism."""
+"""Extract a planar cross section and its face labels from a prism."""
 
 from __future__ import annotations
 
 import math
 from collections import Counter
-from itertools import combinations, pairwise
+from itertools import combinations, pairwise, product
 from operator import itemgetter
 from typing import TYPE_CHECKING
 
@@ -60,7 +60,7 @@ def _support(face: TopoDS_Face) -> gp_Pln | gp_Cylinder:
         return plane
     if recognize.IsCylinder(LINEAR_MM, cylinder):
         return cylinder
-    msg = "A right prism requires planar caps and planar or cylindrical walls"
+    msg = "A prism requires planar caps and planar or cylindrical walls"
     raise ValueError(msg)
 
 
@@ -100,12 +100,14 @@ def _same_wall(a: gp_Pln | gp_Cylinder, b: gp_Pln | gp_Cylinder) -> bool:
     return False
 
 
-def _walls(
+def _walls(  # ruff: ignore[too-many-arguments] - shared right and oblique wall checks.
     caps: tuple[int, int],
     supports: list[gp_Pln | gp_Cylinder],
     face_edges: list[set[int]],
     edges: TopTools_IndexedMapOfShape,
     sweep: gp_Vec,
+    *,
+    slanted: bool,
 ) -> list[tuple[TopoDS_Edge, float | None, int]] | None:
     base, lid = caps
     walls = []
@@ -117,7 +119,16 @@ def _walls(
             continue
         axis = support.Axis().Direction()
         aligned = axis.IsNormal if isinstance(support, gp_Pln) else axis.IsParallel
-        if not aligned(normal, _ANGULAR_RAD):
+        # IGES rounds planes and rail endpoints independently.
+        matches = (
+            abs(gp_Vec(axis).Dot(sweep)) <= LINEAR_MM
+            if slanted
+            else aligned(
+                normal,
+                _ANGULAR_RAD,
+            )
+        )
+        if not matches:
             return None
         bottom, top = face_edges[i] & face_edges[base], face_edges[i] & face_edges[lid]
         side_rails = face_edges[i] - bottom - top
@@ -128,8 +139,7 @@ def _walls(
         edge = TopoDS.Edge_s(edges.FindKey(low))
         if not _translated_edge(edge, TopoDS.Edge_s(edges.FindKey(high)), sweep):
             return None
-        radius = support.Radius() if isinstance(support, gp_Cylinder) else None
-        walls.append((edge, radius, i + 1))
+        walls.append((edge, support.Radius() if isinstance(support, gp_Cylinder) else None, i + 1))
         for rail in side_rails:
             if rail in rails and _same_wall(support, supports[rails[rail]]):
                 return None
@@ -314,6 +324,24 @@ def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each
     return xy, segments, side_tags
 
 
+def _slanted_sweep(
+    edges: TopTools_IndexedMapOfShape,
+    rims: set[int],
+    perpendicular: gp_Vec,
+) -> gp_Vec | None:
+    # For a translated cap pair, every edge off the caps is a full-height rail.
+    # One rail supplies the candidate vector. _walls checks all the others.
+    rail = next((i for i in range(1, edges.Extent() + 1) if i not in rims), None)
+    if rail is None:
+        return None
+    curve = BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(rail)))
+    sweep = gp_Vec(curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter()))
+    axis = gp_Vec(gp_Dir(perpendicular))
+    if sweep.Dot(axis) < 0:
+        sweep.Reverse()
+    return sweep if abs((sweep - perpendicular).Dot(axis)) <= LINEAR_MM else None
+
+
 def _prism(
     faces: list[TopoDS_Face],
 ) -> tuple[
@@ -332,11 +360,14 @@ def _prism(
         for i, support in enumerate(supports)
         if isinstance(support, gp_Pln) and len(face_edges[i]) == len(faces) - 2
     ]
-    for base, lid in combinations(candidates, 2):
-        plane, other = supports[base], supports[lid]
+    # Keep the original cap choice and frame whenever a right sweep is possible.
+    # Slanted sweeps are supported only with planar walls and straight trims.
+    slanted_options = (False, True) if all(isinstance(s, gp_Pln) for s in supports) else (False,)
+    for slanted, (base, lid) in product(slanted_options, combinations(candidates, 2)):
+        plane = supports[base]
         normal = plane.Axis().Direction()
         if face_edges[base] & face_edges[lid] or not normal.IsParallel(
-            other.Axis().Direction(),
+            supports[lid].Axis().Direction(),
             _ANGULAR_RAD,
         ):
             continue
@@ -349,12 +380,19 @@ def _prism(
         height = gp_Vec(origin, opposite).Dot(gp_Vec(normal))
         if abs(height) <= LINEAR_MM:
             continue
-        sweep = gp_Vec(normal) * height
-        walls = _walls((base, lid), supports, face_edges, edges, sweep)
+        perpendicular = gp_Vec(normal) * height
+        sweep = (
+            _slanted_sweep(edges, face_edges[base] | face_edges[lid], perpendicular)
+            if slanted
+            else perpendicular
+        )
+        if sweep is None:
+            continue
+        walls = _walls((base, lid), supports, face_edges, edges, sweep, slanted=slanted)
         if walls is not None:
-            frame = gp_Ax2(origin, gp_Dir(sweep), plane.Position().XDirection())
+            frame = gp_Ax2(origin, gp_Dir(perpendicular), plane.Position().XDirection())
             return frame, walls, sweep, (base + 1, lid + 1)
-    msg = "Expected a right prism with matching caps and one full-height wall per profile edge"
+    msg = "Expected a prism with matching caps and one full-height wall per profile edge"
     raise ValueError(msg)
 
 
@@ -382,7 +420,7 @@ def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
     rim_growth: float | None = None,
     cylinders: list[tuple[int, _Vector, float]] | None = None,
 ) -> tuple[_Profile, int]:
-    """Read one right prism in millimetres and sample its cap, including through holes.
+    """Read one prism in millimetres and sample its cap, including through holes.
 
     Returns:
         Sampled profile with CAD face tags, and the layer count used for its budget.

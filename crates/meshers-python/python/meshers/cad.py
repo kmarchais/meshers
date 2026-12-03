@@ -44,7 +44,8 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
         path: STEP or IGES file containing a single watertight solid. Install
             ``meshers[cad]`` on Python 3.11 through 3.14 to use the CAD reader.
         size: Target edge spacing in millimetres. For prisms this sets the cap
-            spacing and layer height. For polyhedra it sets the background grid spacing.
+            spacing and the spacing along the sweep. For polyhedra it sets the
+            background grid spacing.
         max_tetrahedra: Maximum number of returned volume cells. The polyhedral
             method also applies this budget to the full background grid before clipping.
         chord_tolerance: Maximum chord sag in millimetres on analytic circular
@@ -59,7 +60,9 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
         rim_growth: For a lattice prism, grow the target spacing from sampled circular
             rims into the cap by this many millimetres per millimetre of distance.
             Smaller values extend the fine region. The bulk target remains ``size``.
-        method: The default ``"prism"`` sweeps a right prism, including through-holes.
+        method: The default ``"prism"`` sweeps a right or oblique prism with planar walls,
+            including through-holes. Oblique prisms have matching polygonal caps joined by
+            straight rails along one translation. Right prisms also support cylindrical walls.
             ``"graded-prism"`` adjusts column heights to the local rim spacing and
             relaxes cap and wall triangles to improve their shape.
             For Tet4, ``"lattice-prism"`` seeds a triangular lattice inside each

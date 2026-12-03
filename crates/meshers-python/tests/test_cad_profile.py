@@ -189,14 +189,89 @@ def _extrude(polygon, direction):
     return primitives.BRepPrimAPI_MakePrism(face, gp.gp_Vec(*direction)).Shape()
 
 
+_SKEW_CAP = [(0, 0), (7, 0), (7, 2.4), (3.1, 2.4), (3.1, 5.8), (0, 5.8)]
+_SKEW_SWEEP = (2.4, -1.7, 3.8)
+
+
+def _skew_prism(*, rotated):
+    shape = _extrude(_SKEW_CAP, _SKEW_SWEEP)
+    if rotated:
+        rotation = gp.gp_Trsf()
+        rotation.SetRotation(gp.gp_Ax1(gp.gp_Pnt(), gp.gp_Dir(1, -2, 3)), 0.71)
+        rotation.SetTranslationPart(gp.gp_Vec(14, -18, 123))
+        shape = builders.BRepBuilderAPI_Transform(shape, rotation, theCopyGeom=True).Shape()
+    return shape
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
+@pytest.mark.parametrize("rotated", [False, True])
+@pytest.mark.parametrize("method", ["prism", "graded-prism", "lattice-prism"])
+def test_oblique_concave_prism(tmp_path, ext, rotated, method):
+    path = tmp_path / ("skew" + ext)
+    _write(_skew_prism(rotated=rotated), path)
+    options = {"method": method, "size": 1.15}
+    mesh = meshers.generate_cad(path, **options)
+
+    p = mesh.points[mesh.tetrahedra]
+    signed = np.linalg.det(p[:, 1:] - p[:, :1]) / 6
+    expected_volume = (7 * 2.4 + 3.1 * (5.8 - 2.4)) * 3.8
+    assert signed.min() > 0
+    assert signed.sum() == pytest.approx(expected_volume, rel=1e-8)
+    assert mesh.diagnostics["volume"] == pytest.approx(signed.sum())
+    intervals = "layers" if method == "prism" else "minimum_axial_intervals"
+    assert mesh.diagnostics[intervals] == math.ceil(np.linalg.norm(_SKEW_SWEEP) / options["size"])
+    _check_tet4_faces(mesh)
+
+    faces = _faces_in_file(path)
+    assert len(faces) == 8
+    assert set(mesh.boundary_tags) == set(range(1, len(faces) + 1))
+    for tag, face in enumerate(faces, start=1):
+        triangles = mesh.surface[mesh.boundary_tags == tag]
+        samples = np.vstack((mesh.points[np.unique(triangles)], mesh.points[triangles].mean(1)))
+        assert max(_distance(point, face) for point in samples) < 1e-5
+
+    count = len(mesh.tetrahedra)
+    exact = meshers.generate_cad(path, max_tetrahedra=count, **options)
+    np.testing.assert_array_equal(exact.tetrahedra, mesh.tetrahedra)
+    with pytest.raises((meshers.MeshingError, ValueError), match=r"budget|max_tetrahedra"):
+        meshers.generate_cad(path, max_tetrahedra=count - 1, **options)
+
+
+@pytest.mark.parametrize("method", ["prism", "graded-prism"])
+def test_oblique_prism_quadratic_midpoints(tmp_path, method):
+    path = tmp_path / "skew.iges"
+    _write(_skew_prism(rotated=True), path)
+    linear = meshers.generate_cad(path, method=method, size=1.15)
+    mesh = meshers.generate_cad(path, method=method, size=1.15, order=2)
+    np.testing.assert_array_equal(mesh.tetrahedra[:, :4], linear.tetrahedra)
+    np.testing.assert_array_equal(mesh.boundary_tags, linear.boundary_tags)
+    ends = mesh.points[mesh.surface[:, :3]]
+    np.testing.assert_allclose(
+        mesh.points[mesh.surface[:, 3:]],
+        (ends + np.roll(ends, -1, axis=1)) / 2,
+    )
+    assert mesh.diagnostics["minimum_jacobian_ratio"] == pytest.approx(1)
+
+
+def test_rejects_oblique_circular_extrusion(tmp_path):
+    circle = gp.gp_Circ(gp.gp_Ax2(), 2.0)
+    edge = builders.BRepBuilderAPI_MakeEdge(circle).Edge()
+    face = builders.BRepBuilderAPI_MakeFace(builders.BRepBuilderAPI_MakeWire(edge).Wire()).Face()
+    solid = primitives.BRepPrimAPI_MakePrism(face, gp.gp_Vec(*_SKEW_SWEEP)).Shape()
+    path = tmp_path / "skew-circle.step"
+    _write(solid, path)
+    with pytest.raises(ValueError, match="planar or cylindrical walls"):
+        meshers.generate_cad(path, size=1)
+
+
 @pytest.mark.parametrize(
     ("make_shape", "message"),
     [
-        (lambda: _drill(2, 4), "right prism"),
+        (lambda: _drill(2, 4), "matching caps"),
         (lambda: _drill(1, 2), "internal cavities"),
-        (_split_wall, "right prism"),
-        (lambda: _extrude([(0, 0), (1, 0), (2, 0), (2, 3), (0, 3)], (0, 0, 4)), "right prism"),
-        (lambda: _extrude([(0, 0), (2, 0), (1, 3)], (1, 2, 4)), "right prism"),
+        (_split_wall, "matching caps"),
+        (lambda: _extrude([(0, 0), (1, 0), (2, 0), (2, 3), (0, 3)], (0, 0, 4)), "matching caps"),
+        (lambda: _extrude([(0, 0), (1, 0), (2, 0), (2, 3), (0, 3)], _SKEW_SWEEP), "matching caps"),
         (lambda: primitives.BRepPrimAPI_MakeCone(4, 3, 5).Shape(), "cylindrical walls"),
         (
             lambda: _compound(
@@ -219,7 +294,7 @@ def _extrude(polygon, direction):
         "enclosed-cavity",
         "split-wall",
         "vertical-wall-split",
-        "oblique-prism",
+        "slanted-wall-split",
         "cone",
         "two-bodies",
         "loose-edge",
@@ -319,7 +394,7 @@ def _frustum():
 def test_polyhedral_solid(tmp_path, make_shape, volume, ext):
     path = tmp_path / ("nonprism" + ext)
     _write(make_shape(), path)
-    with pytest.raises(ValueError, match="right prism"):
+    with pytest.raises(ValueError, match="matching caps"):
         meshers.generate_cad(path, size=1.5)
     mesh = meshers.generate_cad(path, size=1.5, method="polyhedral")
     assert mesh.diagnostics["backend"] == "cad-polyhedral"
