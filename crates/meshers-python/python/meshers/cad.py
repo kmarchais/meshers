@@ -16,6 +16,7 @@ from .mesh import HexMesh, Mesh
 QUADRATIC_ORDER = 2
 CadMethod = Literal[
     "prism",
+    "graded-prism",
     "annular",
     "annular-hex8",
     "polyhedral",
@@ -54,6 +55,8 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
         axial_layers: Positive number of equal-height layers for the prism method.
             Omit to derive the count from size. Cap spacing still follows size.
         method: The default ``"prism"`` sweeps a right prism, including through-holes.
+            ``"graded-prism"`` adjusts column heights to the local rim spacing and
+            relaxes cap and wall triangles to improve their shape.
             ``"annular"`` uses radial rows between concentric circular walls.
             Use ``"annular-hex8"`` for trilinear cells with tagged boundary quads.
             ``"revolution"`` sweeps the meridian of a complete ring torus or a
@@ -90,6 +93,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
         raise ValueError(msg)
     if method not in {
         "prism",
+        "graded-prism",
         "annular",
         "annular-hex8",
         "polyhedral",
@@ -143,7 +147,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, complex
         raise ModuleNotFoundError(msg, name="OCP") from error
 
 
-def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
+def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD controls.
     path: Path,
     size: float,
     max_tetrahedra: int,
@@ -204,16 +208,27 @@ def _sweep(  # ruff: ignore[too-many-arguments] - forwards CAD controls.
         from ._cad_profile import read_prism  # ruff: ignore[import-outside-top-level] - optional OCP.
 
         cylinders = [] if order == QUADRATIC_ORDER else None
+        planar_tags: list[int] | None = [] if method == "graded-prism" else None
         profile, layers = read_prism(
             path,
             size,
             max_tetrahedra,
             chord_tolerance,
             cylinders=cylinders,
+            graded_planar_tags=planar_tags,
             axial_layers=axial_layers,
         )
         imported = perf_counter()
-        result = _meshers.mesh_cad_prism(*profile, size, max_tetrahedra, cylinders, layers)
+        result = _meshers.mesh_cad_prism(
+            *profile,
+            size,
+            max_tetrahedra,
+            cylinders,
+            layers,
+            planar_tags,
+        )
+    if method == "graded-prism":
+        result["diagnostics"]["minimum_axial_intervals"] = result["diagnostics"].pop("layers")
     result["diagnostics"].update({
         "backend": f"cad-{method}",
         "chord_tolerance_mm": chord_tolerance,

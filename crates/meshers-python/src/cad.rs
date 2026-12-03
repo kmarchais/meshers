@@ -1,11 +1,11 @@
 use meshers_core::cad::{
-    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_layers,
+    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_sweep,
     mesh_revolution_with_phase,
 };
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{prelude::*, types::PyDict};
 
-#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None))]
+#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None, graded_planar_tags=None))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mesh_cad_prism<'py>(
     py: Python<'py>,
@@ -21,6 +21,7 @@ pub(crate) fn mesh_cad_prism<'py>(
     max_tetrahedra: usize,
     cylinders: Option<Vec<(u32, [f64; 3], f64)>>,
     axial_layers: Option<usize>,
+    graded_planar_tags: Option<Vec<u32>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let profile = PrismProfile {
         origin,
@@ -32,14 +33,28 @@ pub(crate) fn mesh_cad_prism<'py>(
         side_tags,
         cap_tags,
     };
+    let graded = graded_planar_tags.is_some();
     let result = py
-        .detach(|| mesh_prism_with_layers(profile, size, max_tetrahedra, axial_layers))
+        .detach(|| {
+            mesh_prism_sweep(
+                profile,
+                size,
+                max_tetrahedra,
+                axial_layers,
+                graded_planar_tags.as_deref(),
+            )
+        })
         .map_err(crate::MeshingFailure::new_err)?;
     if let Some(cylinders) = cylinders {
         let height = sweep.iter().map(|x| x * x).sum::<f64>().sqrt();
         let q = py
             .detach(|| {
-                meshers_core::cad::curve_cylinders(&result, sweep.map(|x| x / height), &cylinders)
+                meshers_core::cad::curve_sweep_cylinders(
+                    &result,
+                    sweep.map(|x| x / height),
+                    &cylinders,
+                    graded,
+                )
             })
             .map_err(crate::MeshingFailure::new_err)?;
         if q.partially_curved_edges + q.straightened_edges > 0 {

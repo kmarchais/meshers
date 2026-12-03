@@ -31,6 +31,7 @@ Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in mill
 | Method | Supported geometry |
 | --- | --- |
 | `prism` (default) | A right prism with planar or cylindrical walls, including through-holes. |
+| `graded-prism` | A right prism with planar or cylindrical walls. Grades the cap edges and axial spacing near fine features to improve triangle shape. Supports Tet4 and Tet10. |
 | `annular-hex8` | A concentric cylindrical tube. Returns Hex8 cells with outward tagged quads. Requires `order=1`. The cell budget counts hexahedra. |
 | `annular` | A concentric cylindrical tube. Radial rows follow the inner and outer walls. |
 | `revolution` | A ring torus or full-turn coaxial sleeve with straight meridian segments. Every wall spans a full turn. The meridian must clear the axis. |
@@ -48,6 +49,8 @@ import meshers
 mesh = meshers.generate_cad("frustum.step", method="polyhedral", size=1.5)
 mesh.write_vtkhdf("frustum-surface.vtkhdf", surface=True)
 ```
+
+For a right prism with a fine circular rim, `graded-prism` adjusts the axial spacing of each column to the nearby cap edges. It also smooths interior cap vertices and wall triangles while retaining the CAD trims and face tags. `size` sets the target spacing and `chord_tolerance` limits rim sampling. Use `prism` with `axial_layers` when you need equal-height layers.
 
 The polyhedral method requires a single closed convex solid with straight edges and one distinct planar support per face. Open CASCADE must identify each underlying curve as a line and each surface as a plane. A coplanar split gives two original face tags to one clipping plane, so the importer rejects it. A vertex within `1e-5` mm of an unrelated face plane also prevents an unambiguous fit.
 

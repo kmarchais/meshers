@@ -139,12 +139,60 @@ def _walls(
     return walls if covered == face_edges[base] | face_edges[lid] else None
 
 
-def _interior_points(
+def _graded_points(
+    curve: BRepAdaptor_Curve,
+    length: float,
+    size: float,
+    ends: tuple[float, float],
+    remaining: int,
+) -> Iterator[gp_Pnt]:
+    """Distribute samples along a straight trim between two rim junctions.
+
+    Yields:
+        Interior points at graded arc-length intervals along the trim.
+
+    Raises:
+        ValueError: Sampling exceeds the budget or Open CASCADE cannot locate a point.
+    """
+    # The target length grows by half a millimetre per millimetre of travel.
+    # Integrate 1/h along each linear ramp and invert it at equal intervals.
+    a, b = ends
+    if min(a, b) <= 0:
+        msg = "Sampling the CAD boundary would exceed the tetrahedron budget"
+        raise ValueError(msg)
+    peak = min(size, (a + b + 0.5 * length) / 2, a + 0.5 * length, b + 0.5 * length)
+    a, b = min(a, peak), min(b, peak)
+    left, right = 2 * math.log(peak / a), 2 * math.log(peak / b)
+    plateau = max(0.0, length - 2 * (peak - a) - 2 * (peak - b))
+    total = left + plateau / peak + right
+    if not math.isfinite(total) or total > remaining:
+        msg = "Sampling the CAD boundary would exceed the tetrahedron budget"
+        raise ValueError(msg)
+    count = max(1, math.ceil(total))
+    for j in range(1, count):
+        t = total * j / count
+        if t < left:
+            distance = 2 * a * math.expm1(t / 2)
+        elif total - t < right:
+            distance = length - 2 * b * math.expm1((total - t) / 2)
+        else:
+            distance = 2 * (peak - a) + (t - left) * peak
+        # A recognized straight trim can have nonuniform B-spline parameters.
+        point = GCPnts_AbscissaPoint(curve, distance, curve.FirstParameter())
+        if not point.IsDone():
+            msg = "OpenCASCADE could not sample a graded straight edge"
+            raise ValueError(msg)
+        yield curve.Value(point.Parameter())
+
+
+def _interior_points(  # ruff: ignore[too-many-arguments] - optional endpoint spacing on graded straight trims.
     edge: TopoDS_Edge,
     radius: float | None,
     size: float,
     remaining: int,
     chord_tolerance: float | None,
+    *,
+    end_sizes: tuple[float, float] | None = None,
 ) -> Iterator[gp_Pnt]:
     curve = BRepAdaptor_Curve(edge)
     recognize = ShapeAnalysis_CanonicalRecognition(edge)
@@ -159,6 +207,9 @@ def _interior_points(
         msg = "The CAD profile requires straight or circular edges"
         raise ValueError(msg)
     length = GCPnts_AbscissaPoint.Length_s(curve)
+    if end_sizes is not None and min(end_sizes) < size:
+        yield from _graded_points(curve, length, size, end_sizes, remaining)
+        return
     if radius is None:
         count = max(1, straight_size_ratio(length, size))
     else:
@@ -178,12 +229,30 @@ def _interior_points(
         yield curve.Value(samples.Parameter(j))
 
 
-def _sample(
+def _rim_sizes(
+    walls: list[tuple[TopoDS_Edge, float | None, int]],
+    vertices: TopTools_IndexedMapOfShape,
+    size: float,
+    chord_tolerance: float | None,
+) -> dict[int, float]:
+    end_sizes: dict[int, float] = {}
+    for edge, radius, _ in walls:
+        if radius is not None:
+            arc_size = min(size, radius * circle_angle(radius, chord_tolerance))
+            for vertex in (TopExp.FirstVertex_s(edge), TopExp.LastVertex_s(edge)):
+                key = vertices.Add(vertex)
+                end_sizes[key] = min(end_sizes.get(key, size), arc_size)
+    return end_sizes
+
+
+def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each labeled trim into the cap frame.
     frame: gp_Ax2,
     walls: list[tuple[TopoDS_Edge, float | None, int]],
     size: float,
     budget: int,
     chord_tolerance: float | None,
+    *,
+    graded: bool = False,
 ) -> tuple[list[tuple[float, float]], list[tuple[int, int]], list[int]]:
     xy: list[tuple[float, float]] = []
     segments: list[tuple[int, int]] = []
@@ -205,11 +274,27 @@ def _sample(
             vertex_ids[key] = add_point(BRep_Tool.Pnt_s(vertex))
         return vertex_ids[key]
 
+    end_sizes = _rim_sizes(walls, vertices, size, chord_tolerance) if graded else {}
     for edge, radius, tag in walls:
-        points = _interior_points(edge, radius, size, budget - len(segments), chord_tolerance)
-        chain = [endpoint(TopExp.FirstVertex_s(edge))]
+        lo = TopExp.FirstVertex_s(edge)
+        hi = TopExp.LastVertex_s(edge)
+        ends = None
+        if end_sizes and radius is None:
+            ends = (
+                end_sizes.get(vertices.FindIndex(lo), size),
+                end_sizes.get(vertices.FindIndex(hi), size),
+            )
+        points = _interior_points(
+            edge,
+            radius,
+            size,
+            budget - len(segments),
+            chord_tolerance,
+            end_sizes=ends,
+        )
+        chain = [endpoint(lo)]
         chain.extend(add_point(point) for point in points)
-        chain.append(endpoint(TopExp.LastVertex_s(edge)))
+        chain.append(endpoint(hi))
         segments.extend(pairwise(chain))
         side_tags.extend([tag] * (len(chain) - 1))
     degrees = Counter(k for segment in segments for k in segment)
@@ -283,6 +368,7 @@ def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
     chord_tolerance: float | None = None,
     *,
     axial_layers: int | None = None,
+    graded_planar_tags: list[int] | None = None,
     cylinders: list[tuple[int, _Vector, float]] | None = None,
 ) -> tuple[_Profile, int]:
     """Read one right prism in millimetres and sample its cap, including through holes.
@@ -298,6 +384,8 @@ def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
         raise ValueError(msg)
     _, faces = read_solid(path)
     frame, walls, sweep, caps = _prism(faces)
+    if graded_planar_tags is not None:
+        graded_planar_tags.extend(tag for _, radius, tag in walls if radius is None)
     if cylinders is not None:
         for edge, radius, tag in walls:
             if radius is None:
@@ -322,7 +410,14 @@ def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
     # A polygon with b boundary points needs at least b - 2 triangles per cap.
     layers = max(1, math.ceil(ratio))
     budget = max_tetrahedra // (3 * layers) + 2
-    xy, segments, side_tags = _sample(frame, walls, size, budget, chord_tolerance)
+    xy, segments, side_tags = _sample(
+        frame,
+        walls,
+        size,
+        budget,
+        chord_tolerance,
+        graded=graded_planar_tags is not None,
+    )
     return (
         frame.Location().Coord(),
         frame.XDirection().Coord(),

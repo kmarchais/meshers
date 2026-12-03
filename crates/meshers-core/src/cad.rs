@@ -1,5 +1,8 @@
 //! Tetrahedralize a right prism from the closed boundary loops of one planar cap.
 
+mod cap_quality;
+mod graded;
+
 use crate::{Mesh, Point, cross, determinant, dot, norm, squared_edge_sum};
 use spade::{ConstrainedDelaunayTriangulation, Point2, RefinementParameters, Triangulation};
 use std::collections::{HashMap, HashSet};
@@ -83,6 +86,20 @@ pub fn mesh_prism_with_layers(
     max_tetrahedra: usize,
     layers: Option<usize>,
 ) -> Result<CadMesh, String> {
+    mesh_prism_sweep(profile, size, max_tetrahedra, layers, None)
+}
+
+/// Sweep a cap with optionally graded column spacing at its boundary.
+///
+/// # Errors
+/// Returns an error for an invalid profile, budget or final cell.
+pub fn mesh_prism_sweep(
+    profile: PrismProfile,
+    size: f64,
+    max_tetrahedra: usize,
+    layers: Option<usize>,
+    graded_walls: Option<&[u32]>,
+) -> Result<CadMesh, String> {
     let PrismProfile {
         origin,
         u,
@@ -98,7 +115,7 @@ pub fn mesh_prism_with_layers(
     if layers == 0 {
         return Err("axial_layers must be positive".into());
     }
-    let section = triangulate(
+    let mut section = triangulate(
         xy,
         segments,
         side_tags,
@@ -106,11 +123,25 @@ pub fn mesh_prism_with_layers(
         max_tetrahedra / 3 / layers,
         orientation < 0.,
     )?;
+    if graded_walls.is_some() {
+        cap_quality::improve(&mut section);
+    }
     let base = section
         .xy
         .iter()
         .map(|&[x, y]| std::array::from_fn(|i| origin[i] + u[i] * x + v[i] * y))
         .collect();
+    if let Some(tags) = graded_walls {
+        return graded::sweep(
+            &section,
+            base,
+            sweep,
+            layers,
+            cap_tags,
+            max_tetrahedra,
+            tags,
+        );
+    }
     sweep_triangles(
         base,
         &section.triangles,
@@ -328,6 +359,19 @@ pub fn curve_cylinders(
     axis: Point,
     cylinders: &[(u32, Point, f64)],
 ) -> Result<crate::quadratic::Quadratic, String> {
+    curve_sweep_cylinders(linear, axis, cylinders, false)
+}
+
+/// Elevate a cylindrical sweep with layer-major or graded column-major vertices.
+///
+/// # Errors
+/// Returns an error when the quadratic mapping cannot be certified.
+pub fn curve_sweep_cylinders(
+    linear: &CadMesh,
+    axis: Point,
+    cylinders: &[(u32, Point, f64)],
+    graded: bool,
+) -> Result<crate::quadratic::Quadratic, String> {
     let by_tag: HashMap<_, _> = cylinders
         .iter()
         .map(|&(tag, center, radius)| (tag, (center, radius)))
@@ -337,11 +381,20 @@ pub fn curve_cylinders(
     for (tri, tag) in linear.mesh.surface.iter().zip(&linear.boundary_tags) {
         if let Some(&support) = by_tag.get(tag) {
             for [a, b] in [[0, 1], [1, 2], [2, 0]] {
-                // Equal base indices on successive layers identify a straight rail.
-                // Its midpoint belongs to both incident walls even if the imported
-                // trimming vertex differs slightly from the fitted cylinder.
-                if tri[a].abs_diff(tri[b]) != layer_width {
-                    wall_edges.insert(ordered([tri[a], tri[b]]), support);
+                let edge @ [lo, hi] = ordered([tri[a], tri[b]]);
+                // Column-major neighbors straddling two columns go from top to
+                // bottom. Only ascending neighbors belong to a straight rail.
+                let rail = if graded {
+                    hi - lo == 1
+                        && dot(
+                            crate::sub(linear.mesh.points[hi], linear.mesh.points[lo]),
+                            axis,
+                        ) > 0.
+                } else {
+                    hi - lo == layer_width
+                };
+                if !rail {
+                    wall_edges.insert(edge, support);
                 }
             }
         }

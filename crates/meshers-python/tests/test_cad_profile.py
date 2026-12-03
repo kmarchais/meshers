@@ -436,7 +436,31 @@ def test_polyhedral_face_budget(tmp_path):
 
 
 @pytest.mark.parametrize("order", [1, 2])
-def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path, order):
+def test_graded_prism_notch_quality_and_exact_budget(order):
+    path = Path(__file__).resolve().parents[3] / "benchmarks/cad/fixtures/rotated-notch.iges"
+    options = dict(size=2.0, method="graded-prism", chord_tolerance=0.06, order=order)
+    mesh = meshers.generate_cad(path, **options)
+    corners = mesh.points[mesh.surface[:, :3]]
+    edges = np.roll(corners, -1, axis=1) - corners
+    areas = np.linalg.norm(np.cross(edges[:, 0], edges[:, 1]), axis=1) / 2
+    quality = 4 * np.sqrt(3) * areas / (edges**2).sum(axis=(1, 2))
+    assert quality.min() > 0.75
+    assert np.quantile(quality, 0.05) > 0.84
+    assert np.median(quality) > 0.95
+    assert mesh.diagnostics["minimum_axial_intervals"] == 2
+    np.testing.assert_array_equal(np.unique(mesh.boundary_tags), np.arange(1, 9))
+
+    count = len(mesh.tetrahedra)
+    exact = meshers.generate_cad(path, max_tetrahedra=count, **options)
+    np.testing.assert_array_equal(exact.points, mesh.points)
+    np.testing.assert_array_equal(exact.tetrahedra, mesh.tetrahedra)
+    with pytest.raises(meshers.MeshingError, match="max_tetrahedra"):
+        meshers.generate_cad(path, max_tetrahedra=count - 1, **options)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("method", ["prism", "graded-prism"])
+def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path, order, method):
     import meshers  # ruff: ignore[import-outside-top-level] - import the package with the optional CAD reader.
 
     plate = primitives.BRepPrimAPI_MakeBox(16.0, 10.0, 2.0).Shape()
@@ -447,7 +471,7 @@ def test_two_bores_follow_one_absolute_chord_tolerance(tmp_path, order):
         plate = ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(plate, cutter).Shape()
     path = tmp_path / "two-bores.step"
     _write(plate, path)
-    mesh = meshers.generate_cad(path, size=1.2, chord_tolerance=0.035, order=order)
+    mesh = meshers.generate_cad(path, size=1.2, chord_tolerance=0.035, order=order, method=method)
     faces = _faces_in_file(path)
     assert len(set(mesh.boundary_tags)) == len(faces) == 8
     for x, y, radius in holes:
