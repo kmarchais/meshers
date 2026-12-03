@@ -2,6 +2,8 @@
 
 On a plate with a semicircular notch, the 50,194-cell Meshers mesh reproduced strain energy within 1.86% and the weighted notch-wall stress within 1.62%. Its unsmoothed stress tensor near the curved rim still had 30.3% relative RMS error. Uniform Gmsh HXT at 51,552 cells gave 35.9% in the same band, despite scoring higher on the triangles that touch CAD edges. Both meshes gave about 10% along a straight cap edge away from the notch. The independent STEP rotation reproduced the ordering. [All 40 Fedoo solves and reference refinements](2026-12-03-fedoo-notch-edges.json)
 
+The [Tet4 rim-sizing study](notch-rim-growth.md) extends this comparison to a 10% rim-stress target with local cap refinement and wall-refined Gmsh controls.
+
 ## Where refinement helped
 
 The rim follows the semicircle where the notch wall meets the top and bottom faces. The vertical edges run through the plate thickness where the notch meets the front face. Each error below compares the full element stress tensor with the independent curved-hexahedron solution at the same physical points. Triangle p05 is the fifth percentile of normalized MMG triangle shape among exterior triangles with at least one node on a CAD feature edge. An equilateral triangle scores one.

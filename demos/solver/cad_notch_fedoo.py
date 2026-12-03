@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.metadata
 import json
 import os
@@ -12,6 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 from time import perf_counter
+from typing import TYPE_CHECKING
 
 import cad_notch_edge_fields as fields
 import cad_notch_transfer as transfer
@@ -22,6 +24,9 @@ from pueue_progress import Job
 from scipy.spatial import cKDTree
 
 from benchmarks.cad.metrics import triangle_quality
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 LEVELS = {
     # Cap spacing and a sag that scales with h² so the circular chords also refine.
@@ -128,7 +133,17 @@ def _fedoo(points, cells, faces, tags, supports):
     )
 
 
-def _sample_tet(points, cells, u, sigma, xyz):
+def _tet_solution_at(
+    points: np.ndarray, cells: np.ndarray, u: np.ndarray, xyz: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Interpolate Tet4 displacements at common physical probes.
+
+    Returns:
+        Displacement vectors, their gradients, and the owning tetrahedron indices.
+
+    Raises:
+        ValueError: A probe lies outside the mesh.
+    """
     vertices = points[cells]
     inverse = np.linalg.inv((vertices[:, 1:] - vertices[:, :1]).transpose(0, 2, 1))
     tree = cKDTree(vertices.mean(axis=1))
@@ -145,7 +160,8 @@ def _sample_tet(points, cells, u, sigma, xyz):
         valid = lower[np.arange(len(best)), best] >= -1e-10
         owners[missing[valid]] = candidates[np.flatnonzero(valid), best[valid]]
     if (owners < 0).any():
-        raise ValueError(f"{(owners < 0).sum()} common probes outside the Tet4s")
+        message = f"{(owners < 0).sum()} common probes outside the Tet4s"
+        raise ValueError(message)
     ids = cells[owners]
     p = vertices[owners]
     inverse = inverse[owners]
@@ -155,9 +171,16 @@ def _sample_tet(points, cells, u, sigma, xyz):
     np.testing.assert_allclose(np.einsum("ni,nij->nj", shape, p), xyz, atol=1e-10, rtol=0)
     nodal = u[ids]
     gradient = (nodal[:, 1:] - nodal[:, :1]).transpose(0, 2, 1) @ inverse
+    return np.einsum("ni,nij->nj", shape, nodal), gradient, owners
+
+
+def _sample_tet(
+    points: np.ndarray, cells: np.ndarray, u: np.ndarray, sigma: np.ndarray, xyz: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    values, gradient, owners = _tet_solution_at(points, cells, u, xyz)
     # Compare Fedoo's raw Gauss-point stresses with an independent displacement gradient.
     np.testing.assert_allclose(sigma[owners], fields.stress(gradient), rtol=1e-9, atol=1e-10)
-    return np.einsum("ni,nij->nj", shape, nodal), sigma[owners]
+    return values, sigma[owners]
 
 
 def field_errors(u, sigma, reference, groups):
@@ -232,10 +255,37 @@ def cap_traction(points, cells, faces, tags, supports, sigma):
     }
 
 
-def trial(shape, ext, route, level, holdout, folder):
-    h, wall = LEVELS[route][level]
-    reference = dict(np.load(folder / f"ref-{HEX_LEVELS[-1]}.npz"))
-    previous = dict(np.load(folder / f"ref-{HEX_LEVELS[-2]}.npz"))
+def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - pinned geometry, sizing, and reference.
+    shape: str,
+    ext: str,
+    route: str,
+    level: int | None,
+    holdout: Path,
+    folder: Path,
+    *,
+    sizing: tuple[float, float] | None = None,
+    extent_mm: float = 3,
+    rim_growth: float | None = None,
+    reference_levels: Sequence[int] = HEX_LEVELS[-2:],
+) -> dict:
+    """Compare a Fedoo Tet4 solution with curved hexahedral reference fields.
+
+    Returns:
+        Mesh, field, geometry, algebraic residual, and timing measurements.
+
+    Raises:
+        ValueError: Neither explicit sizing nor a refinement level was supplied.
+    """
+    if sizing is None:
+        if level is None:
+            message = "A refinement level or explicit sizing is required"
+            raise ValueError(message)
+        h, wall = LEVELS[route][level]
+    else:
+        h, wall = sizing
+    previous_n, current_n = reference_levels
+    reference = dict(np.load(folder / f"ref-{current_n}.npz"))
+    previous = dict(np.load(folder / f"ref-{previous_n}.npz"))
     xyz, groups = fields.probes()
 
     def solve(points, cells, faces, tags, supports, generation, bounds):
@@ -261,6 +311,20 @@ def trial(shape, ext, route, level, holdout, folder):
         hoop = fields.bending.bending_stress(
             bary @ x, bary @ u[wall_faces], area[:, None] * weights
         )
+        if sizing is not None:
+            row["array_sha256"] = {
+                name: hashlib.sha256(np.ascontiguousarray(array)).hexdigest()
+                for name, array in (
+                    ("points", points),
+                    ("cells", cells),
+                    ("faces", faces),
+                    ("tags", tags),
+                )
+            }
+            edges = transfer.stress.tet.TET_EDGES
+            squared = sum(np.sum((p[:, a] - p[:, b]) ** 2, axis=1) for a, b in edges)
+            quality = 72 * np.sqrt(3) * volume / squared**1.5
+            row["tet_min_p05_median"] = np.quantile(quality, [0, 0.05, 0.5]).tolist()
         return dict(
             **row,
             cells=len(cells),
@@ -287,7 +351,15 @@ def trial(shape, ext, route, level, holdout, folder):
 
     method = "lattice-prism" if route == "lattice-fine-rim" else route
     return transfer.measure(
-        shape, ext, 0, holdout, settings=[(method, h, wall)], solve=solve, extent_mm=3, order=1
+        shape,
+        ext,
+        0,
+        holdout,
+        settings=[(method, h, wall)],
+        solve=solve,
+        extent_mm=extent_mm,
+        order=1,
+        rim_growth=rim_growth,
     )
 
 
@@ -303,11 +375,11 @@ def run_worker(arguments, output):
     return json.loads(output.read_text())
 
 
-def reference_report(folder):
+def reference_report(folder, levels=HEX_LEVELS):
     xyz, groups = fields.probes()
-    levels = []
+    rows = []
     previous = None
-    for level in HEX_LEVELS:
+    for level in levels:
         ref = dict(np.load(folder / f"ref-{level}.npz"))
         row = json.loads((folder / f"ref-{level}.json").read_text())
         row["crown_MPa"] = crown_stress(xyz, ref["sigma"], groups)
@@ -315,9 +387,9 @@ def reference_report(folder):
             row["previous_level_change"] = field_errors(
                 previous["u"], previous["sigma"], ref, groups
             )
-        levels.append(row)
+        rows.append(row)
         previous = ref
-    return levels
+    return rows
 
 
 def compare(folder, holdout, output):
@@ -374,6 +446,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     ref = commands.add_parser("reference")
     ref.add_argument("folder", type=Path)
+    ref.add_argument("--levels", type=int, nargs="+", default=HEX_LEVELS)
     one = commands.add_parser("ref-worker")
     one.add_argument("n", type=int)
     one.add_argument("values", type=Path)
@@ -396,9 +469,9 @@ def main():
         args.output.write_text(json.dumps(dict(**row, wall_s=perf_counter() - start)))
     elif args.command == "reference":
         args.folder.mkdir(exist_ok=True, parents=True)
-        names = [f"Hex level {n}" for n in HEX_LEVELS]
+        names = [f"Hex level {n}" for n in args.levels]
         with Job(parts=names) as job:
-            for n, name in zip(HEX_LEVELS, names, strict=True):
+            for n, name in zip(args.levels, names, strict=True):
                 with job.part(name) as part:
                     part.update(0, name, level=n, force=True)
                     row = run_worker(
@@ -407,7 +480,7 @@ def main():
                     )
                     part.update(1, "Sampled reference field", dofs=row["dofs"], force=True)
                 job.result(name, dofs=row["dofs"], energy=row["energy_Nmm"])
-            job.update(1, "Reference fields saved", levels=len(HEX_LEVELS), force=True)
+            job.update(1, "Reference fields saved", levels=len(args.levels), force=True)
     elif args.command == "worker":
         # Load both mesh-generation backends before the generation clock.
         importlib.import_module("gmsh")

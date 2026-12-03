@@ -186,7 +186,8 @@ def _linear_solve(
     # an in-plane gauge pin indicates a non-equilibrated pressure or bad solve.
     free_dofs = int(free.sum())
     free[pins] = True
-    residual = float(np.linalg.norm((stiffness @ displacement - force)[free]))
+    internal_force = stiffness @ displacement
+    residual = float(np.linalg.norm((internal_force - force)[free]))
 
     return displacement.reshape(-1, 3), {
         "free_dofs": free_dofs,
@@ -194,15 +195,16 @@ def _linear_solve(
         "solve_seconds": solve_seconds,
         "cg_status": int(info),
         "absolute_residual_n": residual,
+        "energy_Nmm": float(displacement @ internal_force / 2),
     }
 
 
-def _bore_expansion(
+def _pressure_solution(
     xyz: NDArray[np.float64],
     cells: NDArray[np.intp],
     bore: NDArray[np.intp],
     caps: NDArray[np.intp],
-) -> tuple[float, dict[str, float | int]]:
+) -> tuple[NDArray[np.float64], float, dict[str, float | int]]:
     assembly_start = time.perf_counter()
     stiffness, min_volume = _stiffness(xyz, cells)
     verts = xyz[bore]
@@ -222,7 +224,7 @@ def _bore_expansion(
         assembly_start,
     )
     stats["minimum_signed_volume_mm3"] = min_volume
-    return float(np.sum(area * displacement[bore].mean(axis=1))), stats
+    return displacement, float(np.sum(area * displacement[bore].mean(axis=1))), stats
 
 
 def _peak_rss_bytes() -> int:
@@ -273,7 +275,7 @@ def solve_tube(
     triangles = _indices(surface, SPACE_DIM, len(xyz))
     require(len(np.unique(cells)) == len(xyz), "Points include unused Tet4 nodes")
     bore, caps, ids = _patches(xyz, *_exterior(cells, triangles, boundary_tags))
-    measured, stats = _bore_expansion(xyz, cells, bore, caps)
+    _, measured, stats = _pressure_solution(xyz, cells, bore, caps)
     reference = _lame_bore_expansion()
     absolute_error = abs(measured - reference)
     error = absolute_error / reference

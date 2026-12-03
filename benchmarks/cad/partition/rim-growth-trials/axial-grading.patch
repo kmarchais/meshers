@@ -1,0 +1,54 @@
+--- a/crates/meshers-core/src/cad.rs
++++ b/crates/meshers-core/src/cad.rs
+@@ -189,6 +189,7 @@
+             max_tetrahedra,
+             tags,
+             lattice,
++            rim_growth.is_some() && section.sides.iter().any(|s| !tags.contains(&s.2)),
+         );
+     }
+     sweep_triangles(
+--- a/crates/meshers-core/src/cad/graded.rs
++++ b/crates/meshers-core/src/cad/graded.rs
+@@ -216,9 +216,21 @@
+     budget: usize,
+     planar_tags: &[u32],
+     lattice: bool,
++    cap_grading: bool,
+ ) -> Result<CadMesh, String> {
+-    let (columns, ranks) =
++    let (mut columns, ranks) =
+         boundary_columns(section, norm(sweep), layers, lattice.then_some(planar_tags));
++    let mut stretch = vec![0.; columns.len()];
++    if cap_grading {
++        for ((intervals, _), factor) in columns.iter_mut().zip(&mut stretch) {
++            let excess = intervals.saturating_sub(layers);
++            let removed = 2 * (excess / 4);
++            if *intervals >= layers.saturating_mul(2) && removed > 0 {
++                *factor = removed as f64 / *intervals as f64;
++                *intervals -= removed;
++            }
++        }
++    }
+     // Each advance creates exactly one tet at each incident cap triangle.
+     let count = section
+         .triangles
+@@ -231,7 +243,7 @@
+     let mut offsets = Vec::with_capacity(base.len());
+     let mut points = Vec::new();
+     let mut levels = Vec::new();
+-    for (&(intervals, shift), p) in columns.iter().zip(&base) {
++    for ((&(intervals, shift), p), factor) in columns.iter().zip(&base).zip(stretch) {
+         offsets.push(points.len());
+         for j in 0..=intervals {
+             let z = if j == 0 || j == intervals {
+@@ -239,7 +251,8 @@
+             } else {
+                 j as f64 + shift
+             };
+-            let f = z / intervals as f64;
++            let q = z / intervals as f64;
++            let f = q + factor * q * (1. - q) * (2. * q - 1.);
+             levels.push(f);
+             points.push(std::array::from_fn(|i| p[i] + f * sweep[i]));
+         }

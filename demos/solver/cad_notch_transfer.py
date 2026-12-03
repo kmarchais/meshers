@@ -46,6 +46,7 @@ def measure(
     solve=stress.solve_mesh,
     extent_mm=plate.RADIUS,
     order=2,
+    rim_growth=None,
 ):
     route, size, setting = settings[index]
     stem = "notch" if shape == "original" else "rotated-notch"
@@ -80,6 +81,7 @@ def measure(
             order=order,
             axial_layers=setting if route == "prism" else None,
             chord_tolerance=setting if route != "prism" else None,
+            **({"rim_growth": rim_growth} if rim_growth is not None else {}),
         )
         if route == "prism":
             assert m.diagnostics["layers"] == setting
