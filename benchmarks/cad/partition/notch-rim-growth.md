@@ -2,6 +2,8 @@
 
 Meshers reached the same local stress targets as wall-refined Gmsh HXT in all six STEP and IGES imports of the notched plate. On release IGES it needed 190,055 tetrahedra and 3.82 s through Fedoo and the geometry audit. The previous lattice took 10.94 s with 444,368 tetrahedra, and Gmsh took 13.20 s with 355,917. Each time is the median of three fresh workers. [Worker records and settings](2026-12-03-notch-rim-growth.json)
 
+The follow-up measures generation, solve time, stress error and MMG quality with element counts matched within 4%. [Matched-count study](notch-matched-count.md)
+
 ```python
 mesh = meshers.generate_cad(
     path, method="lattice-prism", order=1,

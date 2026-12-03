@@ -68,8 +68,47 @@ def feature_edges(points, faces, tags, supports):
         "edge_vertex_max_mm": np.sqrt(squared[:, :2].max()),
         "edge_midpoint_max_mm": np.sqrt(squared[:, 2].max()),
         "edge_incident_triangles": int(touches.sum()),
+        "triangle_min_p05_median": np.quantile(quality, [0, 0.05, 0.5]).tolist(),
         "edge_triangle_min_p05_median": np.quantile(quality[touches], [0, 0.05, 0.5]).tolist(),
         "away_triangle_min_p05_median": np.quantile(quality[~touches], [0, 0.05, 0.5]).tolist(),
+    }
+
+
+def _rim_quality(  # ruff: ignore[too-many-arguments] - mesh and derived Tet4 quality.
+    points: np.ndarray,
+    cells: np.ndarray,
+    faces: np.ndarray,
+    tags: np.ndarray,
+    supports: list,
+    *,
+    tet_quality: np.ndarray,
+) -> dict:
+    (wall,) = [
+        tag
+        for tag, support in enumerate(supports, 1)
+        if isinstance(support, transfer.stress.gp_Cylinder)
+    ]
+    caps = [
+        tag
+        for tag, support in enumerate(supports, 1)
+        if tag != wall and np.isclose(abs(support.Axis().Direction().Z()), 1)
+    ]
+    rim = np.intersect1d(faces[tags == wall], faces[np.isin(tags, caps)])
+    radial = np.hypot(points[rim, 0] - 4, points[rim, 1])
+    np.testing.assert_allclose(radial, 1.5, atol=1e-8, rtol=0)
+    on_rim = np.zeros(len(points), dtype=bool)
+    on_rim[rim] = True
+    tet = tet_quality[on_rim[cells].any(axis=1)]
+    tri = faces[on_rim[faces].any(axis=1)]
+    return {
+        "rim_nodes": len(rim),
+        "rim_tet4": len(tet),
+        "rim_tri3": len(tri),
+        "rim_tet_min_p05_median": np.quantile(tet, [0, 0.05, 0.5]).tolist(),
+        "rim_triangle_min_p05_median": np.quantile(
+            triangle_quality(points[tri]),
+            [0, 0.05, 0.5],
+        ).tolist(),
     }
 
 
@@ -325,6 +364,7 @@ def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
             squared = sum(np.sum((p[:, a] - p[:, b]) ** 2, axis=1) for a, b in edges)
             quality = 72 * np.sqrt(3) * volume / squared**1.5
             row["tet_min_p05_median"] = np.quantile(quality, [0, 0.05, 0.5]).tolist()
+            row.update(_rim_quality(points, cells, faces, tags, supports, tet_quality=quality))
         return dict(
             **row,
             cells=len(cells),
