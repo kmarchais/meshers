@@ -10,6 +10,8 @@ The three default routes read the same STEP or IGES file and return linear tetra
 
 The [fixture generator](fixtures/generate.py) uses `cadquery-ocp-novtk==7.9.3.1.1` to write STEP AP214 and IGES manifold solid B-rep (entity 186). Each file contains one solid with millimetre units. All six imported face maps have been checked against the analytic face names in [metrics.py](metrics.py).
 
+The [CAD generalization study](generalization/study.md) adds a thin ligament, oblique extrusion, rectilinear stair, enclosed cavity, blind bore, fillets and loft. It compares Tet4 accuracy at matched counts and the cost of reaching a common FEA target.
+
 ## Replay
 
 From the repository root, use a Python environment with this branch's Meshers CAD extra, Gmsh 4.15.2, NumPy, SciPy and VTK. Windows workers also use psutil. On Linux, the Gmsh wheel needs the GLU runtime. The dated snapshot records the package versions and hashes of the installed Meshers implementation.

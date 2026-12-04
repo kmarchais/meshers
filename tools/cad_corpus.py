@@ -72,7 +72,9 @@ RELATIVE_VOLUME_LIMIT = 0.01
 RELATIVE_DISTANCE_LIMIT = 0.01
 TIMEOUT_SECONDS = 120
 UNSUPPORTED_PRISM = {
+    "A prism requires planar caps and planar or cylindrical walls",
     "A right prism requires planar caps and planar or cylindrical walls",
+    "Expected a prism with matching caps and one full-height wall per profile edge",
     "Expected a right prism with matching caps and one full-height wall per profile edge",
     "The CAD profile requires straight or circular edges",
 }
@@ -98,14 +100,14 @@ def _wheel_files() -> tuple[dict[str, Path], dict[str, list[str]]]:
     return paths, names
 
 
-def _inspect(path: Path) -> dict:
+def _inspect(path: Path, *, allow_cavities: bool = False) -> dict:
     shape = _read_shape(path)
     input_parts = Counter(part.ShapeType().name.removeprefix("TopAbs_") for part in _parts(shape))
     sewn = False
     sewing_error = None
     if input_parts and input_parts.keys() <= {"FACE", "SHELL"}:
         try:
-            shape, _ = read_solid(path)
+            shape, _ = read_solid(path, allow_cavities=allow_cavities)
             sewn = True
         except ValueError as exc:
             sewing_error = str(exc)

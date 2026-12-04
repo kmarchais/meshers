@@ -533,8 +533,14 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     )
 
 
-def _face_adjacency(path: Path, skin: NDArray, tags: NDArray) -> dict:
-    solid, faces = read_solid(path)
+def _face_adjacency(
+    path: Path,
+    skin: NDArray,
+    tags: NDArray,
+    *,
+    allow_cavities: bool = False,
+) -> dict:
+    solid, faces = read_solid(path, allow_cavities=allow_cavities)
     edges = index_shapes(solid, TopAbs_EDGE)
     neighbors = [set() for _ in edges]
     for tag, face in enumerate(faces, 1):

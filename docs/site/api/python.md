@@ -39,7 +39,7 @@ Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in mill
 | `polyhedral` | A convex solid with a distinct plane per face, such as a tetrahedron, bevelled block or frustum. |
 | `mapped` | Experimental mapped grid for a convex solid bounded by six planar quadrilaterals. Subdivisions follow the mean CAD edge length in each of the three grid directions. |
 | `mapped-hex8` | Experimental Hex8 output for the same six planar quadrilaterals. Use `order=1`. The returned `HexMesh.hexahedra` and tagged `surface` quads use VTK node order. The cell budget counts hexahedra. |
-| `orthogonal` | A solid whose straight-edged planar faces lie in three perpendicular directions. Supports reentrant corners, steps and enclosed cavities. Returns Tet4 cells. |
+| `orthogonal` | A solid with three perpendicular face directions and straight trim edges aligned to its local axes. Supports reentrant corners, steps and enclosed cavities. Returns Tet4 cells. |
 | `gmsh` | Optional Gmsh HXT for general single STEP or IGES solids, including trimmed curved surfaces and cavities. Returns Tet4 cells tagged with the original OCC face indices. |
 
 For Tet4 stresses near a cylindrical wall, `lattice-prism` accepts `rim_growth` with `chord_tolerance`. The sag tolerance sets the arc subdivisions. A growth of 0.25 lets the target cap spacing increase by 0.25 mm for each millimetre away from a sampled rim, up to the bulk `size`. The sweep uses the resulting local cap spacing to choose the heights of its columns. Smaller growth values put more cells near the wall.
