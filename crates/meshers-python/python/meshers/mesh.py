@@ -11,6 +11,10 @@ import numpy.typing as npt
 
 
 class _BoundaryMethods:
+    surface: npt.NDArray[np.int64]
+    constraint_masks: npt.NDArray[np.uint8] | npt.NDArray[np.uint32] | None
+    constraint_names: tuple[str, ...]
+
     def surface_for(self, name: str) -> npt.NDArray[np.int64]:
         """Return boundary faces assigned to a named intersection constraint.
 
@@ -26,7 +30,7 @@ class _BoundaryMethods:
         bit = 1 << self.constraint_names.index(name)
         masks = self.constraint_masks[self.surface]
         corners = 4 if isinstance(self, HexMesh) else 3
-        labels = np.bitwise_and.reduce(masks[:, :corners], axis=1)
+        labels = np.bitwise_and.reduce(masks[:, :corners], axis=1, keepdims=True).ravel()
         return self.surface[(labels & bit) != 0]
 
     @property

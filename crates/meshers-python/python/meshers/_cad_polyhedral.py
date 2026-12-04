@@ -22,13 +22,14 @@ from . import _meshers
 from ._cad_hex_grid import mapped_grid
 from ._cad_import import LINEAR_MM, index_shapes, read_solid
 from .intersection import _MAX_GRID_CELLS, _MIN_GRID_CELLS, generate_intersection
+from .mesh import HexMesh
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from OCP.TopoDS import TopoDS_Face, TopoDS_Solid
 
-    from .mesh import HexMesh, Mesh
+    from .mesh import Mesh
     from .volume import Field
 
 
@@ -109,7 +110,8 @@ def _boundary_tags(mesh: Mesh | HexMesh, origins: np.ndarray, normals: np.ndarra
     if mesh.constraint_masks is None:
         msg = "Polyhedral cutter returned no face labels"
         raise _meshers.MeshingError(msg)
-    masks = np.bitwise_and.reduce(mesh.constraint_masks[mesh.surface], axis=1)
+    vertex_masks = mesh.constraint_masks[mesh.surface]
+    masks = np.bitwise_and.reduce(vertex_masks, axis=1, keepdims=True).ravel()
     bits = np.left_shift(np.uint32(1), np.arange(len(normals), dtype=np.uint32))
     if not np.array_equal(np.unique(masks), bits):
         msg = "Every surface face must belong to one CAD face and all faces must be present"
@@ -180,7 +182,7 @@ def mesh_polyhedron(
         cad_volume=cad_volume,
         polyhedral_constraints=len(faces),
     )
-    if method == "mapped-hex8":
+    if isinstance(mesh, HexMesh):
         if not np.array_equal(mesh.boundary_tags, _boundary_tags(mesh, origins, normals)):
             msg = "Mapped quad tags disagree with their CAD supports"
             raise _meshers.MeshingError(msg)

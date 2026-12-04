@@ -366,7 +366,7 @@ def test_close_rotated_seams_use_distinct_wall_edges(tmp_path, order):
 def test_conflicting_original_trim_keeps_global_sectors(monkeypatch, order):
     reader = import_module("meshers._cad_revolution")
     path = Path(__file__).resolve().parents[3] / "benchmarks/cad/corpus/oblique-transfer.iges"
-    match = reader._wall_rim_points
+    match = reader._wall_rim_points  # ruff: ignore[private-member-access] - inject disagreeing trim endpoints.
 
     def disagree(face, targets):
         pairs = match(face, targets)

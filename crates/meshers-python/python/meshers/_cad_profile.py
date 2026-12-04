@@ -632,6 +632,24 @@ def _rim(
     )
 
 
+def _annular_rails(
+    faces: list[TopoDS_Face],
+    wall_tags: tuple[int, int],
+    caps: tuple[int, int],
+) -> tuple[tuple[_Vector, ...], ...]:
+    rails = []
+    for tag in wall_tags:
+        vertices = index_shapes(faces[tag - 1], TopAbs_VERTEX)
+        endpoints = []
+        for cap in caps:
+            (vertex,) = (
+                v for v in index_shapes(faces[cap - 1], TopAbs_VERTEX) if vertices.Contains(v)
+            )
+            endpoints.append(BRep_Tool.Pnt_s(TopoDS.Vertex_s(vertex)).Coord())
+        rails.append(tuple(endpoints))
+    return tuple(rails)
+
+
 def read_annulus(
     path: Path,
 ) -> tuple[
@@ -666,16 +684,6 @@ def read_annulus(
     if inner[1].Distance(outer[1]) > tolerance or inner[0] >= outer[0]:
         msg = "Annular meshing requires concentric circles of distinct radii"
         raise ValueError(msg)
-    rails = []
-    for tag in (inner[3], outer[3]):
-        vertices = index_shapes(faces[tag - 1], TopAbs_VERTEX)
-        endpoints = []
-        for cap in caps:
-            (vertex,) = (
-                v for v in index_shapes(faces[cap - 1], TopAbs_VERTEX) if vertices.Contains(v)
-            )
-            endpoints.append(BRep_Tool.Pnt_s(TopoDS.Vertex_s(vertex)).Coord())
-        rails.append(tuple(endpoints))
     return (
         outer[1].Coord(),
         u.Coord(),
@@ -685,5 +693,5 @@ def read_annulus(
         (inner[2], outer[2]),
         (inner[3], outer[3]),
         caps,
-        tuple(rails),
+        _annular_rails(faces, (inner[3], outer[3]), caps),
     )

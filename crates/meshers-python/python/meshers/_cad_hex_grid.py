@@ -171,7 +171,7 @@ def hex_metrics(points: np.ndarray, cells: np.ndarray) -> tuple[np.ndarray, floa
         if not np.all(coeff > 0):
             msg = "Could not certify a positive Hex8 Jacobian"
             raise _meshers.MeshingError(msg)
-        minimum = min(minimum, float(coeff.min()))
+        minimum = min(minimum, float(np.min(coeff)))
         volumes[start : start + len(coords)] = coeff.mean(axis=(1, 2, 3))
     return volumes, minimum
 
@@ -305,7 +305,7 @@ def annular_hex_counts(  # ruff: ignore[too-many-locals] - grid topology and fac
     # Preserve both ends of each verified straight rail before certifying cells.
     outer_column = round((seams[1] - angle[-1, 0]) / step) % angular
     for column, ends in zip((ids[0, 0], ids[-1, outer_column]), rails, strict=True):
-        points[column] = np.linspace(*ends, axial + 1)
+        points[column] = np.linspace(ends[0], ends[1], axial + 1)
     wrapped = np.concatenate((ids, ids[:, :1]), axis=1)
     blocks = np.stack(
         [wrapped[r : r + radial, a : a + angular, z : z + axial] for r, a, z in HEX_CORNERS],

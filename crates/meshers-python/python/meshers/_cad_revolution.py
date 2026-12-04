@@ -322,9 +322,6 @@ def read_meridian(
         samples, zero-based segment endpoints, original one-based OCC face tags
         per segment, and sorted seam angles in [0, 2π) including zero. Positive
         angles turn the radial vector toward axial cross radial.
-
-    Raises:
-        ValueError: Unsupported solid, invalid size, or unaffordable sampling.
     """
     return read_revolution(path, size, max_tetrahedra, chord_tolerance)[0]
 
@@ -335,7 +332,11 @@ def read_revolution(
     max_tetrahedra: int,
     chord_tolerance: float | None,
 ) -> tuple[_Meridian, tuple[float, float, float] | None]:
-    """Return the sampled meridian and exact ring-torus parameters when available."""
+    """Return the sampled meridian and exact ring-torus parameters when available.
+
+    Raises:
+        ValueError: Unsupported solid, invalid size, or unaffordable sampling.
+    """
     if not math.isfinite(size) or size <= 0 or max_tetrahedra <= 0:
         msg = "CAD size and tetrahedron budget must be positive and size must be finite"
         raise ValueError(msg)
@@ -443,7 +444,8 @@ def close_seam_phases(path: Path, meridian: _Meridian, pitch: float) -> list[flo
     for i, point in endpoints.items():
         spoke = _spoke(frame, point)
         angle = math.atan2(
-            spoke.Dot(gp_Vec(frame.YDirection())), spoke.Dot(gp_Vec(frame.XDirection())),
+            spoke.Dot(gp_Vec(frame.YDirection())),
+            spoke.Dot(gp_Vec(frame.XDirection())),
         )
         if abs(angle) > limit:
             return None

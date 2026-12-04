@@ -547,7 +547,7 @@ def test_polyhedral_face_budget(tmp_path):
 @pytest.mark.parametrize("order", [1, 2])
 def test_graded_prism_notch_quality_and_exact_budget(order):
     path = Path(__file__).resolve().parents[3] / "benchmarks/cad/fixtures/rotated-notch.iges"
-    options = dict(size=2.0, method="graded-prism", chord_tolerance=0.06, order=order)
+    options = {"size": 2.0, "method": "graded-prism", "chord_tolerance": 0.06, "order": order}
     mesh = meshers.generate_cad(path, **options)
     corners = mesh.points[mesh.surface[:, :3]]
     edges = np.roll(corners, -1, axis=1) - corners
