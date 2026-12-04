@@ -76,6 +76,12 @@ jobs:
         if: runner.os == 'Windows' && matrix.python == '3.11'
         working-directory: .
         run: python -m pytest tools/tests/test_performance_gate.py -q
+      - name: Check thick-cylinder compliance on an independent polar mesh
+        if: matrix.python == '3.11'
+        working-directory: .
+        run: |
+          uv pip install --system scipy "psutil>=7.2.2; sys_platform == 'win32'"
+          python -m pytest -q tools/tests/test_cad_tube.py
       - name: Fetch the independent geometry validator
         if: matrix.python == '3.11'
         uses: actions/checkout@v4
@@ -88,8 +94,6 @@ jobs:
         if: matrix.python == '3.11'
         working-directory: .
         run: |
-          uv pip install --system scipy
-          python -m pytest -q tools/tests/test_cad_tube.py
           reference=.local-work/coverage-reference/benchmarks/microgen
           mkdir coverage-results
           status=0
