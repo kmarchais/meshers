@@ -2196,6 +2196,24 @@ impl<'g, G: Geometry> Tets<'g, G> {
         let mut seen = std::collections::BTreeSet::new();
         let mut attempts = 0;
         for &(_, face) in bad.iter().take(8) {
+            let mut output = self.retained_output();
+            let moved = crate::implicit::intersection::project_face(
+                &mut output,
+                &options,
+                fields,
+                face,
+                tolerance,
+            )?;
+            if moved > 0 {
+                for v in face {
+                    self.points[v] = output.mesh.points[v];
+                }
+                for v in face {
+                    self.refresh(v);
+                }
+                stats.moves += moved;
+                return Ok(true);
+            }
             let mut seeds = face;
             seeds.sort_by_key(|&v| (self.vt[v].len(), v));
             for seed in seeds {

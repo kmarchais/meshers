@@ -133,6 +133,15 @@ def adapt_seed(path: Path, case: dict) -> meshers.Mesh:
         raise ValueError(msg)
     with np.load(seed_file, allow_pickle=False) as data:
         seed = meshers.Mesh(data["points"], data["cells"], data["surface"], data["tags"], (), {})
+    return adapt_mesh(path, case, seed)
+
+
+def adapt_mesh(path: Path, case: dict, seed: meshers.Mesh) -> meshers.Mesh:
+    """Adapt a physically tagged Tet4 mesh against the fixture surfaces.
+
+    Returns:
+        Adapted mesh with the original CAD face tags.
+    """
     if path.stem == "cross-bores":
         fields = _cross_fields()
         patches = _cross_patches(path)

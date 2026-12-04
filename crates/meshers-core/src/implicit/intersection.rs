@@ -8,7 +8,7 @@
 //! nearby constraints together; it is not a guarantee of element quality.
 mod closed;
 mod coupled;
-pub(crate) use coupled::project_neighborhoods;
+pub(crate) use coupled::{project_face, project_neighborhoods};
 mod repair;
 use super::{Options, ScalarField};
 use crate::{Mesh, Point, Tet, determinant, dot, norm, quality, sub};
