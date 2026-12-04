@@ -6,8 +6,12 @@ The follow-up measures generation, solve time, stress error and MMG quality with
 
 ```python
 mesh = meshers.generate_cad(
-    path, method="lattice-prism", order=1,
-    size=0.39, chord_tolerance=0.0006, rim_growth=0.24,
+    path,
+    method="lattice-prism",
+    order=1,
+    size=0.39,
+    chord_tolerance=0.0006,
+    rim_growth=0.24,
 )
 ```
 

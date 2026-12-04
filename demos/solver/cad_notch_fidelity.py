@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Kevin Marchais
 """Measure affine Tet10 cost at a shared sampled 0.015 mm notch tolerance."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import multiprocessing
@@ -8,23 +10,35 @@ import os
 from functools import partial
 from pathlib import Path
 from time import perf_counter
+from typing import TYPE_CHECKING
 
 import numpy as np
+from cad_cubic import TARGET, evaluate
+from cad_notch_gmsh import configuration
+from meshers._cad_import import _read_shape, index_shapes  # ruff: ignore[import-private-name] - Use the solver's quadratic basis and node ordering.
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.GeomAbs import GeomAbs_Cylinder
 from OCP.TopAbs import TopAbs_FACE
 from OCP.TopoDS import TopoDS
-from benchmarks.cad.metrics import _reverse_distance
-from cad_cubic import TARGET, evaluate
-from cad_notch_gmsh import configuration
-from meshers._cad_import import _read_shape, index_shapes
 from pueue_progress import Job
-from tools.cad_benchmark import _digest
+
+from benchmarks.cad.metrics import _reverse_distance  # ruff: ignore[import-private-name] - Use the benchmark CAD-to-skin distance metric.
+from tools.cad_benchmark import _digest  # ruff: ignore[import-private-name] - Match the benchmark fixture and script digests.
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 LIMIT = 0.015
 
 
-def cylinder_check(path, xyz, faces, tags, geometry):
+def cylinder_check(  # ruff: ignore[too-many-locals] - Track both distances and the worst barycentric sample at each level.
+    path: Path,
+    xyz: np.ndarray,
+    faces: np.ndarray,
+    tags: np.ndarray,
+    geometry: dict,
+) -> None:
+    """Record sampled two-sided distances on the trimmed cylindrical face."""
     cylinders = []
     for tag, face in enumerate(index_shapes(_read_shape(path), TopAbs_FACE), 1):
         surface = BRepAdaptor_Surface(TopoDS.Face_s(face))
@@ -56,38 +70,44 @@ def cylinder_check(path, xyz, faces, tags, geometry):
         probes = np.stack((radius * np.cos(u), radius * np.sin(u), v), axis=-1).reshape(-1, 3)
         reverse = _reverse_distance(xyz, tri, probes @ frame + origin)
         levels.append(
-            dict(
-                n=n,
-                mesh_to_cad_mm=float(dist[t, w]),
-                cad_to_mesh_mm=reverse,
-                worst_triangle_xyz_mm=xyz[tri[t]].tolist(),
-                barycentric=weights[w].tolist(),
-                worst_axial_fraction=float((points[t, w, 2] - v0) / (v1 - v0)),
-            )
+            {
+                "n": n,
+                "mesh_to_cad_mm": float(dist[t, w]),
+                "cad_to_mesh_mm": reverse,
+                "worst_triangle_xyz_mm": xyz[tri[t]].tolist(),
+                "barycentric": weights[w].tolist(),
+                "worst_axial_fraction": float((points[t, w, 2] - v0) / (v1 - v0)),
+            },
         )
     geometry["trimmed_cylinder_samples"] = levels
     if (
         max(
             geometry["sampled_two_sided_max_mm"],
-            *(max(l["mesh_to_cad_mm"], l["cad_to_mesh_mm"]) for l in levels),
+            *(max(level["mesh_to_cad_mm"], level["cad_to_mesh_mm"]) for level in levels),
         )
         > LIMIT
     ):
         geometry["status"] = "missed_matched_geometry"
 
 
-def size_face(size, gmsh):
+def size_face(size: float, gmsh: ModuleType) -> None:
+    """Limit Gmsh sizing on the cylinder and its bounding entities."""
     model = gmsh.model
     (cylinder,) = [tag for _, tag in model.getEntities(2) if model.getType(2, tag) == "Cylinder"]
     entities = {(2, cylinder), *model.getBoundary([(2, cylinder)], oriented=False)}
     gmsh.option.setNumber("Mesh.MeshSizeMin", 0)
     model.mesh.setSizeCallback(
-        lambda dim, tag, x, y, z, lc: min(lc, size) if (dim, tag) in entities else lc
+        lambda dim, tag, _x, _y, _z, lc: min(lc, size) if (dim, tag) in entities else lc,
     )
 
 
-def worker(case, route, sag, size):
-    with open(os.devnull, "w") as quiet:
+def worker(case: str, route: str, sag: float | None, size: float | None) -> dict:
+    """Measure one affine Tet10 mesh at the requested curvature and face sizes.
+
+    Returns:
+        Geometry, solve and cost measurements for the fixture.
+    """
+    with Path(os.devnull).open("w", encoding="utf-8") as quiet:
         os.dup2(quiet.fileno(), 1)
     return evaluate(
         case,
@@ -102,19 +122,20 @@ def worker(case, route, sag, size):
     )
 
 
-def main():
+def main() -> None:
+    """Write affine Tet10 measurements at matched notch geometry tolerance."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     output = parser.parse_args().output
     config = configuration()
     config["script_sha256"]["demos/solver/cad_notch_fidelity.py"] = _digest(Path(__file__))
-    result = dict(
-        configuration=config,
-        bulk_size_mm=4,
-        geometry_limit_mm=LIMIT,
-        relative_energy_limit=TARGET,
-        runs=[],
-    )
+    result = {
+        "configuration": config,
+        "bulk_size_mm": 4,
+        "geometry_limit_mm": LIMIT,
+        "relative_energy_limit": TARGET,
+        "runs": [],
+    }
     settings = [
         ("prism10", None, None),
         ("gmsh10", 0.01, None),
@@ -140,8 +161,8 @@ def main():
                 try:
                     with multiprocessing.get_context("spawn").Pool(1) as pool:
                         row = pool.apply_async(worker, key).get(180)
-                except Exception as exc:
-                    row = dict(status="failed", reason=repr(exc))
+                except Exception as exc:  # ruff: ignore[blind-except] - Archive every worker failure and continue the remaining cases.
+                    row = {"status": "failed", "reason": repr(exc)}
                 if row["status"] == "accepted":
                     passed.add(key)
                 result["runs"].append(
@@ -153,7 +174,7 @@ def main():
                         repeat=repeat,
                         worker_wall_seconds=perf_counter() - start,
                         **row,
-                    )
+                    ),
                 )
                 output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
                 job.result(label, accepted=int(row["status"] == "accepted"))

@@ -4,7 +4,7 @@
 import argparse
 import itertools
 import json
-import subprocess
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - Isolate solver measurements in fresh interpreters.
 import sys
 import tempfile
 from pathlib import Path
@@ -12,6 +12,8 @@ from time import monotonic
 
 import cad_notch_bending_stress as bending
 from pueue_progress import Job
+
+from demos.solver.solver_checks import require
 
 ARCHIVE = Path("benchmarks/cad/partition/2026-12-01-notch-bending-stress.json")
 CONTROLS = [("prism", 1.3, 3, 0), ("gmsh", 1.1, 0, 0)]
@@ -45,6 +47,21 @@ def _select_pairs(rows: list[dict]) -> list[list[int]]:
     return pairs
 
 
+def _measure_case(args: argparse.Namespace) -> None:
+    shape, ext, index = args.case
+    route, size, setting, extent = SETTINGS[int(index)]
+    row = bending.transfer.measure(
+        shape,
+        ext,
+        0,
+        args.holdout,
+        settings=[(route, size, setting)],
+        solve=bending.solve,
+        extent_mm=extent,
+    )
+    args.output.write_text(json.dumps(row))
+
+
 def main() -> None:
     """Run the release screen and repeat its finalists, or measure one exchange."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -53,27 +70,16 @@ def main() -> None:
     parser.add_argument("case", nargs="*")
     args = parser.parse_args()
     if args.case:
-        shape, ext, index = args.case
-        route, size, setting, extent = SETTINGS[int(index)]
-        row = bending.transfer.measure(
-            shape,
-            ext,
-            0,
-            args.holdout,
-            settings=[(route, size, setting)],
-            solve=bending.solve,
-            extent_mm=extent,
-        )
-        args.output.write_text(json.dumps(row))
+        _measure_case(args)
         return
-    archive = json.loads(ARCHIVE.read_text())
+    archive = json.loads(ARCHIVE.read_text(encoding="utf-8"))
     refs = archive["curved_reference"]
-    assert bending.resolved(refs)
-    config = bending.transfer.cad._configuration()
+    require(bending.resolved(refs), "Archived bending references did not converge")
+    config = bending.transfer.cad._configuration()  # ruff: ignore[private-member-access] - Record the common CAD benchmark configuration.
     config["gmsh_options"] = archive["configuration"]["gmsh_options"]
     for field in ("gmsh_algorithm_3d", "gmsh_sweep"):
         config.pop(field)
-    data = dict(settings=SETTINGS, configuration=config, reference=str(ARCHIVE), runs=[])
+    data = {"settings": SETTINGS, "configuration": config, "reference": str(ARCHIVE), "runs": []}
     rows = data["runs"]
     started = monotonic()
     total = 2 * len(SETTINGS) + 72
@@ -92,7 +98,7 @@ def main() -> None:
             )
             case = [shape, ext, str(index)]
             try:
-                subprocess.run(
+                subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - Run this script with the current interpreter and an argument vector.
                     [sys.executable, __file__, args.holdout, worker, *case],
                     check=True,
                     capture_output=True,
@@ -101,11 +107,11 @@ def main() -> None:
                 row = json.loads(worker.read_text())
                 bending.assess(row, refs)
             except subprocess.CalledProcessError as e:
-                row = dict(
-                    error=e.stderr.decode(errors="replace").strip() or f"exit {e.returncode}"
-                )
+                row = {
+                    "error": e.stderr.decode(errors="replace").strip() or f"exit {e.returncode}",
+                }
             except subprocess.TimeoutExpired:
-                row = dict(error="worker timeout")
+                row = {"error": "worker timeout"}
             rows.append(dict(phase=phase, trial=trial, case=case, **row))
             args.output.write_text(json.dumps(data, indent=2) + "\n")
 

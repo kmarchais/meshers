@@ -14,8 +14,9 @@ from OCP.gp import gp_Pnt
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
+from demos.solver.cad_tube_frame import FRAME, ORIGIN
 from tools.cad_corpus import _audit, _inspect
-from tools.cad_partition import FAN, _cad_clearance, _cell, _generate
+from tools.cad_partition import FAN, _cad_clearance, _cell, _generate, _partition_frame, _place
 
 
 @pytest.mark.skipif(not FAN.is_file(), reason="Build the experimental CAD fan executable")
@@ -23,7 +24,9 @@ def test_slot_separates_fans_in_one_cell(tmp_path):
     block = BRepPrimAPI_MakeBox(20, 10, 5).Shape()
     slot = BRepPrimAPI_MakeBox(gp_Pnt(9, 4, -1), 2, 7, 7).Shape()
     writer = STEPControl_Writer()
-    assert writer.Transfer(BRepAlgoAPI_Cut(block, slot).Shape(), STEPControl_AsIs) == IFSelect_RetDone
+    assert (
+        writer.Transfer(BRepAlgoAPI_Cut(block, slot).Shape(), STEPControl_AsIs) == IFSelect_RetDone
+    )
     path = tmp_path / "slot.step"
     assert writer.Write(str(path)) == IFSelect_RetDone
     cad = _inspect(path)
@@ -58,9 +61,6 @@ def test_overlapping_cad_boxes_use_exact_distance():
 
 @pytest.mark.parametrize("difference", [0.0, 1e-8, 1e-4])
 def test_partition_frame_rotates_with_nearly_square_box(difference):
-    from demos.solver.cad_tube_frame import FRAME, ORIGIN
-    from tools.cad_partition import _partition_frame, _place
-
     solid = BRepPrimAPI_MakeBox(5, 5 + difference, 2).Solid()
     center, axes, moments = _partition_frame(solid)
     moved, _ = _place(solid, [], ORIGIN, FRAME.T)

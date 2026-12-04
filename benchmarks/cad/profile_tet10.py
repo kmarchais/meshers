@@ -36,6 +36,27 @@ def _metrics(solid: str) -> dict:
     }
 
 
+def _add_tet10(mesh: meshers.Mesh) -> None:
+    entity = gmsh.model.addDiscreteEntity(3)
+    gmsh.model.mesh.addNodes(3, entity, np.arange(1, len(mesh.points) + 1), mesh.points.ravel())
+    gmsh_order = [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]
+    gmsh.model.mesh.addElementsByType(entity, 11, [], (mesh.tetrahedra[:, gmsh_order] + 1).ravel())
+
+
+def validate_tet10(mesh: meshers.Mesh, solid: str, *, single_thread: bool) -> dict[str, float]:
+    """Return Gmsh geometry measurements after checking the quadratic boundary."""
+    quadratic_exterior(mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        if single_thread:
+            gmsh.option.setNumber("General.NumThreads", 1)
+        _add_tet10(mesh)
+        return _metrics(solid)
+    finally:
+        gmsh.finalize()
+
+
 def _native(path: Path) -> tuple[dict, meshers.Mesh]:
     method = "annular" if path.stem == "tube" else "prism"
     times = []
@@ -43,10 +64,7 @@ def _native(path: Path) -> tuple[dict, meshers.Mesh]:
         mesh = meshers.generate_cad(path, method=method, size=SIZE, order=2)
         times.append(mesh.diagnostics["native_mesh_seconds"])
     gmsh.clear()
-    entity = gmsh.model.addDiscreteEntity(3)
-    gmsh.model.mesh.addNodes(3, entity, np.arange(1, len(mesh.points) + 1), mesh.points.ravel())
-    gmsh_order = [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]
-    gmsh.model.mesh.addElementsByType(entity, 11, [], (mesh.tetrahedra[:, gmsh_order] + 1).ravel())
+    _add_tet10(mesh)
     quadratic_exterior(mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
     arrays = ("points", "tetrahedra", "surface", "boundary_tags")
     return {

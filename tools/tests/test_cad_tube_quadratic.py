@@ -9,7 +9,7 @@ pytest.importorskip("OCP")
 pytest.importorskip("scipy")
 from meshers import generate_cad
 
-from demos.solver.cad_tube_quadratic import solve_tube
+from demos.solver.cad_tube_quadratic import TET_EDGES, _affine_cells, solve_tube
 from tools.cad_benchmark import FIXTURES
 
 
@@ -29,13 +29,11 @@ def test_quadratic_annular_pressure(extension):
 
 
 def test_affine_certificate_rejects_rounded_midpoint():
-    from demos.solver.cad_tube_quadratic import TET_EDGES, _affine_cells
-
-    corners = np.array([[1., 0, 0], [2., 0, 0], [1., 1, 0], [1., 0, 1]])
+    corners = np.array([[1.0, 0, 0], [2.0, 0, 0], [1.0, 1, 0], [1.0, 0, 1]])
     edges = corners[TET_EDGES].mean(axis=1)
     exact = np.vstack((corners, edges))
     rounded = exact.copy()
-    rounded[0, 0] = np.nextafter(1., 2.)
+    rounded[0, 0] = np.nextafter(1.0, 2.0)
     # The usual floating-point midpoint comparison still passes on this edge.
     assert rounded[:2, 0].mean() == rounded[4, 0]
     np.testing.assert_array_equal(_affine_cells(np.stack((exact, rounded))), [True, False])

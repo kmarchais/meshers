@@ -1,11 +1,12 @@
-# ruff: ignore[implicit-namespace-package]
+# ruff: ignore[implicit-namespace-package] - standalone benchmark assets.
+# Copyright (c) 2026 Kevin Marchais
 """Measure generation high-water RSS before validating each mesh in an isolated process."""
 
 import argparse
 import hashlib
 import json
 import resource
-import subprocess
+import subprocess  # ruff: ignore[suspicious-subprocess-import] - run each benchmark in a fresh Python process.
 import sys
 from pathlib import Path
 from time import perf_counter
@@ -17,24 +18,24 @@ SIZES = [0.4, 0.25, 0.2]
 BUDGET = 1_000_000
 
 
-def measure(case, size):
-    import gmsh
-    import meshers
-    import numpy as np
+def measure(case: str, size: float) -> dict[str, object]:
+    """Return wall time, native time, peak RSS and validated geometry for one fixture."""
+    import meshers  # ruff: ignore[import-outside-top-level] - load in the measured worker.
+    import numpy as np  # ruff: ignore[import-outside-top-level] - load in the measured worker.
 
-    from benchmarks.cad.profile_tet10 import FIXTURES, _metrics
-    from demos.solver.cad_tube_quadratic import quadratic_exterior
+    from benchmarks.cad.profile_tet10 import FIXTURES, validate_tet10  # ruff: ignore[import-outside-top-level] - load in the measured worker.
 
     path = FIXTURES / case
     method = "annular" if path.stem == "tube" else "prism"
     times = []
-    for repeat in range(4):
+    repetitions = 4
+    for repeat in range(repetitions):
         start = perf_counter()
         mesh = meshers.generate_cad(path, method=method, size=size, order=2, max_tetrahedra=BUDGET)
         times.append([perf_counter() - start, mesh.diagnostics["native_mesh_seconds"]])
         if repeat == 0:
             rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        if repeat < 3:
+        if repeat + 1 < repetitions:
             del mesh
     arrays = {}
     for key, value in vars(mesh).items():
@@ -43,26 +44,19 @@ def measure(case, size):
     arrays["periodic_pairs"] = [
         hashlib.sha256(a.tobytes()).hexdigest() for a in mesh.periodic_pairs
     ]
-    quadratic_exterior(mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
-    gmsh.initialize()
-    gmsh.option.setNumber("General.Terminal", 0)
-    entity = gmsh.model.addDiscreteEntity(3)
-    gmsh.model.mesh.addNodes(3, entity, np.arange(1, len(mesh.points) + 1), mesh.points.ravel())
-    order = [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]
-    gmsh.model.mesh.addElementsByType(entity, 11, [], (mesh.tetrahedra[:, order] + 1).ravel())
-    result = _metrics(path.stem)
-    gmsh.finalize()
+    result = validate_tet10(mesh, path.stem, single_thread=False)
     return dict(times_complete_native_s=times, peak_kib=rss, hashes=arrays, **result)
 
 
-def main():
+def main() -> None:
+    """Run isolated measurements and write the results after each case."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--case")
     parser.add_argument("--size", type=float)
     args = parser.parse_args()
     if args.case:
-        print(json.dumps(measure(args.case, args.size)))
+        print(json.dumps(measure(args.case, args.size)))  # ruff: ignore[print] - JSON worker protocol.
         return
     rows = {}
     with Job(parts=CASES) as job:
@@ -70,7 +64,10 @@ def main():
             with job.part(case) as part:
                 for i, size in enumerate(SIZES):
                     part.update(
-                        i / len(SIZES), "Generate and validate Tet10", size_mm=size, force=True
+                        i / len(SIZES),
+                        "Generate and validate Tet10",
+                        size_mm=size,
+                        force=True,
                     )
                     cmd = [
                         sys.executable,
@@ -82,7 +79,12 @@ def main():
                         "--size",
                         str(size),
                     ]
-                    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                    proc = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed Python benchmark module.
+                        cmd,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
                     rows[f"{case}/{size}"] = (
                         json.loads(proc.stdout.strip().splitlines()[-1])
                         if not proc.returncode

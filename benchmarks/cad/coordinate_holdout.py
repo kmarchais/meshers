@@ -1,3 +1,5 @@
+# ruff: ignore[implicit-namespace-package] - standalone benchmark assets.
+# Copyright (c) 2026 Kevin Marchais
 """Measure one uninstrumented extension in a fresh Linux process."""
 
 import hashlib
@@ -11,48 +13,80 @@ import meshers
 import numpy as np
 
 
-def measure(path):
+def check_geometry(geometry: dict[str, float], *, volume_tolerance: float) -> None:
+    """Check the minimum Jacobian and the case-specific relative volume tolerance.
+
+    Raises:
+        AssertionError: The Jacobian is nonpositive or the volume error exceeds the tolerance.
+    """
+    if not (geometry["minimum_det"] > 0 and geometry["relative_volume_error"] < volume_tolerance):
+        msg = f"Tet10 geometry outside tolerance: {geometry}"
+        raise AssertionError(msg)
+
+
+def check_budget(path: Path, options: dict, cells: int) -> str:
+    """Return the rejection message after checking the exact budget and one cell below it.
+
+    Returns:
+        The mesher's under-budget rejection message.
+
+    Raises:
+        AssertionError: The exact budget changes the count or the smaller budget succeeds.
+    """
+    if len(meshers.generate_cad(path, **options, max_tetrahedra=cells).tetrahedra) != cells:
+        msg = "Exact cell budget changed the mesh size"
+        raise AssertionError(msg)
+    return budget_rejection(path, options, cells - 1)
+
+
+def budget_rejection(path: Path, options: dict, limit: int) -> str:
+    """Require the mesher to reject the supplied cell limit.
+
+    Returns:
+        The budget rejection message.
+
+    Raises:
+        AssertionError: Generation succeeds.
+        ValueError: The mesher rejects another input option.
+        meshers.MeshingError: Generation fails for a reason unrelated to the budget.
+    """
+    try:
+        meshers.generate_cad(path, **options, max_tetrahedra=limit)
+    except (ValueError, meshers.MeshingError) as exc:
+        if "budget" not in str(exc) and "max_tetrahedra" not in str(exc):
+            raise
+        return str(exc)
+    msg = "under-budget mesh accepted"
+    raise AssertionError(msg)
+
+
+def measure(path: Path) -> dict[str, object]:
+    """Return generation times, first-call RSS, mesh digests and geometry measurements."""
     tube = "tube" in path.stem
-    options = dict(method="annular" if tube else "prism", size=0.25, order=2)
+    options = {"method": "annular" if tube else "prism", "size": 0.25, "order": 2}
     times = []
-    for repeat in range(4):
+    repetitions = 4
+    for repeat in range(repetitions):
         start = perf_counter()
         mesh = meshers.generate_cad(path, **options)
         times.append(perf_counter() - start)
         if repeat == 0:
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        if repeat < 3:
+        if repeat + 1 < repetitions:
             del mesh
 
-    import gmsh
-    from benchmarks.cad.profile_tet10 import _metrics
-    from demos.solver.cad_tube_quadratic import quadratic_exterior
+    # Load Gmsh and VTK after capturing the generation high-water mark.
+    from benchmarks.cad.profile_tet10 import validate_tet10  # ruff: ignore[import-outside-top-level]
 
-    quadratic_exterior(mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
-    gmsh.initialize()
-    gmsh.option.setNumber("General.Terminal", 0)
-    gmsh.option.setNumber("General.NumThreads", 1)
-    entity = gmsh.model.addDiscreteEntity(3)
-    gmsh.model.mesh.addNodes(3, entity, np.arange(1, len(mesh.points) + 1), mesh.points.ravel())
-    order = [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]
-    gmsh.model.mesh.addElementsByType(entity, 11, [], (mesh.tetrahedra[:, order] + 1).ravel())
-    geometry = _metrics("tube" if tube else "notch")
-    gmsh.finalize()
-    assert geometry["minimum_det"] > 0 and geometry["relative_volume_error"] < 1e-6
-    cells = len(mesh.tetrahedra)
-    assert len(meshers.generate_cad(path, **options, max_tetrahedra=cells).tetrahedra) == cells
-    try:
-        meshers.generate_cad(path, **options, max_tetrahedra=cells - 1)
-    except Exception as exc:
-        assert "budget" in str(exc) or "max_tetrahedra" in str(exc)
-    else:
-        raise AssertionError("under-budget mesh accepted")
+    geometry = validate_tet10(mesh, "tube" if tube else "notch", single_thread=True)
+    check_geometry(geometry, volume_tolerance=1e-6)
+    check_budget(path, options, len(mesh.tetrahedra))
     hashes = {
         k: hashlib.sha256(v).hexdigest() for k, v in vars(mesh).items() if isinstance(v, np.ndarray)
     }
     hashes["pairs"] = [hashlib.sha256(v).hexdigest() for v in mesh.periodic_pairs]
-    return dict(times=times, peak_kib=peak, hashes=hashes, geometry=geometry)
+    return {"times": times, "peak_kib": peak, "hashes": hashes, "geometry": geometry}
 
 
 if __name__ == "__main__":
-    print(json.dumps(measure(Path(sys.argv[1]))))
+    print(json.dumps(measure(Path(sys.argv[1]))))  # ruff: ignore[print] - CLI result.

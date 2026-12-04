@@ -8,22 +8,27 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demos" / "solver"))
-for package in ("skfem", "OCP", "vtkmodules", "pueue_progress", "fedoo"):
-    pytest.importorskip(package)
+pytest.importorskip("skfem")
+pytest.importorskip("OCP")
+pytest.importorskip("vtkmodules")
+pytest.importorskip("pueue_progress")
+pytest.importorskip("fedoo")
 
-import cad_notch_edge_fields as fields
+from cad_notch_edge_fields import _hex_samples, bending, probes, stress
 from cad_notch_fedoo import _sample_tet
 
 
 def test_curved_reference_reproduces_affine_physical_field():
-    basis, _, _ = fields.bending.reference_solution(3, True, fields.bending.spsolve)
-    xyz, _ = fields.probes(power=6)
+    basis, _, _ = bending.reference_solution(3, curved=True, solve_free=bending.spsolve)
+    xyz, _ = probes(power=6)
     gradient = np.array([[0.7, -0.5, 0.1], [0.2, 0, 0.3], [0.4, -0.6, 0.01]])
     nodes = basis.mesh.p.T @ gradient.T + [1, -2, 3]
-    u, sigma = fields._hex_samples(basis.mesh, nodes, 3, xyz)
+    u, sigma = _hex_samples(basis.mesh, nodes, 3, xyz)
     np.testing.assert_allclose(u, xyz @ gradient.T + [1, -2, 3], atol=1e-10)
     np.testing.assert_allclose(
-        sigma, np.broadcast_to(fields.stress(gradient), sigma.shape), atol=1e-9
+        sigma,
+        np.broadcast_to(stress(gradient), sigma.shape),
+        atol=1e-9,
     )
 
 

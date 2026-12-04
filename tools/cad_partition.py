@@ -12,6 +12,7 @@ import subprocess  # ruff: ignore[suspicious-subprocess-import] - bound each nat
 import sys
 import tempfile
 import time
+from functools import partial
 from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -25,9 +26,9 @@ from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
-from OCP.GProp import GProp_GProps
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.gp import gp_Dir, gp_Pln, gp_Pnt, gp_Trsf
+from OCP.GProp import GProp_GProps
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SOLID, TopAbs_VERTEX
 from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
@@ -36,9 +37,14 @@ from OCP.TopTools import TopTools_ListOfShape
 from scipy.optimize import linprog
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Sequence
+
     from numpy.typing import NDArray
     from OCP.TopoDS import TopoDS_Face, TopoDS_Shape, TopoDS_Solid
     from OCP.TopTools import TopTools_IndexedMapOfShape
+
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.GeomAbs import GeomAbs_Plane
 
 from benchmarks.cad.metrics import MANIFOLD_INCIDENCE, measure
 from demos.solver.cad_tube import solve_tube
@@ -51,22 +57,40 @@ from tools.cad_corpus import (
     _inspect,
     _wheel_files,
 )
-
-from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.GeomAbs import GeomAbs_Plane
 from tools.cad_fan_quality import centroid_candidate, improve_interface
+from tools.cad_notch_visibility import radial_bisectors, trial
 
 TUTORIAL = "tutorials/t20_data.step"
 BORE_AXIS = {TUTORIAL: 1, "tube.step": 2}
 SEAM_TOL_MM = 1e-6
 ANGULAR_DEFLECTION = 0.35
 TIMEOUT_SECONDS = 120
+REPAIR_SECONDS = 10
+REPAIR_ROUNDS = 4
+FRAME_DIRECTIONS = 2
 FAN = Path(
     os.environ.get("CAD_PARTITION_FAN", ROOT / "target/release/examples/cad_partition_fan"),
 ).resolve()
 
 
-def _grid_planes(solid: TopoDS_Solid, box: NDArray, divisions: int, shift_trial: bool = False) -> NDArray:
+def _shift_plane(features: NDArray, coordinate: float, limit: float) -> float:
+    offsets = features - coordinate
+    clearance = np.abs(offsets).min()
+    if SEAM_TOL_MM < clearance < limit:
+        # Stay in the same interval between projected features.
+        for shift in (-limit, limit):
+            moved = offsets - shift
+            if np.all(offsets * moved > 0) and np.abs(moved).min() > clearance:
+                return coordinate + shift
+    return coordinate
+
+
+def _grid_planes(
+    solid: TopoDS_Solid,
+    box: NDArray,
+    divisions: int,
+    shift_trial: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - positional callback for the plane ablation study.
+) -> NDArray:
     grid = np.linspace(box[0], box[1], divisions + 1)
     vertices = [TopoDS.Vertex_s(v) for v in index_shapes(solid, TopAbs_VERTEX)]
     xyz = np.array([BRep_Tool.Pnt_s(v).Coord() for v in vertices])
@@ -75,7 +99,7 @@ def _grid_planes(solid: TopoDS_Solid, box: NDArray, divisions: int, shift_trial:
         extrema = [*xyz]
         for edge in index_shapes(solid, TopAbs_EDGE):
             bounds = Bnd_Box()
-            BRepBndLib.AddOptimal_s(edge, bounds, False, False)
+            BRepBndLib.AddOptimal_s(edge, bounds, useTriangulation=False, useShapeTolerance=False)
             extrema.extend(np.array(bounds.Get()).reshape(2, 3))
         features = np.array(extrema)
     for axis, coordinates in enumerate(grid.T):
@@ -87,16 +111,8 @@ def _grid_planes(solid: TopoDS_Solid, box: NDArray, divisions: int, shift_trial:
                 if coordinates[i - 1] < nearest < coordinates[i + 1]:
                     coordinates[i] = nearest
             if shift_trial and not len(candidates):
-                offsets = features[:, axis] - coordinates[i]
-                clearance = np.abs(offsets).min()
                 limit = (box[1, axis] - box[0, axis]) / divisions / 8
-                if SEAM_TOL_MM < clearance < limit:
-                    # Stay in the same interval between projected features.
-                    for shift in (-limit, limit):
-                        moved = offsets - shift
-                        if np.all(offsets * moved > 0) and np.abs(moved).min() > clearance:
-                            coordinates[i] += shift
-                            break
+                coordinates[i] = _shift_plane(features[:, axis], coordinates[i], limit)
     return grid
 
 
@@ -105,7 +121,7 @@ def _split(
     faces: list[TopoDS_Face],
     box: NDArray,
     grid: NDArray,
-    radial_planes=(),
+    radial_planes: Sequence[gp_Pln] = (),
 ) -> tuple[TopoDS_Shape, dict]:
     # The single split makes neighboring pieces share the same OCC face.
     if not len(grid[1:-1]):
@@ -121,7 +137,9 @@ def _split(
             plane = gp_Pln(gp_Pnt(*origin), gp_Dir(*direction))
             planes.Append(BRepBuilderAPI_MakeFace(plane, -radius, radius, -radius, radius).Face())
     for plane in radial_planes:
-        planes.Append(BRepBuilderAPI_MakeFace(plane, -2 * radius, 2 * radius, -2 * radius, 2 * radius).Face())
+        planes.Append(
+            BRepBuilderAPI_MakeFace(plane, -2 * radius, 2 * radius, -2 * radius, 2 * radius).Face(),
+        )
     splitter = BRepAlgoAPI_Splitter()
     splitter.SetArguments(args)
     splitter.SetTools(planes)
@@ -132,6 +150,14 @@ def _split(
         msg = "OCC could not partition the solid"
         raise ValueError(msg)
     shape = splitter.Shape()
+    return shape, _face_history(splitter, shape, faces)
+
+
+def _face_history(
+    splitter: BRepAlgoAPI_Splitter,
+    shape: TopoDS_Shape,
+    faces: list[TopoDS_Face],
+) -> dict:
     result_faces = index_shapes(shape, TopAbs_FACE)
     labels = {}
     for tag, face in enumerate(faces, 1):
@@ -147,7 +173,7 @@ def _split(
                 msg = f"Missing or ambiguous source history for face {tag}"
                 raise ValueError(msg)
             labels[key] = tag
-    return shape, {result_faces.FindKey(k): v for k, v in labels.items()}
+    return {result_faces.FindKey(k): v for k, v in labels.items()}
 
 
 def _triangulation(  # ruff: ignore[too-many-arguments,too-many-positional-arguments,complex-structure] - one traversal maps local mesh IDs to the partition topology.
@@ -307,16 +333,26 @@ def _cad_clearance(first: TopoDS_Solid, second: TopoDS_Solid) -> dict:
     return result
 
 
-def _partition_frame(solid):
-    """Use ordered CAD vertices to resolve signs and repeated inertia moments."""
+def _partition_frame(solid: TopoDS_Solid) -> tuple[NDArray, NDArray, NDArray]:
+    """Resolve the signs and repeated inertia moments using ordered CAD vertices.
+
+    Returns:
+        Center, orthonormal basis and principal moments of the solid.
+
+    Raises:
+        ValueError: The CAD vertices do not determine a complete frame.
+    """
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(solid, props, Eps=1e-10, OnlyClosed=True)
     center = np.array(props.CentreOfMass().Coord())
     inertia = props.MatrixOfInertia()
     moments, axes = np.linalg.eigh([[inertia.Value(i, j) for j in (1, 2, 3)] for i in (1, 2, 3)])
-    offsets = np.array([
-        BRep_Tool.Pnt_s(TopoDS.Vertex_s(v)).Coord() for v in index_shapes(solid, TopAbs_VERTEX)
-    ]) - center
+    offsets = (
+        np.array([
+            BRep_Tool.Pnt_s(TopoDS.Vertex_s(v)).Coord() for v in index_shapes(solid, TopAbs_VERTEX)
+        ])
+        - center
+    )
     basis = []
     groups = np.split(np.arange(3), np.where(np.diff(moments) > moments[-1] * 1e-7)[0] + 1)
     for group in sorted(groups, key=len):
@@ -327,38 +363,121 @@ def _partition_frame(solid):
             lengths = np.linalg.norm(projected, axis=1)
             candidates = np.flatnonzero(lengths > np.linalg.norm(offsets, axis=1).max() * 1e-7)
             if not len(candidates):
-                raise ValueError("CAD vertices do not resolve the partition frame")
+                msg = "CAD vertices do not resolve the partition frame"
+                raise ValueError(msg)
             direction = projected[candidates[0]] / lengths[candidates[0]]
             basis.append(direction)
             projector -= np.outer(direction, direction)
-            if len(basis) == 2:
+            if len(basis) == FRAME_DIRECTIONS:
                 basis.append(np.cross(*basis))
                 return center, np.array(basis), moments
-    raise ValueError("Incomplete partition frame")
+    msg = "Incomplete partition frame"
+    raise ValueError(msg)
 
 
-def _place(solid, faces, center, axes):
+def _place(
+    solid: TopoDS_Solid,
+    faces: list[TopoDS_Face],
+    center: NDArray,
+    axes: NDArray,
+) -> tuple[TopoDS_Solid, list[TopoDS_Face]]:
     transform = gp_Trsf()
     transform.SetValues(*np.column_stack((axes, -axes @ center)).ravel())
     location = TopLoc_Location(transform)
-    return TopoDS.Solid_s(solid.Moved(location)), [TopoDS.Face_s(face.Moved(location)) for face in faces]
+    return TopoDS.Solid_s(solid.Moved(location)), [
+        TopoDS.Face_s(face.Moved(location)) for face in faces
+    ]
 
 
-def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming partition.
+def _check_incidence(counts: NDArray, tags: NDArray, message: str) -> None:
+    if not np.all(counts == np.where(tags, 1, MANIFOLD_INCIDENCE)):
+        raise ValueError(message)
+
+
+def _oriented_facets(
+    piece: TopoDS_Shape,
+    face_ids: TopTools_IndexedMapOfShape,
+    facets: list[NDArray],
+) -> Iterator[tuple[int, NDArray]]:
+    for face in index_shapes(piece, TopAbs_FACE):
+        i = face_ids.FindIndex(face) - 1
+        tri = facets[i]
+        yield i, tri[:, (0, 2, 1)] if face.Orientation() == TopAbs_REVERSED else tri
+
+
+def _repair_radial(  # ruff: ignore[too-many-arguments, too-many-locals] - repeat the same CAD split with additional bisectors.
+    resplit: Callable[[Sequence[gp_Pln]], tuple[TopoDS_Shape, dict]],
+    shape: TopoDS_Shape,
+    history: dict,
+    radial_planes: list[gp_Pln],
+    *,
+    deflection: float,
+    row: dict,
+    start: float,
+) -> tuple[TopoDS_Shape, dict, list[gp_Pln]]:
+    additions = {}
+    seed_planes = radial_planes
+    initial_count = len(index_shapes(shape, TopAbs_SOLID))
+    rounds = row["visibility_rounds"] = []
+    while True:
+        pieces = index_shapes(shape, TopAbs_SOLID)
+        if len(pieces) > initial_count + 96 or time.perf_counter() - start > REPAIR_SECONDS:
+            msg = f"Iterative partition budget exceeded at {len(pieces)} pieces"
+            raise ValueError(msg)
+        ids, facets, tags, xyz = _tessellate(shape, history, deflection)
+        counts = np.zeros(len(ids), dtype=int)
+        previous = len(radial_planes)
+        failures = []
+        for number, piece in enumerate(pieces, 1):
+            shell = []
+            for i, triangles in _oriented_facets(piece, ids, facets):
+                counts[i] += 1
+                shell.append(triangles)
+            try:
+                _anchor(xyz, np.vstack(shell))
+            except ValueError as exc:
+                if "visibility kernel" not in str(exc):
+                    raise
+                failures.append([number, str(exc)])
+                radial_bisectors(piece, additions)
+        _check_incidence(counts, tags, "Iterative split incidence mismatch")
+        rounds.append({
+            "pieces": len(pieces),
+            "planes": previous,
+            "shared": int(sum(counts == MANIFOLD_INCIDENCE)),
+            "rejections": failures,
+        })
+        if not failures:
+            break
+        radial_planes = [*seed_planes, *additions.values()]
+        if (
+            len(radial_planes) == previous
+            or len(rounds) >= REPAIR_ROUNDS
+            or time.perf_counter() - start >= REPAIR_SECONDS
+        ):
+            failure = ValueError("Iterative radial repair stalled or exceeded budget")
+            failure.trial = rounds
+            raise failure
+        shape, history = resplit(radial_planes)
+    return shape, history, radial_planes
+
+
+def _generate(  # ruff: ignore[too-many-arguments] - independent trial switches and output diagnostics.
     path: Path,
     cad: dict,
     divisions: int,
     deflection: float,
     row: dict,
+    *,
     centroid_trial: bool = False,
     normal_trial: bool = False,
     flip_trial: bool = False,
     shift_trial: bool = False,
     frame_trial: bool = False,
-    placement=None,
-    notch_trial=False,
-    radial_trial=False,
-    iterative_trial=False,
+    placement: tuple[NDArray, NDArray] | None = None,
+    notch_trial: bool = False,
+    radial_trial: bool = False,
+    iterative_trial: bool = False,
 ) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     start = time.perf_counter()
     solid, faces = read_solid(path)
@@ -370,59 +489,138 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
         center, axes, moments = _partition_frame(solid)
         solid, faces = _place(solid, faces, center, axes)
         box = _cad_bounds(solid)
-        row["frame"] = dict(center=center.tolist(), axes=axes.tolist(), moments=moments.tolist())
+        row["frame"] = {
+            "center": center.tolist(),
+            "axes": axes.tolist(),
+            "moments": moments.tolist(),
+        }
     grid = _grid_planes(solid, box, divisions, shift_trial)
     if shift_trial:
         row["grid_planes_mm"] = grid.tolist()
     shape, history = _split(solid, faces, box, grid)
     radial_planes = []
     if radial_trial:
-        from tools.cad_notch_visibility import radial_bisectors
-
         radial_planes = radial_bisectors(shape)
         shape, history = _split(solid, faces, box, grid, radial_planes)
         row["radial_planes"] = len(radial_planes)
     if iterative_trial:
-        from tools.cad_notch_visibility import radial_bisectors
+        shape, history, radial_planes = _repair_radial(
+            partial(_split, solid, faces, box, grid),
+            shape,
+            history,
+            radial_planes,
+            deflection=deflection,
+            row=row,
+            start=start,
+        )
+    xyz, cells, skin, boundary_tags = _fan_mesh(
+        shape,
+        history,
+        grid,
+        deflection,
+        row,
+        radial_planes=radial_planes,
+        start=start,
+        centroid_trial=centroid_trial,
+        normal_trial=normal_trial,
+        flip_trial=flip_trial,
+        notch_trial=notch_trial,
+        radial_trial=radial_trial,
+    )
+    if frame_trial:
+        xyz = xyz @ axes + center
+    if placement is not None:
+        xyz = xyz @ placement[1] + placement[0]
+    return xyz, cells, skin, boundary_tags
 
-        additions = {}
-        seed_planes = radial_planes
-        initial_count = len(index_shapes(shape, TopAbs_SOLID))
-        rounds = row["visibility_rounds"] = []
-        while True:
-            pieces = index_shapes(shape, TopAbs_SOLID)
-            if len(pieces) > initial_count + 96 or time.perf_counter() - start > 10:
-                raise ValueError(f"Iterative partition budget exceeded at {len(pieces)} pieces")
-            ids, facets, tags, xyz = _tessellate(shape, history, deflection)
-            counts = np.zeros(len(ids), dtype=int)
-            previous = len(radial_planes)
-            failures = []
-            for number, piece in enumerate(pieces, 1):
-                shell = []
-                for face in index_shapes(piece, TopAbs_FACE):
-                    i = ids.FindIndex(face) - 1
-                    counts[i] += 1
-                    tri = facets[i]
-                    shell.append(tri[:, (0, 2, 1)] if face.Orientation() == TopAbs_REVERSED else tri)
-                try:
-                    _anchor(xyz, np.vstack(shell))
-                except ValueError as exc:
-                    if "visibility kernel" not in str(exc):
-                        raise
-                    failures.append([number, str(exc)])
-                    radial_bisectors(piece, additions)
-            if not np.all(counts == np.where(tags, 1, 2)):
-                raise ValueError("Iterative split incidence mismatch")
-            rounds.append(dict(pieces=len(pieces), planes=previous, shared=int(sum(counts == 2)),
-                               rejections=failures))
-            if not failures:
-                break
-            radial_planes = [*seed_planes, *additions.values()]
-            if len(radial_planes) == previous or len(rounds) >= 4 or time.perf_counter() - start >= 10:
-                failure = ValueError("Iterative radial repair stalled or exceeded budget")
-                failure.trial = rounds
-                raise failure
-            shape, history = _split(solid, faces, box, grid, radial_planes)
+
+def _fan_cell(
+    grid: NDArray,
+    anchor: NDArray,
+    triangles: NDArray,
+    radial_planes: list[gp_Pln],
+) -> tuple:
+    cell = _cell(grid, anchor, triangles)
+    for plane in radial_planes:
+        normal = np.array(plane.Axis().Direction().Coord())
+        origin = np.array(plane.Location().Coord())
+        side = np.sign((anchor - origin) @ normal)
+        if np.min((triangles - origin) @ normal * side) < -SEAM_TOL_MM:
+            msg = "Fan crosses radial partition plane"
+            raise ValueError(msg)
+        cell += (int(side),)
+    return cell
+
+
+def _piece_anchor(
+    points: NDArray,
+    shell: NDArray,
+    row: dict,
+    *,
+    centroid_trial: bool,
+    normal_trial: bool,
+) -> tuple[NDArray, float, float]:
+    anchor_start = time.perf_counter()
+    anchor, altitude = _anchor(points, shell)
+    if centroid_trial or normal_trial:
+        anchor, altitude, decision = centroid_candidate(
+            points,
+            shell,
+            anchor,
+            altitude,
+            SEAM_TOL_MM,
+            normal_trial=normal_trial,
+        )
+        decisions = row.setdefault(
+            "normal_decisions" if normal_trial else "centroid_decisions",
+            {},
+        )
+        decisions[decision] = decisions.get(decision, 0) + 1
+    return anchor, altitude, time.perf_counter() - anchor_start
+
+
+def _check_neighbors(
+    piece: TopoDS_Solid,
+    vertices: NDArray,
+    cell: tuple,
+    occupied: dict,
+) -> list[dict]:
+    checks = []
+    lower, upper = vertices.min(axis=0), vertices.max(axis=0)
+    for other, other_lower, other_upper in occupied.get(cell, []):
+        gap = float(np.maximum(lower - other_upper, other_lower - upper).max())
+        clearance = _cad_clearance(piece, other)
+        cad_gap = clearance.get("cad_gap_mm", clearance["cad_box_gap_lower_bound_mm"])
+        if gap <= SEAM_TOL_MM or cad_gap is None or cad_gap <= SEAM_TOL_MM:
+            msg = (
+                f"Unable to certify disjoint pieces in cell {tuple(map(int, cell))}: "
+                f"CAD distance {cad_gap} mm, fan box gap {gap:.9g} mm"
+            )
+            raise ValueError(msg)
+        checks.append({
+            "cell": list(map(int, cell)),
+            **clearance,
+            "fan_box_gap_mm": gap,
+        })
+    occupied.setdefault(cell, []).append((piece, lower, upper))
+    return checks
+
+
+def _fan_mesh(  # ruff: ignore[too-many-arguments, too-many-locals, too-many-statements] - collect timing and topology for the same tessellation.
+    shape: TopoDS_Shape,
+    history: dict,
+    grid: NDArray,
+    deflection: float,
+    row: dict,
+    *,
+    radial_planes: list[gp_Pln],
+    start: float,
+    centroid_trial: bool,
+    normal_trial: bool,
+    flip_trial: bool,
+    notch_trial: bool,
+    radial_trial: bool,
+) -> tuple[NDArray, NDArray, NDArray, NDArray]:
     pieces = index_shapes(shape, TopAbs_SOLID)
     row["pieces"] = len(pieces)
     row["import_and_split_seconds"] = time.perf_counter() - start
@@ -444,35 +642,23 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
     rejected = []
     for piece_number, piece in enumerate(pieces, 1):
         shell = []
-        for face in index_shapes(piece, TopAbs_FACE):
-            i = face_ids.FindIndex(face) - 1
+        for i, tri in _oriented_facets(piece, face_ids, facets):
             counts[i] += 1
-            tri = facets[i]
-            if face.Orientation() == TopAbs_REVERSED:
-                tri = tri[:, (0, 2, 1)]
             shell.append(tri)
             if tags[i]:
                 skin.append(tri)
                 boundary_tags.append(np.full(len(tri), tags[i]))
         shell = np.vstack(shell)
         try:
-            anchor_start = time.perf_counter()
-            anchor, altitude = _anchor(points, shell)
-            if centroid_trial or normal_trial:
-                anchor, altitude, decision = centroid_candidate(
-                    points, shell, anchor, altitude, SEAM_TOL_MM, normal_trial=normal_trial
-                )
-                decisions = row.setdefault("normal_decisions" if normal_trial else "centroid_decisions", {})
-                decisions[decision] = decisions.get(decision, 0) + 1
-            anchor_seconds += time.perf_counter() - anchor_start
-            cell = _cell(grid, anchor, points[shell])
-            for plane in radial_planes:
-                normal = np.array(plane.Axis().Direction().Coord())
-                origin = np.array(plane.Location().Coord())
-                side = np.sign((anchor - origin) @ normal)
-                if np.min((points[shell] - origin) @ normal * side) < -SEAM_TOL_MM:
-                    raise ValueError("Fan crosses radial partition plane")
-                cell += (int(side),)
+            anchor, altitude, elapsed = _piece_anchor(
+                points,
+                shell,
+                row,
+                centroid_trial=centroid_trial,
+                normal_trial=normal_trial,
+            )
+            anchor_seconds += elapsed
+            cell = _fan_cell(grid, anchor, points[shell], radial_planes)
         except ValueError as exc:
             msg = f"Piece {piece_number}/{len(pieces)}: {exc}"
             if radial_trial:
@@ -480,57 +666,34 @@ def _generate(  # ruff: ignore[too-many-locals] - arrays of a single, conforming
                 continue
             failure = ValueError(msg)
             if notch_trial and "visibility kernel" in str(exc):
-                from tools.cad_notch_visibility import trial
-
                 failure.trial = trial(piece, history, deflection)
             raise failure from exc
         vertices = np.vstack((points[np.unique(shell)], anchor))
-        lower, upper = vertices.min(axis=0), vertices.max(axis=0)
-        for other, other_lower, other_upper in occupied.get(cell, []):
-            gap = float(np.maximum(lower - other_upper, other_lower - upper).max())
-            clearance = _cad_clearance(piece, other)
-            cad_gap = clearance.get("cad_gap_mm", clearance["cad_box_gap_lower_bound_mm"])
-            if gap <= SEAM_TOL_MM or cad_gap is None or cad_gap <= SEAM_TOL_MM:
-                msg = (
-                    f"Unable to certify disjoint pieces in cell {tuple(map(int, cell))}: "
-                    f"CAD distance {cad_gap} mm, fan box gap {gap:.9g} mm"
-                )
-                raise ValueError(msg)
-            pair_checks.append({
-                "cell": list(map(int, cell)),
-                **clearance,
-                "fan_box_gap_mm": gap,
-            })
-        occupied.setdefault(cell, []).append((piece, lower, upper))
+        pair_checks.extend(_check_neighbors(piece, vertices, cell, occupied))
         cells.append({"anchor": anchor.tolist(), "shell": shell.tolist()})
         anchors.append(anchor)
         altitudes.append(altitude)
-    if not np.all(counts == np.where(tags, 1, 2)):
-        msg = "CAD face history disagrees with partition interface incidence"
-        raise ValueError(msg)
+    _check_incidence(counts, tags, "CAD face history disagrees with partition interface incidence")
     if radial_trial:
         row["incidence_checked_faces"] = len(counts)
-        row["shared_faces"] = int(np.count_nonzero(counts == 2))
+        row["shared_faces"] = int(np.count_nonzero(counts == MANIFOLD_INCIDENCE))
     if rejected:
         failure = ValueError(f"{len(rejected)}/{len(pieces)} radial pieces rejected")
-        failure.trial = dict(rejections=rejected, pieces=len(pieces), planes=len(radial_planes),
-                             accepted=len(altitudes), incidence_checked_faces=len(counts),
-                             shared_faces=row["shared_faces"], elapsed_seconds=time.perf_counter() - start)
+        failure.trial = {
+            "rejections": rejected,
+            "pieces": len(pieces),
+            "planes": len(radial_planes),
+            "accepted": len(altitudes),
+            "incidence_checked_faces": len(counts),
+            "shared_faces": row["shared_faces"],
+            "elapsed_seconds": time.perf_counter() - start,
+        }
         raise failure
     row["anchor_seconds"] = anchor_seconds
     row["cooccupied_cell_pairs"] = pair_checks
     row["minimum_kernel_altitude_mm"] = min(altitudes)
     xyz = np.vstack((points, anchors))
-    if frame_trial:
-        xyz = xyz @ axes + center
-    if placement is not None:
-        xyz = xyz @ placement[1] + placement[0]
-    return (
-        xyz,
-        _tetrahedra(points, cells),
-        np.vstack(skin),
-        np.concatenate(boundary_tags),
-    )
+    return xyz, _tetrahedra(points, cells), np.vstack(skin), np.concatenate(boundary_tags)
 
 
 def _face_adjacency(
@@ -562,7 +725,7 @@ def _face_adjacency(
     }
 
 
-def _bore(path: Path, box: NDArray, axis: int, points: NDArray, surface: NDArray, placement=None) -> dict:
+def _mesh_clearance(points: NDArray, surface: NDArray, axis: int) -> float:
     # Project the *triangles*, including their interiors, onto the transverse plane.
     # The distance to the origin gives clearance along the complete bore axis.
     p = np.delete(points[surface], axis, axis=2)
@@ -576,6 +739,18 @@ def _bore(path: Path, box: NDArray, axis: int, points: NDArray, surface: NDArray
     inside = np.all(cross > 0, axis=1) | np.all(cross < 0, axis=1)
     if np.any(inside):
         mesh_clear = 0.0
+    return mesh_clear
+
+
+def _bore(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - geometry, independent CAD reference and optional placement.
+    path: Path,
+    box: NDArray,
+    axis: int,
+    points: NDArray,
+    surface: NDArray,
+    placement: tuple[NDArray, NDArray] | None = None,
+) -> dict:
+    mesh_clear = _mesh_clearance(points, surface, axis)
     endpoints = np.zeros((2, 3))
     endpoints[:, axis] = box[:, axis] + [-1.0, 1.0]
     if placement is not None:

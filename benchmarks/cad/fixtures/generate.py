@@ -18,7 +18,11 @@ from OCP.TopoDS import TopoDS_Shape
 
 
 def _tilted_tube(
-    offset: float = 0.717, *, inner: float = 3, outer: float = 5, height: float = 4
+    offset: float = 0.717,
+    *,
+    inner: float = 3,
+    outer: float = 5,
+    height: float = 4,
 ) -> TopoDS_Shape:
     center, direction = gp_Pnt(-19, 27, -16), gp_Dir(-2, 3, 7)
     radial = gp_Dir(3, 2, 0)
@@ -53,7 +57,7 @@ def main() -> None:
         "plate": plate,
         "notch": notch,
         "tilted-offset-tube": _tilted_tube(),
-        "rotated-notch": BRepBuilderAPI_Transform(notch, rotation, True).Shape(),
+        "rotated-notch": BRepBuilderAPI_Transform(notch, rotation, theCopyGeom=True).Shape(),
     }
     for name, solid in solids.items():
         target = Path(__file__).with_name(name)

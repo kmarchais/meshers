@@ -3,6 +3,7 @@
 
 import argparse
 import json
+from operator import itemgetter
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -16,7 +17,8 @@ SERIES = (
 )
 
 
-def main():
+def main() -> None:
+    """Plot release-mesh energy and regional stress errors against tetrahedron count."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
     parser.add_argument("output", type=Path)
@@ -26,7 +28,7 @@ def main():
     for route, label, color, marker, style in SERIES:
         selected = sorted(
             (r for r in rows if r["shape"] == "release" and r["route"] == route),
-            key=lambda r: r["level"],
+            key=itemgetter("level"),
         )
         count = [r["cells"] for r in selected]
         for ax, region in zip(axes, (None, "notch rim", "vertical notch rail"), strict=True):
