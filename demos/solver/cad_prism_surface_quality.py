@@ -172,7 +172,7 @@ def main() -> None:
     if args.case:
         shape, ext, index = args.case
         # Both bindings are loaded before timing import, generation and array extraction.
-        for module in ("gmsh", "meshers._cad_profile"):
+        for module in ("gmsh", "meshers"):
             importlib.import_module(module)
         row = bending.transfer.measure(
             shape,

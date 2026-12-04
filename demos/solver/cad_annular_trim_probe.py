@@ -9,8 +9,6 @@ from unittest.mock import patch
 
 import meshers
 import numpy as np
-from meshers._cad_import import index_shapes, read_solid  # ruff: ignore[import-private-name] - Inspect the exact annulus and run the existing pressure comparison.
-from meshers._cad_profile import read_annulus  # ruff: ignore[import-private-name] - Inspect the exact annulus and run the existing pressure comparison.
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
@@ -25,6 +23,8 @@ from OCP.TopoDS import TopoDS, TopoDS_Face, TopoDS_Shape
 from benchmarks.cad.fixtures.generate import _tilted_tube  # ruff: ignore[import-private-name] - Inspect the exact annulus and run the existing pressure comparison.
 from demos.solver import cad_annular_hex8 as pressure
 from demos.solver.reporting import write_json_line
+from tools.cad_reference.exchange import index_shapes, read_solid
+from tools.cad_reference.profile import read_annulus
 
 TRIM_ENDPOINTS = 4
 DELTA = 1.21e-9

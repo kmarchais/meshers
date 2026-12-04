@@ -11,7 +11,6 @@ from time import perf_counter
 from typing import TYPE_CHECKING
 
 import numpy as np
-from meshers._cad_import import _read_shape, index_shapes  # ruff: ignore[import-private-name] - use the CAD importer and its face order.
 from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.BRepBuilderAPI import (
     BRepBuilderAPI_MakeSolid,
@@ -26,6 +25,8 @@ from OCP.IGESControl import IGESControl_Writer
 from OCP.Interface import Interface_Static
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopoDS import TopoDS
+
+from tools.cad_reference.exchange import _read_shape, index_shapes
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

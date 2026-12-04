@@ -25,7 +25,7 @@ from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
-from ._cad_import import LINEAR_MM, circle_angle, index_shapes, read_solid, straight_size_ratio
+from .exchange import LINEAR_MM, circle_angle, index_shapes, read_solid, straight_size_ratio
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

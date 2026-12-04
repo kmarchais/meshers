@@ -11,7 +11,7 @@ The Gmsh 4.15.2 wheel ships six STEP files under `share/doc/gmsh`. Four have dis
 
 ## Run the comparison
 
-Use the repository development environment with the Meshers CAD extra and `gmsh==4.15.2`. Linux needs the GLU runtime. On a queue host, make the Workbench `pueue_progress` module importable. From the repository root, run
+Use the repository development environment with `cadquery-ocp-novtk==7.9.3.1.1` for the geometry audit and `gmsh==4.15.2`. Linux needs the GLU runtime. On a queue host, make the Workbench `pueue_progress` module importable. From the repository root, run
 
 ```sh
 qrun -l "Compare Gmsh STEP examples" --progress report --interrupt restart --check-start -- \

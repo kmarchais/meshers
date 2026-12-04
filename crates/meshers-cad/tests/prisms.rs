@@ -1,0 +1,55 @@
+// Copyright (c) 2026 Kevin Marchais
+
+use meshers_cad::{Cells, Method, Options, Surface, generate};
+use std::collections::BTreeSet;
+use std::path::Path;
+
+#[test]
+fn sweep_methods_preserve_cell_order_volume_and_face_labels() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/cad/fixtures");
+    for suffix in ["step", "iges"] {
+        for (method, file, order, volume, faces) in [
+            (Method::Prism, "box", 1, 384., 6),
+            (
+                Method::GradedPrism,
+                "plate",
+                2,
+                384. - 9. * std::f64::consts::PI,
+                7,
+            ),
+            (
+                Method::LatticePrism,
+                "plate",
+                1,
+                384. - 9. * std::f64::consts::PI,
+                7,
+            ),
+            (Method::Annular, "tube", 2, 64. * std::f64::consts::PI, 4),
+        ] {
+            let options = Options {
+                method,
+                order,
+                axial_layers: (method == Method::Prism).then_some(4),
+                ..Options::new(1.0)
+            };
+            let mesh = generate(&fixtures.join(format!("{file}.{suffix}")), &options).unwrap();
+            let facet_count = match (mesh.cells, mesh.surface, order) {
+                (Cells::Tet4(tets), Surface::Tri3(tris), 1) if !tets.is_empty() => tris.len(),
+                (Cells::Tet10(tets), Surface::Tri6(tris), 2) if !tets.is_empty() => {
+                    assert!(mesh.diagnostics["minimum_jacobian_ratio"].as_f64().unwrap() > 0.);
+                    tris.len()
+                }
+                _ => panic!("incorrect element types for {method:?}"),
+            };
+            if method == Method::Prism {
+                assert_eq!(mesh.diagnostics["layers"], 4);
+            }
+            assert_eq!(facet_count, mesh.boundary_tags.len());
+            assert_eq!(
+                mesh.boundary_tags.into_iter().collect::<BTreeSet<_>>(),
+                (1..=faces).collect()
+            );
+            assert!((mesh.diagnostics["volume"].as_f64().unwrap() / volume - 1.).abs() < 0.003);
+        }
+    }
+}

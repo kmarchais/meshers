@@ -12,10 +12,11 @@ from typing import TYPE_CHECKING
 
 import meshers
 import numpy as np
-from meshers._cad_import import read_solid  # ruff: ignore[import-private-name] - same CAD face ordering as the corpus auditor.
-from meshers._cad_polyhedral import _plane_field, _supports  # ruff: ignore[import-private-name] - same CAD supports as native convex cutter.
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
+
+from tools.cad_reference.exchange import read_solid
+from tools.cad_reference.planes import _plane_field, _supports  # ruff: ignore[import-private-name] - same CAD supports as native convex cutter.
 
 if TYPE_CHECKING:
     from collections.abc import Callable

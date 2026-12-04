@@ -78,7 +78,7 @@ All 189 workers have a recorded outcome. All 32 confirmation cases passed. The p
 
 ## Replay
 
-From the repository root, use the release extension, CAD and I/O extras and solver environment from the [CAD study](../generalization/study.md#measurement-and-replay). Install scikit-fem 12.0.2 for the independent corner tests. The CAD writer uses cadquery-ocp-novtk 7.9.3.1.1.
+From the repository root, use the release extension with the I/O extra and the solver environment from the [CAD study](../generalization/study.md#measurement-and-replay). Install scikit-fem 12.0.2 for the independent corner tests. The CAD writer uses cadquery-ocp-novtk 7.9.3.1.1.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 RAYON_NUM_THREADS=1

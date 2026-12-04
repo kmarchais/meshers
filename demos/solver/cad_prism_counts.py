@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 from cad_cubic import evaluate, signatures
-from meshers import _cad_profile as profile  # ruff: ignore[import-private-name] - Trace the selected caps and wall subdivision in the release prism mesher.
 from OCP.BRep import BRep_Tool
 from OCP.TopAbs import TopAbs_EDGE
 from OCP.TopoDS import TopoDS
@@ -15,6 +14,7 @@ from pueue_progress import Job
 
 from demos.solver.solver_checks import require
 from tools.cad_benchmark import FIXTURES, _configuration  # ruff: ignore[import-private-name] - Trace the selected caps and wall subdivision in the release prism mesher.
+from tools.cad_reference import profile
 
 
 def _trace(path: Path) -> dict:

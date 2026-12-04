@@ -24,8 +24,6 @@ from cad_hex8 import _read_grid  # ruff: ignore[import-private-name] - read back
 from cad_sleeve_pressure import MAX_COMPLIANCE_ERROR, MAX_RELATIVE_RESIDUAL
 from cad_sleeve_sector import prototype, tube
 from cad_tube_quadratic import _shape  # ruff: ignore[import-private-name] - use the same quadratic basis and quadrature as the reference solver.
-from meshers import _cad_revolution as cad_reader  # ruff: ignore[import-private-name] - use the native revolution reader for the controlled benchmark.
-from meshers._cad_import import _read_shape  # ruff: ignore[import-private-name] - recover the original, unsewn CAD face trims.
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
@@ -36,6 +34,8 @@ from scipy.spatial import cKDTree
 from test_cad_revolution import _offset_bore, _write, ocp, primitives  # ruff: ignore[import-private-name] - use the regression fixture and its STEP writer.
 
 from tools.cad_benchmark import _configuration, _digest  # ruff: ignore[import-private-name] - reuse the archived benchmark configuration and fixture hashes.
+from tools.cad_reference import revolution as cad_reader
+from tools.cad_reference.exchange import _read_shape  # ruff: ignore[import-private-name] - recover the original, unsewn CAD face trims.
 from tools.performance_worker import cell_geometry
 
 if TYPE_CHECKING:
@@ -400,7 +400,7 @@ def _generate(
         arrays = quad.gmsh_quadratic(path, size, **opts)
     elif route == "baseline":
         with patch.object(cad_reader, "close_seam_phases", return_value=None):
-            mesh = meshers.generate_cad(path, method="revolution", order=2, size=size)
+            mesh = cad_reader.generate_revolution(path, order=2, size=size)
         arrays = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
     else:
         mesh = (

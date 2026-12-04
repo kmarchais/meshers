@@ -627,7 +627,7 @@ def main() -> None:
     elif args.command == "worker":
         # Load both mesh-generation backends before the generation clock.
         importlib.import_module("gmsh")
-        importlib.import_module("meshers._cad_profile")
+        importlib.import_module("meshers")
         args.output.write_text(
             json.dumps(
                 trial(args.shape, args.ext, args.route, args.level, args.holdout, args.folder),

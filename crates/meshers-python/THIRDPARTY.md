@@ -19,3 +19,8 @@ revision `e9f1ea232fd245aea338ab3eb7d73487ae75cab1`.
 
 After changing dependencies, regenerate and review the notices, then inspect
 the built wheel and source archive for `THIRDPARTY.json`.
+
+Release wheels also include Open CASCADE Technology (OCCT) shared libraries.
+The OCCT license, exception and copyright notices ship under `licenses/occt`.
+The matching source distribution carries the corresponding source in
+`vendor/occt-7.9.2-source.tar.gz`.

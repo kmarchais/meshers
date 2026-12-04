@@ -30,7 +30,7 @@ The driver samples worker RSS every 0.1 s and terminates the worker above 2 GiB 
 
 ## Replay
 
-Install this checkout with its CAD extra, the development benchmark dependencies, SciPy, and Gmsh 4.15.2. The CAD benchmark also needs VTK and the platform's Gmsh runtime libraries. On a shared queue host, make the Workbench `pueue_progress` module available to Python. From the repository root, run
+Install this checkout, the development benchmark dependencies, SciPy, and Gmsh 4.15.2. The CAD benchmark also needs VTK and the platform's Gmsh runtime libraries. On a shared queue host, make the Workbench `pueue_progress` module available to Python. From the repository root, run
 
 ```sh
 qrun -l "Compare CAD tetrahedron elasticity" --progress report --interrupt restart --check-start -- \

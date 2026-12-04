@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Kevin Marchais
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import NotRequired, TypedDict
 
 import numpy as np
@@ -193,20 +194,6 @@ def mesh_cad_prism(
     rim_growth: float | None = None,
     corner_sizing: tuple[Sequence[int], float, float] | None = None,
 ) -> _CadResult: ...
-def mesh_cad_annulus(
-    center: Sequence[float],
-    u: Sequence[float],
-    v: Sequence[float],
-    sweep: Sequence[float],
-    radii: Sequence[float],
-    seam_angles: Sequence[float],
-    wall_tags: Sequence[int],
-    cap_tags: Sequence[int],
-    size: float,
-    max_tetrahedra: int,
-    minimum_sectors: int,
-    quadratic: bool,
-) -> _CadResult: ...
 def mesh_cad_revolution(
     origin: Sequence[float],
     axis: Sequence[float],
@@ -222,3 +209,25 @@ def mesh_cad_revolution(
     quadratic_sleeve: bool = False,
     phases: Sequence[float] | None = None,
 ) -> _CadResult: ...
+
+class _NativeCadResult(TypedDict):
+    points: NDArray[np.float64]
+    cells: NDArray[np.int64]
+    surface: NDArray[np.int64]
+    boundary_tags: NDArray[np.uint32]
+    constraint_masks: NDArray[np.uint32] | None
+    constraint_names: list[str]
+    diagnostics: str
+
+def generate_cad(
+    path: Path,
+    method: str,
+    size: float,
+    max_tetrahedra: int,
+    order: int,
+    chord_tolerance: float | None,
+    axial_layers: int | None,
+    rim_growth: float | None,
+    reentrant_sizing: tuple[float, float] | None,
+) -> _NativeCadResult: ...
+def gmsh_reference(path: Path, brep: Path) -> tuple[float, list[list[float]]]: ...

@@ -470,8 +470,6 @@ def main() -> None:
     digest = cad_benchmark._digest(fixture)
     require(digest == cad_benchmark._hashes()[fixture.name], "Unexpected tube fixture")
     backend = importlib.import_module("meshers" if args.route == "meshers-annular" else "gmsh")
-    if args.route == "meshers-annular":
-        importlib.import_module("OCP")
     start = time.perf_counter()
     if args.route == "meshers-annular":
         mesh = backend.generate_cad(fixture, size=args.size, method="annular", order=2)

@@ -21,9 +21,11 @@ Use `meshers` alone for NumPy arrays. Meshers 0.3.0 requires Python 3.11+. Insta
 - [Python API](https://kmarchais.github.io/meshers/api/python/) · [Rust API](https://kmarchais.github.io/meshers/rust/meshers_core/)
 - [Quality and limits](docs/site/quality.md) · [FEA verification](docs/site/solver-verification.md) · [Performance checks](docs/site/performance.md)
 
-## STEP and IGES on this branch
+## STEP and IGES
 
-Install this checkout with `python -m pip install "./crates/meshers-python[cad]"` on Python 3.11 through 3.14. Meshers reads one watertight solid in millimetres and returns linear tetrahedra. The default method sweeps a right or oblique prism with planar walls. Right prisms also support cylindrical walls. For a concentric tube, use `method="annular"`. Ring tori and coaxial sleeves can use `"revolution"`. Convex solids with planar faces can use `"polyhedral"`. Curved walls use straight chords. The surface tags reference the imported CAD faces.
+The Rust crate `meshers-cad` reads STEP and IGES through Open CASCADE. Python calls the same Rust entry point. A Rust application can use the crate directly with the OCCT SDK.
+
+Meshers reads one watertight STEP or IGES solid in millimetres. The default method sweeps a right or oblique prism with planar walls into linear tetrahedra. Right prisms also support cylindrical walls. For a concentric tube, use `method="annular"`. Ring tori and coaxial sleeves can use `"revolution"`. Convex solids with planar faces can use `"polyhedral"`. Curved walls use straight chords. The surface tags reference the imported CAD faces.
 
 ```python
 import meshers
@@ -34,11 +36,11 @@ mesh.write_vtkhdf("part.vtkhdf")  # Install the io extra for VTKHDF.
 
 For a rectilinear part with steps or an enclosed cavity, use `method="orthogonal"`. For a more general STEP or IGES solid, `method="gmsh"` explicitly selects Gmsh HXT. Install the optional `gmsh` Python module to use it.
 
-[CAD shape limits and face tags](docs/site/api/python.md#cad-solids) · [CAD benchmark and exchange files](benchmarks/cad/README.md) · [CAD coverage and FEA comparisons](benchmarks/cad/generalization/study.md)
+[Rust CAD API and build instructions](crates/meshers-cad/README.md) · [CAD shape limits and face tags](docs/site/api/python.md#cad-solids) · [CAD benchmark and exchange files](benchmarks/cad/README.md) · [CAD coverage and FEA comparisons](benchmarks/cad/generalization/study.md)
 
 ## Develop
 
-Use uv, Python 3.11+ and Rust 1.95+.
+Use uv, Python 3.11+, Rust 1.95+, a C++17 compiler and the Open CASCADE 7.9.x development libraries.
 
 ```sh
 uv sync --locked --all-packages --group docs
@@ -46,7 +48,7 @@ uv run pytest crates/meshers-python/tests tools/tests
 uv run ruff check
 uv run ruff format --check
 uv run ty check
-cargo test --locked --release
+cargo test --locked --workspace --release
 uv run --group docs python tools/build_docs.py
 ```
 

@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from meshers import generate_cad
-from meshers._cad_import import _parts, _read_shape, index_shapes, read_solid  # ruff: ignore[import-private-name] - same STEP reader and face numbering as generate_cad.
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
@@ -47,6 +46,7 @@ from OCP.TopoDS import TopoDS
 from benchmarks.cad.metrics import EDGES, _percentiles, _reverse_distance, _topology  # ruff: ignore[import-private-name] - same topology, quality and distance tests as the fixture study.
 from tools import cad_benchmark as benchmark
 from tools.cad_benchmark import _configuration, _digest, _gmsh_arrays, _positive
+from tools.cad_reference.exchange import _parts, _read_shape, index_shapes, read_solid
 
 if TYPE_CHECKING:
     from meshers.cad import CadMethod

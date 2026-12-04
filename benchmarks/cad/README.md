@@ -21,7 +21,7 @@ Two studies use independent solver references:
 
 ## Replay
 
-From the repository root, use a Python environment with this branch's Meshers CAD extra, Gmsh 4.15.2, NumPy, SciPy and VTK. Windows workers also use psutil. On Linux, the Gmsh wheel needs the GLU runtime. The dated snapshot records the package versions and hashes of the installed Meshers implementation.
+From the repository root, use a Python environment with this branch's Meshers wheel, Gmsh 4.15.2, NumPy, SciPy and VTK. Windows workers also use psutil. On Linux, the Gmsh wheel needs the GLU runtime. The dated snapshot records the package versions and hashes of the installed Meshers implementation.
 
 ```sh
 python -m tools.cad_benchmark --size 2 --output cad-smoke.json

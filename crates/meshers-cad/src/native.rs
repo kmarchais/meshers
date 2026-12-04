@@ -1,0 +1,99 @@
+//! The native reader returns geometry and topology in the source file's face order.
+use crate::Options;
+use serde::Deserialize;
+use serde_json::Value;
+use std::ffi::{CStr, CString, c_char, c_int};
+use std::path::Path;
+
+#[repr(C)]
+struct Controls {
+    size: f64,
+    chord_tolerance: f64,
+    rim_growth: f64,
+    tip_spacing: f64,
+    tip_growth: f64,
+    budget: usize,
+    axial_layers: usize,
+    order: usize,
+}
+
+unsafe extern "C" {
+    fn meshers_cad_read(
+        path: *const c_char,
+        iges: c_int,
+        method: *const c_char,
+        controls: &Controls,
+        brep_path: *const c_char,
+        result: &mut *mut c_char,
+    ) -> c_int;
+    fn meshers_cad_free(result: *mut c_char);
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Import {
+    pub data: Value,
+    pub repair: Option<Value>,
+}
+
+fn c_path(path: &Path) -> Result<CString, String> {
+    // OS-native bytes on Unix, UTF-8 for OCCT's Windows filename API.
+    #[cfg(unix)]
+    let bytes = std::os::unix::ffi::OsStrExt::as_bytes(path.as_os_str());
+    #[cfg(not(unix))]
+    let bytes = path
+        .to_str()
+        .ok_or("CAD I/O: expected a Unicode path")?
+        .as_bytes();
+    CString::new(bytes).map_err(|_| "CAD I/O: path contains a null byte".into())
+}
+
+pub(crate) fn read(path: &Path, o: &Options, brep: Option<&Path>) -> Result<Import, String> {
+    let ext = path
+        .extension()
+        .and_then(|v| v.to_str())
+        .unwrap_or_default();
+    let iges = match ext.to_ascii_lowercase().as_str() {
+        "step" | "stp" => false,
+        "iges" | "igs" => true,
+        _ => return Err("expected a STEP or IGES file".into()),
+    };
+    let path = c_path(path)?;
+    let method = CString::new(o.method.as_ref()).expect("static method name");
+    let brep = brep.map(c_path).transpose()?;
+    let (tip_spacing, tip_growth) = o.reentrant_sizing.unwrap_or_default();
+    let controls = Controls {
+        size: o.size,
+        chord_tolerance: o.chord_tolerance.unwrap_or_default(),
+        rim_growth: o.rim_growth.unwrap_or_default(),
+        tip_spacing,
+        tip_growth,
+        budget: o.max_tetrahedra,
+        axial_layers: o.axial_layers.unwrap_or_default(),
+        order: o.order,
+    };
+    let mut buffer = std::ptr::null_mut();
+    // SAFETY: All pointers refer to live local storage for this call. The native
+    // side catches exceptions and sets buffer to an owned C string or null (OOM).
+    let status = unsafe {
+        meshers_cad_read(
+            path.as_ptr(),
+            i32::from(iges),
+            method.as_ptr(),
+            &controls,
+            brep.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
+            &mut buffer,
+        )
+    };
+    if buffer.is_null() {
+        return Err("Native CAD import ran out of memory".into());
+    }
+    // SAFETY: The native allocation and its matching destructor belong to the same library.
+    let bytes = unsafe { CStr::from_ptr(buffer) }.to_bytes();
+    let parsed = if status == 0 {
+        serde_json::from_slice(bytes).map_err(|e| format!("Invalid native CAD response: {e}"))
+    } else {
+        Err(String::from_utf8_lossy(bytes).into_owned())
+    };
+    unsafe { meshers_cad_free(buffer) };
+    parsed
+}

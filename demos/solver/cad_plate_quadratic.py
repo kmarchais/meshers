@@ -13,8 +13,6 @@ from types import ModuleType
 import meshers
 import numpy as np
 from cad_torus_quadratic import reverse_distance
-from meshers._cad_import import index_shapes, read_solid
-from meshers._cad_profile import _support
 from OCP.BRep import BRep_Tool
 from OCP.gp import gp_Cylinder
 from OCP.TopAbs import TopAbs_VERTEX
@@ -26,6 +24,8 @@ from benchmarks.cad.metrics import _reverse_distance
 from demos.solver import cad_tube_quadratic as tet
 from demos.solver.solver_checks import require
 from tools import cad_benchmark as cad
+from tools.cad_reference.exchange import index_shapes, read_solid
+from tools.cad_reference.profile import _support
 from tools.cad_tetrahedron import worker_peak_bytes
 
 AREA = 96 - 2.25 * np.pi

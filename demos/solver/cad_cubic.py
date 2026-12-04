@@ -19,7 +19,6 @@ from cad_t20 import CASE, TARGET, MeshArrays, red_refine, reference_energy
 from cad_tube_frame import FRAME, OFFSET, ORIGIN
 from convergence import ElementQuadrature, _solve_dirichlet
 from meshers import _meshers
-from meshers._cad_import import _read_shape, index_shapes
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
 from OCP.TopAbs import TopAbs_FACE
@@ -43,6 +42,7 @@ from tools.cad_benchmark import (
 from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
 from tools.cad_fan_quality import diagnose
 from tools.cad_partition import FAN, _bore, _face_adjacency, _generate
+from tools.cad_reference.exchange import _read_shape, index_shapes
 from tools.cad_tetrahedron import worker_peak_bytes
 
 CENTROID_TOL_MM = 1e-4

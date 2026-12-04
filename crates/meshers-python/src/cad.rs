@@ -1,9 +1,107 @@
+use std::path::PathBuf;
+
+use meshers_cad::{Cells, Options, Surface};
 use meshers_core::cad::{
-    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_corner_sizing,
-    mesh_prism_with_rim_growth, mesh_revolution_with_phase,
+    CadMesh, Meridian, PrismProfile, mesh_prism_with_corner_sizing, mesh_prism_with_rim_growth,
+    mesh_revolution_with_phase,
 };
-use numpy::{IntoPyArray, ndarray::Array2};
-use pyo3::{prelude::*, types::PyDict};
+use numpy::{Element, IntoPyArray, PyArray2, ndarray::Array2};
+use pyo3::{
+    exceptions::{PyOSError, PyValueError},
+    prelude::*,
+    types::PyDict,
+};
+
+fn cad_error(error: String) -> PyErr {
+    if let Some(message) = error.strip_prefix("meshing failed: ") {
+        crate::MeshingFailure::new_err(message.to_owned())
+    } else if let Some(message) = error.strip_prefix("CAD I/O: ") {
+        PyOSError::new_err(message.to_owned())
+    } else {
+        PyValueError::new_err(error)
+    }
+}
+
+#[pyfunction]
+pub(crate) fn gmsh_reference(
+    py: Python<'_>,
+    path: PathBuf,
+    brep: PathBuf,
+) -> PyResult<(f64, Vec<[f64; 10]>)> {
+    py.detach(|| meshers_cad::gmsh_reference(&path, &brep))
+        .map_err(cad_error)
+}
+
+fn matrix<T: Element, const N: usize>(py: Python<'_>, rows: Vec<[T; N]>) -> Bound<'_, PyArray2<T>> {
+    Array2::from_shape_vec((rows.len(), N), rows.into_flattened())
+        .expect("fixed-width rows")
+        .into_pyarray(py)
+}
+
+fn indices<const N: usize>(py: Python<'_>, rows: Vec<[usize; N]>) -> Bound<'_, PyArray2<i64>> {
+    matrix(
+        py,
+        rows.into_iter().map(|row| row.map(|i| i as i64)).collect(),
+    )
+}
+
+#[pyfunction(signature=(path, method, size, max_tetrahedra, order, chord_tolerance, axial_layers, rim_growth, reentrant_sizing))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn generate_cad<'py>(
+    py: Python<'py>,
+    path: PathBuf,
+    method: &str,
+    size: f64,
+    max_tetrahedra: usize,
+    order: usize,
+    chord_tolerance: Option<f64>,
+    axial_layers: Option<usize>,
+    rim_growth: Option<f64>,
+    reentrant_sizing: Option<(f64, f64)>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let options = Options {
+        method: method.parse().map_err(cad_error)?,
+        size,
+        max_tetrahedra,
+        order,
+        chord_tolerance,
+        axial_layers,
+        rim_growth,
+        reentrant_sizing,
+    };
+    let mesh = py
+        .detach(|| meshers_cad::generate(&path, &options))
+        .map_err(cad_error)?;
+    let output = PyDict::new(py);
+    output.set_item("points", matrix(py, mesh.points))?;
+    output.set_item(
+        "cells",
+        match mesh.cells {
+            Cells::Tet4(rows) => indices(py, rows),
+            Cells::Tet10(rows) => indices(py, rows),
+            Cells::Hex8(rows) => indices(py, rows),
+        },
+    )?;
+    output.set_item(
+        "surface",
+        match mesh.surface {
+            Surface::Tri3(rows) => indices(py, rows),
+            Surface::Tri6(rows) => indices(py, rows),
+            Surface::Quad4(rows) => indices(py, rows),
+        },
+    )?;
+    output.set_item("boundary_tags", mesh.boundary_tags.into_pyarray(py))?;
+    output.set_item(
+        "constraint_masks",
+        mesh.constraint_masks.map(|masks| masks.into_pyarray(py)),
+    )?;
+    output.set_item("constraint_names", mesh.constraint_names)?;
+    output.set_item(
+        "diagnostics",
+        serde_json::Value::Object(mesh.diagnostics).to_string(),
+    )?;
+    Ok(output)
+}
 
 #[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None, graded_planar_tags=None, lattice=false, rim_growth=None, corner_sizing=None))]
 #[allow(clippy::too_many_arguments)]
@@ -88,46 +186,6 @@ pub(crate) fn mesh_cad_prism<'py>(
         }
         return quadratic_dict(py, result, q);
     }
-    mesh_dict(py, result)
-}
-
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn mesh_cad_annulus<'py>(
-    py: Python<'py>,
-    center: [f64; 3],
-    u: [f64; 3],
-    v: [f64; 3],
-    sweep: [f64; 3],
-    radii: [f64; 2],
-    seam_angles: [f64; 2],
-    wall_tags: [u32; 2],
-    cap_tags: [u32; 2],
-    size: f64,
-    max_tetrahedra: usize,
-    minimum_sectors: usize,
-    quadratic: bool,
-) -> PyResult<Bound<'py, PyDict>> {
-    let section = Annulus {
-        center,
-        u,
-        v,
-        sweep,
-        radii,
-        seam_angles,
-        minimum_sectors,
-        wall_tags,
-        cap_tags,
-    };
-    if quadratic {
-        let (linear, q) = py
-            .detach(|| meshers_core::cad::mesh_quadratic_annulus(section, size, max_tetrahedra))
-            .map_err(crate::MeshingFailure::new_err)?;
-        return quadratic_dict(py, linear, q);
-    }
-    let result = py
-        .detach(|| mesh_annulus(section, size, max_tetrahedra))
-        .map_err(crate::MeshingFailure::new_err)?;
     mesh_dict(py, result)
 }
 
@@ -237,38 +295,9 @@ fn arrays<'py, const N: usize, const F: usize>(
     diagnostics: Bound<'py, PyDict>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let output = PyDict::new(py);
-    output.set_item(
-        "points",
-        Array2::from_shape_vec((points.len(), 3), points.into_flattened())
-            .unwrap()
-            .into_pyarray(py),
-    )?;
-    output.set_item(
-        "tetrahedra",
-        Array2::from_shape_vec(
-            (cells.len(), N),
-            cells
-                .into_flattened()
-                .into_iter()
-                .map(|i| i as i64)
-                .collect(),
-        )
-        .unwrap()
-        .into_pyarray(py),
-    )?;
-    output.set_item(
-        "surface",
-        Array2::from_shape_vec(
-            (surface.len(), F),
-            surface
-                .into_flattened()
-                .into_iter()
-                .map(|i| i as i64)
-                .collect(),
-        )
-        .unwrap()
-        .into_pyarray(py),
-    )?;
+    output.set_item("points", matrix(py, points))?;
+    output.set_item("tetrahedra", indices(py, cells))?;
+    output.set_item("surface", indices(py, surface))?;
     output.set_item("boundary_tags", tags.into_pyarray(py))?;
     output.set_item("diagnostics", diagnostics)?;
     Ok(output)

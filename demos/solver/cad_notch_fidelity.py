@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 from cad_cubic import TARGET, evaluate
 from cad_notch_gmsh import configuration
-from meshers._cad_import import _read_shape, index_shapes  # ruff: ignore[import-private-name] - Use the solver's quadratic basis and node ordering.
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.GeomAbs import GeomAbs_Cylinder
 from OCP.TopAbs import TopAbs_FACE
@@ -24,6 +23,7 @@ from pueue_progress import Job
 
 from benchmarks.cad.metrics import _reverse_distance  # ruff: ignore[import-private-name] - Use the benchmark CAD-to-skin distance metric.
 from tools.cad_benchmark import _digest  # ruff: ignore[import-private-name] - Match the benchmark fixture and script digests.
+from tools.cad_reference.exchange import _read_shape, index_shapes  # ruff: ignore[import-private-name] - Use the solver's quadratic basis and node ordering.
 
 if TYPE_CHECKING:
     from types import ModuleType

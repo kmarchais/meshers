@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from meshers._cad_import import index_shapes, read_solid  # ruff: ignore[import-private-name] - production CAD import and tag order.
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Tool
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
@@ -35,6 +34,8 @@ from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_ListOfShape
 from scipy.optimize import linprog
+
+from tools.cad_reference.exchange import index_shapes, read_solid
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence

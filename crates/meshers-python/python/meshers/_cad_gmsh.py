@@ -13,21 +13,13 @@ from time import perf_counter
 from typing import TYPE_CHECKING
 
 import numpy as np
-from OCP.Bnd import Bnd_Box
-from OCP.BRepBndLib import BRepBndLib
-from OCP.BRepGProp import BRepGProp
-from OCP.BRepTools import BRepTools
-from OCP.GProp import GProp_GProps
-from OCP.TopTools import TopTools_FormatVersion_VERSION_1
 
-from ._cad_import import LINEAR_MM, read_solid
-from ._meshers import MeshingError
+from ._meshers import MeshingError, gmsh_reference
 from .mesh import Mesh
 
 if TYPE_CHECKING:
     from types import ModuleType
 
-    from OCP.TopoDS import TopoDS_Face
 
 _OPTIONS = {
     "General.Terminal": 0,
@@ -39,6 +31,7 @@ _OPTIONS = {
     "Mesh.MeshSizeFromCurvature": 0,
     "Mesh.RandomSeed": 1,
 }
+_LINEAR_MM = 1e-5
 _TRI3 = 2
 _TET4 = 4
 _MAX_FACE_INCIDENCE = 2
@@ -57,25 +50,16 @@ def _load_gmsh() -> ModuleType:
         raise ImportError(msg) from error
 
 
-def _face_signature(face: TopoDS_Face) -> tuple[float, ...]:
-    properties = GProp_GProps()
-    BRepGProp.SurfaceProperties_s(face, properties)
-    bounds = Bnd_Box()
-    BRepBndLib.Add_s(face, bounds, useTriangulation=False)
-    return (properties.Mass(), *properties.CentreOfMass().Coord(), *bounds.Get())
-
-
 def _face_tags(
     gmsh: ModuleType,
     volume: tuple[int, int],
-    faces: list[TopoDS_Face],
+    signatures: np.ndarray,
 ) -> dict[int, int]:
     boundary = gmsh.model.getBoundary([volume], combined=False, oriented=False)
     entities = set(gmsh.model.getEntities(2))
-    if len(boundary) != len(faces) or set(boundary) != entities:
+    if len(boundary) != len(signatures) or set(boundary) != entities:
         msg = "Gmsh BRep import changed the CAD boundary faces"
         raise MeshingError(msg)
-    signatures = np.array([_face_signature(face) for face in faces])
     tags = {}
     occ = gmsh.model.occ
     # ponytail: scan every face signature for a unique match. Index signatures if face counts grow.
@@ -84,13 +68,13 @@ def _face_tags(
         location = (*occ.getCenterOfMass(dim, tag), *occ.getBoundingBox(dim, tag))
         matches = np.flatnonzero(
             np.isclose(signatures[:, 0], area, rtol=1e-7, atol=0)
-            & np.all(np.isclose(signatures[:, 1:], location, rtol=1e-12, atol=LINEAR_MM), axis=1),
+            & np.all(np.isclose(signatures[:, 1:], location, rtol=1e-12, atol=_LINEAR_MM), axis=1),
         )
         if len(matches) != 1:
             msg = f"Gmsh face {tag} has no unique original CAD face match"
             raise MeshingError(msg)
         tags[tag] = int(matches[0]) + 1
-    if len(tags) != len(faces) or len(set(tags.values())) != len(faces):
+    if len(tags) != len(signatures) or len(set(tags.values())) != len(signatures):
         msg = "Gmsh faces must match the original CAD face indices one-to-one"
         raise MeshingError(msg)
     return tags
@@ -195,7 +179,7 @@ def _oriented_surface(tets: np.ndarray, surface: np.ndarray) -> np.ndarray:
 def _generate(  # ruff: ignore[too-many-arguments] - pass the solid's volume as an independent import check.
     gmsh: ModuleType,
     brep: Path,
-    faces: list[TopoDS_Face],
+    signatures: np.ndarray,
     size: float,
     budget: int,
     *,
@@ -222,7 +206,7 @@ def _generate(  # ruff: ignore[too-many-arguments] - pass the solid's volume as 
     ):
         msg = "Gmsh BRep import did not preserve the single CAD volume"
         raise MeshingError(msg)
-    tags = _face_tags(gmsh, volumes[0], faces)
+    tags = _face_tags(gmsh, volumes[0], signatures)
     started = perf_counter()
     gmsh.model.mesh.generate(3)
     generated = perf_counter()
@@ -251,8 +235,6 @@ def mesh_gmsh(
 
     Raises:
         MeshingError: Gmsh cannot start an independent session or fails to mesh the solid.
-        ValueError: The CAD file does not describe one valid solid.
-        OSError: OCC cannot read the exchange file or write the normalized BRep.
     """
     if current_thread() is not main_thread():
         msg = "method='gmsh' requires the main thread"
@@ -263,30 +245,15 @@ def mesh_gmsh(
         raise MeshingError(msg)
 
     started = perf_counter()
-    solid, faces = read_solid(path, allow_cavities=True)
-    properties = GProp_GProps()
-    BRepGProp.VolumeProperties_s(solid, properties, OnlyClosed=True)
-    cad_volume = properties.Mass()
-    if not math.isfinite(cad_volume) or cad_volume <= 0:
-        msg = "Expected a positive signed CAD volume"
-        raise ValueError(msg)
     with TemporaryDirectory(prefix="meshers-cad-") as directory:
         brep = Path(directory) / "solid.brep"
-        if not BRepTools.Write_s(
-            solid,
-            str(brep),
-            theWithTriangles=False,
-            theWithNormals=False,
-            theVersion=TopTools_FormatVersion_VERSION_1,
-        ):
-            msg = "Open CASCADE could not write the normalized CAD solid"
-            raise OSError(msg)
+        cad_volume, signatures = gmsh_reference(path, brep)
         imported = perf_counter()
         try:
             mesh = _generate(
                 gmsh,
                 brep,
-                faces,
+                np.asarray(signatures),
                 size,
                 budget,
                 cad_volume=cad_volume,

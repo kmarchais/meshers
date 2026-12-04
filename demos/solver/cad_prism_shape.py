@@ -8,9 +8,9 @@ from pathlib import Path
 import meshers
 import numpy as np
 from cad_cubic import tet
-from meshers import _cad_profile  # ruff: ignore[import-private-name] - Read the CAD cap tag used by the native prism mesher.
 
 from demos.solver.reporting import write_json_line
+from tools.cad_reference import profile as _cad_profile
 
 COARSE_SIZE_MM = 4
 

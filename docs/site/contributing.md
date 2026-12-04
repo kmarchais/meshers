@@ -1,6 +1,6 @@
 # Build and contribute
 
-Install Python 3.11+, Rust stable and uv.
+Install Python 3.11+, Rust 1.95+, uv and a C++17 compiler. Set up the Open CASCADE 7.9.x SDK before building the Python extension or running the CAD crate tests. [Native SDK instructions](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/README.md)
 
 ```sh
 uv sync --locked --all-packages --group docs

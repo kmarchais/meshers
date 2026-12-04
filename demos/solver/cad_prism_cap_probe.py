@@ -6,11 +6,11 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from meshers import _cad_profile as profile  # ruff: ignore[import-private-name] - Probe the native triangulator with the original profile constraints.
 from meshers import _meshers  # ruff: ignore[import-private-name] - Probe the native triangulator with the original profile constraints.
 
 from demos.solver.reporting import write_json_line
 from tools.cad_benchmark import _digest  # ruff: ignore[import-private-name] - Probe the native triangulator with the original profile constraints.
+from tools.cad_reference import profile
 
 
 def _cap_ratios(result: dict, cap: int) -> np.ndarray:

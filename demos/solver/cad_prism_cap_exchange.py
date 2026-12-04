@@ -4,10 +4,11 @@
 from pathlib import Path
 
 import numpy as np
-from meshers import _cad_profile, _meshers  # ruff: ignore[import-private-name] - Compare raw cap profiles with the native prism triangulator.
+from meshers import _meshers  # ruff: ignore[import-private-name] - Compare raw cap profiles with the native prism triangulator.
 
 from demos.solver.reporting import write_json_line
 from tools.cad_benchmark import FIXTURES
+from tools.cad_reference import profile as _cad_profile
 
 
 def in_edge_frame(path: Path) -> list:

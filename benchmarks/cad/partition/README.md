@@ -18,7 +18,7 @@ The experiment compares the pairs of face tags meeting along boundary edges to O
 
 ## Replay
 
-Install the repository development environment, the Meshers CAD extra and the pinned Gmsh 4.15.2 wheel used by the corpus. Gmsh supplies the STEP bytes. OCC generates the surface fragments and the Rust example generates the volume cells. From the repository root, build the private example and run the benchmark in the shared compute queue.
+Install the repository development environment, `cadquery-ocp-novtk==7.9.3.1.1` for the geometry audit and the pinned Gmsh 4.15.2 wheel used by the corpus. Gmsh supplies the STEP bytes. OCC generates the surface fragments and the Rust example generates the volume cells. From the repository root, build the private example and run the benchmark in the shared compute queue.
 
 ```sh
 cargo build --locked --release --example cad_partition_fan

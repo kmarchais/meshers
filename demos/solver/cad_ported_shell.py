@@ -7,9 +7,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
-from meshers._cad_import import read_solid  # ruff: ignore[import-private-name] - original CAD face tags.
 
 from tools.cad_corpus import _cad_probes  # ruff: ignore[import-private-name] - trimmed CAD sampling.
+from tools.cad_reference.exchange import read_solid
 
 if TYPE_CHECKING:
     from collections.abc import Callable

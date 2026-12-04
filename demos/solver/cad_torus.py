@@ -15,7 +15,6 @@ import meshers
 import numpy as np
 from cad_t20 import ROOT, SCALE, field
 from convergence import ElementQuadrature, _solve_dirichlet
-from meshers._cad_import import read_solid
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
 from pueue_progress import Job
@@ -23,6 +22,7 @@ from pueue_progress import Job
 from demos.solver.solver_checks import require
 from tools.cad_benchmark import _configuration, _digest, _gmsh_arrays
 from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
+from tools.cad_reference.exchange import read_solid
 from tools.cad_tetrahedron import worker_peak_bytes
 
 CASE = "examples/api/step_header_data.stp"

@@ -7,7 +7,7 @@ version = "0.3.0"
 description = "Direct CPU tetrahedral meshing of implicit geometries and constrained intersections"
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE", "THIRDPARTY.json"]
+license-files = ["LICENSE", "THIRDPARTY.json", "licenses/occt/*"]
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.23"]
 [project.urls]
@@ -16,14 +16,38 @@ Issues = "https://github.com/kmarchais/meshers/issues"
 Documentation = "https://kmarchais.github.io/meshers/"
 
 [project.optional-dependencies]
-cad = ["cadquery-ocp-novtk==7.9.3.1.1; python_version < '3.15'"]
+# Retain the installation extra used by earlier releases.
+cad = []
 io = ["vtk>=9.7"]
-test = ["pytest>=8", "pyfive>=1.2.1", "vtk>=9.7", "pyvista>=0.46"]
+test = ["cadquery-ocp-novtk==7.9.3.1.1; python_version < '3.15'", "pytest>=8", "pyfive>=1.2.1", "vtk>=9.7", "pyvista>=0.46"]
 [tool.maturin]
 python-source = "python"
 module-name = "meshers._meshers"
 strip = true
+locked = true
+include = [{ path = "vendor/occt-7.9.2-source.tar.gz", format = "sdist" }]
 
 # Keep Maturin: uv_build cannot build Rust extension modules.
 [tool.uv]
-cache-keys = [{ file = "pyproject.toml" }, { file = "Cargo.toml" }, { file = "src/**/*.rs" }, { file = "python/**/*" }, { file = "../meshers-core/src/**/*.rs" }, { file = "../meshers-core/Cargo.toml" }]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+    { file = "python/**/*" },
+    { file = "licenses/occt/*" },
+    { file = "THIRDPARTY.json" },
+    { file = "../meshers-core/src/**/*.rs" },
+    { file = "../meshers-core/Cargo.toml" },
+    { file = "../meshers-cad/Cargo.toml" },
+    { file = "../meshers-cad/build.rs" },
+    { file = "../meshers-cad/src/**/*.rs" },
+    { file = "../meshers-cad/native/**/*" },
+    { env = "OCCT_ROOT" },
+    { env = "OCCT_INCLUDE_DIR" },
+    { env = "OCCT_LIB_DIR" },
+]
+
+[tool.pytest.ini_options]
+# CAD fixtures and independent OCP checks live in the source checkout.
+pythonpath = ["../.."]

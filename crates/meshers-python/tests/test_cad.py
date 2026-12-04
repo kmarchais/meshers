@@ -7,8 +7,48 @@ from pathlib import Path
 import meshers
 import numpy as np
 import pytest
+from python_process import run_python
 
 FIXTURES = Path(__file__).resolve().parents[3] / "benchmarks" / "cad" / "fixtures"
+
+
+def test_all_builtin_routes_without_python_cad_packages():
+    run_python(
+        "-c",
+        """
+import sys
+from pathlib import Path
+
+sys.modules["OCP"] = sys.modules["gmsh"] = None
+import meshers
+
+for method, case, order in (
+    ("prism", "plate", 2),
+    ("graded-prism", "plate", 2),
+    ("lattice-prism", "plate", 1),
+    ("annular", "tube", 2),
+    ("annular-hex8", "tube", 1),
+    ("revolution", "tube", 1),
+    ("polyhedral", "box", 2),
+    ("mapped", "box", 2),
+    ("mapped-hex8", "box", 1),
+    ("orthogonal", "box", 1),
+):
+    path = Path(sys.argv[1]) / (case + ".step")
+    mesh = meshers.generate_cad(path, method=method, size=1, order=order)
+    assert mesh.diagnostics["backend"] == "cad-" + method
+    assert len(mesh.boundary_tags) == len(mesh.surface) > 0
+    assert mesh.boundary_tags.min() == 1
+    assert mesh.diagnostics["volume"] > 0
+    if isinstance(mesh, meshers.HexMesh):
+        assert mesh.hexahedra.shape[1] == 8 and mesh.surface.shape[1] == 4
+    elif order == 2:
+        assert mesh.tetrahedra.shape[1] == 10 and mesh.surface.shape[1] == 6
+    else:
+        assert mesh.tetrahedra.shape[1] == 4 and mesh.surface.shape[1] == 3
+""",
+        str(FIXTURES),
+    )
 
 
 @pytest.mark.parametrize("suffix", ["step", "iges"])
@@ -17,7 +57,6 @@ FIXTURES = Path(__file__).resolve().parents[3] / "benchmarks" / "cad" / "fixture
     [("box", 384, 6), ("tube", 64 * np.pi, 4), ("plate", 384 - 9 * np.pi, 7)],
 )
 def test_cad_solid(case, volume, faces, suffix):
-    pytest.importorskip("OCP")
     mesh = meshers.generate_cad(FIXTURES / f"{case}.{suffix}", size=0.5)
     tets = mesh.tetrahedra
     p = mesh.points[tets]
@@ -48,7 +87,6 @@ def test_cad_solid(case, volume, faces, suffix):
 
 
 def test_cad_budget():
-    pytest.importorskip("OCP")
     with pytest.raises((meshers.MeshingError, ValueError), match=r"budget|max_tetrahedra"):
         meshers.generate_cad(FIXTURES / "tube.step", size=0.25, max_tetrahedra=4)
 
@@ -60,7 +98,6 @@ def test_cad_size(size):
 
 
 def test_cad_boundary_export(tmp_path):
-    pytest.importorskip("OCP")
     pv = pytest.importorskip("pyvista")
     mesh = meshers.generate_cad(FIXTURES / "plate.iges", size=0.8)
     for surface in (True, False):
@@ -78,7 +115,6 @@ def test_cad_boundary_export(tmp_path):
 
 @pytest.mark.parametrize("suffix", ["step", "iges"])
 def test_annular_mesh_uses_imported_circular_faces(suffix):
-    pytest.importorskip("OCP")
     mesh = meshers.generate_cad(FIXTURES / f"tube.{suffix}", size=0.5, method="annular")
     sectors = 63
     polygon_area = sectors / 2 * np.sin(2 * np.pi / sectors) * (5**2 - 3**2)
@@ -95,13 +131,11 @@ def test_annular_mesh_uses_imported_circular_faces(suffix):
 
 
 def test_annular_requires_concentric_walls():
-    pytest.importorskip("OCP")
     with pytest.raises(ValueError, match="cylindrical walls"):
         meshers.generate_cad(FIXTURES / "plate.step", size=0.5, method="annular")
 
 
 def test_annular_budget():
-    pytest.importorskip("OCP")
     with pytest.raises(meshers.MeshingError, match="max_tetrahedra"):
         meshers.generate_cad(
             FIXTURES / "tube.step",
@@ -119,7 +153,6 @@ def test_cad_unknown_method():
 @pytest.mark.parametrize("method", ["prism", "annular"])
 @pytest.mark.parametrize("sag", [0.1, 0.008])
 def test_circular_chord_error_on_returned_walls(method, sag):
-    pytest.importorskip("OCP")
     mesh = meshers.generate_cad(FIXTURES / "tube.step", size=2, chord_tolerance=sag, method=method)
     for tag, radius in ((1, 5), (4, 3)):
         tri = mesh.points[mesh.surface[mesh.boundary_tags == tag]]
@@ -139,7 +172,6 @@ def test_invalid_cad_chord_tolerance(sag):
 )
 @pytest.mark.parametrize(("method", "order"), [("annular", 2), ("annular-hex8", 1), ("prism", 1)])
 def test_imported_axial_sizing(filename, method, order):
-    pytest.importorskip("OCP")
     for size, layers in ((4.0, 1), (3.999999, 2), (2.0, 2), (0.25, 16)):
         mesh = meshers.generate_cad(FIXTURES / filename, size=size, method=method, order=order)
         if method == "annular-hex8":
@@ -150,7 +182,6 @@ def test_imported_axial_sizing(filename, method, order):
 
 @pytest.mark.parametrize("extension", ["step", "iges"])
 def test_rotated_notch_integer_spacing(extension):
-    pytest.importorskip("OCP")
     for size, layers, segments in ((4.0, 1, 2), (3.999999, 2, 3), (0.25, 16, 32)):
         mesh = meshers.generate_cad(FIXTURES / f"rotated-notch.{extension}", size=size)
         assert mesh.diagnostics["layers"] == layers
@@ -159,7 +190,8 @@ def test_rotated_notch_integer_spacing(extension):
 
 
 def test_straight_size_ratio():
-    straight_size_ratio = pytest.importorskip("meshers._cad_import").straight_size_ratio
+    pytest.importorskip("OCP")
+    straight_size_ratio = pytest.importorskip("tools.cad_reference.exchange").straight_size_ratio
 
     # Eight nominal intervals, with either exchange noise or a real length increase.
     for size in (0.25, 4.0):
@@ -173,7 +205,6 @@ def test_straight_size_ratio():
 
 @pytest.mark.parametrize("suffix", ["step", "iges"])
 def test_reentrant_refinement_follows_material_side(suffix):
-    pytest.importorskip("OCP")
     case = FIXTURES.parent / "features" / f"reentrant-corner.{suffix}"
     mesh = meshers.generate_cad(case, size=0.5, axial_layers=1, reentrant_sizing=(0.008, 0.21))
     assert mesh.diagnostics["reentrant_corners"] == 1
@@ -192,7 +223,6 @@ def test_reentrant_refinement_follows_material_side(suffix):
 
 
 def test_reentrant_sizing_admission_and_budget():
-    pytest.importorskip("OCP")
     box = FIXTURES / "box.step"
     for pair in [(0, 0.2), (0.01, np.inf), (2, 0.2), (True, 0.1)]:
         with pytest.raises(ValueError, match="reentrant_sizing"):

@@ -60,7 +60,7 @@ def _shape_percentiles(volume_grid: object) -> list[float]:
 
 
 def _measure(path: Path, size: float, route: str = "mapped") -> dict:  # ruff: ignore[too-many-locals] - timed assembly, solve and audit.
-    importlib.import_module("meshers._cad_polyhedral")
+    importlib.import_module("meshers")
     if route == "gmsh":
         from cad_gmsh_hex8 import generate  # ruff: ignore[import-outside-top-level] - optional route.
     start = perf_counter()

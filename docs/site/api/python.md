@@ -26,7 +26,7 @@ The default wheel exposes volume meshing, field compilation and cancellation. `F
 
 ## CAD solids
 
-Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in millimetres. For the VTKHDF export below, install `meshers[cad,io]`. Choose a method for the solid in the exchange file.
+The Python wheel reads STEP and IGES through the native Open CASCADE reader. Coordinates use millimetres. Install `meshers[io]` for the VTKHDF export example. Choose a method for the solid in the exchange file.
 
 | Method | Supported geometry |
 | --- | --- |
@@ -69,7 +69,7 @@ Each face uses one constraint bit. The standard build accepts up to eight faces 
 
 The orthogonal method partitions the solid at its CAD planes before subdividing the occupied boxes. Each original trimmed face keeps its own tag. The route supports up to 32 faces and 100,000 boxes between the CAD planes. The tetrahedron budget bounds the final subdivision. Use `order=1` and leave `chord_tolerance`, `axial_layers`, and `rim_growth` unset.
 
-Install the optional backend with `python -m pip install gmsh` alongside `meshers[cad]`. Choose `method="gmsh"` explicitly. Meshers validates and orients the Open CASCADE solid, transfers its BRep to HXT, and maps the output triangles back to the original face tags. Call it from the main thread with Gmsh uninitialized. This route checks the tetrahedron budget after HXT generates its mesh.
+Install the optional backend with `python -m pip install gmsh` alongside `meshers`. Choose `method="gmsh"` explicitly. Meshers validates and orients the Open CASCADE solid, transfers its BRep to HXT, and maps the output triangles back to the original face tags. Call it from the main thread with Gmsh uninitialized. This route checks the tetrahedron budget after HXT generates its mesh.
 
 ```python
 mesh = meshers.generate_cad(

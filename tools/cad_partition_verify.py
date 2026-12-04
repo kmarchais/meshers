@@ -8,12 +8,13 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from meshers._cad_import import read_solid  # ruff: ignore[import-private-name] - source face order.
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
 from OCP.gp import gp_Pnt
 from OCP.GProp import GProp_GProps
+
+from tools.cad_reference.exchange import read_solid
 
 VOLUME_LIMIT = 0.01
 

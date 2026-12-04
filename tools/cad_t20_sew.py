@@ -5,7 +5,6 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from meshers._cad_import import _read_shape, index_shapes  # ruff: ignore[import-private-name] - use the CAD importer and its face order.
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing
 from OCP.BRepCheck import BRepCheck_Analyzer
@@ -15,6 +14,8 @@ from OCP.IGESControl import IGESControl_Writer
 from OCP.Interface import Interface_Static
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL
 from OCP.TopoDS import TopoDS
+
+from tools.cad_reference.exchange import _read_shape, index_shapes
 
 
 def _report_edge_errors(faces: list) -> None:

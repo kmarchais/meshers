@@ -11,7 +11,6 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 from meshers import generate_cad
-from meshers._cad_import import index_shapes, read_solid  # ruff: ignore[import-private-name] - use the CAD route's traversal order.
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
@@ -24,6 +23,7 @@ from OCP.TopoDS import TopoDS_Face, TopoDS_Solid
 from scipy.spatial import Delaunay
 
 from tools.cad_corpus import METHODS, _configuration, _inspect, _wheel_files
+from tools.cad_reference.exchange import index_shapes, read_solid
 
 
 def _surface_probe(faces: list[TopoDS_Face], solid: TopoDS_Solid) -> dict:  # ruff: ignore[too-many-locals] - one facet inventory.

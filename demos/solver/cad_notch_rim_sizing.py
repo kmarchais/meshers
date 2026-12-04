@@ -32,7 +32,7 @@ def _worker(case: dict, references: Path, holdout: Path, levels: list[int]) -> d
         Mesh counts, field errors, timings, and tolerances met by this mesh.
     """
     importlib.import_module("gmsh")
-    importlib.import_module("meshers._cad_profile")
+    importlib.import_module("meshers")
     if case["shape"] == "tube":
         from cad_tube_rim_fields import worker as pressure  # ruff: ignore[import-outside-top-level] - separate physical problem.
 

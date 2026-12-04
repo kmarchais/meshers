@@ -297,7 +297,6 @@ def _worker(trial: _Trial, output: Path) -> None:
     cold_start = time.perf_counter()
     if trial.route in {"meshers", "meshers-annular", "meshers-lattice-prism"}:
         generate = importlib.import_module("meshers").generate_cad
-        importlib.import_module("OCP")
         started = time.perf_counter()
         mesh = generate(
             path,

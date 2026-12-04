@@ -23,7 +23,7 @@ from test_cad_profile import (
     primitives,
 )
 
-read_meridian = import_module("meshers._cad_revolution").read_meridian
+read_meridian = import_module("tools.cad_reference.revolution").read_meridian
 
 
 def _revolve(coords, angle=math.tau):
@@ -184,7 +184,7 @@ def test_rejects_misaligned_through_bore(tmp_path, ext, tilt):
     path = tmp_path / ("misaligned" + ext)
     _write(ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, bore).Shape(), path)
     with pytest.raises(ValueError, match=r"axis|concentric|circular rims|perpendicular"):
-        read_meridian(path, 1, 2000)
+        meshers.generate_cad(path, method="revolution", size=1, max_tetrahedra=2000)
 
 
 def _blind_bore():
@@ -227,16 +227,15 @@ def test_rejects_unsupported_geometry(tmp_path, make_shape, message):
     path = tmp_path / "rejected.step"
     _write(make_shape(), path)
     with pytest.raises(ValueError, match=message):
-        read_meridian(path, 1, 10_000)
+        meshers.generate_cad(path, method="revolution", size=1, max_tetrahedra=10_000)
 
 
 @pytest.mark.parametrize("size", [1e-320, 0.4])
-def test_preflights_sampling_budget(tmp_path, size, monkeypatch):
+def test_preflights_sampling_budget(tmp_path, size):
     path = tmp_path / "budget.step"
     _write(_sleeve(), path)
-    monkeypatch.setattr("meshers._cad_revolution._sample", pytest.fail)
     with pytest.raises(ValueError, match="budget"):
-        read_meridian(path, size, 50)
+        meshers.generate_cad(path, method="revolution", size=size, max_tetrahedra=50)
 
 
 @pytest.mark.parametrize("ext", [".step", ".iges"])
@@ -363,17 +362,14 @@ def test_close_rotated_seams_use_distinct_wall_edges(tmp_path, order):
 
 
 @pytest.mark.parametrize("order", [1, 2])
-def test_conflicting_original_trim_keeps_global_sectors(monkeypatch, order):
-    reader = import_module("meshers._cad_revolution")
-    path = Path(__file__).resolve().parents[3] / "benchmarks/cad/corpus/oblique-transfer.iges"
-    match = reader._wall_rim_points  # ruff: ignore[private-member-access] - inject disagreeing trim endpoints.
-
-    def disagree(face, targets):
-        pairs = match(face, targets)
-        first, last = pairs[0]
-        return [*pairs, [first.Translated(gp.gp_Vec(1e-8, 0, 0)), last]]
-
-    monkeypatch.setattr(reader, "_wall_rim_points", disagree)
-    mesh = meshers.generate_cad(path, size=0.9375, method="revolution", order=order)
+def test_conflicting_original_trim_keeps_global_sectors(tmp_path, order):
+    source = Path(__file__).resolve().parents[3] / "benchmarks/cad/corpus/oblique-transfer.iges"
+    iges = source.read_bytes()
+    # Displace one endpoint of the original type 110 seam by 1e-9 inch.
+    line = b"110,0.168658107,-3.330105882E-02,0.12916302,0.200214379,"
+    assert iges.count(line) == 1
+    conflicting = tmp_path / "conflicting.iges"
+    conflicting.write_bytes(iges.replace(line, line.replace(b"168658107", b"168658108")))
+    mesh = meshers.generate_cad(conflicting, size=0.9375, method="revolution", order=order)
     assert mesh.diagnostics["layers"] == 28
     assert len(mesh.tetrahedra) == 1932

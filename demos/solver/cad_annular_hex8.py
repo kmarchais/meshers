@@ -62,9 +62,9 @@ def _generate(
     elif route != "meshers" or rotation:
         msg = "Unexpected route or rotation"
         raise ValueError(msg)
-    else:
-        from meshers._cad_hex_grid import annular_hex_counts  # ruff: ignore[import-outside-top-level] - optional CAD.
-        from meshers._cad_profile import read_annulus  # ruff: ignore[import-outside-top-level] - optional CAD.
+    elif counts:
+        from tools.cad_reference.annulus import annular_hex_counts  # ruff: ignore[import-outside-top-level] - optional CAD.
+        from tools.cad_reference.profile import read_annulus  # ruff: ignore[import-outside-top-level] - optional CAD.
 
     start = perf_counter()
     if route == "gmsh":

@@ -7,8 +7,12 @@ from __future__ import annotations
 import math
 from collections import Counter
 from itertools import pairwise
+from time import perf_counter
 from typing import TYPE_CHECKING
 
+import numpy as np
+from meshers import Mesh, _meshers  # ruff: ignore[import-private-name] - replay the sweep from a controlled meridian.
+from meshers.cad import QUADRATIC_ORDER
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
@@ -29,7 +33,7 @@ from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
-from ._cad_import import LINEAR_MM, _read_shape, circle_sectors, index_shapes, read_solid
+from .exchange import LINEAR_MM, _read_shape, circle_sectors, index_shapes, read_solid
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -467,3 +471,49 @@ def _interpolate_rim_phases(
         for k, i in enumerate(chain[1:-1], 1):
             phases[i] = angles[a] + (angles[b] - angles[a]) * k / (len(chain) - 1)
     return phases
+
+
+def generate_revolution(  # ruff: ignore[too-many-arguments] - substitute for generate_cad in sleeve trials.
+    path: Path,
+    *,
+    size: float,
+    method: str = "revolution",
+    order: int = 1,
+    max_tetrahedra: int = 2_000_000,
+    chord_tolerance: float | None = None,
+) -> Mesh:
+    """Replay sleeve controls that alter meridian sampling or seam closure.
+
+    Returns:
+        The mesh from the sampled OCP meridian and the native sweep kernel.
+
+    Raises:
+        ValueError: The requested method is outside this replay.
+    """
+    if method != "revolution":
+        msg = "This replay requires method='revolution'"
+        raise ValueError(msg)
+    started = perf_counter()
+    meridian, torus = read_revolution(path, size, max_tetrahedra, chord_tolerance)
+    outer_radius = max(r for r, _ in meridian[3])
+    sectors = circle_sectors(outer_radius, chord_tolerance, max_tetrahedra)
+    phases = None
+    if torus is None:
+        phases = close_seam_phases(path, meridian, min(size / outer_radius, math.tau / sectors))
+    imported = perf_counter()
+    result = _meshers.mesh_cad_revolution(
+        *meridian,
+        size,
+        max_tetrahedra,
+        sectors,
+        torus if order == QUADRATIC_ORDER else None,
+        quadratic_sleeve=order == QUADRATIC_ORDER and torus is None,
+        phases=phases,
+    )
+    result["diagnostics"].update(
+        backend="cad-revolution",
+        chord_tolerance_mm=chord_tolerance,
+        cad_profile_seconds=imported - started,
+        native_mesh_seconds=perf_counter() - imported,
+    )
+    return Mesh(**result, periodic_pairs=tuple(np.empty((0, 2), dtype=np.int64) for _ in range(3)))

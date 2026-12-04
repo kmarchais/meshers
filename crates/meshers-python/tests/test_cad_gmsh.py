@@ -14,6 +14,7 @@ import meshers
 import numpy as np
 import pytest
 from meshers._meshers import face_components
+from python_process import run_python
 from test_cad_profile import (
     _box,
     _compound,
@@ -213,6 +214,23 @@ def test_gmsh_requires_the_main_thread(gmsh, box_path):
         with pytest.raises(meshers.MeshingError, match="requires the main thread"):
             run.result()
     assert not gmsh.isInitialized()
+
+
+@pytest.mark.usefixtures("gmsh")
+def test_gmsh_import_without_ocp(box_path):
+    run_python(
+        "-c",
+        """
+import sys
+sys.modules["OCP"] = None
+import meshers
+
+mesh = meshers.generate_cad(sys.argv[1], method="gmsh", size=2)
+assert mesh.diagnostics["cad_volume"] == 480
+assert set(mesh.boundary_tags) == set(range(1, 7))
+""",
+        str(box_path),
+    )
 
 
 def test_gmsh_optional_for_native_cad(box_path, monkeypatch):

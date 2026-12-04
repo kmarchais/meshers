@@ -67,7 +67,7 @@ def _assert_conforming(mesh, volume):
 
 
 def _assert_trim_labels(path, mesh, ocp, face_count):
-    from meshers._cad_import import read_solid  # ruff: ignore[import-outside-top-level] - optional OCP.
+    from tools.cad_reference.exchange import read_solid  # ruff: ignore[import-outside-top-level] - optional OCP.
 
     _, faces = read_solid(path, allow_cavities=True)
     np.testing.assert_array_equal(np.unique(mesh.boundary_tags), np.arange(1, face_count + 1))

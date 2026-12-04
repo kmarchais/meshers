@@ -16,9 +16,6 @@ from unittest.mock import patch
 import meshers
 import numpy as np
 from cad_tube_quadratic import TET_EDGES, _shape, quadratic_exterior  # ruff: ignore[import-private-name] - use the same quadratic basis and quadrature as the reference solver.
-from meshers import _cad_revolution as cad  # ruff: ignore[import-private-name] - use the native revolution reader for the controlled benchmark.
-from meshers._cad_import import _read_shape  # ruff: ignore[import-private-name] - recover the original, unsewn CAD face trims.
-from meshers._cad_revolution import _axis, _generators, _revolved_face, _spoke  # ruff: ignore[import-private-name] - replay the native meridian extraction used in the phase experiment.
 from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.TopAbs import TopAbs_FACE
 from scipy.sparse import coo_matrix, csr_matrix
@@ -26,11 +23,15 @@ from scipy.sparse.csgraph import laplacian
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
+from tools.cad_reference import revolution as cad
+from tools.cad_reference.exchange import _read_shape  # ruff: ignore[import-private-name] - recover the original, unsewn CAD face trims.
+from tools.cad_reference.revolution import _axis, _generators, _revolved_face, _spoke  # ruff: ignore[import-private-name] - replay the native meridian extraction used in the phase experiment.
 from tools.performance_worker import cell_geometry
 
 if TYPE_CHECKING:
-    from meshers._cad_revolution import _Meridian
     from OCP.gp import gp_Ax2, gp_Pnt
+
+    from tools.cad_reference.revolution import _Meridian
 
 
 MERIDIAN_MATCH_TOL_MM = 1e-8
@@ -82,9 +83,6 @@ def inspect(path: Path) -> None:
             _report(
                 f"rim {rim}, faces {i}/{j}, gap {p.Distance(q):.12g} mm, phase {angle:.12g} rad",
             )
-
-
-generate = meshers.generate_cad
 
 
 def _section_graph(ids: np.ndarray, cells: np.ndarray, count: int) -> csr_matrix:
@@ -311,7 +309,7 @@ def prototype(  # ruff: ignore[too-many-locals] - keep the original and rotated 
         return (*section[:-1], [0.0]), torus
 
     with patch.object(cad, "read_revolution", one_cut):
-        mesh = generate(path, **kwargs)
+        mesh = cad.generate_revolution(path, **kwargs)
     offset = mesh.points - origin
     z = offset @ axis
     spoke = offset - z[:, None] * axis

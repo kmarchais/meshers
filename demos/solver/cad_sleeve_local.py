@@ -17,17 +17,17 @@ from unittest.mock import patch
 import cad_sleeve_quadratic as sleeve
 import numpy as np
 from cad_sleeve_pressure import meridian, misses_target, pressure_error, solve
-from meshers import _cad_revolution  # ruff: ignore[import-private-name] - use the native revolution reader for the controlled benchmark.
 from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
 from pueue_progress import Job, Part
 
 from tools.cad_benchmark import _configuration, _digest  # ruff: ignore[import-private-name] - reuse the archived benchmark configuration and fixture hashes.
+from tools.cad_reference import revolution as _cad_revolution
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from types import ModuleType
 
-    from meshers._cad_revolution import _Meridian
+    from tools.cad_reference.revolution import _Meridian
 
 REPEATS = 3
 REFINEMENT_WIDTH_MM = 0.5
@@ -110,6 +110,7 @@ def trial(  # ruff: ignore[too-many-arguments] - the transfer study overrides th
 
     with (
         patch.object(_cad_revolution, "read_revolution", sampled),
+        patch.object(sleeve.meshers, "generate_cad", _cad_revolution.generate_revolution),
         patch.object(sleeve, "gmsh_quadratic", gmsh_local),
     ):
         return sleeve.evaluate(path, route, size, oblique=oblique, pressure=pressure)

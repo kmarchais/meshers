@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 ocp = pytest.importorskip("OCP.OCP")
-read_profile = import_module("meshers._cad_profile").read_profile
+read_profile = import_module("tools.cad_reference.profile").read_profile
 gp = ocp.gp
 primitives = ocp.BRepPrimAPI
 builders = ocp.BRepBuilderAPI
@@ -331,19 +331,19 @@ def test_rejects_nonprisms_and_loose_geometry(tmp_path, make_shape, message):
     path = tmp_path / "unsupported.step"
     _write(make_shape(), path)
     with pytest.raises(ValueError, match=message):
-        read_profile(path, 2, 1000)
+        meshers.generate_cad(path, size=2, max_tetrahedra=1000)
 
 
 def test_rejects_unaffordable_sampling_before_allocating(tmp_path):
     path = tmp_path / "box.step"
     _write(_box(), path)
     with pytest.raises(ValueError, match="budget"):
-        read_profile(path, 1e-320, 1000)
+        meshers.generate_cad(path, size=1e-320, max_tetrahedra=1000)
 
 
 def test_round_tripped_nurbs_tube(tmp_path):
     tube = Path(__file__).resolve().parents[3] / "benchmarks/cad/fixtures/tube.step"
-    solid, _ = import_module("meshers._cad_import").read_solid(tube)
+    solid, _ = import_module("tools.cad_reference.exchange").read_solid(tube)
     path = tmp_path / "nurbs.step"
     _write(builders.BRepBuilderAPI_NurbsConvert(solid, Copy=True).Shape(), path)
     mesh = meshers.generate_cad(path, size=0.8, method="annular")
@@ -528,10 +528,9 @@ def test_polyhedral_rejection(tmp_path, make_shape, message):
 
 
 @pytest.mark.parametrize("size", [1e-320, 1.0])
-def test_polyhedral_budget_precedes_clipping(tmp_path, monkeypatch, size):
+def test_polyhedral_budget_precedes_clipping(tmp_path, size):
     path = tmp_path / "tetra.step"
     _write(_clipped_block(6), path)
-    monkeypatch.setattr("meshers._cad_polyhedral.generate_intersection", pytest.fail)
     with pytest.raises(ValueError, match="budget"):
         meshers.generate_cad(path, size=size, method="polyhedral", max_tetrahedra=500)
 
@@ -631,7 +630,7 @@ def test_nearly_constant_rim_spacing_stays_ordered():
     length, spacing = 2.981740348367764, 0.03295621231654795
     edge = builders.BRepBuilderAPI_MakeEdge(gp.gp_Pnt(0, 0, 0), gp.gp_Pnt(length, 0, 0)).Edge()
     curve = ocp.BRepAdaptor.BRepAdaptor_Curve(edge)
-    sample = import_module("meshers._cad_profile")._graded_points  # ruff: ignore[private-member-access] - exercise the arc-length inversion at roundoff.
+    sample = import_module("tools.cad_reference.profile")._graded_points  # ruff: ignore[private-member-access] - exercise the arc-length inversion at roundoff.
     interior = sample(curve, length, 1, (spacing, 1), 200, growth=4.976756458628367e-18)
     distances = np.diff([0, *(p.X() for p in interior), length])
     np.testing.assert_allclose(distances, length / math.ceil(length / spacing), atol=1e-12)
@@ -776,7 +775,7 @@ def test_explicit_layers_require_prism(method):
 
 def test_default_arc_intervals_and_budget():
     # Exercise exact per-edge budgets before the cap triangulation consumes them.
-    sample = import_module("meshers._cad_profile")._interior_points  # ruff: ignore[private-member-access]
+    sample = import_module("tools.cad_reference.profile")._interior_points  # ruff: ignore[private-member-access]
     radius = 2.75
     circle = gp.gp_Circ(gp.gp_Ax2(gp.gp_Pnt(1, -3, 5), gp.gp_Dir(3, -2, 1)), radius)
     for angle, expected in (

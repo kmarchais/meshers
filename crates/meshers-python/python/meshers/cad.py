@@ -2,10 +2,10 @@
 
 """Mesh a single CAD solid from STEP or IGES."""
 
+import json
 import math
 from operator import index
 from pathlib import Path
-from time import perf_counter
 from typing import Literal, get_args
 
 import numpy as np
@@ -45,8 +45,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
     """Mesh a single STEP or IGES solid.
 
     Args:
-        path: STEP or IGES file containing a single watertight solid. Install
-            ``meshers[cad]`` on Python 3.11 through 3.14 to use the CAD reader.
+        path: STEP or IGES file containing a single watertight solid in millimetres.
         size: Target edge spacing in millimetres. For prisms this sets the cap
             spacing and the spacing along the sweep. For polyhedra it sets the
             background grid spacing.
@@ -93,7 +92,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             corners and cavities and returns Tet4 cells.
             ``"gmsh"`` uses the optional Gmsh Python module with HXT for general
             single solids, including solids with valid cavity shells. Install it
-            with ``python -m pip install gmsh`` in addition to ``meshers[cad]``.
+            with ``python -m pip install gmsh``.
             It supports only ``order=1``.
             Leave ``chord_tolerance``, ``axial_layers``, and ``rim_growth`` unset.
             Call it on the main thread with Gmsh uninitialized. This method checks
@@ -106,7 +105,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
 
     Raises:
         ValueError: Invalid method, size, budget, file type or unsupported solid.
-        ModuleNotFoundError: The optional CAD reader or requested Gmsh module is unavailable.
+        MeshingError: The mesher fails to generate valid cells and boundary labels.
     """
     path = Path(path)
     if path.suffix.lower() not in {".step", ".stp", ".iges", ".igs"}:
@@ -179,157 +178,53 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         if axial_layers <= 0:
             msg = "axial_layers must be a positive integer"
             raise ValueError(msg)
-    try:  # ruff: ignore[too-many-statements-in-try-clause] - translate optional CAD import errors.
-        if method == "gmsh":
-            from ._cad_gmsh import mesh_gmsh  # ruff: ignore[import-outside-top-level] - optional CAD.
+        if axial_layers > max_tetrahedra:
+            msg = "Requested layer count exceeds the tetrahedron budget"
+            raise ValueError(msg)
+    if method == "gmsh":
+        from ._cad_gmsh import mesh_gmsh  # ruff: ignore[import-outside-top-level] - optional Gmsh.
 
-            return mesh_gmsh(path, size, max_tetrahedra, curvature_segments=curvature_segments)
-        if method == "orthogonal":
-            from ._cad_orthogonal import mesh_orthogonal  # ruff: ignore[import-outside-top-level] - optional CAD.
-
-            return mesh_orthogonal(path, size, max_tetrahedra)
-        if method in {"polyhedral", "mapped", "mapped-hex8"}:
-            from ._cad_polyhedral import mesh_polyhedron  # ruff: ignore[import-outside-top-level] - optional OCP.
-
-            return mesh_polyhedron(
-                path,
-                size,
-                max_tetrahedra,
-                method=method,
-                order=order,
-            )
-        return _sweep(
-            path,
-            size,
-            max_tetrahedra,
-            chord_tolerance,
-            method,
-            order=order,
-            axial_layers=axial_layers,
-            rim_growth=rim_growth,
-            reentrant_sizing=reentrant_sizing,
+        return mesh_gmsh(path, size, max_tetrahedra, curvature_segments=curvature_segments)
+    result = _meshers.generate_cad(
+        path,
+        method,
+        size,
+        max_tetrahedra,
+        order,
+        chord_tolerance,
+        axial_layers,
+        rim_growth,
+        reentrant_sizing,
+    )
+    names = tuple(result["constraint_names"])
+    face_tags = tuple(range(1, len(names) + 1))
+    diagnostics = json.loads(result["diagnostics"])
+    if reentrant_sizing is not None:
+        diagnostics["reentrant_sizing"] = tuple(reentrant_sizing)
+    masks = result["constraint_masks"]
+    if method.endswith("-hex8"):
+        if masks is None:
+            msg = "CAD Hex8 mesh is missing its boundary constraint masks"
+            raise _meshers.MeshingError(msg)
+        return HexMesh(
+            result["points"],
+            result["cells"],
+            result["surface"],
+            result["boundary_tags"],
+            (),
+            diagnostics,
+            masks,
+            names,
+            constraint_face_tags=face_tags,
         )
-    except ModuleNotFoundError as error:
-        if error.name != "OCP":
-            raise
-        msg = "STEP and IGES import requires meshers[cad] on Python 3.11 through 3.14"
-        raise ModuleNotFoundError(msg, name="OCP") from error
-
-
-def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD controls.
-    path: Path,
-    size: float,
-    max_tetrahedra: int,
-    chord_tolerance: float | None,
-    method: str,
-    *,
-    order: int,
-    axial_layers: int | None,
-    rim_growth: float | None,
-    reentrant_sizing: tuple[float, float] | None,
-) -> Mesh | HexMesh:
-    from ._cad_import import circle_sectors  # ruff: ignore[import-outside-top-level] - optional OCP.
-
-    start = perf_counter()
-    if method == "revolution":
-        from ._cad_revolution import close_seam_phases, read_revolution  # ruff: ignore[import-outside-top-level] - optional OCP.
-
-        meridian, torus = read_revolution(path, size, max_tetrahedra, chord_tolerance)
-        outer_radius = max(r for r, _ in meridian[3])
-        sectors = circle_sectors(outer_radius, chord_tolerance, max_tetrahedra)
-        quadratic_sleeve = order == QUADRATIC_ORDER and torus is None
-        phases = None
-        if torus is None:
-            step = min(size / outer_radius, math.tau / sectors)
-            phases = close_seam_phases(path, meridian, step)
-        imported = perf_counter()
-        result = _meshers.mesh_cad_revolution(
-            *meridian,
-            size,
-            max_tetrahedra,
-            sectors,
-            torus if order == QUADRATIC_ORDER else None,
-            quadratic_sleeve=quadratic_sleeve,
-            phases=phases,
-        )
-    elif method in {"annular", "annular-hex8"}:
-        from ._cad_profile import read_annulus  # ruff: ignore[import-outside-top-level] - optional OCP.
-
-        annulus = read_annulus(path)
-        imported = perf_counter()
-        sectors = circle_sectors(annulus[4][1], chord_tolerance, max_tetrahedra)
-        if method == "annular-hex8":
-            from ._cad_hex_grid import annular_hex  # ruff: ignore[import-outside-top-level] - optional CAD.
-
-            mesh = annular_hex(annulus, size, sectors, max_tetrahedra)
-            mesh.diagnostics.update(
-                backend="cad-annular-hex8",
-                chord_tolerance_mm=chord_tolerance,
-                cad_profile_seconds=imported - start,
-            )
-            return mesh
-        result = _meshers.mesh_cad_annulus(
-            *annulus[:8],
-            size,
-            max_tetrahedra,
-            sectors,
-            order == QUADRATIC_ORDER,
-        )
-    else:
-        from ._cad_profile import read_prism  # ruff: ignore[import-outside-top-level] - optional OCP.
-
-        cylinders = [] if order == QUADRATIC_ORDER else None
-        planar_tags: list[int] | None = [] if method in {"graded-prism", "lattice-prism"} else None
-        corner_indices: list[int] = []
-        profile, layers = read_prism(
-            path,
-            size,
-            max_tetrahedra,
-            chord_tolerance,
-            cylinders=cylinders,
-            graded_planar_tags=planar_tags,
-            rim_growth=rim_growth,
-            corner_sizing=(*reentrant_sizing, corner_indices)
-            if reentrant_sizing is not None
-            else None,
-            axial_layers=axial_layers,
-        )
-        imported = perf_counter()
-        result = _meshers.mesh_cad_prism(
-            *profile,
-            size,
-            max_tetrahedra,
-            cylinders,
-            layers,
-            planar_tags,
-            lattice=method == "lattice-prism",
-            **(
-                {"corner_sizing": (corner_indices, *reentrant_sizing)}
-                if reentrant_sizing is not None and reentrant_sizing[0] < size and corner_indices
-                else {}
-            ),
-            **({"rim_growth": rim_growth} if rim_growth is not None else {}),
-        )
-        if reentrant_sizing is not None:
-            result["diagnostics"].update(
-                reentrant_corners=len(corner_indices),
-                reentrant_sizing=tuple(reentrant_sizing),
-            )
-    if method in {"graded-prism", "lattice-prism"}:
-        result["diagnostics"]["minimum_axial_intervals"] = result["diagnostics"].pop("layers")
-    if rim_growth is not None:
-        result["diagnostics"]["rim_growth"] = rim_growth
-    result["diagnostics"].update({
-        "backend": f"cad-{method}",
-        "chord_tolerance_mm": chord_tolerance,
-        "cad_profile_seconds": imported - start,
-        "native_mesh_seconds": perf_counter() - imported,
-    })
     return Mesh(
-        points=result["points"],
-        tetrahedra=result["tetrahedra"],
-        surface=result["surface"],
-        boundary_tags=result["boundary_tags"],
-        periodic_pairs=tuple(np.empty((0, 2), dtype=np.int64) for _ in range(3)),
-        diagnostics=result["diagnostics"],
+        result["points"],
+        result["cells"],
+        result["surface"],
+        result["boundary_tags"],
+        tuple(np.empty((0, 2), dtype=np.int64) for _ in range(3)),
+        diagnostics,
+        constraint_masks=masks,
+        constraint_names=names,
+        constraint_face_tags=face_tags,
     )

@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 /// Segments form disjoint closed loops, including the boundaries of through-holes.
 /// Face tags come from the CAD solid's face map.
 /// The sweep translates the cap along a vector transverse to its plane.
+#[derive(serde::Deserialize)]
 pub struct PrismProfile {
     pub origin: Point,
     pub u: Point,
@@ -449,6 +450,7 @@ fn triangulate(
 
 /// A circular annulus cut from a plane normal to `sweep`. Angles locate the
 /// imported CAD seams on the bore and the exterior in the supplied U,V frame.
+#[derive(serde::Deserialize)]
 pub struct Annulus {
     pub center: Point,
     pub u: Point,
@@ -697,6 +699,7 @@ fn curve_boundary(
 
 /// Positive-radius meridian of a complete solid of revolution. The first
 /// coordinate is radial distance and the second is axial distance in millimetres.
+#[derive(serde::Deserialize)]
 pub struct Meridian {
     pub origin: Point,
     pub axis: Point,

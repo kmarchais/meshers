@@ -23,7 +23,6 @@ import psutil
 from tools import cad_benchmark as benchmark
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
     from types import ModuleType
 
     from pueue_progress import Part
@@ -60,32 +59,6 @@ def worker_peak_bytes() -> int:
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (
         1 if sys.platform == "darwin" else 1024
     )
-
-
-@contextlib.contextmanager
-def _time_occt_sewing() -> Generator[dict]:
-    importer = importlib.import_module("meshers._cad_import")
-    repair = {
-        "tolerance_mm": importer.LINEAR_MM,
-        "algorithm": "BRepBuilderAPI_Sewing",
-        "sew": True,
-        "analyze_degenerate": True,
-        "cut_free_edges": True,
-        "non_manifold": False,
-    }
-
-    class TimedSewing(importer.BRepBuilderAPI_Sewing):
-        def Perform(self) -> None:  # ruff: ignore[invalid-function-name] - OCCT override.
-            started = time.perf_counter()
-            super().Perform()
-            repair["perform_seconds"] = time.perf_counter() - started
-
-    original = importer.BRepBuilderAPI_Sewing
-    importer.BRepBuilderAPI_Sewing = TimedSewing
-    try:
-        yield repair
-    finally:
-        importer.BRepBuilderAPI_Sewing = original
 
 
 def _quadratic_gmsh(tet: ModuleType, path: Path, size: float, repair: dict | None) -> tuple:
@@ -140,18 +113,15 @@ def _worker(route: str, suffix: str, size: float, output: Path) -> None:  # ruff
     start = time.perf_counter()
     if route in {"polyhedral", "mapped"}:
         meshers = importlib.import_module("meshers")
-        importlib.import_module("meshers._cad_polyhedral")
-        sewing = _time_occt_sewing() if suffix == "frustum-iges" else contextlib.nullcontext()
-        with sewing as repair:
-            row["repair"] = repair
-            loaded = time.perf_counter()
-            mesh = meshers.generate_cad(
-                path,
-                method=route,
-                size=size,
-                max_tetrahedra=MAX_TETS,
-                order=2 if quadratic else 1,
-            )
+        loaded = time.perf_counter()
+        mesh = meshers.generate_cad(
+            path,
+            method=route,
+            size=size,
+            max_tetrahedra=MAX_TETS,
+            order=2 if quadratic else 1,
+        )
+        row["repair"] = mesh.diagnostics.get("repair")
         if mesh.diagnostics["backend"] != f"cad-{route}":
             msg = "Unexpected CAD backend"
             raise ValueError(msg)
