@@ -94,6 +94,32 @@ def _check_quadratic_nodes(path, faces):
 
 
 @pytest.mark.parametrize("ext", [".step", ".iges"])
+def test_rotated_three_bore_ligaments(tmp_path, ext):
+    centers = np.array([[3.0, 3.0], [6.25, 3.8], [5.65, 6.8]])
+    radii = [1.65, 1.4, 1.45]
+    solid = primitives.BRepPrimAPI_MakeBox(10.0, 10.0, 3.0).Shape()
+    for (x, y), radius in zip(centers, radii, strict=True):
+        bore = gp.gp_Ax2(gp.gp_Pnt(x, y, -1), gp.gp_Dir(0, 0, 1))
+        cutter = primitives.BRepPrimAPI_MakeCylinder(bore, radius, 5.0).Shape()
+        solid = ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(solid, cutter).Shape()
+    transform = gp.gp_Trsf()
+    transform.SetRotation(gp.gp_Ax1(gp.gp_Pnt(), gp.gp_Dir(1, -2, 3)), 0.63)
+    transform.SetTranslationPart(gp.gp_Vec(14, -18, 123))
+    path = tmp_path / ("three-bores" + ext)
+    _write(builders.BRepBuilderAPI_Transform(solid, transform, theCopyGeom=True).Shape(), path)
+    options = {"method": "lattice-prism", "size": 1.2, "chord_tolerance": 0.015, "rim_growth": 0.5}
+    mesh = meshers.generate_cad(path, **options)
+    _check_tet4_faces(mesh)
+    for i, j in [(0, 1), (1, 2)]:
+        direction = centers[j] - centers[i]
+        direction /= np.linalg.norm(direction)
+        for rim in (centers[i] + radii[i] * direction, centers[j] - radii[j] * direction):
+            for z in [0.0, 3.0]:
+                point = gp.gp_Pnt(*rim, z).Transformed(transform)
+                assert np.linalg.norm(mesh.points - point.Coord(), axis=1).min() < 1e-5
+
+
+@pytest.mark.parametrize("ext", [".step", ".iges"])
 def test_rotated_through_hole_units_spacing_and_original_face_tags(tmp_path, ext):
     rotation = gp.gp_Trsf()
     rotation.SetRotation(gp.gp_Ax1(gp.gp_Pnt(1, 2, 3), gp.gp_Dir(1, 2, 3)), 0.63)

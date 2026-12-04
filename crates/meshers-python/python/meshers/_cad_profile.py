@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
-from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape, BRepExtrema_IsOnEdge
 from OCP.GCPnts import GCPnts_AbscissaPoint, GCPnts_UniformAbscissa
 from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Plane
 from OCP.gp import gp_Ax2, gp_Circ, gp_Cylinder, gp_Dir, gp_Lin, gp_Pln, gp_Vec
@@ -202,6 +202,74 @@ def _graded_points(  # ruff: ignore[too-many-arguments] - sizing ramp and sampli
         yield curve.Value(point.Parameter())
 
 
+def _ligament_parameters(
+    walls: list[tuple[TopoDS_Edge, float | None, int]],
+    size: float,
+) -> dict[int, list[float]]:
+    # Preserve the closest points of disjoint circular rims within one bulk interval.
+    rings = []
+    for edge, radius, tag in walls:
+        circle = gp_Circ()
+        if (
+            radius is not None
+            and TopExp.FirstVertex_s(edge).IsSame(TopExp.LastVertex_s(edge))
+            and ShapeAnalysis_CanonicalRecognition(edge).IsCircle(LINEAR_MM, circle)
+        ):
+            rings.append((circle.Location().X() - circle.Radius(), circle, edge, tag))
+    rings.sort(key=itemgetter(0))
+    parameters: dict[int, list[float]] = {}
+    for i, (_, a, edge_a, tag_a) in enumerate(rings):
+        for j in range(i + 1, len(rings)):
+            left, b, edge_b, tag_b = rings[j]
+            if left > a.Location().X() + a.Radius() + size + LINEAR_MM:
+                break
+            gap = a.Location().Distance(b.Location()) - a.Radius() - b.Radius()
+            if not LINEAR_MM < gap < size:
+                continue
+            # A circular IGES trim can have nonuniform spline parameters.
+            # Locate the two witnesses on the imported edges themselves.
+            closest = BRepExtrema_DistShapeShape(edge_a, edge_b)
+            if closest.IsDone() and closest.NbSolution() == 1:
+                if closest.SupportTypeShape1(1) == BRepExtrema_IsOnEdge:
+                    parameters.setdefault(tag_a, []).extend(closest.ParOnEdgeS1(1))
+                if closest.SupportTypeShape2(1) == BRepExtrema_IsOnEdge:
+                    parameters.setdefault(tag_b, []).extend(closest.ParOnEdgeS2(1))
+    return parameters
+
+
+def _ligament_points(
+    edge: TopoDS_Edge,
+    anchors: list[float],
+    spacing: float,
+    remaining: int,
+) -> Iterator[gp_Pnt]:
+    curve = BRepAdaptor_Curve(edge)
+    first, last = curve.FirstParameter(), curve.LastParameter()
+    cuts = [first]
+    # Keep fixed seams and avoid a short chord between neighboring witnesses.
+    for t in sorted(anchors):
+        left = GCPnts_AbscissaPoint.Length_s(curve, cuts[-1], t)
+        right = GCPnts_AbscissaPoint.Length_s(curve, t, last)
+        if min(left, right) >= max(LINEAR_MM, spacing / 2):
+            cuts.append(t)
+    for lo, hi in pairwise([*cuts, last]):
+        length = GCPnts_AbscissaPoint.Length_s(curve, lo, hi)
+        count = length / spacing if spacing else math.inf
+        if count > remaining:
+            msg = "Sampling the CAD boundary would exceed the tetrahedron budget"
+            raise ValueError(msg)
+        intervals = math.ceil(count)
+        remaining -= intervals
+        if lo != first:
+            yield curve.Value(lo)
+        samples = GCPnts_UniformAbscissa(theC=curve, theNbPoints=intervals + 1, theU1=lo, theU2=hi)
+        if not samples.IsDone() or samples.NbPoints() != intervals + 1:
+            msg = "OpenCASCADE could not sample a circular rim between ligament points"
+            raise ValueError(msg)
+        for j in range(2, intervals + 1):
+            yield curve.Value(samples.Parameter(j))
+
+
 def _interior_points(  # ruff: ignore[too-many-arguments] - optional endpoint spacing on graded straight trims.
     edge: TopoDS_Edge,
     radius: float | None,
@@ -271,7 +339,7 @@ def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each
     chord_tolerance: float | None,
     *,
     graded: bool = False,
-    growth: float = 0.5,
+    growth: float | None = None,
 ) -> tuple[list[tuple[float, float]], list[tuple[int, int]], list[int]]:
     xy: list[tuple[float, float]] = []
     segments: list[tuple[int, int]] = []
@@ -294,6 +362,7 @@ def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each
         return vertex_ids[key]
 
     end_sizes = _rim_sizes(walls, vertices, size, chord_tolerance) if graded else {}
+    anchors = _ligament_parameters(walls, size) if growth is not None else {}
     for edge, radius, tag in walls:
         lo = TopExp.FirstVertex_s(edge)
         hi = TopExp.LastVertex_s(edge)
@@ -303,15 +372,19 @@ def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each
                 end_sizes.get(vertices.FindIndex(lo), size),
                 end_sizes.get(vertices.FindIndex(hi), size),
             )
-        points = _interior_points(
-            edge,
-            radius,
-            size,
-            budget - len(segments),
-            chord_tolerance,
-            end_sizes=ends,
-            growth=growth,
-        )
+        if tag in anchors and radius is not None:
+            spacing = min(size, radius * circle_angle(radius, chord_tolerance))
+            points = _ligament_points(edge, anchors[tag], spacing, budget - len(segments))
+        else:
+            points = _interior_points(
+                edge,
+                radius,
+                size,
+                budget - len(segments),
+                chord_tolerance,
+                end_sizes=ends,
+                growth=0.5 if growth is None else growth,
+            )
         chain = [endpoint(lo)]
         chain.extend(add_point(point) for point in points)
         chain.append(endpoint(hi))
@@ -466,7 +539,7 @@ def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
         budget,
         chord_tolerance,
         graded=graded_planar_tags is not None,
-        growth=0.5 if rim_growth is None else rim_growth,
+        growth=rim_growth,
     )
     return (
         frame.Location().Coord(),

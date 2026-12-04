@@ -71,7 +71,7 @@ The error uses raw unsmoothed stresses at 2,048 common ligament probes and 1,682
 | Lattice with rim growth, matched | 17,606 | 1.567% | 6.70% | 0.862 | 0.64248 |
 | Gmsh curvature, matched | 16,769 | 1.433% | 6.59% | 0.911 | 0.62002 |
 
-The exact circular gap is 0.60660 mm. HXT held the gap closer to CAD in both comparisons. At the fixed FEA target, the smallest tested plain lattice needed 10,943 tetrahedra on each exchange. The smallest wall-field Gmsh run needed 12,313–12,315. The curvature control was cheaper and is the HXT result used in the fixed-error table.
+The exact circular gap is 0.60660 mm. A [follow-up on circular rim sampling](bore-clearance.md) reproduced that gap at all nine measured heights. HXT held the gap closer to CAD in both comparisons. At the fixed FEA target, the smallest tested plain lattice needed 10,943 tetrahedra on each exchange. The smallest wall-field Gmsh run needed 12,313–12,315. The curvature control was cheaper and is the HXT result used in the fixed-error table.
 
 In the native rim-growth refinement screen, 48,063 Tet4s gave 0.76% energy error and 6.14% ligament stress error. At 107,590 Tet4s those errors were 0.45% and 4.43%. The arc sag and rim growth varied across this screen. The archive retains the individual settings and misses.
 
