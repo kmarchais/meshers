@@ -9,7 +9,7 @@ from time import perf_counter
 
 import gmsh
 import numpy as np
-from meshers._cad_hex_grid import hex_metrics  # ruff: ignore[import-private-name] - shared certificate.
+from meshers._hex import hex_metrics  # ruff: ignore[import-private-name] - shared certificate.
 from meshers.mesh import HexMesh
 from scipy.spatial.transform import Rotation
 
@@ -240,4 +240,5 @@ def _export(original: dict, patches: dict, vertices: np.ndarray, diagnostics: di
         diagnostics,
         masks,
         tuple(f"face{i}" for i in range(1, 5)),
+        constraint_face_tags=tuple(range(1, 5)),
     )

@@ -3,8 +3,12 @@
 """Regression checks for solver metadata and the four crossing curves."""
 
 import json
+import sys
 from dataclasses import replace
+from functools import partial
+from hashlib import sha256
 from pathlib import Path
+from unittest.mock import Mock
 
 import meshers
 import numpy as np
@@ -154,3 +158,78 @@ def test_stepped_sleeve_clamp_reproduces_archived_compliance(monkeypatch, tmp_pa
     measured = clamp(to_local(mesh.points), mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
     assert measured["free_dofs"] == reference["free_dofs"]
     assert measured["relative_error"] == pytest.approx(reference["relative_error"], rel=1e-8)
+
+
+def test_shell_requires_thickness_even_without_an_area_limit(monkeypatch):
+    for package in ("OCP", "gmsh", "vtkmodules", "pueue_progress"):
+        pytest.importorskip(package)
+    monkeypatch.syspath_prepend(str(ROOT / "demos" / "solver"))
+    from cad_generalization import _worker  # ruff: ignore[import-outside-top-level] - optional solver dependencies.
+
+    archive = ROOT / "benchmarks/cad/features/2026-12-04-shell-repair.json"
+    case = json.loads(archive.read_bytes())["studies"]["comparison"]["cases"][1]
+    del case["face_area_limit"]
+    case["thickness_tolerance_mm"] = 0.0001
+    result = _worker(case, ROOT, None)
+    assert result["status"] == "outside_wall_thickness_tolerance"
+    assert "fea" not in result
+    assert "face_areas_mm2" not in result["geometry"]
+
+
+def test_ligament_worker_checks_and_records_phase_reference(monkeypatch, tmp_path):
+    for package in ("OCP", "vtkmodules", "pueue_progress"):
+        pytest.importorskip(package)
+    monkeypatch.syspath_prepend(str(ROOT / "demos" / "solver"))
+    import cad_generalization as comparison  # ruff: ignore[import-outside-top-level] - optional solver dependencies.
+
+    reference = tmp_path / "reference.npz"
+    np.savez(reference, energy_Nmm=1.0)
+    digest = sha256(reference.read_bytes()).hexdigest()
+    plan = tmp_path / "plan.json"
+    plan.write_text(
+        json.dumps({
+            "reference_sha256": digest,
+            "studies": {"confirmation": {"cases": [{"elasticity": "ligament"}]}},
+        }),
+    )
+    output = tmp_path / "result.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "cad_generalization.py",
+            str(plan),
+            str(output),
+            "--phase",
+            "confirmation",
+            "--ligament-reference",
+            str(reference),
+            "--worker",
+            "0",
+        ],
+    )
+    solve = Mock(return_value={"status": "ok"})
+    monkeypatch.setattr(comparison, "_worker", solve)
+    comparison.main()
+    assert json.loads(output.read_bytes())["reference_sha256"] == digest
+    solve.reset_mock()
+    np.savez(reference, energy_Nmm=2.0)
+    with pytest.raises(SystemExit) as failure:
+        comparison.main()
+    assert failure.value.code == 2
+    solve.assert_not_called()
+
+
+def test_nonfinite_sleeve_pressure_solve_records_failure(monkeypatch):
+    for package in ("OCP", "gmsh", "skfem", "vtkmodules", "pueue_progress"):
+        pytest.importorskip(package)
+    monkeypatch.syspath_prepend(str(ROOT / "demos" / "solver"))
+    from cad_sleeve_pressure import solve  # ruff: ignore[import-outside-top-level] - optional solver dependencies.
+    from cad_sleeve_quadratic import evaluate  # ruff: ignore[import-outside-top-level] - optional solver dependencies.
+
+    path = ROOT / "benchmarks/cad/corpus/stepped-sleeve.step"
+    nonfinite = partial(solve, linear_solve=lambda _matrix, f: np.full_like(f, np.nan))
+    result = evaluate(path, "revolution", 1.5, pressure=nonfinite)
+    assert result["status"] == "failed"
+    assert "nonfinite" in result["reason"]
+    json.dumps(result, allow_nan=False)

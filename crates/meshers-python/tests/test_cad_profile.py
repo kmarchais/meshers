@@ -708,7 +708,7 @@ def test_mapped_hex8_budget_labels_and_rejections(tmp_path):
 
 
 def test_hex8_rejects_an_interior_fold():
-    grid = import_module("meshers._cad_hex_grid")
+    geometry = import_module("meshers._hex")
     # Positive corner determinants, negative at the centre.
     points = np.array(
         [
@@ -724,7 +724,7 @@ def test_hex8_rejects_an_interior_fold():
         dtype=float,
     )
     with pytest.raises(meshers.MeshingError, match="Jacobian"):
-        grid.hex_metrics(points, np.arange(8)[None, :])
+        geometry.hex_metrics(points, np.arange(8)[None, :])
 
 
 @pytest.mark.parametrize("size", [0.25, 4.0])

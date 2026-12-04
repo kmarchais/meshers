@@ -304,6 +304,7 @@ def _grid_mesh(  # ruff: ignore[too-many-arguments, too-many-locals] - connectiv
         },
         constraint_masks=masks,
         constraint_names=tuple(f"face{i + 1}" for i in range(face_count)),
+        constraint_face_tags=tuple(range(1, face_count + 1)),
     )
 
 

@@ -73,8 +73,8 @@ def _assert_trim_labels(path, mesh, ocp, face_count):
     np.testing.assert_array_equal(np.unique(mesh.boundary_tags), np.arange(1, face_count + 1))
     for tag, face in enumerate(faces, 1):
         selected = mesh.surface[mesh.boundary_tags == tag]
-        # Mask intersections suit most features. Triangle labels remain the exact mapping.
         assert np.all(mesh.constraint_masks[selected] & (1 << (tag - 1)))
+        np.testing.assert_array_equal(mesh.surface_for(f"face{tag}"), selected)
         points = mesh.points[selected]
         plane = ocp.BRepAdaptor.BRepAdaptor_Surface(face).Plane()
         for point in points.reshape(-1, 3):
@@ -153,3 +153,22 @@ def test_orthogonal_preserves_coplanar_trim_tags(tmp_path):
     _write(joined.Shape(), path, ocp)
     mesh = meshers.generate_cad(path, size=1.5, method="orthogonal")
     _assert_trim_labels(path, mesh, ocp, 10)
+
+
+def test_orthogonal_l_shaped_coplanar_trim(tmp_path):
+    ocp = pytest.importorskip("OCP")
+    box = _box(ocp, (0, 0, 0), (2, 2, 1))
+    corner = _box(ocp, (1, 1, 0), (1, 1, 1))
+    remainder = ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(box, corner).Shape()
+    joined = ocp.BRepAlgoAPI.BRepAlgoAPI_Fuse(remainder, corner).Shape()
+    path = tmp_path / "coplanar-l.step"
+    _write(joined, path, ocp)
+    mesh = meshers.generate_cad(path, size=3, method="orthogonal")
+    _assert_trim_labels(path, mesh, ocp, 10)
+
+    facet_tags = {}
+    for (a, b, c), tag in zip(mesh.surface, mesh.boundary_tags, strict=True):
+        for u, v in ((a, b), (b, c), (c, a)):
+            facet_tags.setdefault(tuple(sorted((u, v))), set()).add(tag)
+    expected = sorted(edge for edge, tags in facet_tags.items() if len(tags) > 1)
+    np.testing.assert_array_equal(mesh.feature_edges, expected)

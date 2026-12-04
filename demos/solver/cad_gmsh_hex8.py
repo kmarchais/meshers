@@ -9,7 +9,7 @@ from pathlib import Path
 
 import gmsh
 import numpy as np
-from meshers._cad_hex_grid import hex_metrics
+from meshers._hex import hex_metrics
 from meshers.mesh import HexMesh
 
 from tools.cad_benchmark import GMSH_VERSION, OPTIONS, _sew_frustum
@@ -108,6 +108,7 @@ def generate(path: Path, size: float) -> HexMesh:  # ruff: ignore[too-many-local
             diagnostics,
             masks,
             tuple(f"face{i}" for i in range(1, 7)),
+            constraint_face_tags=tuple(range(1, 7)),
         )
     finally:
         gmsh.finalize()

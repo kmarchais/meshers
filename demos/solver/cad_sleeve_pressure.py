@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import math
 import multiprocessing
 import sys
 from importlib.metadata import version
@@ -124,7 +125,11 @@ def solve(  # ruff: ignore[too-many-arguments] - match the five-array pressure c
     expected_bore_area: float = 20 * np.pi,
     linear_solve: Callable[[csr_matrix, np.ndarray], np.ndarray] | None = None,
 ) -> dict[str, object]:
-    """Return geometry and solve measurements for the sleeve under unit bore pressure."""
+    """Return geometry and solve measurements for the sleeve under unit bore pressure.
+
+    Raises:
+        ValueError: Compliance or the residual is nonfinite.
+    """
     start = perf_counter()
     matrix, geo = _stiffness(xyz, cells, young=2.5, poisson=0.25)
     bore = faces[tags == profile_tags[6]]
@@ -136,6 +141,12 @@ def solve(  # ruff: ignore[too-many-arguments] - match the five-array pressure c
     f = rhs.ravel()[free]
     assembled = perf_counter()
     u = (linear_solve or spsolve)(k, f)
+    compliance = float(f @ u)
+    solved = perf_counter()
+    residual = float(np.linalg.norm(k @ u - f) / np.linalg.norm(f))
+    if not (math.isfinite(compliance) and math.isfinite(residual)):
+        msg = "Sleeve pressure solve returned nonfinite compliance or residual"
+        raise ValueError(msg)
     return dict(
         **geo,
         cells=len(cells),
@@ -145,10 +156,10 @@ def solve(  # ruff: ignore[too-many-arguments] - match the five-array pressure c
         bore_faces=len(bore),
         bore_area_mm2=bore_area,
         base_tag=profile_tags[0],
-        compliance=float(f @ u),
+        compliance=compliance,
         assembly_s=assembled - start,
-        solve_s=perf_counter() - assembled,
-        residual=float(np.linalg.norm(k @ u - f) / np.linalg.norm(f)),
+        solve_s=solved - assembled,
+        residual=residual,
         peak_rss_bytes=worker_peak_bytes(),
     )
 

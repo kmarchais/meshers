@@ -278,10 +278,11 @@ def crossing_seams(path: Path, mesh: meshers.Mesh) -> dict:  # ruff: ignore[too-
 
 
 def check_features(path: Path, mesh: meshers.Mesh, case: dict, geometry: dict) -> None:
-    """Apply the per-trim area limit and any two-bore curve tolerance after the topology audit."""
-    geometry["face_areas_mm2"] = areas = face_areas(path, mesh)
-    if max(abs(a["mesh"] / a["cad"] - 1) for a in areas.values()) > case["face_area_limit"]:
-        geometry["status"] = "outside_face_area_tolerance"
+    """Apply the requested feature tolerances after the topology audit."""
+    if "face_area_limit" in case:
+        geometry["face_areas_mm2"] = areas = face_areas(path, mesh)
+        if max(abs(a["mesh"] / a["cad"] - 1) for a in areas.values()) > case["face_area_limit"]:
+            geometry["status"] = "outside_face_area_tolerance"
     if "thickness_tolerance_mm" in case:
         from cad_ported_shell import thickness  # ruff: ignore[import-outside-top-level] - ported shell only.
 

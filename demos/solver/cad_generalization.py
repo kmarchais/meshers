@@ -376,7 +376,9 @@ def _worker(  # ruff: ignore[complex-structure] - retain each independent CAD an
     distance_limit = case.get("distance_limit_mm", RELATIVE_DISTANCE_LIMIT * cad["max_extent_mm"])
     if geometry["status"] == "ok" and geometry["sampled_two_sided_max_mm"] > distance_limit:
         geometry["status"] = "outside_feature_tolerance"
-    if "face_area_limit" in case and geometry["status"] == "ok":
+    if geometry["status"] == "ok" and (
+        {"face_area_limit", "thickness_tolerance_mm", "cross_seam_limit_mm"} & case.keys()
+    ):
         from cad_feature_remesh import check_features  # ruff: ignore[import-outside-top-level] - per-trim and crossing-curve gates.
 
         check_features(path, mesh, case, geometry)
@@ -464,11 +466,22 @@ def main() -> None:
     parser.add_argument("--worker", type=int)
     args = parser.parse_args()
     plan = json.loads(args.plan.read_text(encoding="utf-8"))
+    expected_reference = plan.get("reference_sha256")
     if args.phase:
         plan = plan["studies"][args.phase]
     cases = plan["cases"]
+    requested_cases = [cases[args.worker]] if args.worker is not None else cases
+    reference = {}
+    if any(case.get("elasticity") == "ligament" for case in requested_cases):
+        if args.ligament_reference is None:
+            parser.error("the ligament load needs --ligament-reference")
+        digest = _digest(args.ligament_reference)
+        if expected_reference is not None and digest != expected_reference:
+            parser.error("the ligament reference SHA-256 disagrees with the archive")
+        reference["reference_sha256"] = digest
     if args.worker is not None:
         row = _worker(cases[args.worker], benchmark.ROOT, args.ligament_reference)
+        row.update(reference)
         args.output.write_text(json.dumps(row, allow_nan=False), encoding="utf-8")
         return
     config = _configuration()
@@ -481,7 +494,7 @@ def main() -> None:
             Path(__file__).with_name(filename),
         )
     config["versions"]["scipy"] = importlib.metadata.version("scipy")
-    data = {"configuration": config, "cases": cases, "runs": []}
+    data = {"configuration": config, "cases": cases, "runs": [], **reference}
     names = [f"{i + 1} {Path(c['input']).name} {c['route']}" for i, c in enumerate(cases)]
     scratch = args.output.with_suffix(".tmp")
     with Job(parts=names) as job, tempfile.TemporaryDirectory() as folder:

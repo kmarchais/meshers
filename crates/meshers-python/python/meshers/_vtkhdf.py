@@ -13,6 +13,7 @@ from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkFieldData, vtkUnstruc
 from vtkmodules.vtkIOHDF import vtkHDFWriter
 
 from . import _meshers
+from ._hex import hex_metrics
 from .mesh import HexMesh
 
 if TYPE_CHECKING:
@@ -50,8 +51,6 @@ def periodic_masters(mesh: "Mesh | HexMesh") -> np.ndarray:
 def volume_data(mesh: "Mesh | HexMesh") -> dict[str, np.ndarray]:
     """Return volume and shape measures on the final cell coordinates."""
     if isinstance(mesh, HexMesh):
-        from ._cad_hex_grid import hex_metrics  # ruff: ignore[import-outside-top-level] - optional CAD dependency.
-
         return {"Volume": hex_metrics(mesh.points, mesh.hexahedra)[0]}
     points, cells = mesh.points, mesh.tetrahedra
     p = points[cells]

@@ -190,6 +190,7 @@ def mesh_polyhedron(
     mesh = replace(
         mesh,
         boundary_tags=_boundary_tags(mesh, origins, normals),
+        constraint_face_tags=tuple(range(1, len(faces) + 1)),
         parameters=None,
         periodic_transforms=None,
     )

@@ -12,11 +12,13 @@ import numpy.typing as npt
 
 class _BoundaryMethods:
     surface: npt.NDArray[np.int64]
+    boundary_tags: npt.NDArray[np.uint8] | npt.NDArray[np.uint32]
     constraint_masks: npt.NDArray[np.uint8] | npt.NDArray[np.uint32] | None
     constraint_names: tuple[str, ...]
+    constraint_face_tags: tuple[int, ...]
 
     def surface_for(self, name: str) -> npt.NDArray[np.int64]:
-        """Return boundary faces assigned to a named intersection constraint.
+        """Return boundary faces assigned to a named constraint or CAD face.
 
         Returns:
             Face connectivity referencing ``points``.
@@ -24,28 +26,45 @@ class _BoundaryMethods:
         Raises:
             ValueError: The mesh has no constraint with this name.
         """
-        if name not in self.constraint_names or self.constraint_masks is None:
+        if name not in self.constraint_names:
             msg = f"Unknown constraint: {name}"
             raise ValueError(msg)
-        bit = 1 << self.constraint_names.index(name)
+        index = self.constraint_names.index(name)
+        if self.constraint_face_tags:
+            return self.surface[self.boundary_tags == self.constraint_face_tags[index]]
+        if self.constraint_masks is None:
+            msg = f"Unknown constraint: {name}"
+            raise ValueError(msg)
+        bit = 1 << index
         masks = self.constraint_masks[self.surface]
         corners = 4 if isinstance(self, HexMesh) else 3
         labels = np.bitwise_and.reduce(masks[:, :corners], axis=1, keepdims=True).ravel()
         return self.surface[(labels & bit) != 0]
 
+    def _facet_edges(self) -> npt.NDArray[np.int64]:
+        corners = self.surface[:, : 4 if isinstance(self, HexMesh) else 3]
+        return np.sort(np.stack((corners, np.roll(corners, -1, axis=1)), axis=-1), axis=-1)
+
     @property
     def feature_edges(self) -> npt.NDArray[np.int64]:
-        """Boundary edges shared by at least two named constraints."""
+        """Boundary edges shared by distinct CAD faces or two named constraints."""
+        if self.constraint_face_tags:
+            sides = self._facet_edges()
+            edges, first, inverse = np.unique(
+                sides.reshape(-1, 2),
+                axis=0,
+                return_index=True,
+                return_inverse=True,
+            )
+            tags = np.repeat(self.boundary_tags, sides.shape[1])
+            low = tags[first]
+            high = low.copy()
+            np.minimum.at(low, inverse, tags)
+            np.maximum.at(high, inverse, tags)
+            return edges[low != high]
         if self.constraint_masks is None:
             return np.empty((0, 2), dtype=np.int64)
-        corners = 4 if isinstance(self, HexMesh) else 3
-        edges = np.unique(
-            np.sort(
-                np.concatenate([self.surface[:, [i, (i + 1) % corners]] for i in range(corners)]),
-                axis=1,
-            ),
-            axis=0,
-        )
+        edges = np.unique(self._facet_edges().reshape(-1, 2), axis=0)
         common = self.constraint_masks[edges[:, 0]] & self.constraint_masks[edges[:, 1]]
         return edges[(common & (common - np.uint8(1))) != 0]
 
@@ -90,6 +109,7 @@ class Mesh(_BoundaryMethods):
         parameters: Parameter coordinates for mapped intersections, otherwise None.
         constraint_masks: Bit j marks membership in constraint j, otherwise None.
         constraint_names: Names corresponding to the constraint-mask bits.
+        constraint_face_tags: When present, the CAD boundary tag for each constraint name.
         periodic_transforms: Three low-to-high rigid 4x4 transforms for intersections.
             For mapped meshes, use these to rotate vector degrees of freedom; the
             exported PeriodicShift alone only describes point displacement.
@@ -108,6 +128,7 @@ class Mesh(_BoundaryMethods):
     constraint_masks: npt.NDArray[np.uint8] | npt.NDArray[np.uint32] | None = None
     constraint_names: tuple[str, ...] = ()
     periodic_transforms: npt.NDArray[np.float64] | None = None
+    constraint_face_tags: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -124,3 +145,4 @@ class HexMesh(_BoundaryMethods):
     constraint_names: tuple[str, ...]
     parameters: None = None
     periodic_transforms: None = None
+    constraint_face_tags: tuple[int, ...] = ()
