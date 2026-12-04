@@ -42,11 +42,11 @@
 </head>
 <body><main>
 <header><h1>Time to an accurate simulation</h1>
-<select id="view" aria-label="Metrics to compare"><option value="shell">Ported-shell workflows</option><option value="primary" selected>Simulation outcomes</option><option value="stages">Timing breakdown</option><option value="shape">Mesh diagnostics</option></select></header>
+<select id="view" aria-label="Metrics to compare"><option value="bores">Crossed-bore workflows</option><option value="shell">Ported-shell workflows</option><option value="primary" selected>Simulation outcomes</option><option value="stages">Timing breakdown</option><option value="shape">Mesh diagnostics</option></select></header>
 <div class="key"><span><b style="background:oklch(76% .14 175)"></b>M · Meshers</span><span><b style="background:oklch(76% .14 305)"></b>G · Gmsh</span><span class="tools">Brighter = larger ratio</span></div>
 <table aria-label="Select a cell for the measured values"><thead id="head"></thead><tbody id="grid"></tbody></table>
 <div class="detail" aria-live="polite"><div class="title"><strong id="focus"></strong><small id="limit"></small></div><div id="bars"></div></div>
-<p id="shell-note" class="note" hidden>Mini · three runs per setting. Gmsh meshes STEP directly. Fresh HXT seed includes generation and adaptation. Audited time includes CAD and reference-error checks.</p>
+<p id="workflow-note" class="note" hidden>Mini · three runs per setting. Gmsh meshes STEP directly. Fresh seed includes generation and adaptation. Meshers generates the crossed-bore seed. HXT generates the shell seed. Audited time includes CAD and reference-error checks.</p>
 <p id="all-note" class="note">Mini · three STEP runs per setting. Time to solution sums mesh, element setup, assembly and solve per run. Audited time also includes CAD checks and reference-error evaluation. The eight-geometry comparison uses saved seeds for Meshers on crossed bores and ported shell. Shape scores use the fifth percentile. A ratio of 1× means parity.</p>
 </main><script>
 const rows = [
@@ -54,7 +54,7 @@ const rows = [
   {"name":"Triangular hole","limit":0.5,"m":{"time":0.1579666099860333,"mesh":0.012993876007385552,"setup":0.009026438987348229,"assembly":0.10364271298749372,"solve":0.032303582003805786,"audited":0.419412670948077,"error":0.4667678893711744,"cells":1656,"tet":0.5138142867974624,"edge":0.8151468934036095,"memory":468.00390625},"g":{"time":0.2765324229840189,"mesh":0.05027171800611541,"setup":0.014001401024870574,"assembly":0.17454896197887138,"solve":0.04161147499689832,"audited":0.7976983689586632,"error":0.49497463922333645,"cells":2781,"tet":0.4198486167745888,"edge":0.9075299275989593,"memory":493.3125}},
   {"name":"Twin-bore plate","limit":0.5,"m":{"time":1.250218162080273,"mesh":0.17102091305423528,"setup":0,"assembly":0.5366185230086558,"solve":0.542578726017382,"audited":5.558745787013322,"error":0.4796489364394585,"cells":80110,"tet":0.6965186147091909,"edge":0.8625357310296061,"memory":916.77734375},"g":{"time":2.9722752110101283,"mesh":1.4146927319816314,"setup":0,"assembly":0.7054435760364868,"solve":0.8409935720264912,"audited":8.48867276700912,"error":0.49348026665192446,"cells":96671,"tet":0.45710769210161295,"edge":0.9306559778098829,"memory":1028.23828125}},
   {"name":"Short bevel","limit":0.1,"m":{"time":0.7971429419121705,"mesh":0.027215344947762787,"setup":0.03517223201924935,"assembly":0.5320867050322704,"solve":0.2005038879578933,"audited":1.6293091629631817,"error":0.09068238672023889,"cells":8838,"tet":0.6687624888152164,"edge":0.6941415937482267,"memory":552.73828125},"g":{"time":0.8860751389875077,"mesh":0.08998177200555801,"setup":0.0425648859818466,"assembly":0.5722346910042688,"solve":0.17675956600578502,"audited":1.8786918530240655,"error":0.09674882313923024,"cells":8543,"tet":0.4599056018861313,"edge":0.9229725980796333,"memory":561.02734375}},
-  {"name":"Crossed bores","limit":0.1,"m":{"time":7.089828021940775,"mesh":0.730763177969493,"setup":0.27977290604030713,"assembly":3.1100810340140015,"solve":2.9627323169843294,"audited":11.958857364021242,"error":0.09995740313221571,"cells":64023,"tet":0.5845091917351801,"edge":0.7818912714303058,"memory":1340.3125},"g":{"time":9.713510783971287,"mesh":0.39862141298362985,"setup":0.3782444079988636,"assembly":4.0577673930092715,"solve":4.91608219203772,"audited":15.519306557020172,"error":0.09763902010935727,"cells":77690,"tet":0.4620292164302309,"edge":0.9268082956225301,"memory":1532.55078125}},
+  {"name":"Crossed bores","limit":0.1,"m":{"time":6.637709253991488,"mesh":0.41487173800123855,"setup":0.2729386310093105,"assembly":3.0809556329622865,"solve":2.862776759022381,"audited":11.508483815006912,"error":0.09971082161202227,"cells":64023,"tet":0.5826811388548657,"edge":0.7854316220487177,"memory":1339.15625},"g":{"time":9.585234367928933,"mesh":0.3835678019677289,"setup":0.37441490800119936,"assembly":3.984718837949913,"solve":4.840712793986313,"audited":15.2783852040302,"error":0.09763902010935727,"cells":77690,"tet":0.4620292164302309,"edge":0.9268082956225301,"memory":1532.39453125}},
   {"name":"L-corner","limit":2.0,"m":{"time":0.031147382978815585,"mesh":0.013139521994162351,"setup":0,"assembly":0.010959540959447622,"solve":0.007082996016833931,"audited":1.3271129289641976,"error":1.9823380521944127,"cells":5958,"tet":0.0006450351472530332,"edge":0.24331260111888403,"memory":451.19140625},"g":{"time":0.07697804103372619,"mesh":0.05918908602325246,"setup":0,"assembly":0.009946516016498208,"solve":0.007558540033642203,"audited":1.2662622370407917,"error":1.9902176288462086,"cells":5496,"tet":6.313951678303296e-05,"edge":0.020090436448045666,"memory":467.75390625}},
   {"name":"V-notch","limit":2.0,"m":{"time":0.0857428020099178,"mesh":0.02324448898434639,"setup":0,"assembly":0.03295514703495428,"solve":0.029523046978283674,"audited":4.328782822994981,"error":1.891645662795544,"cells":18915,"tet":6.066480149143527e-05,"edge":0.07803447124315015,"memory":466.9765625},"g":{"time":0.18703974405070767,"mesh":0.1294932080199942,"setup":0,"assembly":0.027040680986829102,"solve":0.024136644031386822,"audited":3.7127164539997466,"error":1.941629730657019,"cells":15435,"tet":0.0001732324977190286,"edge":0.04982377757968042,"memory":480.26171875}},
   {"name":"Ported shell","limit":0.5,"m":{"time":0.8302735799225047,"mesh":0.2767619049991481,"setup":0.042065094981808215,"assembly":0.4487387739936821,"solve":0.045183809008449316,"audited":3.320683669007849,"error":0.0556555468280219,"cells":7849,"tet":0.5348657459884953,"edge":0.5809498163262949,"memory":531.76171875},"g":{"time":1.0872654611011967,"mesh":0.305581990047358,"setup":0.06585963402176276,"assembly":0.5958314639865421,"solve":0.09303412400186062,"audited":4.929524609004147,"error":0.05483697141131759,"cells":11745,"tet":0.41173040651085646,"edge":0.6115326280538277,"memory":595.03515625}}
@@ -63,6 +63,11 @@ const shellRows = [
   {"name":"Before \u00b7 saved seed","limit":0.5,"m":{"time":4.501588433980942,"mesh":3.9584168259752914,"setup":0.044350940035656095,"assembly":0.44989538798108697,"solve":0.04494622000493109,"audited":6.870914074999746,"error":0.05566353091824613,"cells":7849,"tet":0.5348657459884953,"edge":0.5809497881524679,"memory":531.9375},"g":{"time":1.0451423290069215,"mesh":0.30001306597841904,"setup":0.05624460498802364,"assembly":0.5832356429891661,"solve":0.0929358130088076,"audited":4.871384223981295,"error":0.05483697141131759,"cells":11745,"tet":0.41173040651085646,"edge":0.6115326280538277,"memory":594.9296875}},
   {...rows[rows.length-1], name:"After · saved seed"},
   {"name":"After \u00b7 fresh HXT seed","limit":0.5,"m":{"time":1.09337203000905,"mesh":0.5660506739513949,"setup":0.045074069988913834,"assembly":0.4392953350325115,"solve":0.04474560701055452,"audited":3.542182156990748,"error":0.0556555468280219,"cells":7849,"tet":0.5348657459884953,"edge":0.5809498163262949,"memory":552.87890625},"g":{"time":1.0872654611011967,"mesh":0.305581990047358,"setup":0.06585963402176276,"assembly":0.5958314639865421,"solve":0.09303412400186062,"audited":4.929524609004147,"error":0.05483697141131759,"cells":11745,"tet":0.41173040651085646,"edge":0.6115326280538277,"memory":595.03515625}}
+];
+const boreRows = [
+  {"name":"Before · saved seed","limit":0.1,"m":{"time":7.089828021940775,"mesh":0.730763177969493,"setup":0.27977290604030713,"assembly":3.1100810340140015,"solve":2.9627323169843294,"audited":11.958857364021242,"error":0.09995740313221571,"cells":64023,"tet":0.5845091917351801,"edge":0.7818912714303058,"memory":1340.3125},"g":{"time":9.713510783971287,"mesh":0.39862141298362985,"setup":0.3782444079988636,"assembly":4.0577673930092715,"solve":4.91608219203772,"audited":15.519306557020172,"error":0.09763902010935727,"cells":77690,"tet":0.4620292164302309,"edge":0.9268082956225301,"memory":1532.55078125}},
+  {...rows.find(row => row.name === 'Crossed bores'), name:'After · saved seed'},
+  {"name":"After · fresh native seed","limit":0.1,"m":{"time":6.78266672702739,"mesh":0.553656978008803,"setup":0.27757149998797104,"assembly":3.086980185995344,"solve":2.8764171070070006,"audited":11.613741784996819,"error":0.09971082161202227,"cells":64023,"tet":0.5826811388548657,"edge":0.7854316220487177,"memory":1335.796875},"g":{"time":9.585234367928933,"mesh":0.3835678019677289,"setup":0.37441490800119936,"assembly":3.984718837949913,"solve":4.840712793986313,"audited":15.2783852040302,"error":0.09763902010935727,"cells":77690,"tet":0.4620292164302309,"edge":0.9268082956225301,"memory":1532.39453125}}
 ];
 const metrics = {
   time: ['Time to<br>solution', 'Time to solution'], mesh: ['Mesh<br>time', 'Mesh generation'],
@@ -73,6 +78,7 @@ const metrics = {
 };
 const groups = {
   shell: ['mesh', 'time', 'audited', 'error'],
+  bores: ['mesh', 'time', 'audited', 'error'],
   primary: ['time', 'mesh', 'solve', 'audited', 'error', 'edge'],
   stages: ['time', 'mesh', 'setup', 'assembly', 'solve', 'audited'],
   shape: ['error', 'cells', 'tet', 'edge', 'memory']
@@ -102,10 +108,11 @@ function describe(row, key, button) {
 }
 function draw() {
   const view = document.getElementById('view').value;
-  const keys = groups[view], visibleRows = view === 'shell' ? shellRows : rows;
-  document.getElementById('shell-note').hidden = view !== 'shell';
-  document.getElementById('all-note').hidden = view === 'shell';
-  document.getElementById('head').innerHTML = '<tr><th>' + (view === 'shell' ? 'Meshers workflow' : 'Geometry') + '</th>' + keys.map(k => '<th>' + metrics[k][0] + '</th>').join('') + '</tr>';
+  const keys = groups[view], workflows = {bores: boreRows, shell: shellRows}[view];
+  const visibleRows = workflows || rows;
+  document.getElementById('workflow-note').hidden = !workflows;
+  document.getElementById('all-note').hidden = Boolean(workflows);
+  document.getElementById('head').innerHTML = '<tr><th>' + (workflows ? 'Meshers workflow' : 'Geometry') + '</th>' + keys.map(k => '<th>' + metrics[k][0] + '</th>').join('') + '</tr>';
   const grid = document.getElementById('grid');
   grid.replaceChildren();
   for (const row of visibleRows) {
@@ -126,11 +133,11 @@ function draw() {
       button.title = row.name + ' · ' + metrics[k][1] + ' · Meshers ' + format(a,k) + ' / Gmsh ' + format(b,k);
       button.setAttribute('aria-label', button.title); button.setAttribute('aria-pressed', 'false');
       button.onclick = () => describe(row,k,button); td.append(button);
-      if (row === (view === 'shell' ? shellRows[1] : visibleRows[visibleRows.length-1]) && k === keys[0]) describe(row,k,button);
+      if (row === (workflows ? workflows[1] : visibleRows[visibleRows.length-1]) && k === keys[0]) describe(row,k,button);
     }
   }
 }
-if (location.hash === '#shell') document.getElementById('view').value = 'shell';
+if (['#bores', '#shell'].includes(location.hash)) document.getElementById('view').value = location.hash.slice(1);
 document.getElementById('view').onchange = draw;
 draw();
 </script></body></html>

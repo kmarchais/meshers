@@ -159,3 +159,28 @@ The release suites passed 136 Rust and 597 Python tests, with one Rust test igno
 ```bash
 qrun -l 'Replay ported-shell repair' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_generalization.py benchmarks/cad/features/2026-12-04-shell-repair.json shell-results.json --phase comparison
 ```
+
+## Faster crossed-bore remeshing
+
+At the original settings, the optimized core reproduced the point coordinates, tetrahedra, skin triangles, face tags and constraint masks byte for byte. Across three remeshes the median fell from 0.718 s to 0.443 s. Meshers now enumerates edges from vertex incidence, propagates sizes from finer vertices, and stops evaluating quality or wall-distance alternatives once they cannot change the decision. A trial that rewrote the MMG quality formula changed the connectivity and was discarded.
+
+| Crossed bores | Tet4 parents | Mesh (s) | Through solve (s) | Audited (s) | Energy error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous Meshers, saved native seed | 64,023 | 0.731 | 7.090 | 11.959 | 0.09996% |
+| Two passes, saved native seed | 64,023 | 0.415 | 6.638 | 11.508 | 0.09971% |
+| Two passes, fresh native seed | 64,023 | 0.554 | 6.783 | 11.614 | 0.09971% |
+| Direct Gmsh HXT | 77,690 | 0.384 | 9.585 | 15.278 | 0.09764% |
+
+Each table row gives the median of three isolated single-thread workers on the Ryzen 7 7730U. Each screening setting below ran once. The two-pass setting kept the 0.38 mm maximum edge length and omitted the final smoothing pass. The fresh route generated the grid-16 native seed from the fixture's implicit cylinders and restored the STEP face tags. The saved route read the pinned 46,240-tet seed. Both returned the same full geometry audit and energy error. Direct HXT read the STEP file with 0.29 mm sizing and 24 curvature segments.
+
+The two-pass mesh had 227,451 free DOFs, compared with 267,054 for HXT. Its maximum sampled face deviation was 0.00799 mm against a 0.010 mm limit. Both four-way junctions survived. Junction error was 0.00370 mm, and the two sampled ellipse distances were 0.00835 and 0.00798 mm within the 0.020 mm limit. Omitting final smoothing moved fifth-percentile tet quality from 0.585 to 0.583 and CAD-edge triangle quality from 0.782 to 0.785. The accurate simulation took 29% less time from a fresh native seed, including generation.
+
+The 0.1% limit measures the global strain-energy error for the manufactured cubic displacement on straight-sided Tet10 cells. Local peak stresses at the bore intersections remain unmeasured. A separate scikit-fem P2 assembly and diagonally preconditioned CG solve reproduced both free-DOF counts and relative errors within 10⁻¹⁵ in relative error units.
+
+With one adaptation pass and the original size gradation of 0.30, the energy error was 0.10336%. A 0.370 mm maximum length passed but grew to 168,217 cells. Tighter curvature sizing also produced passing meshes with longer solve times. Fresh native grid-15 and grid-17 seeds failed face tagging, and grid 19 failed orientation. The 0.225 gradation trial narrowly missed at 0.10006% error. The archive retains all settings, misses and rejections.
+
+The ported shell and short bevel reproduced their previous geometry audits and FEA errors. An archive replay of the fresh native crossed-bore worker reproduced the geometry audit, 227,451 free DOFs and 0.09971% energy error. The release suites passed 136 Rust and 597 Python tests, with one Rust test ignored and 17 Python tests skipped, and Clippy passed with warnings denied. All 11 release fixtures reproduced their numerical metrics on the final release extension. Other hardware configurations await measurement. [Interactive cost comparison](solver-costs.html#bores) · [Worker records and accuracy checks](2026-12-04-crossed-bore-speed.json)
+
+```bash
+qrun -l 'Replay crossed-bore timing and elasticity' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_generalization.py benchmarks/cad/features/2026-12-04-crossed-bore-speed.json crossed-bore-results.json --phase confirmation
+```
