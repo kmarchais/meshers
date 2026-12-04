@@ -91,7 +91,7 @@ The archive retains all 324 workers. Of these, 229 passed and 95 missed a target
 
 All timings cover an AMD Ryzen 7 7730U with 16 logical CPUs and 30.25 GiB OS-visible RAM on x86-64 Linux. The archived runs record hardware and software versions. OMEN access is read-only. Lenovo, Dell G3 and MacBook have no execution route from the measuring host. Results on those configurations remain pending.
 
-Reproduce the studies from the repository root with the release extension, the CAD and IO extras, Gmsh 4.15.2, and the solver dependencies of the notch study. [Dependency setup](../partition/notch-rim-growth.md#replay)
+Replay the studies from the repository root with the release extension, the IO extra, Gmsh 4.15.2, and the notch study's solver dependencies. Install the test extra on Python 3.11–3.14 for the independent OCP geometry audits. [Dependency setup](../partition/notch-rim-growth.md#replay)
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 RAYON_NUM_THREADS=1
@@ -101,6 +101,11 @@ ref=ligament-reference
 qrun -l 'Refine the twin-bore reference' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_bore_ligament.py "$ref"
 qrun -l 'Verify CAD coverage' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_generalization.py "$archive" coverage.json --phase coverage
 qrun -l 'Replay FEA finalists' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_generalization.py "$archive" repeats.json --phase final_repeats --ligament-reference "$ref/plane-0.27.npz"
+```
+
+The orthogonal assembly timing compares two historical Python implementations. Run it from commit `7456d3b8` with that checkout's release extension and CAD extra.
+
+```bash
 git show 90dd2f06:crates/meshers-python/python/meshers/_cad_orthogonal.py > orthogonal-before.py
 qrun -l 'Profile the orthogonal grid' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_orthogonal_profile.py orthogonal-before.py orthogonal-profile.json
 ```

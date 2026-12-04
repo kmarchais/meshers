@@ -63,6 +63,33 @@ With `--tube-fea`, the solver checks the bore, outer wall and two caps on the sa
 - The forward distance uses all vertices, edge midpoints and centroids of each triangle against its trimmed analytic CAD face. The reverse distance uses VTK closest points on triangles with the corresponding tag. Each flat rectangle has a 17 × 17 probe grid. Cylinders and annular caps use 128 azimuths and 17 axial or radial samples. Plate caps omit grid points in the bore and add 128 points on the rim. Both directions are sampled. Per-face areas, counts and a vertex-distance check on the labels help identify missing or swapped faces.
 - The fixed-geometry-error table takes the fastest median among the tested sizes where every requested repeat passes topology and face-label checks, the sampled two-sided distance limit (default 0.1 mm), and the relative signed-volume error limit (default 1%). A null result means no tested setting qualified. The raw rows retain time, mesh quality and degrees of geometric error for each run. These tolerances measure geometry. A solver study needs its own load, boundary conditions and solution-error target.
 
+## Native OCCT wheel and Gmsh HXT on the pressure tube, 2026-12-04
+
+The annular method reads STEP and IGES through the Rust CAD crate and OCCT 7.9.2.
+Each route generated linear tetrahedra for the same tube under 1 MPa internal pressure.
+The fastest qualifying setting had to meet the 1% bore-expansion error against the
+Lamé solution, the sampled 0.1 mm boundary-distance limit, and the 1% signed-volume
+limit in all three repeats. Times include import, mesh generation, assembly and solve.
+[Load, material, constraints and solver](../../demos/solver/cad_tube.py)
+
+| Route | Spacing (mm) | Tet4s | Bore-expansion error | STEP median (s) | IGES median (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Meshers annular | 0.40 | 23,700 | 0.983% | 0.451 | 0.417 |
+| Gmsh HXT | 0.32 | 26,820 | 0.968% | 0.767 | 0.740 |
+
+At the same 0.32 mm spacing, HXT finished sooner on both formats. The native mesh
+had 54,054 tetrahedra and a 0.537% error at that spacing. Both routes missed the
+1% expansion target at 0.50 mm. The archive includes all 48 workers, mesh and FEA
+timings, peak memory, geometry audits and the eleven implicit release controls.
+Measurements used one numerical thread on an AMD Ryzen 7 7730U running x86-64 Linux.
+[Configuration, runs and acceptance results](2026-12-04-native-occt.json)
+
+```bash
+qrun -l 'Compare native OCCT and HXT on the pressure tube' --progress report --interrupt restart --check-start 5 --wait -- \
+  python -m tools.cad_benchmark --case tube --format step iges --route meshers-annular gmsh-hxt \
+  --size 0.5 0.4 0.32 0.25 --repeats 3 --tube-fea --output tube-pressure.json
+```
+
 ## Coarse smoke results, 2026-11-30
 
 All 18 runs passed the orientation, topology and face-label checks at a requested spacing of 2 mm. The table gives STEP results. IGES matched the counts and the displayed geometric errors for each route. Each timing in the [Ryzen 7 7730U smoke snapshot](2026-11-30/linux-ryzen-7-7730u-smoke.json) comes from one process per setting.
