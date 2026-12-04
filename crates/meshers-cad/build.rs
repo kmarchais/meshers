@@ -1,6 +1,25 @@
 // Copyright (c) 2026 Kevin Marchais
 
-use std::{env, path::PathBuf};
+use std::{
+    env,
+    path::{Path, PathBuf},
+};
+
+const TOOLKITS: &[&str] = &[
+    "TKDESTEP",
+    "TKDEIGES",
+    "TKXSBase",
+    "TKBO",
+    "TKShHealing",
+    "TKTopAlgo",
+    "TKGeomAlgo",
+    "TKBRep",
+    "TKGeomBase",
+    "TKG3d",
+    "TKG2d",
+    "TKMath",
+    "TKernel",
+];
 
 fn setting(name: &str) -> Option<PathBuf> {
     println!("cargo:rerun-if-env-changed={name}");
@@ -33,26 +52,62 @@ fn main() {
     for source in ["cad", "prism", "revolution", "planar"] {
         build.file(format!("native/{source}.cpp"));
     }
-    build.compile("meshers_cad_native");
+    let lib = setting("OCCT_LIB_DIR").or_else(|| root.map(|dir| dir.join("lib")));
+    if cfg!(feature = "wheel-bridge") {
+        build_wheel_bridge(&mut build, lib.as_deref());
+        return;
+    }
 
-    if let Some(lib) = setting("OCCT_LIB_DIR").or_else(|| root.map(|dir| dir.join("lib"))) {
+    build.compile("meshers_cad_native");
+    if let Some(lib) = lib {
         println!("cargo:rustc-link-search=native={}", lib.display());
     }
-    for toolkit in [
-        "TKDESTEP",
-        "TKDEIGES",
-        "TKXSBase",
-        "TKBO",
-        "TKShHealing",
-        "TKTopAlgo",
-        "TKGeomAlgo",
-        "TKBRep",
-        "TKGeomBase",
-        "TKG3d",
-        "TKG2d",
-        "TKMath",
-        "TKernel",
-    ] {
+    for toolkit in TOOLKITS {
         println!("cargo:rustc-link-lib=dylib={toolkit}");
     }
+}
+
+fn build_wheel_bridge(build: &mut cc::Build, lib: Option<&Path>) {
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let os = env::var("CARGO_CFG_TARGET_OS").unwrap();
+    let extension = match os.as_str() {
+        "windows" => "dll",
+        "macos" => "dylib",
+        _ => "so",
+    };
+    let filename = format!("meshers_cad_bridge.{extension}");
+    build.define("MESHERS_CAD_SHARED", None);
+    let compiler = build.get_compiler();
+    let mut link = compiler.to_command();
+    link.args(build.compile_intermediates());
+    if compiler.is_like_msvc() {
+        link.arg("/LD")
+            .arg(format!("/Fe{}", out.join(&filename).display()))
+            .arg("/link")
+            .arg(format!(
+                "/IMPLIB:{}",
+                out.join("meshers_cad_bridge.lib").display()
+            ));
+        if let Some(lib) = lib {
+            link.arg(format!("/LIBPATH:{}", lib.display()));
+        }
+        link.args(TOOLKITS.iter().map(|name| format!("{name}.lib")));
+    } else {
+        if os == "macos" {
+            link.args(["-dynamiclib", "-Wl,-headerpad_max_install_names"])
+                .arg(format!("-Wl,-install_name,@rpath/{filename}"));
+        } else {
+            link.arg("-shared");
+        }
+        link.arg("-o").arg(out.join(filename));
+        if let Some(lib) = lib {
+            link.arg("-L").arg(lib);
+        }
+        link.args(TOOLKITS.iter().map(|name| format!("-l{name}")));
+    }
+    let status = link.status().expect("could not run the C++ linker");
+    assert!(
+        status.success(),
+        "linking the CAD wheel bridge failed: {status}"
+    );
 }

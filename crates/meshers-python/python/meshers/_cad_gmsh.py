@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ._meshers import MeshingError, gmsh_reference
+from .cad import _BRIDGE_PATH
 from .mesh import Mesh
 
 if TYPE_CHECKING:
@@ -247,7 +248,7 @@ def mesh_gmsh(
     started = perf_counter()
     with TemporaryDirectory(prefix="meshers-cad-") as directory:
         brep = Path(directory) / "solid.brep"
-        cad_volume, signatures = gmsh_reference(path, brep)
+        cad_volume, signatures = gmsh_reference(path, brep, _BRIDGE_PATH)
         imported = perf_counter()
         try:
             mesh = _generate(

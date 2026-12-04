@@ -168,7 +168,15 @@ struct Controls {
     std::size_t budget, axial_layers, order;
 };
 
-extern "C" int meshers_cad_read(const char* path, int iges, const char* method,
+#if defined(MESHERS_CAD_SHARED) && defined(_WIN32)
+#define MESHERS_CAD_API extern "C" __declspec(dllexport)
+#elif defined(MESHERS_CAD_SHARED)
+#define MESHERS_CAD_API extern "C" __attribute__((visibility("default")))
+#else
+#define MESHERS_CAD_API extern "C"
+#endif
+
+MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* method,
     const Controls* c, const char* brep_path, char** result) noexcept {
     try {
         const Options o{method,c->size,c->chord_tolerance,c->rim_growth,c->tip_spacing,
@@ -200,5 +208,5 @@ extern "C" int meshers_cad_read(const char* path, int iges, const char* method,
     return 1;
 }
 
-extern "C" void meshers_cad_free(char* result) noexcept { std::free(result); }
+MESHERS_CAD_API void meshers_cad_free(char* result) noexcept { std::free(result); }
 } // namespace meshers_cad

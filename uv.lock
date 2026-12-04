@@ -1094,7 +1094,7 @@ docs = [
 [package.metadata.requires-dev]
 dev = [
     { name = "defusedxml", specifier = ">=0.7.1" },
-    { name = "maturin", specifier = ">=1.9,<2" },
+    { name = "maturin", specifier = ">=1.15,<2" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "pyfive", specifier = ">=1.2.1" },
     { name = "pytest", specifier = ">=8" },

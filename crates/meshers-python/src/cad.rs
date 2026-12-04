@@ -22,12 +22,19 @@ fn cad_error(error: String) -> PyErr {
     }
 }
 
+fn load_bridge(path: &std::path::Path) -> PyResult<()> {
+    // SAFETY: The Python package supplies the path to its matching bundled bridge.
+    unsafe { meshers_cad::load_wheel_bridge(path) }.map_err(cad_error)
+}
+
 #[pyfunction]
 pub(crate) fn gmsh_reference(
     py: Python<'_>,
     path: PathBuf,
     brep: PathBuf,
+    bridge_path: PathBuf,
 ) -> PyResult<(f64, Vec<[f64; 10]>)> {
+    load_bridge(&bridge_path)?;
     py.detach(|| meshers_cad::gmsh_reference(&path, &brep))
         .map_err(cad_error)
 }
@@ -45,7 +52,7 @@ fn indices<const N: usize>(py: Python<'_>, rows: Vec<[usize; N]>) -> Bound<'_, P
     )
 }
 
-#[pyfunction(signature=(path, method, size, max_tetrahedra, order, chord_tolerance, axial_layers, rim_growth, reentrant_sizing))]
+#[pyfunction(signature=(path, method, size, max_tetrahedra, order, chord_tolerance, axial_layers, rim_growth, reentrant_sizing, bridge_path))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn generate_cad<'py>(
     py: Python<'py>,
@@ -58,6 +65,7 @@ pub(crate) fn generate_cad<'py>(
     axial_layers: Option<usize>,
     rim_growth: Option<f64>,
     reentrant_sizing: Option<(f64, f64)>,
+    bridge_path: PathBuf,
 ) -> PyResult<Bound<'py, PyDict>> {
     let options = Options {
         method: method.parse().map_err(cad_error)?,
@@ -69,6 +77,7 @@ pub(crate) fn generate_cad<'py>(
         rim_growth,
         reentrant_sizing,
     };
+    load_bridge(&bridge_path)?;
     let mesh = py
         .detach(|| meshers_cad::generate(&path, &options))
         .map_err(cad_error)?;

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["maturin>=1.9,<2"]
+requires = ["maturin>=1.15,<2"]
 build-backend = "maturin"
 [project]
 name = "meshers"
@@ -25,7 +25,10 @@ python-source = "python"
 module-name = "meshers._meshers"
 strip = true
 locked = true
-include = [{ path = "vendor/occt-7.9.2-source.tar.gz", format = "sdist" }]
+include = [
+    { path = "vendor/occt-7.9.2-source.tar.gz", format = "sdist" },
+    { path = "meshers_cad_bridge.[ds]*", from = "out-dir", to = "meshers/", crate_name = "meshers-cad" },
+]
 
 # Keep Maturin: uv_build cannot build Rust extension modules.
 [tool.uv]

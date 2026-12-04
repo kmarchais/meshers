@@ -4,7 +4,7 @@ Choose a method from the shape of the solid and the elements your solver accepts
 
 ## Run the same mesher from Python or Rust
 
-Use a wheel built from this checkout for Python 3.11 or later. It bundles the Open CASCADE Technology (OCCT) shared libraries. A Rust application links `meshers-cad` to an OCCT 7.9.x SDK and runs without a Python interpreter. Python calls that same crate for all ten native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/7f16db02/crates/meshers-cad/README.md)
+Use a wheel built from this checkout for Python 3.11 or later. The wheel loads its bundled Open CASCADE Technology (OCCT) libraries on the first CAD import. Implicit meshing can run without loading them. A Rust application links `meshers-cad` to an OCCT 7.9.x SDK and runs without a Python interpreter. Python calls that same crate for all ten native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/7f16db02/crates/meshers-cad/README.md)
 
 From the repository root, mesh the supplied tube with curved ten-node tetrahedra. Select the bore using its tag in **this** STEP fixture.
 

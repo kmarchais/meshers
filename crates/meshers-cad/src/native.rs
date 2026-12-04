@@ -17,6 +17,7 @@ struct Controls {
     order: usize,
 }
 
+#[cfg(not(feature = "wheel-bridge"))]
 unsafe extern "C" {
     fn meshers_cad_read(
         path: *const c_char,
@@ -28,6 +29,86 @@ unsafe extern "C" {
     ) -> c_int;
     fn meshers_cad_free(result: *mut c_char);
 }
+
+#[cfg(feature = "wheel-bridge")]
+mod wheel {
+    use super::{Controls, Path, c_char, c_int};
+    use libloading::Library;
+    use std::{path::PathBuf, sync::OnceLock};
+
+    type Read = unsafe extern "C" fn(
+        *const c_char,
+        c_int,
+        *const c_char,
+        &Controls,
+        *const c_char,
+        &mut *mut c_char,
+    ) -> c_int;
+    type Free = unsafe extern "C" fn(*mut c_char);
+
+    struct Bridge {
+        path: PathBuf,
+        _library: Library,
+        read: Read,
+        free: Free,
+    }
+
+    // Keep OCCT and both C function pointers alive for the life of the process.
+    static BRIDGE: OnceLock<Bridge> = OnceLock::new();
+
+    /// Load the wheel's OCCT bridge before using `generate` or `gmsh_reference`.
+    ///
+    /// # Safety
+    /// The library and its dependencies must be trusted, and its C ABI must
+    /// match the bridge built alongside this crate.
+    pub unsafe fn load_wheel_bridge(path: &Path) -> Result<(), String> {
+        if !path.is_absolute() {
+            return Err("CAD I/O: expected an absolute path to the CAD bridge".into());
+        }
+        if BRIDGE.get().is_none() {
+            let load_error = |e| format!("CAD I/O: could not load {}: {e}", path.display());
+            #[cfg(windows)]
+            let library: Library = {
+                use libloading::os::windows::{
+                    LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, Library,
+                };
+                let flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR;
+                unsafe { Library::load_with_flags(path, flags) }
+                    .map_err(load_error)?
+                    .into()
+            };
+            #[cfg(not(windows))]
+            let library = unsafe { Library::new(path) }.map_err(load_error)?;
+            // SAFETY: The caller guarantees the ABI, and Bridge owns the loaded library.
+            let read = *unsafe { library.get(b"meshers_cad_read\0") }.map_err(load_error)?;
+            let free = *unsafe { library.get(b"meshers_cad_free\0") }.map_err(load_error)?;
+            let _ = BRIDGE.set(Bridge {
+                path: path.into(),
+                _library: library,
+                read,
+                free,
+            });
+        }
+        let bridge = BRIDGE.get().expect("bridge initialized");
+        if bridge.path != path {
+            return Err(format!(
+                "CAD I/O: CAD bridge already loaded from {}",
+                bridge.path.display()
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn functions() -> Result<(Read, Free), String> {
+        let bridge = BRIDGE
+            .get()
+            .ok_or("CAD I/O: wheel bridge has not been loaded")?;
+        Ok((bridge.read, bridge.free))
+    }
+}
+
+#[cfg(feature = "wheel-bridge")]
+pub use wheel::load_wheel_bridge;
 
 #[derive(Deserialize)]
 pub(crate) struct Import {
@@ -72,6 +153,8 @@ pub(crate) fn read(path: &Path, o: &Options, brep: Option<&Path>) -> Result<Impo
         order: o.order,
     };
     let mut buffer = std::ptr::null_mut();
+    #[cfg(feature = "wheel-bridge")]
+    let (meshers_cad_read, meshers_cad_free) = wheel::functions()?;
     // SAFETY: All pointers refer to live local storage for this call. The native
     // side catches exceptions and sets buffer to an owned C string or null (OOM).
     let status = unsafe {

@@ -43,12 +43,12 @@ jobs:
         with:
           path: .local-work/occt-dist
           key: occt-release-${{ matrix.platform.os }}-${{ runner.arch }}-${{ hashFiles('crates/meshers-cad/occt/CMakeLists.txt') }}-v1
-      - name: Build and repair the manylinux wheel
+      - name: Build the Linux wheel
         if: runner.os == 'Linux'
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
-          manylinux: '2_28'
+          container: quay.io/pypa/manylinux_2_28_${{ matrix.platform.target }}
           rust-toolchain: '1.95.0'
           maturin-version: v1.15.0
           before-script-linux: |
@@ -59,7 +59,14 @@ jobs:
               cmake -S crates/meshers-cad/occt -B /tmp/occt-build -DCMAKE_INSTALL_PREFIX="$OCCT_ROOT"
               CMAKE_BUILD_PARALLEL_LEVEL=4 cmake --build /tmp/occt-build --config Release
             fi
-          args: --release --locked --manifest-path crates/meshers-python/Cargo.toml --out dist -i python3.11
+          args: --release --locked --compatibility linux --auditwheel skip --manifest-path crates/meshers-python/Cargo.toml --out raw -i python3.11
+      - name: Repair the CAD bridge and extension for manylinux
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work \
+            -e LD_LIBRARY_PATH=/work/.local-work/occt-dist/lib \
+            quay.io/pypa/manylinux_2_28_${{ matrix.platform.target }} \
+            auditwheel repair --only-plat --plat manylinux_2_28_${{ matrix.platform.target }} -w dist raw/*.whl
       - uses: astral-sh/setup-uv@v6
       - uses: dtolnay/rust-toolchain@1.95.0
         if: runner.os != 'Linux'
@@ -78,7 +85,7 @@ jobs:
           export DYLD_LIBRARY_PATH="$OCCT_ROOT/lib"
           uv tool run --from maturin==1.15.0 maturin build --release --locked --auditwheel skip --manifest-path crates/meshers-python/Cargo.toml --out raw -i python
           if [[ "$RUNNER_OS" == Windows ]]; then
-            uv tool run delvewheel repair --add-path "$OCCT_ROOT/bin" --wheel-dir dist raw/*.whl
+            uv tool run delvewheel repair --analyze-existing --add-path "$OCCT_ROOT/bin" --wheel-dir dist raw/*.whl
           else
             uv tool run --from delocate delocate-wheel --require-archs ${{ matrix.platform.target == 'aarch64' && 'arm64' || 'x86_64' }} -w dist raw/*.whl
           fi
@@ -87,11 +94,14 @@ jobs:
         run: |
           uv tool run --from twine twine check --strict dist/*.whl
           python - <<'PY'
+          import sys
           from pathlib import Path
           from zipfile import ZipFile
           wheel, = Path("dist").glob("*.whl")
           with ZipFile(wheel) as archive:
               names = archive.namelist()
+              suffix = {"linux": "so", "darwin": "dylib", "win32": "dll"}[sys.platform]
+              assert f"meshers/meshers_cad_bridge.{suffix}" in names, "Missing CAD bridge"
               for toolkit in ("TKDESTEP", "TKDEIGES"):
                   assert any(toolkit in Path(n).name for n in names), toolkit
               for notice in Path("crates/meshers-python/licenses/occt").iterdir():
@@ -127,6 +137,32 @@ jobs:
           name: meshers-${{ matrix.platform.os }}-${{ matrix.platform.target }}
           path: dist
       - run: 'uv pip install --system --only-binary :all: dist/*.whl pytest'
+      - name: Verify the first CAD call loads the wheel's libraries
+        if: matrix.python == '3.15'
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -I - "$GITHUB_WORKSPACE/benchmarks/cad/fixtures/box.step" <<'PY'
+          import sys
+          from ctypes.util import dllist
+          from importlib.metadata import distribution
+          from pathlib import Path
+
+          import meshers
+
+          def loaded_cad():
+              return {Path(p).resolve() for p in dllist()
+                      if Path(p).name.lower().startswith(("libtk", "tk", "meshers_cad_bridge."))}
+
+          field = meshers.compile_field(lambda x, y, z: x + y + z)
+          assert field(1, 2, 3) == 6
+          assert not (loaded := loaded_cad()), loaded
+          meshers.generate_cad(sys.argv[1], size=1)
+          loaded = loaded_cad()
+          wheel_files = {p.locate().resolve() for p in distribution("meshers").files}
+          assert loaded <= wheel_files, loaded - wheel_files
+          for name in ("meshers_cad_bridge.", "tkernel", "tkdestep", "tkdeiges"):
+              assert any(name in p.name.lower() for p in loaded), (name, loaded)
+          PY
       - name: Exercise installed CAD without a system SDK or Python OCP
         working-directory: ${{ runner.temp }}
         run: |

@@ -229,5 +229,10 @@ def generate_cad(
     axial_layers: int | None,
     rim_growth: float | None,
     reentrant_sizing: tuple[float, float] | None,
+    bridge_path: Path,
 ) -> _NativeCadResult: ...
-def gmsh_reference(path: Path, brep: Path) -> tuple[float, list[list[float]]]: ...
+def gmsh_reference(
+    path: Path,
+    brep: Path,
+    bridge_path: Path,
+) -> tuple[float, list[list[float]]]: ...

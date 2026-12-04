@@ -17,6 +17,9 @@ mod grid;
 mod native;
 mod sweep;
 
+#[cfg(feature = "wheel-bridge")]
+pub use native::load_wheel_bridge;
+
 use meshers_core::Point;
 use serde_json::{Map, Value, json};
 use std::{path::Path, str::FromStr, time::Instant};

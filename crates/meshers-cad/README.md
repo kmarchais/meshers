@@ -79,5 +79,5 @@ the Python extension, run `python -m pip install .` from the directory
 containing its `pyproject.toml`. A local Windows build also needs the SDK DLL
 directory in the Python DLL search path. Call
 `os.add_dll_directory(os.path.join(os.environ["OCCT_ROOT"], "bin"))` before
-importing Meshers and retain the returned handle until the import completes.
+the first CAD call and retain the returned handle while using CAD.
 The release workflow bundles and locates these DLLs automatically.

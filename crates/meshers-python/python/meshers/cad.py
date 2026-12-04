@@ -4,6 +4,7 @@
 
 import json
 import math
+import sys
 from operator import index
 from pathlib import Path
 from typing import Literal, get_args
@@ -12,6 +13,9 @@ import numpy as np
 
 from . import _meshers
 from .mesh import HexMesh, Mesh
+
+_BRIDGE_SUFFIX = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
+_BRIDGE_PATH = Path(__file__).with_name(f"meshers_cad_bridge{_BRIDGE_SUFFIX}")
 
 QUADRATIC_ORDER = 2
 CadMethod = Literal[
@@ -195,6 +199,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         axial_layers,
         rim_growth,
         reentrant_sizing,
+        _BRIDGE_PATH,
     )
     names = tuple(result["constraint_names"])
     face_tags = tuple(range(1, len(names) + 1))

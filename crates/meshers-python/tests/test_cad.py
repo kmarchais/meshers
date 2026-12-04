@@ -22,6 +22,13 @@ from pathlib import Path
 sys.modules["OCP"] = sys.modules["gmsh"] = None
 import meshers
 
+# Linux exposes both SDK-linked and wheel-repaired library names in procfs.
+maps = Path("/proc/self/maps")
+if maps.exists():
+    implicit = meshers.generate("gyroid", cells=8)
+    assert len(implicit.tetrahedra) > 0
+    assert "libTKDESTEP" not in maps.read_text()
+
 for method, case, order in (
     ("prism", "plate", 2),
     ("graded-prism", "plate", 2),
@@ -36,6 +43,8 @@ for method, case, order in (
 ):
     path = Path(sys.argv[1]) / (case + ".step")
     mesh = meshers.generate_cad(path, method=method, size=1, order=order)
+    if maps.exists():
+        assert "libTKDESTEP" in maps.read_text()
     assert mesh.diagnostics["backend"] == "cad-" + method
     assert len(mesh.boundary_tags) == len(mesh.surface) > 0
     assert mesh.boundary_tags.min() == 1
