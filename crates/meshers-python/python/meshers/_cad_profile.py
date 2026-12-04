@@ -10,15 +10,17 @@ from itertools import combinations, pairwise, product
 from operator import itemgetter
 from typing import TYPE_CHECKING
 
+import numpy as np
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape, BRepExtrema_IsOnEdge
+from OCP.BRepTools import BRepTools, BRepTools_WireExplorer
 from OCP.GCPnts import GCPnts_AbscissaPoint, GCPnts_UniformAbscissa
 from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Plane
 from OCP.gp import gp_Ax2, gp_Circ, gp_Cylinder, gp_Dir, gp_Lin, gp_Pln, gp_Vec
 from OCP.ShapeAnalysis import ShapeAnalysis_CanonicalRecognition
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_VERTEX
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_VERTEX, TopAbs_WIRE
 from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedMapOfShape
@@ -30,7 +32,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from OCP.gp import gp_Pnt
-    from OCP.TopoDS import TopoDS_Edge, TopoDS_Face, TopoDS_Shape
+    from OCP.TopoDS import TopoDS_Edge, TopoDS_Face, TopoDS_Shape, TopoDS_Vertex
 
 _Vector = tuple[float, float, float]
 _Profile = tuple[
@@ -331,6 +333,46 @@ def _rim_sizes(
     return end_sizes
 
 
+def _reentrant_vertices(
+    cap: TopoDS_Face,
+    walls: list[tuple[TopoDS_Edge, float | None, int]],
+) -> list[TopoDS_Vertex]:
+    # The sign of a turn relative to its own polygon normal is independent of
+    # cap placement and wire traversal direction. Holes reverse the material side.
+    if any(radius is not None for _, radius, _ in walls):
+        msg = "Reentrant sizing requires a polygonal prism cap"
+        raise ValueError(msg)
+    outer = BRepTools.OuterWire_s(cap)
+    tips = []
+    for shape in index_shapes(cap, TopAbs_WIRE):
+        wire = TopoDS.Wire_s(shape)
+        explorer = BRepTools_WireExplorer(wire, cap)
+        loop = []
+        while explorer.More():
+            loop.append(explorer.CurrentVertex())
+            explorer.Next()
+        if len(loop) != len(index_shapes(wire, TopAbs_EDGE)) or not loop:
+            msg = "Corner sizing requires a closed polygonal CAD wire"
+            raise ValueError(msg)
+        xyz = np.array([BRep_Tool.Pnt_s(v).Coord() for v in loop])
+        xyz -= xyz[0].copy()
+        edges = np.roll(xyz, -1, axis=0) - xyz
+        normal = np.cross(xyz, edges).sum(axis=0)
+        if not wire.IsSame(outer):
+            normal = -normal
+        previous = np.roll(edges, 1, axis=0)
+        turns = np.cross(previous, edges) @ normal
+        scale = (
+            np.linalg.norm(previous, axis=1)
+            * np.linalg.norm(edges, axis=1)
+            * np.linalg.norm(normal)
+        )
+        tips.extend(
+            v for v, reflex in zip(loop, turns < -_ANGULAR_RAD * scale, strict=True) if reflex
+        )
+    return tips
+
+
 def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each labeled trim into the cap frame.
     frame: gp_Ax2,
     walls: list[tuple[TopoDS_Edge, float | None, int]],
@@ -339,6 +381,8 @@ def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each
     chord_tolerance: float | None,
     *,
     graded: bool = False,
+    cap: TopoDS_Face,
+    corner_sizing: tuple[float, float, list[int]] | None = None,
     growth: float | None = None,
 ) -> tuple[list[tuple[float, float]], list[tuple[int, int]], list[int]]:
     xy: list[tuple[float, float]] = []
@@ -363,6 +407,11 @@ def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each
 
     end_sizes = _rim_sizes(walls, vertices, size, chord_tolerance) if graded else {}
     anchors = _ligament_parameters(walls, size) if growth is not None else {}
+    tips = []
+    if corner_sizing is not None:
+        spacing, growth, _ = corner_sizing
+        tips = _reentrant_vertices(cap, walls)
+        end_sizes.update({vertices.Add(v): spacing for v in tips})
     for edge, radius, tag in walls:
         lo = TopExp.FirstVertex_s(edge)
         hi = TopExp.LastVertex_s(edge)
@@ -394,6 +443,8 @@ def _sample(  # ruff: ignore[too-many-arguments, too-many-locals] - project each
     if len(xy) != len(set(xy)) or set(degrees.values()) != {2}:
         msg = "CAD profile edges must form disjoint closed loops"
         raise ValueError(msg)
+    if corner_sizing is not None:
+        corner_sizing[2].extend(vertex_ids[vertices.FindIndex(v)] for v in tips)
     return xy, segments, side_tags
 
 
@@ -491,6 +542,7 @@ def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
     axial_layers: int | None = None,
     graded_planar_tags: list[int] | None = None,
     rim_growth: float | None = None,
+    corner_sizing: tuple[float, float, list[int]] | None = None,
     cylinders: list[tuple[int, _Vector, float]] | None = None,
 ) -> tuple[_Profile, int]:
     """Read one prism in millimetres and sample its cap, including through holes.
@@ -539,6 +591,8 @@ def read_prism(  # ruff: ignore[too-many-arguments] - prism sampling controls.
         budget,
         chord_tolerance,
         graded=graded_planar_tags is not None,
+        cap=faces[caps[0] - 1],
+        corner_sizing=corner_sizing,
         growth=rim_growth,
     )
     return (

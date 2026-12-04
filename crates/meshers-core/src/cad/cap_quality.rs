@@ -170,7 +170,7 @@ impl Optimizer<'_> {
     }
 }
 
-pub(super) fn improve(section: &mut Section) {
+pub(super) fn improve(section: &mut Section, flip_edges: bool) {
     let mut fixed = vec![false; section.xy.len()];
     for &(a, b, _) in &section.sides {
         fixed[a] = true;
@@ -204,10 +204,12 @@ pub(super) fn improve(section: &mut Section) {
             .max_area
             .max(shape(tri.map(|i| mesh.section.xy[i])).0.abs());
     }
-    for _ in 0..8 {
-        mesh.smooth_all(8);
-        if !mesh.flip_pass() {
-            break;
+    if flip_edges {
+        for _ in 0..8 {
+            mesh.smooth_all(8);
+            if !mesh.flip_pass() {
+                break;
+            }
         }
     }
     mesh.smooth_all(16);
@@ -285,6 +287,7 @@ mod tests {
                 reverse,
                 false,
                 None,
+                None,
             )
             .unwrap();
             let winding = if reverse { -1. } else { 1. };
@@ -292,7 +295,7 @@ mod tests {
             let xy_before = section.xy.clone();
             let sides = section.sides.clone();
             let face_count = section.triangles.len();
-            improve(&mut section);
+            improve(&mut section, true);
             let after = measures(&section, winding);
             assert_eq!(section.triangles.len(), face_count);
             assert_eq!(section.xy.len(), xy_before.len());
@@ -324,7 +327,7 @@ mod tests {
                 sides: vec![(0, 1, 1), (1, 2, 2), (2, 3, 3), (3, 0, 4)],
             };
             let before = measures(&section, 1.);
-            improve(&mut section);
+            improve(&mut section, true);
             let after = measures(&section, 1.);
             assert_eq!(
                 section

@@ -1,11 +1,11 @@
 use meshers_core::cad::{
-    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_rim_growth,
-    mesh_revolution_with_phase,
+    Annulus, CadMesh, Meridian, PrismProfile, mesh_annulus, mesh_prism_with_corner_sizing,
+    mesh_prism_with_rim_growth, mesh_revolution_with_phase,
 };
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{prelude::*, types::PyDict};
 
-#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None, graded_planar_tags=None, lattice=false, rim_growth=None))]
+#[pyfunction(signature=(origin, u, v, sweep, xy, segments, side_tags, cap_tags, size, max_tetrahedra, cylinders=None, axial_layers=None, graded_planar_tags=None, lattice=false, rim_growth=None, corner_sizing=None))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mesh_cad_prism<'py>(
     py: Python<'py>,
@@ -24,6 +24,7 @@ pub(crate) fn mesh_cad_prism<'py>(
     graded_planar_tags: Option<Vec<u32>>,
     lattice: bool,
     rim_growth: Option<f64>,
+    corner_sizing: Option<(Vec<usize>, f64, f64)>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let profile = PrismProfile {
         origin,
@@ -43,6 +44,20 @@ pub(crate) fn mesh_cad_prism<'py>(
     }
     let result = py
         .detach(|| {
+            if let Some((indices, tip, growth)) = &corner_sizing {
+                if graded || lattice || rim_growth.is_some() {
+                    return Err("corner sizing requires a plain prism".into());
+                }
+                return mesh_prism_with_corner_sizing(
+                    profile,
+                    size,
+                    max_tetrahedra,
+                    axial_layers,
+                    indices,
+                    *tip,
+                    *growth,
+                );
+            }
             mesh_prism_with_rim_growth(
                 profile,
                 size,

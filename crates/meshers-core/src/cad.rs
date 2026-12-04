@@ -151,6 +151,81 @@ pub fn mesh_prism_with_rim_growth(
     if rim_growth.is_some_and(|g| !lattice || !g.is_finite() || g <= 0.) {
         return Err("rim_growth requires a lattice and a finite positive growth rate".into());
     }
+    mesh_prism_sized(
+        profile,
+        size,
+        max_tetrahedra,
+        layers,
+        graded_walls,
+        lattice,
+        rim_growth,
+        None,
+    )
+}
+
+/// Sweep a planar cap with a local size growing linearly away from selected boundary vertices.
+///
+/// # Errors
+/// Returns an error for invalid indices, sizing parameters or the same failures as [`mesh_prism`].
+pub fn mesh_prism_with_corner_sizing(
+    profile: PrismProfile,
+    size: f64,
+    max_tetrahedra: usize,
+    layers: Option<usize>,
+    indices: &[usize],
+    tip_size: f64,
+    growth: f64,
+) -> Result<CadMesh, String> {
+    if !(tip_size.is_finite()
+        && 0. < tip_size
+        && tip_size <= size
+        && growth.is_finite()
+        && growth > 0.)
+    {
+        return Err("invalid CAD corner size or growth".into());
+    }
+    let centers: Vec<_> = indices
+        .iter()
+        .map(|&i| {
+            profile
+                .xy
+                .get(i)
+                .copied()
+                .ok_or("invalid CAD corner vertex")
+        })
+        .collect::<Result<_, _>>()?;
+    let refine = |center: Point2<f64>, area: f64| {
+        let radius = ((4. * area / 3_f64.sqrt()).sqrt() - tip_size) / growth;
+        radius > 0.
+            && centers
+                .iter()
+                .any(|&[x, y]| (x - center.x).hypot(y - center.y) < radius)
+    };
+    mesh_prism_sized(
+        profile,
+        size,
+        max_tetrahedra,
+        layers,
+        None,
+        false,
+        None,
+        (tip_size < size && !centers.is_empty()).then_some(&refine),
+    )
+}
+
+type AreaTest<'a> = &'a dyn Fn(Point2<f64>, f64) -> bool;
+
+#[allow(clippy::too_many_arguments)]
+fn mesh_prism_sized(
+    profile: PrismProfile,
+    size: f64,
+    max_tetrahedra: usize,
+    layers: Option<usize>,
+    graded_walls: Option<&[u32]>,
+    lattice: bool,
+    rim_growth: Option<f64>,
+    corner: Option<AreaTest<'_>>,
+) -> Result<CadMesh, String> {
     let PrismProfile {
         origin,
         u,
@@ -178,9 +253,10 @@ pub fn mesh_prism_with_rim_growth(
         orientation < 0.,
         lattice,
         rim_growth.zip(graded_walls),
+        corner,
     )?;
-    if graded_walls.is_some() {
-        cap_quality::improve(&mut section);
+    if graded_walls.is_some() || corner.is_some() {
+        cap_quality::improve(&mut section, graded_walls.is_some());
     }
     // Measure cap sites along the rail, in units of one complete sweep.
     // Perpendicular sweeps retain their existing diagonal tie breaks.
@@ -239,6 +315,7 @@ fn triangulate(
     reverse: bool,
     lattice: bool,
     rim: Option<(f64, &[u32])>,
+    corner: Option<AreaTest<'_>>,
 ) -> Result<Section, String> {
     // Any connected triangulated polygon with B boundary vertices has at least B - 2 triangles.
     if max_triangles == 0 || xy.len().saturating_sub(2) > max_triangles {
@@ -299,14 +376,20 @@ fn triangulate(
         if triangles == 0 || triangles > max_triangles {
             return Err("empty CAD profile or CAD mesh exceeds max_tetrahedra".into());
         }
-        let Some(field) = &sizing else { break excluded };
+        if sizing.is_none() && corner.is_none() {
+            break excluded;
+        }
         let mut sites = Vec::new();
         for face in cdt.inner_faces().filter(|f| !excluded.contains(&f.fix())) {
             let center = face.center();
-            if field.refine(center, face.area()) {
+            if sizing
+                .as_ref()
+                .is_some_and(|field| field.refine(center, face.area()))
+                || corner.is_some_and(|refine| refine(center, face.area()))
+            {
                 // Inserting a point inside a material face creates two more triangles.
                 if sites.len() >= (max_triangles - triangles) / 2 {
-                    return Err("CAD rim refinement exceeds max_tetrahedra".into());
+                    return Err("CAD profile refinement exceeds max_tetrahedra".into());
                 }
                 sites.push(center);
             }
@@ -318,7 +401,7 @@ fn triangulate(
             let previous = cdt.num_vertices();
             cdt.insert(site).map_err(|error| error.to_string())?;
             if cdt.num_vertices() == previous {
-                return Err("CAD rim refinement reached coordinate precision".into());
+                return Err("CAD profile refinement reached coordinate precision".into());
             }
         }
     };
@@ -714,6 +797,7 @@ pub fn mesh_revolution_with_phase(
         max_tetrahedra / 3 / layers,
         true,
         false,
+        None,
         None,
     )?;
     let n = section.xy.len();

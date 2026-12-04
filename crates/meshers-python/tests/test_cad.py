@@ -169,3 +169,41 @@ def test_straight_size_ratio():
     assert np.ceil(straight_size_ratio(8.000001e-12, 1e-12)) == 9
     assert np.isinf(straight_size_ratio(4.0, float.fromhex("0x1p-1074")))
     assert straight_size_ratio(4.0, float.fromhex("0x1.fffffffffffffp1023")) < 1
+
+
+@pytest.mark.parametrize("suffix", ["step", "iges"])
+def test_reentrant_refinement_follows_material_side(suffix):
+    pytest.importorskip("OCP")
+    case = FIXTURES.parent / "features" / f"reentrant-corner.{suffix}"
+    mesh = meshers.generate_cad(case, size=0.5, axial_layers=1, reentrant_sizing=(0.008, 0.21))
+    assert mesh.diagnostics["reentrant_corners"] == 1
+    assert mesh.diagnostics["volume"] == pytest.approx(48)
+    base = mesh.points[abs(mesh.points[:, 2]) < 1e-8, :2]
+    near = np.linalg.norm(base, axis=1)
+    assert 0.005 < near[near > 1e-8].min() < 0.014
+    off_axis = base[(np.abs(base) > 1e-6).all(axis=1)]
+    assert np.linalg.norm(off_axis, axis=1).min() < 0.03
+    hole = FIXTURES.parent / "generalization" / "oblique-holdout" / f"skew-polygonal-hole.{suffix}"
+    mesh = meshers.generate_cad(hole, size=1.5, reentrant_sizing=(0.12, 0.25), order=2)
+    assert mesh.diagnostics["reentrant_corners"] == 3
+    assert mesh.tetrahedra.shape[1] == 10
+    assert mesh.diagnostics["volume"] == pytest.approx(70.2)
+    np.testing.assert_array_equal(np.unique(mesh.boundary_tags), np.arange(1, 10))
+
+
+def test_reentrant_sizing_admission_and_budget():
+    pytest.importorskip("OCP")
+    box = FIXTURES / "box.step"
+    for pair in [(0, 0.2), (0.01, np.inf), (2, 0.2), (True, 0.1)]:
+        with pytest.raises(ValueError, match="reentrant_sizing"):
+            meshers.generate_cad(box, size=1, reentrant_sizing=pair)
+    with pytest.raises(ValueError, match="polygonal"):
+        meshers.generate_cad(FIXTURES / "tube.step", size=1, reentrant_sizing=(0.1, 0.2))
+    case = FIXTURES.parent / "features" / "sharp-v-notch.step"
+    with pytest.raises((meshers.MeshingError, ValueError), match=r"budget|max_tetrahedra"):
+        meshers.generate_cad(case, size=1, reentrant_sizing=(0.001, 0.05), max_tetrahedra=900)
+    ordinary = meshers.generate_cad(box, size=1)
+    convex = meshers.generate_cad(box, size=1, reentrant_sizing=(0.01, 0.2))
+    assert convex.diagnostics["reentrant_corners"] == 0
+    np.testing.assert_array_equal(ordinary.points, convex.points)
+    np.testing.assert_array_equal(ordinary.tetrahedra, convex.tetrahedra)

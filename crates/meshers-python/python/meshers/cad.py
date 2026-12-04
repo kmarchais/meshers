@@ -38,6 +38,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
     order: Literal[1, 2] = 1,
     axial_layers: int | None = None,
     rim_growth: float | None = None,
+    reentrant_sizing: tuple[float, float] | None = None,
     curvature_segments: int | None = None,
     method: CadMethod = "prism",
 ) -> Mesh | HexMesh:
@@ -63,6 +64,11 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         rim_growth: For a lattice prism, grow the target spacing from sampled circular
             rims into the cap by this many millimetres per millimetre of distance.
             Smaller values extend the fine region. The bulk target remains ``size``.
+        reentrant_sizing: For a polygonal prism, a pair (tip spacing in mm, growth
+            in mm/mm). Refine where the material angle exceeds 180 degrees,
+            including corners of holes. Target spacing increases linearly with
+            in-plane distance to the closest such corner, up to ``size``.
+            The axial layer count follows its usual setting.
         curvature_segments: For ``method="gmsh"``, request this many segments per full
             turn from the curvature size field. ``size`` remains the maximum target.
         method: The default ``"prism"`` sweeps a right or oblique prism with planar walls,
@@ -141,6 +147,16 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         if curvature_segments <= 0:
             msg = "curvature_segments must be a positive integer"
             raise ValueError(msg)
+    if reentrant_sizing is not None:
+        if method != "prism":
+            msg = "reentrant_sizing requires method='prism'"
+            raise ValueError(msg)
+        tip, growth = reentrant_sizing
+        if not (
+            math.isfinite(tip) and 0 < tip <= size and math.isfinite(growth) and growth > 0
+        ) or any(isinstance(x, (bool, np.bool_)) for x in (tip, growth)):
+            msg = "reentrant_sizing needs finite 0 < tip <= size and growth > 0"
+            raise ValueError(msg)
     if rim_growth is not None:
         if method != "lattice-prism":
             msg = "rim_growth requires method='lattice-prism'"
@@ -191,6 +207,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             order=order,
             axial_layers=axial_layers,
             rim_growth=rim_growth,
+            reentrant_sizing=reentrant_sizing,
         )
     except ModuleNotFoundError as error:
         if error.name != "OCP":
@@ -209,6 +226,7 @@ def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD 
     order: int,
     axial_layers: int | None,
     rim_growth: float | None,
+    reentrant_sizing: tuple[float, float] | None,
 ) -> Mesh | HexMesh:
     from ._cad_import import circle_sectors  # ruff: ignore[import-outside-top-level] - optional OCP.
 
@@ -262,6 +280,7 @@ def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD 
 
         cylinders = [] if order == QUADRATIC_ORDER else None
         planar_tags: list[int] | None = [] if method in {"graded-prism", "lattice-prism"} else None
+        corner_indices: list[int] = []
         profile, layers = read_prism(
             path,
             size,
@@ -270,6 +289,9 @@ def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD 
             cylinders=cylinders,
             graded_planar_tags=planar_tags,
             rim_growth=rim_growth,
+            corner_sizing=(*reentrant_sizing, corner_indices)
+            if reentrant_sizing is not None
+            else None,
             axial_layers=axial_layers,
         )
         imported = perf_counter()
@@ -281,8 +303,18 @@ def _sweep(  # ruff: ignore[too-many-arguments, too-many-locals] - forwards CAD 
             layers,
             planar_tags,
             lattice=method == "lattice-prism",
+            **(
+                {"corner_sizing": (corner_indices, *reentrant_sizing)}
+                if reentrant_sizing is not None and reentrant_sizing[0] < size and corner_indices
+                else {}
+            ),
             **({"rim_growth": rim_growth} if rim_growth is not None else {}),
         )
+        if reentrant_sizing is not None:
+            result["diagnostics"].update(
+                reentrant_corners=len(corner_indices),
+                reentrant_sizing=tuple(reentrant_sizing),
+            )
     if method in {"graded-prism", "lattice-prism"}:
         result["diagnostics"]["minimum_axial_intervals"] = result["diagnostics"].pop("layers")
     if rim_growth is not None:

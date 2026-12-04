@@ -42,6 +42,8 @@ Install `meshers[cad]` on Python 3.11 through 3.14 to read STEP and IGES in mill
 | `orthogonal` | A solid with three perpendicular face directions and straight trim edges aligned to its local axes. Supports reentrant corners, steps and enclosed cavities. Returns Tet4 cells. |
 | `gmsh` | Optional Gmsh HXT for general single STEP or IGES solids, including trimmed curved surfaces and cavities. Returns Tet4 cells tagged with the original OCC face indices. |
 
+For a polygonal `prism`, `reentrant_sizing=(0.008, 0.32)` requests 0.008 mm spacing at each cap corner where the material angle exceeds 180°, including corners of polygonal holes. The target grows by 0.32 mm per millimetre from the nearest such corner, up to `size`. The mesher grades the incident trim edges and refines the cap interior. Choose `axial_layers` separately to resolve variation along the extrusion.
+
 For Tet4 stresses near a cylindrical wall, `lattice-prism` accepts `rim_growth` with `chord_tolerance`. The sag tolerance sets the arc subdivisions. A growth of 0.25 lets the target cap spacing increase by 0.25 mm for each millimetre away from a sampled rim, up to the bulk `size`. The sweep uses the resulting local cap spacing to choose the heights of its columns. Smaller growth values put more cells near the wall.
 
 With `rim_growth`, the lattice also samples the closest points of two disjoint, full circular rims when the gap is smaller than `size`. It keeps each imported seam and skips an added point within half the target arc spacing of a seam or another retained point. [Twin-bore geometry and stress measurements](../../../benchmarks/cad/generalization/bore-clearance.md)

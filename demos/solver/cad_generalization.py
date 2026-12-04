@@ -234,7 +234,12 @@ def _run_mesh(path: Path, case: dict, size: float) -> tuple[meshers.Mesh, float]
                 fine = case["corner_size_mm"]
                 field = gmsh_model.model.mesh.field
                 tag = field.add("MathEval")
-                field.setString(tag, "F", f"{fine}+({size}-{fine})*Sqrt(Max(Abs(x),Abs(y))/4)")
+                expression = (
+                    f"{fine}+{case['corner_growth']}*Sqrt(x*x+y*y)"
+                    if "corner_growth" in case
+                    else f"{fine}+({size}-{fine})*Sqrt(Max(Abs(x),Abs(y))/4)"
+                )
+                field.setString(tag, "F", expression)
                 field.setAsBackgroundMesh(tag)
                 gmsh_model.option.setNumber("Mesh.MeshSizeMin", fine)
             if "wall_size_mm" in case:
