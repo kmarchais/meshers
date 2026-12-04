@@ -14,6 +14,11 @@ The [CAD generalization study](generalization/study.md) adds a thin ligament, ob
 
 The [CAD feature benchmarks](features/README.md) test singular corners, a narrow bevel, intersecting bores and a thin perforated shell. They include remeshing from saved native and Gmsh tetrahedra.
 
+Two studies use independent solver references:
+
+- For the notched plate in bending, Fedoo solves the candidate Tet4 meshes. A separately refined scikit-fem model with curved quadratic hexahedra supplies the reference energy and stress field. [Fedoo notch results and reference convergence](partition/notch-fedoo-edges.md)
+- For the crossed bores, the timed solver uses the repository's Tet10 assembly and SciPy conjugate gradients. A separate scikit-fem P2 solve checks the free DOFs and global energy error on each selected mesh. The timings distinguish saved native seeds, fresh native seeds and direct Gmsh HXT. [Crossed-bore comparison and replay](features/reentrant-sizing.md#faster-crossed-bore-remeshing)
+
 ## Replay
 
 From the repository root, use a Python environment with this branch's Meshers CAD extra, Gmsh 4.15.2, NumPy, SciPy and VTK. Windows workers also use psutil. On Linux, the Gmsh wheel needs the GLU runtime. The dated snapshot records the package versions and hashes of the installed Meshers implementation.

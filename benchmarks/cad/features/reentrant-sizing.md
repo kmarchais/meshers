@@ -184,3 +184,9 @@ The ported shell and short bevel reproduced their previous geometry audits and F
 ```bash
 qrun -l 'Replay crossed-bore timing and elasticity' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_generalization.py benchmarks/cad/features/2026-12-04-crossed-bore-speed.json crossed-bore-results.json --phase confirmation
 ```
+
+To repeat the independent check, use the same release environment with scikit-fem 12.0.2. The script regenerates the selected saved-seed and HXT meshes, assembles elasticity in scikit-fem, and compares each free-DOF count and relative energy error with the timed worker's record.
+
+```bash
+qrun -l 'Check crossed-bore Tet10 energy with scikit-fem' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_cross_bore_reference.py
+```
