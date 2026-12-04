@@ -2,7 +2,7 @@
 
 All 14 STEP and IGES files in the coverage study passed the geometry checks. Native Meshers meshed four shapes. The stepped block with a blind bore, filleted bracket and elliptic loft used the explicit Gmsh HXT backend.
 
-Native Meshers reached the same FEA tolerances with about 76% fewer Tet4s on the rotated stair and 12% fewer on the twin-bore plate. At comparable counts, the housing had nearly identical energy error on both routes. The thin skew plate favored HXT for both time and count at the tested energy tolerance. [Worker records and settings](2026-12-04-generalization.json)
+Native Meshers reached the same FEA tolerances with about 76% fewer Tet4s on the rotated stair and 12% fewer on the twin-bore plate. At comparable counts, the housing had nearly identical energy error on both routes. On this build, the thin skew plate favored HXT for both time and count at the tested energy tolerance. A [follow-up on oblique sweeps](oblique-holdout/diagonals.md) reached the same limit with 1,247 native tetrahedra. [Worker records and settings](2026-12-04-generalization.json)
 
 ## CAD coverage
 

@@ -216,6 +216,7 @@ pub(super) fn sweep(
     budget: usize,
     planar_tags: &[u32],
     lattice: bool,
+    rail_offsets: Option<&[f64]>,
 ) -> Result<CadMesh, String> {
     let (columns, ranks) =
         boundary_columns(section, norm(sweep), layers, lattice.then_some(planar_tags));
@@ -231,8 +232,11 @@ pub(super) fn sweep(
     let mut offsets = Vec::with_capacity(base.len());
     let mut points = Vec::new();
     let mut levels = Vec::new();
-    for (&(intervals, shift), p) in columns.iter().zip(&base) {
+    for (col, (&(intervals, shift), p)) in columns.iter().zip(&base).enumerate() {
         offsets.push(points.len());
+        // Compare interval midpoints along the physical rail. Two columns
+        // on a tilted cap start at different positions along that axis.
+        let start = rail_offsets.map_or(0., |h| h[col]);
         for j in 0..=intervals {
             let z = if j == 0 || j == intervals {
                 j as f64
@@ -240,7 +244,7 @@ pub(super) fn sweep(
                 j as f64 + shift
             };
             let f = z / intervals as f64;
-            levels.push(f);
+            levels.push(start + f);
             points.push(std::array::from_fn(|i| p[i] + f * sweep[i]));
         }
     }

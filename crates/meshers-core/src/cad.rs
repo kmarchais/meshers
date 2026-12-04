@@ -182,6 +182,18 @@ pub fn mesh_prism_with_rim_growth(
     if graded_walls.is_some() {
         cap_quality::improve(&mut section);
     }
+    // Measure cap sites along the rail, in units of one complete sweep.
+    // Perpendicular sweeps retain their existing diagonal tie breaks.
+    let axis = sweep.map(|d| d / length);
+    let (du, dv) = (dot(u, axis), dot(v, axis));
+    let offsets = (du.abs().max(dv.abs()) > 1e-10).then(|| {
+        let [x0, y0] = section.xy[0];
+        section
+            .xy
+            .iter()
+            .map(|[x, y]| ((x - x0) * du + (y - y0) * dv) / length)
+            .collect::<Vec<_>>()
+    });
     let base = section
         .xy
         .iter()
@@ -197,6 +209,7 @@ pub fn mesh_prism_with_rim_growth(
             max_tetrahedra,
             tags,
             lattice,
+            offsets.as_deref(),
         );
     }
     sweep_triangles(
@@ -206,6 +219,7 @@ pub fn mesh_prism_with_rim_growth(
         sweep,
         layers,
         cap_tags,
+        offsets.as_deref(),
     )
 }
 
@@ -425,7 +439,7 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
             }
         }
     }
-    sweep_triangles(base, &triangles, &sides, sweep, layers, cap_tags)
+    sweep_triangles(base, &triangles, &sides, sweep, layers, cap_tags, None)
 }
 
 /// Generate conforming Tet10 and Tri6 elements on a concentric annulus. Each
@@ -735,7 +749,15 @@ pub fn mesh_revolution_with_phase(
                 .map(|&[r, z]| std::array::from_fn(|i| origin[i] + r * direction[i] + z * axis[i])),
         );
     }
-    connect_layers(points, n, &section.triangles, &section.sides, layers, None)
+    connect_layers(
+        points,
+        n,
+        &section.triangles,
+        &section.sides,
+        layers,
+        None,
+        None,
+    )
 }
 
 fn sweep_triangles(
@@ -745,6 +767,7 @@ fn sweep_triangles(
     sweep: Point,
     layers: usize,
     cap_tags: [u32; 2],
+    rail_offsets: Option<&[f64]>,
 ) -> Result<CadMesh, String> {
     let n = base.len();
     let mut points = Vec::with_capacity(n * (layers + 1));
@@ -755,7 +778,15 @@ fn sweep_triangles(
                 .map(|p| std::array::from_fn(|i| p[i] + f * sweep[i])),
         );
     }
-    connect_layers(points, n, triangles, sides, layers, Some(cap_tags))
+    connect_layers(
+        points,
+        n,
+        triangles,
+        sides,
+        layers,
+        Some(cap_tags),
+        rail_offsets,
+    )
 }
 
 // MMG = (12 / S)^(3/2) * (det / 2), with S the sum of squared edges.
@@ -782,6 +813,7 @@ fn connect_layers(
     sides: &[(usize, usize, u32)],
     layers: usize,
     cap_tags: Option<[u32; 2]>,
+    rail_offsets: Option<&[f64]>,
 ) -> Result<CadMesh, String> {
     let mut tets = Vec::with_capacity(triangles.len() * layers * 3);
     let mut surface = Vec::with_capacity(2 * (triangles.len() + sides.len() * layers));
@@ -795,10 +827,16 @@ fn connect_layers(
     }
     // A common ordering selects the same quad diagonal in both incident prisms.
     // Store the oriented stencil once for all layers.
+    // On an oblique sweep the lower end of the shorter diagonal is the
+    // cap site furthest along the rail. Use the same order on every strip.
+    let order = |a: &usize, b: &usize| match rail_offsets {
+        Some(h) => h[*b].total_cmp(&h[*a]).then_with(|| a.cmp(b)),
+        None => a.cmp(b),
+    };
     let mut stencil = Vec::with_capacity(3 * triangles.len());
     for &tri in triangles {
         let mut sorted = tri;
-        sorted.sort_unstable();
+        sorted.sort_unstable_by(order);
         let [a, b, c] = sorted;
         let odd = ![(a, b), (b, c), (c, a)].contains(&(tri[0], tri[1]));
         for mut tet in [
@@ -839,7 +877,7 @@ fn connect_layers(
         for &(i, j, tag) in sides {
             let (a, b) = (offset + i, offset + j);
             let (c, d) = (next_offset + i, next_offset + j);
-            let faces = if i < j {
+            let faces = if order(&i, &j).is_lt() {
                 [[a, b, d], [a, d, c]]
             } else {
                 [[a, b, c], [b, d, c]]
@@ -866,6 +904,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn oblique_wall_uses_the_shorter_diagonal_in_either_direction() {
+        for dx in [-1., 1.] {
+            for walls in [None, Some(&[3, 4, 5][..])] {
+                let profile = PrismProfile {
+                    origin: [0.; 3],
+                    u: [1., 0., 0.],
+                    v: [0., 1., 0.],
+                    sweep: [dx, 0., 1.],
+                    xy: vec![[0., 0.], [4., 0.], [0., 4.]],
+                    segments: vec![[0, 1], [1, 2], [2, 0]],
+                    side_tags: vec![3, 4, 5],
+                    cap_tags: [1, 2],
+                };
+                let out = mesh_prism_sweep(profile, 5., 3, Some(1), walls).unwrap();
+                let (bottom, top) = if dx > 0. { (4., dx) } else { (0., 4. + dx) };
+                let mut count = 0;
+                for (face, tag) in out.mesh.surface.iter().zip(out.boundary_tags) {
+                    if tag == 3 {
+                        let points = face.map(|i| out.mesh.points[i]);
+                        assert!(
+                            points.contains(&[bottom, 0., 0.]) && points.contains(&[top, 0., 1.])
+                        );
+                        count += 1;
+                    }
+                }
+                assert_eq!(count, 2);
+            }
+        }
+    }
+
+    #[test]
     fn sweep_quality_extreme_scales_and_invalid_cells() {
         for (width, height) in [
             (1e102, 1e102),
@@ -882,7 +951,7 @@ mod tests {
             (1., f64::NAN),
         ] {
             let base = vec![[0., 0., 0.], [width, 0., 0.], [0., width, 0.]];
-            let out = sweep_triangles(base, &[[0, 1, 2]], &[], [0., 0., height], 1, [1, 2]);
+            let out = sweep_triangles(base, &[[0, 1, 2]], &[], [0., 0., height], 1, [1, 2], None);
             let coords = [
                 [0., 0., 0.],
                 [width, 0., 0.],
