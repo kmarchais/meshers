@@ -11,6 +11,7 @@ import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import] - isolated mesher workers.
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING
@@ -114,7 +115,46 @@ def _read_back(
         return faces.copy(), tags.copy()
 
 
-def _fea(mesh: meshers.Mesh, center: np.ndarray) -> dict:
+def _quadratic_space(mesh: meshers.Mesh) -> meshers.Mesh:
+    # Give both Tet4 meshers the same straight-sided quadratic displacement space.
+    from cad_tube_quadratic import quadratic_exterior  # ruff: ignore[import-outside-top-level] - optional comparison.
+    from meshers import _meshers  # ruff: ignore[import-outside-top-level,import-private-name] - shared edge numbering.
+
+    topology = _meshers.edge_nodes(len(mesh.points), mesh.tetrahedra, mesh.surface)
+    points = np.vstack((mesh.points, mesh.points[topology["edges"]].mean(axis=1)))
+    cells = topology["tetrahedra"]
+    faces, tags = quadratic_exterior(points, cells, topology["surface"], mesh.boundary_tags)
+    masks = None
+    if mesh.constraint_masks is not None:
+        masks = np.zeros(len(points), dtype=mesh.constraint_masks.dtype)
+        masks[: len(mesh.points)] = mesh.constraint_masks
+        # A midside node belongs to the trimmed CAD faces that actually use its edge.
+        np.bitwise_or.at(
+            masks,
+            faces[:, 3:].ravel(),
+            np.repeat(1 << (tags - 1), 3).astype(masks.dtype),
+        )
+    enriched = replace(
+        mesh,
+        points=points,
+        tetrahedra=cells,
+        surface=faces,
+        boundary_tags=tags,
+        constraint_masks=masks,
+    )
+    _read_back(enriched)
+    return enriched
+
+
+def _fea(mesh: meshers.Mesh, center: np.ndarray, *, quadratic: bool = False) -> dict:
+    extra = {}
+    if quadratic:
+        start = perf_counter()
+        mesh = _quadratic_space(mesh)
+        extra.update(
+            enrichment_and_readback_s=perf_counter() - start,
+            quadratic_nodes=len(mesh.points),
+        )
     # Shifting the origin leaves the same physical field on both exchange files.
     local = meshers.Mesh(
         mesh.points - center,
@@ -125,11 +165,25 @@ def _fea(mesh: meshers.Mesh, center: np.ndarray) -> dict:
         {},
     )
     start = perf_counter()
-    matrix, rhs = ElementQuadrature.from_mesh(local, affine=False, field=field).assemble()
+    if quadratic:
+        from cad_tube_quadratic import _stiffness  # ruff: ignore[import-outside-top-level,import-private-name] - same certified Tet10 integration as the CAD cubic study.
+
+        matrix, shape = _stiffness(
+            local.points,
+            local.tetrahedra,
+            young=2.5,
+            poisson=0.25,
+            mixed=True,
+        )
+        extra.update(shape)
+        rhs = integrals(local)
+    else:
+        matrix, rhs = ElementQuadrature.from_mesh(local, affine=False, field=field).assemble()
     assembled = perf_counter()
     u, free, iterations, residual = _solve_dirichlet(local, matrix, rhs, affine=False, field=field)
     solved = perf_counter()
     return {
+        **extra,
         **integrals(local, u),
         "free_dofs": free,
         "iterations": iterations,
@@ -192,17 +246,20 @@ def _solve_case(
     reference: Path | None,
 ) -> tuple[dict, bool]:
     if case["elasticity"] != "ligament":
-        fea = _fea(mesh, np.array(case["center_mm"]))
-        return fea, fea["relative_energy_error"] > MAX_RELATIVE_ENERGY
+        fea = _fea(mesh, np.array(case["center_mm"]), quadratic=case.get("quadratic_space", False))
+        return fea, fea["relative_energy_error"] > case.get("energy_limit", MAX_RELATIVE_ENERGY)
     from cad_bore_ligament import solve  # ruff: ignore[import-outside-top-level] - independent physical load.
 
+    if case.get("quadratic_space"):
+        msg = "The ligament stress solver requires Tet4 elements"
+        raise ValueError(msg)
     if reference is None:
         msg = "The ligament load needs --ligament-reference"
         raise ValueError(msg)
     fea = solve(mesh.points, mesh.tetrahedra, faces, tags, reference)
     return fea, (
-        fea["relative_energy_error"] > LIGAMENT_ENERGY_LIMIT
-        or fea["bridge_stress_rms"] > LIGAMENT_STRESS_LIMIT
+        fea["relative_energy_error"] > case.get("energy_limit", LIGAMENT_ENERGY_LIMIT)
+        or fea["bridge_stress_rms"] > case.get("ligament_stress_limit", LIGAMENT_STRESS_LIMIT)
     )
 
 
