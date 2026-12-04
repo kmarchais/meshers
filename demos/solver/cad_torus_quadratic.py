@@ -2,6 +2,7 @@
 
 """Compare curved ring-torus meshes against the manufactured elasticity solution."""
 
+# ruff: file-ignore[import-private-name] - Compare the curved mesh with the reference Tet10 integration and solve.
 import argparse
 import json
 import multiprocessing
@@ -10,15 +11,15 @@ from time import perf_counter
 
 import meshers
 import numpy as np
-from cad_t20 import field, SCALE
+from cad_t20 import SCALE, field
 from cad_torus import CASE, ROOT, seam_checks
 from cad_tube_quadratic import (
+    _TET_BARY,
+    _TET_WEIGHTS,
     TET_EDGES,
     TRI_EDGES,
     _shape,
     _stiffness,
-    _TET_BARY,
-    _TET_WEIGHTS,
     gmsh_quadratic,
     quadratic_exterior,
 )
@@ -27,12 +28,23 @@ from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
 from pueue_progress import Job
 from scipy.spatial import cKDTree
 
+from demos.solver.solver_checks import require
 from tools.cad_benchmark import _configuration, _digest
 from tools.cad_corpus import MODELS, _wheel_files
 from tools.cad_tetrahedron import worker_peak_bytes
 
+DISTANCE_TOL_MM = 0.002
+VOLUME_TOL = 0.01
+ENERGY_TOL = 0.01
 
-def distances(points, faces, major, minor):
+
+def distances(
+    points: np.ndarray,
+    faces: np.ndarray,
+    major: float,
+    minor: float,
+) -> tuple[float, float]:
+    """Return sampled mesh-to-torus and torus-to-mesh distance bounds."""
     bary = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
     value, _ = _shape(bary, TRI_EDGES)
     samples = value @ points[faces]
@@ -40,7 +52,8 @@ def distances(points, faces, major, minor):
     forward = np.abs(np.hypot(np.hypot(x, y) - major, z) - minor).max()
     # Find witnesses on Tri6 patches for independent analytic angle samples.
     u, v = np.meshgrid(
-        (np.arange(61) + 0.31) * 2 * np.pi / 61, (np.arange(23) + 0.17) * 2 * np.pi / 23
+        (np.arange(61) + 0.31) * 2 * np.pi / 61,
+        (np.arange(23) + 0.17) * 2 * np.pi / 23,
     )
     rho = major + minor * np.cos(v)
     cad = np.stack((rho * np.cos(u), rho * np.sin(u), minor * np.sin(v)), axis=-1).reshape(-1, 3)
@@ -48,7 +61,11 @@ def distances(points, faces, major, minor):
 
 
 def reverse_distance(
-    points: np.ndarray, faces: np.ndarray, bary: np.ndarray, samples: np.ndarray, cad: np.ndarray
+    points: np.ndarray,
+    faces: np.ndarray,
+    bary: np.ndarray,
+    samples: np.ndarray,
+    cad: np.ndarray,
 ) -> float:
     """Return a sampled upper bound using witnesses constrained to curved triangles."""
     _, nearest = cKDTree(samples.reshape(-1, 3)).query(cad, k=16)
@@ -67,17 +84,28 @@ def reverse_distance(
         b /= b.sum(axis=1)[:, None]
     witness = np.einsum("ni,nij->nj", _shape(b, TRI_EDGES)[0], patches)
     return float(
-        np.linalg.norm(cad - witness, axis=1).reshape(-1, 16).min(axis=1).max()
+        np.linalg.norm(cad - witness, axis=1).reshape(-1, 16).min(axis=1).max(),
     )
 
 
-def evaluate(path, holdout, route, spacing, sag):
+def evaluate(  # ruff: ignore[too-many-locals] - The two-sided distance, seams and volume use the same normalized torus.
+    path: Path,
+    holdout: bool,  # ruff: ignore[boolean-type-hint-positional-argument] - Preserve positional replay arguments.
+    route: str,
+    spacing: float,
+    sag: float | None,
+) -> dict[str, object]:
+    """Return curved geometry errors, seam closure and elasticity measurements."""
     major, minor = (3.2, 0.7) if holdout else (1.0, 0.2)
     size = major * spacing
     start = perf_counter()
     if route == "revolution":
         mesh = meshers.generate_cad(
-            path, method=route, order=2, size=size, chord_tolerance=sag * minor
+            path,
+            method=route,
+            order=2,
+            size=size,
+            chord_tolerance=sag * minor,
         )
         xyz, cells, skin, tags = mesh.points, mesh.tetrahedra, mesh.surface, mesh.boundary_tags
     else:
@@ -89,8 +117,7 @@ def evaluate(path, holdout, route, spacing, sag):
             d.Coord() for d in (frame.XDirection(), frame.YDirection(), frame.Direction())
         ]).T
     faces, tags = quadratic_exterior(xyz, cells, skin, tags)
-    if set(tags) != {1}:
-        raise ValueError("Expected the original single CAD wall tag")
+    require(set(tags) == {1}, "Expected the original single CAD wall tag")
     # Normalize each ring to the pinned seam-check geometry.
     rho = np.linalg.norm(xyz[:, :2], axis=1)
     normalized = xyz.copy()
@@ -105,9 +132,9 @@ def evaluate(path, holdout, route, spacing, sag):
     energy = metrics["energy_error"]
     volume_error = abs(metrics["signed_solid_volume_mm3"] / volume - 1)
     accepted = (
-        max(forward, reverse) <= 0.002
-        and volume_error <= 0.01
-        and energy <= 0.01
+        max(forward, reverse) <= DISTANCE_TOL_MM
+        and volume_error <= VOLUME_TOL
+        and energy <= ENERGY_TOL
         and all(s["closed"] for s in seams.values())
     )
     return dict(
@@ -121,8 +148,12 @@ def evaluate(path, holdout, route, spacing, sag):
     )
 
 
-def elasticity(
-    xyz: np.ndarray, cells: np.ndarray, skin: np.ndarray, tags: np.ndarray, norm: float
+def elasticity(  # ruff: ignore[too-many-locals] - Assembly and the independent error rule share the same curved element map.
+    xyz: np.ndarray,
+    cells: np.ndarray,
+    skin: np.ndarray,
+    tags: np.ndarray,
+    norm: float,
 ) -> dict[str, float]:
     """Return manufactured-solution energy error, costs and curved cell diagnostics."""
     mesh = meshers.Mesh(xyz, cells, skin, tags, (), {})
@@ -134,7 +165,7 @@ def elasticity(
 
     rule_weights = _TET_WEIGHTS / 6
 
-    def quadrature(batch):
+    def quadrature(batch: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         x = xyz[batch]
         jac = np.einsum("tni,qnr->tqir", x - x[:, :1], deriv)
         return shape @ x, deriv @ np.linalg.inv(jac), np.linalg.det(jac) * rule_weights
@@ -144,7 +175,11 @@ def elasticity(
         np.add.at(rhs[:, 0], batch, -10 * SCALE * (weights @ shape))
     assembled = perf_counter()
     u, free, iterations, residual = _solve_dirichlet(
-        mesh, matrix, rhs.ravel(), affine=False, field=field
+        mesh,
+        matrix,
+        rhs.ravel(),
+        affine=False,
+        field=field,
     )
     solved = perf_counter()
     # Score the displacement with independent fourth-order Gauss integration
@@ -163,7 +198,7 @@ def elasticity(
         delta = np.einsum("tna,tqnb->tqab", u[batch], grad) - field(points)[1]
         eps = (delta + delta.swapaxes(-1, -2)) / 2
         error += np.sum(
-            weights * (np.trace(eps, axis1=-1, axis2=-2) ** 2 + 2 * (eps**2).sum(axis=(-1, -2)))
+            weights * (np.trace(eps, axis1=-1, axis2=-2) ** 2 + 2 * (eps**2).sum(axis=(-1, -2))),
         )
     return dict(
         energy_error=float(np.sqrt(error) / norm),
@@ -179,25 +214,30 @@ def elasticity(
     )
 
 
-def main():
+def main() -> None:
+    """Run curved torus trials on the reference and tilted solids."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     folder = ROOT / "benchmarks/cad/corpus"
     step = _wheel_files()[0][CASE]
-    assert _digest(step) == MODELS[CASE]
+    np.testing.assert_equal(_digest(step), MODELS[CASE])
     paths = [
         step,
         folder / "torus.iges",
         folder / "tilted-torus.step",
         folder / "tilted-torus.iges",
     ]
-    result = dict(
-        configuration=_configuration(),
-        limits=dict(distance_mm=0.002, relative_volume=0.01, relative_energy=0.01),
-        inputs={p.name: _digest(p) for p in paths},
-        runs=[],
-    )
+    result = {
+        "configuration": _configuration(),
+        "limits": {
+            "distance_mm": DISTANCE_TOL_MM,
+            "relative_volume": VOLUME_TOL,
+            "relative_energy": ENERGY_TOL,
+        },
+        "inputs": {p.name: _digest(p) for p in paths},
+        "runs": [],
+    }
     for script in (
         "cad_torus_quadratic.py",
         "cad_tube_quadratic.py",
@@ -206,7 +246,7 @@ def main():
         "convergence.py",
     ):
         result["configuration"]["script_sha256"][f"demos/solver/{script}"] = _digest(
-            ROOT / "demos/solver" / script
+            ROOT / "demos/solver" / script,
         )
     cases = [
         (p, route, h, sag)
@@ -226,10 +266,11 @@ def main():
                 with multiprocessing.get_context("spawn").Pool(1) as pool:
                     try:
                         row = pool.apply_async(
-                            evaluate, (path, path.name.startswith("tilted"), route, h, sag)
+                            evaluate,
+                            (path, path.name.startswith("tilted"), route, h, sag),
                         ).get(240)
-                    except Exception as exc:
-                        row = dict(status="failed", reason=str(exc))
+                    except Exception as exc:  # ruff: ignore[blind-except] - Retain every failed benchmark case in the output.
+                        row = {"status": "failed", "reason": str(exc)}
                 result["runs"].append(
                     dict(
                         input=path.name,
@@ -237,7 +278,7 @@ def main():
                         spacing_over_major=h,
                         sag_over_minor=sag,
                         **row,
-                    )
+                    ),
                 )
                 args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
             job.result(label, accepted=int(row["status"] == "accepted"))

@@ -23,7 +23,11 @@ WORK_TOLERANCE = 0.01
 
 
 def _axial_load(
-    xyz: np.ndarray, cells: np.ndarray, walls: np.ndarray, lam: float, mu: float,
+    xyz: np.ndarray,
+    cells: np.ndarray,
+    walls: np.ndarray,
+    lam: float,
+    mu: float,
 ) -> np.ndarray:
     """Return the nodal load from the body force and both curved wall tractions."""
     force = np.zeros_like(xyz)

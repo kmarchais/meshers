@@ -1,28 +1,42 @@
+# Copyright (c) 2026 Kevin Marchais
+
 """Replay the nearest-sector sleeve experiment with the frozen pressure solvers."""
 
-from functools import partial
+from __future__ import annotations
+
 import json
 import math
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from unittest.mock import patch
 
+import cad_sleeve_phase as phase
 import meshers
 import numpy as np
-from pueue_progress import Job
-from OCP.gp import gp_Pnt
-
-from demos.solver import cad_tube as tube
-import cad_sleeve_phase as phase
 from cad_sleeve_phase import prototype
+from cad_sleeve_pressure import MAX_COMPLIANCE_ERROR, MAX_RELATIVE_RESIDUAL
 from cad_sleeve_transfer import case
 from cad_tube_quadratic import gmsh_quadratic, solve_tube
-from test_cad_revolution import _offset_bore, _write, primitives, ocp
+from OCP.gp import gp_Ax2, gp_Pnt
+from pueue_progress import Job
+from test_cad_revolution import _offset_bore, _write, ocp, primitives  # ruff: ignore[import-private-name] - use the regression fixture and its STEP writer.
+
+from demos.solver import cad_tube as tube
 from tools.performance_worker import cell_geometry
 
+DEFAULT_INNER_RADIUS = 2
 
-def tilted(path, frame, route, audit, inner):
+
+def tilted(
+    path: Path,
+    frame: gp_Ax2,
+    route: str,
+    audit: dict[str, object],
+    inner: float,
+) -> dict[str, object]:
+    """Return volume and pressure measurements in the tilted tube frame."""
     if route == "gmsh":
         xyz, cells, faces, tags = gmsh_quadratic(path, 0.75)
     else:
@@ -41,7 +55,74 @@ def tilted(path, frame, route, audit, inner):
         return dict(volume_mm3=volume, **solve_tube(local, cells, faces, tags))
 
 
-def main():
+def _solve_case(
+    path: Path,
+    angle: float | None,
+    route: str,
+    inner: float,
+    audit: dict,
+) -> dict[str, object]:
+    if angle is None:
+        generate = (
+            partial(prototype, reindex=True, audit=audit)
+            if route == "sector"
+            else meshers.generate_cad
+        )
+        with patch.object(meshers, "generate_cad", generate):
+            return case(
+                path,
+                route if route.startswith("gmsh") else "revolution",
+                1.125 if route.startswith("gmsh") else 0.9375,
+                None,
+            )
+    shape, frames = _offset_bore(0, angle)
+    if inner != DEFAULT_INNER_RADIUS:
+        outer, bore = [
+            primitives.BRepPrimAPI_MakeCylinder(frame, radius, 3).Shape()
+            for frame, radius in zip(frames, (4, inner), strict=True)
+        ]
+        shape = ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, bore).Shape()
+    _write(shape, path)
+    return tilted(path, frames[0], route, audit, inner)
+
+
+def _check_conflict(path: Path, rows: list[dict]) -> None:
+    # Inject incompatible original endpoints on a real sewn shared rim.
+    frame, groups = phase.constraints_for(path)
+    shared = next(group for group in groups.values() if len(group) > 1)
+    tag, point = shared[-1]
+    shared[-1] = tag, gp_Pnt(point.X() + 0.001, point.Y(), point.Z())
+    with patch.object(phase, "constraints_for", return_value=(frame, groups)):
+        try:
+            prototype(path, method="revolution", reindex=True, size=0.9375, order=2)
+        except ValueError as exc:
+            if "Distinct trim endpoints" not in str(exc):
+                raise
+            rows.append({"case": "injected shared-rim conflict", "rejection": str(exc)})
+        else:
+            msg = "Accepted conflicting trim endpoints"
+            raise AssertionError(msg)
+
+
+def _check_budgets(path: Path, size: float, count: int, audit: dict) -> None:
+    for budget in (count, count - 1):
+        try:
+            result = prototype(
+                path,
+                method="revolution",
+                reindex=True,
+                order=2,
+                size=size,
+                max_tetrahedra=budget,
+            )
+            outcome = len(result.tetrahedra)
+        except (ValueError, RuntimeError) as exc:
+            outcome = str(exc)
+        audit.setdefault("budget_outcomes", {})[budget] = outcome
+
+
+def main() -> None:
+    """Record the seam rotation, pressure and budget experiments."""
     corpus = Path("benchmarks/cad/corpus")
     rows = []
     pitch = math.tau / 34
@@ -59,58 +140,32 @@ def main():
             part.update(i / len(cases), f"{route} pressure solve", case=i + 1, force=True)
             start = perf_counter()
             audit = {}
+            path = (
+                corpus / f"oblique-transfer.{ext}" if angle is None else Path(folder) / "tube.step"
+            )
             try:
-                if angle is None:
-                    path = corpus / f"oblique-transfer.{ext}"
-                    generate = (
-                        partial(prototype, reindex=True, audit=audit)
-                        if route == "sector"
-                        else meshers.generate_cad
-                    )
-                    with patch.object(meshers, "generate_cad", generate):
-                        row = case(
-                            path,
-                            route if route.startswith("gmsh") else "revolution",
-                            1.125 if route.startswith("gmsh") else 0.9375,
-                            None,
-                        )
-                else:
-                    path = Path(folder) / "tube.step"
-                    shape, frames = _offset_bore(0, angle)
-                    if inner != 2:
-                        outer, bore = [
-                            primitives.BRepPrimAPI_MakeCylinder(frame, radius, 3).Shape()
-                            for frame, radius in zip(frames, (4, inner), strict=True)
-                        ]
-                        shape = ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(outer, bore).Shape()
-                    _write(shape, path)
-                    row = tilted(path, frames[0], route, audit, inner)
+                row = _solve_case(path, angle, route, inner, audit)
             except (ValueError, RuntimeError) as exc:
                 row = {"failure": str(exc)}
             elapsed = perf_counter() - start
             if route == "sector" and ("cells" in row or "tetrahedra" in row):
-                count = row.get("tetrahedra", row.get("cells"))
-                for budget in (count, count - 1):
-                    try:
-                        result = prototype(
-                            path,
-                            method="revolution",
-                            reindex=True,
-                            order=2,
-                            size=0.9375 if angle is None else 0.75,
-                            max_tetrahedra=budget,
-                        )
-                        outcome = len(result.tetrahedra)
-                    except (ValueError, RuntimeError) as exc:
-                        outcome = str(exc)
-                    audit.setdefault("budget_outcomes", {})[budget] = outcome
+                _check_budgets(
+                    path,
+                    0.9375 if angle is None else 0.75,
+                    row.get("tetrahedra", row.get("cells")),
+                    audit,
+                )
             if angle is None and "compliance" in row:
                 ref = json.loads((corpus / "2026-12-01-sleeve-transfer.json").read_text())[
                     "reference"
                 ]
                 target, allowance = ref["compliance"][-1], ref["allowance"]
                 error = (abs(row["compliance"] - target) + allowance) / (target - allowance)
-                row.update(relative_error=error, accepted=error <= 0.01 and row["residual"] <= 1e-8)
+                row.update(
+                    relative_error=error,
+                    accepted=error <= MAX_COMPLIANCE_ERROR
+                    and row["residual"] <= MAX_RELATIVE_RESIDUAL,
+                )
                 row["status"] = "accepted" if row["accepted"] else "failed"
             rows.append(
                 dict(
@@ -121,26 +176,12 @@ def main():
                     audit=audit,
                     elapsed_s=elapsed,
                     **row,
-                )
+                ),
             )
             (corpus / "2026-12-01-sleeve-continuous.json").write_text(
-                json.dumps(rows, indent=2) + "\n"
+                json.dumps(rows, indent=2) + "\n",
             )
-        # Inject incompatible original endpoints on a real sewn shared rim.
-        path = corpus / "oblique-transfer.iges"
-        frame, groups = phase.constraints_for(path)
-        shared = next(group for group in groups.values() if len(group) > 1)
-        tag, point = shared[-1]
-        shared[-1] = tag, gp_Pnt(point.X() + 0.001, point.Y(), point.Z())
-        with patch.object(phase, "constraints_for", return_value=(frame, groups)):
-            try:
-                prototype(path, method="revolution", reindex=True, size=0.9375, order=2)
-            except ValueError as exc:
-                if "Distinct trim endpoints" not in str(exc):
-                    raise
-                rows.append(dict(case="injected shared-rim conflict", rejection=str(exc)))
-            else:
-                raise AssertionError("Accepted conflicting trim endpoints")
+        _check_conflict(corpus / "oblique-transfer.iges", rows)
         (corpus / "2026-12-01-sleeve-continuous.json").write_text(json.dumps(rows, indent=2) + "\n")
         part.update(1, "Finished pressure solves", cases=len(rows), force=True)
 

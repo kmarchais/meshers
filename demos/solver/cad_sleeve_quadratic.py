@@ -2,13 +2,16 @@
 
 """Compare quadratic meshes of the same stepped sleeve at fixed geometric and energy errors."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import multiprocessing
+from collections.abc import Callable
 from itertools import starmap
 from pathlib import Path
 from time import perf_counter
-from types import ModuleType
+from typing import TYPE_CHECKING
 
 import meshers
 import numpy as np
@@ -20,6 +23,14 @@ from pueue_progress import Job
 
 from demos.solver.solver_checks import require
 from tools.cad_benchmark import _configuration, _digest  # ruff: ignore[import-private-name] - same benchmark provenance.
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+PressureSolve = Callable[
+    [np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[int, int]],
+    dict[str, object],
+]
 
 PROFILE = np.array([(2, 0), (4, 0), (4, 2), (3.5, 2), (3, 3), (3, 5), (2, 5)])
 BARY = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
@@ -73,7 +84,10 @@ def sew_sleeve(gmsh: ModuleType, report: dict) -> dict:
                 )
     start = perf_counter()
     occ.healShapes(
-        tolerance=SEW_TOL_MM, fixDegenerated=False, fixSmallEdges=False, fixSmallFaces=False,
+        tolerance=SEW_TOL_MM,
+        fixDegenerated=False,
+        fixSmallEdges=False,
+        fixSmallFaces=False,
     )
     occ.synchronize()
     report["repair_s"] = perf_counter() - start
@@ -83,7 +97,8 @@ def sew_sleeve(gmsh: ModuleType, report: dict) -> dict:
         "Unexpected sewn sleeve topology",
     )
     moved = np.linalg.norm(
-        [occ.getCenterOfMass(*face) - centers[i] for i, face in enumerate(faces)], axis=1,
+        [occ.getCenterOfMass(*face) - centers[i] for i, face in enumerate(faces)],
+        axis=1,
     )
     report["max_face_center_shift_mm"] = float(max(moved))
     require(max(moved) <= CENTER_TOL_MM, "Sewn face tags no longer match the original centers")
@@ -107,7 +122,8 @@ def check_seams(gmsh: ModuleType, report: dict, trims: dict) -> None:
                 delta = b - a
                 u = np.clip((points - a) @ delta / (delta @ delta), 0, 1)
                 worst = max(
-                    worst, float(np.linalg.norm(points - a - u[:, None] * delta, axis=1).max()),
+                    worst,
+                    float(np.linalg.norm(points - a - u[:, None] * delta, axis=1).max()),
                 )
             for a, b, mid in lines:
                 matches = sum(
@@ -123,14 +139,64 @@ def check_seams(gmsh: ModuleType, report: dict, trims: dict) -> None:
                 require(matches == TRACES_PER_SEAM, "Sewn seam has inconsistent quadratic traces")
             counts[face[1]] = len(lines)
     require(
-        set(counts) == {2, 4, 5, 7} and min(counts.values()) > 0, "Missing sleeve meridian seam",
+        set(counts) == {2, 4, 5, 7} and min(counts.values()) > 0,
+        "Missing sleeve meridian seam",
     )
     require(worst <= SEW_TOL_MM, "Sewn seam moved beyond the sewing tolerance")
     report["max_seam_node_to_original_trim_mm"] = worst
     report["seam_segments_per_face"] = counts
 
 
-def evaluate(path: Path, route: str, size: float, *, oblique: bool = False, pressure=None) -> dict[str, object]:  # ruff: ignore[too-many-locals]
+def _segment_error(rz: np.ndarray, a: np.ndarray, b: np.ndarray) -> float:
+    d = b - a
+    t = np.clip((rz - a) @ d / (d @ d), 0, 1)
+    return np.linalg.norm(rz - a - t[..., None] * d, axis=-1).max()
+
+
+def _boundary_errors(
+    xyz: np.ndarray,
+    faces: np.ndarray,
+    tags: np.ndarray,
+    *,
+    sewn: bool,
+) -> tuple[dict[int, int], float, float]:
+    angles = (np.arange(37) + 0.313) * 2 * np.pi / 37
+    segments = list(zip(PROFILE, np.roll(PROFILE, -1, axis=0), strict=True))
+    forward = reverse = 0.0
+    profile_tags = {}
+    for tag in np.unique(tags):
+        patch = faces[tags == tag]
+        samples = _shape(BARY, TRI_EDGES)[0] @ xyz[patch]
+        rz = np.stack((np.linalg.norm(samples[..., :2], axis=-1), samples[..., 2]), axis=-1)
+        # Match the entire labelled patch to one independently specified finite segment.
+        errors = [_segment_error(rz, a, b) for a, b in segments]
+        face = int(np.argmin(errors))
+        if sewn:
+            require(face + 1 == tag, "Sewn face label differs from original profile order")
+        profile_tags[face] = int(tag)
+        forward = max(forward, errors[face])
+        a, b = segments[face]
+        r, z = (a + np.linspace(0, 1, 13)[:, None] * (b - a)).T
+        cad = np.stack(
+            np.broadcast_arrays(
+                r[:, None] * np.cos(angles),
+                r[:, None] * np.sin(angles),
+                z[:, None],
+            ),
+            axis=-1,
+        ).reshape(-1, 3)
+        reverse = max(reverse, reverse_distance(xyz, patch, BARY, samples, cad))
+    return profile_tags, forward, reverse
+
+
+def evaluate(  # ruff: ignore[too-many-locals] - keep both directional errors and the timed solver measurements for each result.
+    path: Path,
+    route: str,
+    size: float,
+    *,
+    oblique: bool = False,
+    pressure: PressureSolve | None = None,
+) -> dict[str, object]:
     """Measure one imported mesh in a fresh worker.
 
     Returns:
@@ -160,38 +226,7 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False, pres
         xyz = np.array([gp_Pnt(*point).Transformed(inverse).Coord() for point in xyz])
     faces, tags = quadratic_exterior(xyz, cells, skin, tags)
     volume, norm = reference()
-    angles = (np.arange(37) + 0.313) * 2 * np.pi / 37
-    forward = reverse = 0.0
-    labels = set()
-    profile_tags = {}
-    for tag in np.unique(tags):
-        patch = faces[tags == tag]
-        samples = _shape(BARY, TRI_EDGES)[0] @ xyz[patch]
-        rz = np.stack((np.linalg.norm(samples[..., :2], axis=-1), samples[..., 2]), axis=-1)
-        # Match the entire labelled patch to one independently specified finite segment.
-        errors = []
-        segments = list(zip(PROFILE, np.roll(PROFILE, -1, axis=0), strict=True))
-        for a, b in segments:
-            d = b - a
-            t = np.clip((rz - a) @ d / (d @ d), 0, 1)
-            errors.append(np.linalg.norm(rz - a - t[..., None] * d, axis=-1).max())
-        face = int(np.argmin(errors))
-        if repair:
-            require(face + 1 == tag, "Sewn face label differs from original profile order")
-        profile_tags[face] = int(tag)
-        labels.add(face)
-        forward = max(forward, errors[face])
-        a, b = segments[face]
-        r, z = (a + np.linspace(0, 1, 13)[:, None] * (b - a)).T
-        cad = np.stack(
-            np.broadcast_arrays(
-                r[:, None] * np.cos(angles),
-                r[:, None] * np.sin(angles),
-                z[:, None],
-            ),
-            axis=-1,
-        ).reshape(-1, 3)
-        reverse = max(reverse, reverse_distance(xyz, patch, BARY, samples, cad))
+    profile_tags, forward, reverse = _boundary_errors(xyz, faces, tags, sewn=bool(repair))
     try:
         if pressure is None:
             metrics = elasticity(xyz, cells, faces, tags, norm)
@@ -203,14 +238,14 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False, pres
             status="failed",
             reason=str(exc),
             generation_s=generation,
-            matched_faces=len(labels),
+            matched_faces=len(profile_tags),
             forward_mm=forward,
             reverse_upper_bound_mm=reverse,
             **repair,
         )
     volume_error = abs(metrics["signed_solid_volume_mm3"] / volume - 1)
     passed = (
-        len(labels) == len(np.unique(tags)) == len(PROFILE)
+        len(profile_tags) == len(np.unique(tags)) == len(PROFILE)
         and max(forward, reverse) <= DISTANCE_MM
         and volume_error <= VOLUME_TOL
         and (pressure is not None or metrics["energy_error"] <= ENERGY_TOL)
@@ -220,7 +255,7 @@ def evaluate(path: Path, route: str, size: float, *, oblique: bool = False, pres
         generation_s=generation,
         forward_mm=forward,
         reverse_upper_bound_mm=reverse,
-        matched_faces=len(labels),
+        matched_faces=len(profile_tags),
         relative_volume_error=volume_error,
         **repair,
         **metrics,

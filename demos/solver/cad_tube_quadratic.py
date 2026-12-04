@@ -63,8 +63,17 @@ def _boundary(
     return linear._patches(xyz, faces, ordered_tags)
 
 
-def quadratic_exterior(xyz, cells, triangles, tags):
-    """Reconstruct oriented Tri6 faces and check all shared midside node IDs."""
+def quadratic_exterior(
+    xyz: Floats,
+    cells: Indices,
+    triangles: Indices,
+    tags: ArrayLike,
+) -> tuple[Indices, Indices]:
+    """Reconstruct oriented Tri6 faces and check all shared midside node IDs.
+
+    Returns:
+        Oriented Tri6 connectivity and the matching CAD face tags.
+    """
     corners = cells[:, :4]
     mid = cells[:, 4:].ravel()
     require(len(np.unique(cells)) == len(xyz), "Points include unused Tet10 nodes")
@@ -128,8 +137,12 @@ _TRI_BARY, _TRI_WEIGHTS = _rule([
 ])
 
 
-def _affine_cells(x):
-    """Certify that each stored edge node is the exact real midpoint."""
+def _affine_cells(x: Floats) -> NDArray[np.bool_]:
+    """Certify that each stored edge node is the exact real midpoint.
+
+    Returns:
+        One boolean per cell indicating exact midpoint placement on every edge.
+    """
     a, b = (x[:, TET_EDGES[:, side]] for side in (0, 1))
     # FastTwoSum recovers the rounding error when the larger operand is first.
     large = np.where(abs(a) >= abs(b), a, b)
@@ -139,10 +152,15 @@ def _affine_cells(x):
     return (exact & (total == 2 * x[:, 4:]) & np.isfinite(total)).all(axis=(1, 2))
 
 
-def _stiffness(
-    xyz: Floats, cells: Indices, *, young: float = linear.YOUNG, poisson: float = linear.POISSON,
-    rule=(_TET_BARY, _TET_WEIGHTS), mixed=False,
-) -> tuple[csr_matrix, dict[str, float]]:  # ruff: ignore[too-many-locals]
+def _stiffness(  # ruff: ignore[too-many-arguments, too-many-locals] - Assemble affine and curved blocks with independent material and quadrature controls.
+    xyz: Floats,
+    cells: Indices,
+    *,
+    young: float = linear.YOUNG,
+    poisson: float = linear.POISSON,
+    rule: tuple[Floats, Floats] = (_TET_BARY, _TET_WEIGHTS),
+    mixed: bool = False,
+) -> tuple[csr_matrix, dict[str, float]]:
     bary, weights = rule
     _, deriv = _shape(bary, TET_EDGES)
     mu = young / (2 * (1 + poisson))
@@ -193,7 +211,11 @@ def _stiffness(
             dot = mu * np.einsum("tiaja->tij", gram)
             for axis in range(3):
                 local[:, :, axis, :, axis] += dot
-            np.add.at(blocks, inverse[batch] if mask.all() else inverse[batch][mask], local.transpose(0, 1, 3, 2, 4))
+            np.add.at(
+                blocks,
+                inverse[batch] if mask.all() else inverse[batch][mask],
+                local.transpose(0, 1, 3, 2, 4),
+            )
     indices = keys % nodes
     indptr = np.searchsorted(keys, np.arange(nodes + 1) * nodes)
     matrix = bsr_matrix((blocks, indices, indptr), shape=(3 * nodes, 3 * nodes))
@@ -348,7 +370,7 @@ def gmsh_tube(
     return gmsh_quadratic(fixture, size, chord_tolerance)
 
 
-def gmsh_quadratic(
+def gmsh_quadratic(  # ruff: ignore[too-many-arguments] - The optional sizing, preprocessing and audit hooks control separate Gmsh stages.
     fixture: Path,
     size: float,
     chord_tolerance: float | None = None,
@@ -356,8 +378,12 @@ def gmsh_quadratic(
     import_options: dict[str, int] | None = None,
     prepare: Callable[[ModuleType], None] | None = None,
     audit: Callable[[ModuleType], None] | None = None,
-):
-    """Mesh one exchange file with the pinned quadratic Delaunay settings."""
+) -> tuple[Floats, Indices, Indices, Indices]:
+    """Mesh one exchange file with the pinned quadratic Delaunay settings.
+
+    Returns:
+        Node coordinates, VTK-ordered Tet10 and Tri6 connectivity, and CAD face tags.
+    """
     gmsh = importlib.import_module("gmsh")
     require(np.isfinite(size) and size > 0, "Expected a positive finite Gmsh size")
     if chord_tolerance is not None:

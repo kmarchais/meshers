@@ -2,10 +2,12 @@
 
 """Measure manufactured Tet4 elasticity on the Gmsh wheel's toroidal solid."""
 
+# ruff: file-ignore[import-private-name] - Use the same CAD audit, Gmsh controls and reference solve as the t20 study.
 import argparse
 import json
 import multiprocessing
 import time
+from multiprocessing.pool import Pool
 from pathlib import Path
 
 import gmsh
@@ -18,16 +20,20 @@ from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
 from pueue_progress import Job
 
+from demos.solver.solver_checks import require
 from tools.cad_benchmark import _configuration, _digest, _gmsh_arrays
 from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
 from tools.cad_tetrahedron import worker_peak_bytes
 
 CASE = "examples/api/step_header_data.stp"
+SEAM_TOL_MM = 1e-8
+MIN_LOOP_NODES = 3
 TARGET = 0.10
 
 
-def reference(path):
+def reference(path: Path) -> dict[str, float]:
     # For a uniform circular disk revolved about z, the measure includes radius rho.
+    """Return analytic and CAD-derived reference energy norms for the circular torus."""
     radius, tube = 1.0, 0.2
     volume = 2 * np.pi**2 * radius * tube**2
     xx = volume * (radius**2 + 3 * tube**2 / 4) / 2
@@ -40,10 +46,14 @@ def reference(path):
     moments = diagonal.sum() / 2 - diagonal
     np.testing.assert_allclose(props.CentreOfMass().Coord(), 0, atol=1e-8)
     np.testing.assert_allclose([props.Mass(), *moments], [volume, xx, xx, zz], rtol=1e-7)
-    return dict(analytic_energy_norm=norm, occ_energy_norm=2 * SCALE * np.sqrt(moments @ [3, 1, 1]))
+    return {
+        "analytic_energy_norm": norm,
+        "occ_energy_norm": 2 * SCALE * np.sqrt(moments @ [3, 1, 1]),
+    }
 
 
-def seam_checks(points, skin):
+def seam_checks(points: np.ndarray, skin: np.ndarray) -> dict[str, dict[str, int | bool]]:
+    """Return node counts, missing edges and closure on both toroidal seams."""
     edges = {
         tuple(edge) for edge in np.sort(skin[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
     }
@@ -54,26 +64,38 @@ def seam_checks(points, skin):
         ("outer_equator", np.hypot(rho - 1.2, z), np.arctan2(y, x)),
         ("positive_x_meridian", np.hypot(np.hypot(x - 1, z) - 0.2, y), np.arctan2(z, x - 1)),
     ):
-        nodes = np.intersect1d(skin, np.flatnonzero(distance < 1e-8))
+        nodes = np.intersect1d(skin, np.flatnonzero(distance < SEAM_TOL_MM))
         ordered = nodes[np.argsort(angle[nodes])]
         missing = sum(
             tuple(sorted((a, b))) not in edges
             for a, b in zip(ordered, np.roll(ordered, 1), strict=True)
         )
-        checks[name] = dict(
-            nodes=len(nodes), missing_edges=missing, closed=len(nodes) >= 3 and missing == 0
-        )
+        checks[name] = {
+            "nodes": len(nodes),
+            "missing_edges": missing,
+            "closed": len(nodes) >= MIN_LOOP_NODES and missing == 0,
+        }
     return checks
 
 
-def evaluate(path, route, divisions, chord, curvature):
+def evaluate(  # ruff: ignore[too-many-locals] - Measure both boundary traces and the energy error on the same generated mesh.
+    path: Path,
+    route: str,
+    divisions: int,
+    chord: float | None,
+    curvature: int,
+) -> dict[str, object]:
+    """Return geometry, seam and elasticity errors for one torus mesh."""
     cad = _inspect(path)
     ref = reference(path)
     size = 2.4 / divisions
     start = time.perf_counter()
     if route == "meshers-revolution":
         generated = meshers.generate_cad(
-            path, size=size, method="revolution", chord_tolerance=chord
+            path,
+            size=size,
+            method="revolution",
+            chord_tolerance=chord,
         )
         arrays = generated.points, generated.tetrahedra, generated.surface, generated.boundary_tags
     else:
@@ -81,7 +103,7 @@ def evaluate(path, route, divisions, chord, curvature):
     generation = time.perf_counter() - start
     audit = _audit(path, cad, arrays)
     seams = seam_checks(arrays[0], arrays[2])
-    row = dict(reference=ref, geometry=audit, seams=seams, generation_seconds=generation)
+    row = {"reference": ref, "geometry": audit, "seams": seams, "generation_seconds": generation}
     if audit["status"] == "invalid_mesh":
         return dict(row, status="invalid_mesh", peak_rss_bytes=worker_peak_bytes())
     mesh = meshers.Mesh(*arrays, (), {})
@@ -119,15 +141,72 @@ def evaluate(path, route, divisions, chord, curvature):
     )
 
 
-def main():
+def _run_worker(
+    pool: Pool,
+    setting: tuple[Path, str, int, float | None, int],
+) -> dict:
+    try:
+        return pool.apply_async(
+            evaluate,
+            setting,
+        ).get(240)
+    except Exception as exc:  # ruff: ignore[blind-except] - Retain every failed benchmark case in the output.
+        return {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
+
+
+def _run_case(
+    job: Job,
+    case: tuple[str, str, Path, str, int, float | None, int, int],
+    phases: tuple[str, ...],
+    result: dict,
+    output: Path,
+) -> None:
+    label, fmt, path, route, d, chord, curvature, repeat = case
+    with job.part(label) as part:
+        part.update(0, "Spawn worker", divisions=d, force=True)
+        start = time.perf_counter()
+        with multiprocessing.get_context("spawn").Pool(1) as pool:
+            for phase in phases:
+                row = _run_worker(pool, (path, route, d, chord, curvature))
+                result["runs"].append(
+                    dict(
+                        format=fmt,
+                        route=route,
+                        divisions=d,
+                        size_mm=2.4 / d,
+                        chord_tolerance_mm=chord,
+                        curvature_segments=curvature,
+                        repeat=repeat,
+                        phase=phase,
+                        wall_seconds=time.perf_counter() - start,
+                        **row,
+                    ),
+                )
+                output.write_text(
+                    json.dumps(result, indent=2, allow_nan=False) + "\n",
+                    encoding="utf-8",
+                )
+                if row["status"] == "failed":
+                    break
+                part.update(0.5, "Repeat in worker", divisions=d)
+                start = time.perf_counter()
+        job.result(label, accepted=int(row["status"] == "accepted"))
+
+
+def main() -> None:
+    """Run the STEP and IGES torus trials and write each result."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--curvature", action="store_true")
     args = parser.parse_args()
     step = _wheel_files()[0][CASE]
-    if _digest(step) != MODELS[CASE]:
-        raise ValueError("Unexpected wheel STEP digest")
-    result = dict(configuration=_configuration(), relative_energy_limit=TARGET, inputs={}, runs=[])
+    require(_digest(step) == MODELS[CASE], "Unexpected wheel STEP digest")
+    result = {
+        "configuration": _configuration(),
+        "relative_energy_limit": TARGET,
+        "inputs": {},
+        "runs": [],
+    }
     for source in (
         "demos/solver/cad_torus.py",
         "demos/solver/cad_t20.py",
@@ -136,8 +215,10 @@ def main():
     ):
         result["configuration"]["script_sha256"][source] = _digest(ROOT / source)
     iges = ROOT / "benchmarks/cad/corpus/torus.iges"
-    if _digest(iges) != "9f0a63ae06ee4a558b5d0bf558798d72f39764bc9ff4b06ed30d85b94e1333f2":
-        raise ValueError("Unexpected IGES digest")
+    require(
+        _digest(iges) == "9f0a63ae06ee4a558b5d0bf558798d72f39764bc9ff4b06ed30d85b94e1333f2",
+        "Unexpected IGES digest",
+    )
     if args.curvature:
         settings = [
             ("meshers-revolution", d, chord, 0)
@@ -155,44 +236,15 @@ def main():
         ]
     cases = []
     for fmt, path in (("STEP", step), ("IGES", iges)):
-        result["inputs"][fmt] = dict(sha256=_digest(path), cad=_inspect(path))
+        result["inputs"][fmt] = {"sha256": _digest(path), "cad": _inspect(path)}
         for repeat in range(1, 4 if args.curvature else 2):
             for route, d, chord, curvature in settings:
                 label = f"{fmt} {route} d={d} chord={chord} curvature={curvature} #{repeat}"
                 cases.append((label, fmt, path, route, d, chord, curvature, repeat))
+    phases = ("cold", "warm") if args.curvature else ("cold",)
     with Job(parts=[case[0] for case in cases]) as job:
-        for label, fmt, path, route, d, chord, curvature, repeat in cases:
-            with job.part(label) as part:
-                part.update(0, "Spawn worker", divisions=d, force=True)
-                start = time.perf_counter()
-                with multiprocessing.get_context("spawn").Pool(1) as pool:
-                    for phase in ("cold", "warm") if args.curvature else ("cold",):
-                        try:
-                            row = pool.apply_async(
-                                evaluate, (path, route, d, chord, curvature)
-                            ).get(240)
-                        except Exception as exc:
-                            row = dict(status="failed", reason=f"{type(exc).__name__}: {exc}")
-                        result["runs"].append(
-                            dict(
-                                format=fmt,
-                                route=route,
-                                divisions=d,
-                                size_mm=2.4 / d,
-                                chord_tolerance_mm=chord,
-                                curvature_segments=curvature,
-                                repeat=repeat,
-                                phase=phase,
-                                wall_seconds=time.perf_counter() - start,
-                                **row,
-                            )
-                        )
-                        args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
-                        if row["status"] == "failed":
-                            break
-                        part.update(0.5, "Repeat in worker", divisions=d)
-                        start = time.perf_counter()
-                job.result(label, accepted=int(row["status"] == "accepted"))
+        for case in cases:
+            _run_case(job, case, phases, result, args.output)
 
 
 if __name__ == "__main__":

@@ -135,7 +135,11 @@ def evaluate(path: Path, route: str, size: float) -> dict:  # ruff: ignore[too-m
     notch = path.stem == "notch"
     area = 96 - 0.5 * np.pi * RADIUS**2 if notch else AREA
     errors, reverse, caps = _boundary_geometry(
-        xyz, faces, tags, supports, notch_bounds=_notch_bounds(path),
+        xyz,
+        faces,
+        tags,
+        supports,
+        notch_bounds=_notch_bounds(path),
     )
     start = perf_counter()
     matrix, quality = tet._stiffness(xyz, cells, young=YOUNG, poisson=0.0)
@@ -215,7 +219,8 @@ def plate_mesh(path: Path, route: str, size: float, refinement: float | None = N
                     _lc: float,
                 ) -> float:
                     distance = max(
-                        0.0, np.hypot(x - 4, y - (0 if path.stem == "notch" else 3)) - RADIUS,
+                        0.0,
+                        np.hypot(x - 4, y - (0 if path.stem == "notch" else 3)) - RADIUS,
                     )
                     return refinement + (size - refinement) * min(1.0, distance / RADIUS)
 

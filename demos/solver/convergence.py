@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
+from typing import Protocol
 
 import meshers
 import numpy as np
@@ -33,6 +34,19 @@ from solver_checks import (
 ROOT = Path(__file__).resolve().parents[2]
 QUADRATURE = np.full((4, 4), (5 - np.sqrt(5)) / 20)
 np.fill_diagonal(QUADRATURE, (5 + 3 * np.sqrt(5)) / 20)
+
+
+class ManufacturedField(Protocol):
+    """Displacement, gradient and force evaluated at a batch of points."""
+
+    def __call__(
+        self,
+        points: NDArray[np.float64],
+        *,
+        affine: bool,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+        """Evaluate the requested field on physical coordinates."""
+        ...
 
 
 def exact(
@@ -76,7 +90,13 @@ class ElementQuadrature:
     max_edge: float
 
     @classmethod
-    def from_mesh(cls, mesh: meshers.Mesh, *, affine: bool, field=exact) -> "ElementQuadrature":
+    def from_mesh(
+        cls,
+        mesh: meshers.Mesh,
+        *,
+        affine: bool,
+        field: ManufacturedField = exact,
+    ) -> "ElementQuadrature":
         """Evaluate the manufactured solution on the physical tetrahedra.
 
         Returns:
@@ -153,7 +173,7 @@ def _solve_dirichlet(
     rhs: NDArray[np.float64],
     *,
     affine: bool,
-    field=exact,
+    field: ManufacturedField = exact,
 ) -> tuple[NDArray[np.float64], int, int, float]:
     boundary = np.unique(mesh.surface)
     locked = (boundary[:, None] * 3 + np.arange(3)).ravel()

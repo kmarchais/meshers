@@ -234,7 +234,12 @@ if __name__ == "__main__":
     sys.stdout.write(
         json.dumps(
             _measure(
-                args.path, args.size, args.route, args.rotation, args.counts, axial=args.axial,
+                args.path,
+                args.size,
+                args.route,
+                args.rotation,
+                args.counts,
+                axial=args.axial,
             ),
         )
         + "\n",

@@ -73,7 +73,10 @@ Install the optional backend with `python -m pip install gmsh` alongside `mesher
 
 ```python
 mesh = meshers.generate_cad(
-    "filleted-bracket.step", method="gmsh", size=2.0, curvature_segments=48,
+    "filleted-bracket.step",
+    method="gmsh",
+    size=2.0,
+    curvature_segments=48,
 )
 ```
 

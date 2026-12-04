@@ -12,7 +12,7 @@ from time import perf_counter
 
 import cad_plate_quadratic as plate
 import numpy as np
-from OCP.gp import gp_Cylinder
+from OCP.gp import gp_Cylinder, gp_Pln
 from pueue_progress import Job
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import spsolve
@@ -103,18 +103,38 @@ def reference(n: int, fixture: str = "plate") -> dict:  # ruff: ignore[too-many-
     }
 
 
-def evaluate(path: Path, route: str, size: float, refinement: float | None = None) -> dict:  # ruff: ignore[too-many-locals]
+def evaluate(path: Path, route: str, size: float, refinement: float | None = None) -> dict:
     """Solve transverse tension on one imported mesh.
 
     Returns:
         Stress, geometry, mesh quality and costs.
     """
     xyz, cells, faces, tags, supports, generation = plate.plate_mesh(path, route, size, refinement)
-    return solve_mesh(xyz, cells, faces, tags, supports, generation, plate._notch_bounds(path))
+    return solve_mesh(
+        xyz,
+        cells,
+        faces,
+        tags,
+        supports,
+        generation=generation,
+        notch_bounds=plate._notch_bounds(path),
+    )
 
 
-def solve_mesh(xyz, cells, faces, tags, supports, generation, notch_bounds):
-    """Solve using the labelled exterior in physical plate coordinates."""
+def solve_mesh(  # ruff: ignore[too-many-arguments, too-many-locals, too-many-positional-arguments] - The labelled mesh, CAD supports and generation cost describe one measured solve.
+    xyz: np.ndarray,
+    cells: np.ndarray,
+    faces: np.ndarray,
+    tags: np.ndarray,
+    supports: list[gp_Pln | gp_Cylinder],
+    generation: float,
+    notch_bounds: dict[int, tuple[float, float]] | None,
+) -> dict[str, object]:
+    """Solve using the labelled exterior in physical plate coordinates.
+
+    Returns:
+        Bore stress, boundary distances, mesh quality and solve costs.
+    """
     notch = notch_bounds is not None
     errors, reverse, caps = plate._boundary_geometry(
         xyz,

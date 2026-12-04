@@ -1,21 +1,30 @@
+# Copyright (c) 2026 Kevin Marchais
+
 """Run the frozen wall-scaled pressure experiment on the oblique sleeve."""
+
+from __future__ import annotations
 
 import json
 import os
 from importlib.metadata import version
-from pathlib import Path
 from multiprocessing import get_context
+from pathlib import Path
 from time import perf_counter
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import cad_sleeve_local as local
 import numpy as np
+from cad_sleeve_pressure import meridian, misses_target, pressure_error, solve
 from pueue_progress import Job
 from scipy.sparse.csgraph import reverse_cuthill_mckee
 from scipy.sparse.linalg import splu
 
-import cad_sleeve_local as local
-from cad_sleeve_pressure import meridian, solve
-from tools.cad_benchmark import _configuration, _digest
+from demos.solver.solver_checks import require
+from tools.cad_benchmark import _configuration, _digest  # ruff: ignore[import-private-name] - reuse the archived benchmark configuration and fixture hashes.
+
+if TYPE_CHECKING:
+    from scipy.sparse import csr_matrix
 
 POINTS = [
     (2.5, 0),
@@ -35,20 +44,37 @@ VOLUME = np.pi * (
 )
 
 
-def rcm(k, f):
+def rcm(k: csr_matrix, f: np.ndarray) -> np.ndarray:
+    """Return the solution using reverse Cuthill-McKee ordering."""
     p = reverse_cuthill_mckee(k, symmetric_mode=True)
     u = np.empty_like(f)
     u[p] = splu(k[p][:, p].tocsc(), permc_spec="NATURAL").solve(f[p])
     return u
 
 
-def pressure(xyz, cells, faces, tags, profile_tags):
-    row = solve(xyz, cells, faces, tags, profile_tags, expected_bore_area=30 * np.pi, linear_solve=rcm)
+def pressure(
+    xyz: np.ndarray,
+    cells: np.ndarray,
+    faces: np.ndarray,
+    tags: np.ndarray,
+    profile_tags: dict[int, int],
+) -> dict[str, object]:
+    """Return pressure measurements using the transfer bore area and frozen ordering."""
+    row = solve(
+        xyz,
+        cells,
+        faces,
+        tags,
+        profile_tags,
+        expected_bore_area=30 * np.pi,
+        linear_solve=rcm,
+    )
     row["solver_profile_tags"] = [profile_tags[i] for i in range(len(PROFILE))]
     return row
 
 
-def case(path, route, size, fine):
+def case(path: Path, route: str, size: float, fine: float | None) -> dict[str, object]:
+    """Return measurements and elapsed time for one transfer trial."""
     start = perf_counter()
     try:
         with (
@@ -56,13 +82,14 @@ def case(path, route, size, fine):
             patch.object(local.sleeve, "reference", return_value=(VOLUME, None)),
         ):
             row = local.trial(path, route, size, fine, "clamp", band=0.75, pressure=pressure)
-    except Exception as exc:
-        row = dict(status="failed", reason=str(exc))
+    except Exception as exc:  # ruff: ignore[blind-except] - archive third-party failures per trial.
+        row = {"status": "failed", "reason": str(exc)}
     row["pipeline_s"] = perf_counter() - start
     return row
 
 
-def main():
+def main() -> None:
+    """Measure the frozen spacing choices on the transfer fixtures."""
     out = local.CORPUS / "2026-12-01-sleeve-transfer.json"
     cases = []
     for ext in ("step", "iges"):
@@ -77,9 +104,11 @@ def main():
                 (path, route, 1.5 * s, f)
                 for s, f in [(control, None), (bg, None), (bg, 1.5 * fine)]
             )
-    data = dict(
-        configuration=_configuration(), inputs={p.name: _digest(p) for p, *_ in cases}, runs=[]
-    )
+    data = {
+        "configuration": _configuration(),
+        "inputs": {p.name: _digest(p) for p, *_ in cases},
+        "runs": [],
+    }
     config = data["configuration"]
     config["gmsh_options"].update({"Mesh.ElementOrder": 2, "Mesh.Algorithm3D": 1})
     del config["gmsh_algorithm_3d"], config["gmsh_sweep"]
@@ -87,7 +116,7 @@ def main():
     config["versions"]["scikit-fem"] = version("scikit-fem")
     for path in Path(__file__).parent.glob("cad_*.py"):
         config["script_sha256"][str(path.relative_to(Path.cwd()))] = _digest(path)
-    cases = cases * 3
+    cases *= 3
     with Job(parts=["reference", "cases"]) as job:
         with job.part("reference") as part:
             values = []
@@ -95,8 +124,15 @@ def main():
                 part.update((level - 2) / 4, "Axisymmetric reference", level=level, force=True)
                 values.append(meridian(level, points=POINTS))
             allowance = 2 * abs(values[-1] - values[-2])
-            assert allowance < abs(values[-2] - values[-3])
-            data["reference"] = dict(levels=[2, 3, 4, 5], compliance=values, allowance=allowance)
+            require(
+                allowance < abs(values[-2] - values[-3]),
+                "Reference refinement failed contraction check",
+            )
+            data["reference"] = {
+                "levels": [2, 3, 4, 5],
+                "compliance": values,
+                "allowance": allowance,
+            }
         with job.part("cases") as part:
             for i, args in enumerate(cases):
                 path, route, size, fine = args
@@ -104,11 +140,9 @@ def main():
                 with get_context("spawn").Pool(1) as pool:
                     row = pool.apply(case, args)
                 if "compliance" in row:
-                    error = (abs(row["compliance"] - values[-1]) + allowance) / (
-                        values[-1] - allowance
-                    )
+                    error = pressure_error(row["compliance"], values[-1], allowance)
                     row["error_with_allowance"] = error
-                    if error > 0.01 or row["residual"] > 1e-8:
+                    if misses_target(error, row["residual"]):
                         row["status"] = "missed_target"
                 data["runs"].append(dict(input=path.name, route=route, size=size, fine=fine, **row))
                 out.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")

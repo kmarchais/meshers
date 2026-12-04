@@ -2,6 +2,7 @@
 
 """Compare Tet4 energy errors on the pinned t20 component."""
 
+# ruff: file-ignore[import-private-name] - Use the pinned Gmsh route, CAD audit and convergence solver.
 import argparse
 import json
 import multiprocessing
@@ -17,18 +18,23 @@ from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
 from pueue_progress import Job
 
+from demos.solver.solver_checks import require
 from tools.cad_benchmark import GMSH_VERSION, OPTIONS, _configuration, _digest, _gmsh_arrays
 from tools.cad_corpus import MODELS, _audit, _inspect, _wheel_files
 from tools.cad_tetrahedron import worker_peak_bytes
 
+MeshArrays = tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]
+
+ARCHIVED_DIVISIONS = 3
 CASE = "tutorials/t20_data.step"
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = 0.10
 SCALE = 0.001  # inverse millimetres
 
 
-def field(points, *, affine=False):
-    """Quadratic displacement on coordinates relative to the OCC centroid, in mm."""
+def field(points: np.ndarray, *, affine: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return displacement, gradient and body force on centroid-relative coordinates in mm."""
+    del affine  # The shared quadrature callback always evaluates the quadratic field here.
     u = np.zeros_like(points)
     u[..., 0] = SCALE * (points**2).sum(axis=-1)
     grad = np.zeros((*points.shape, 3))
@@ -38,13 +44,17 @@ def field(points, *, affine=False):
     return u, grad, force
 
 
-def red_refine(arrays):
-    """Split each Tet4 into eight along its shortest octahedron diagonal."""
+def red_refine(arrays: MeshArrays) -> MeshArrays:  # ruff: ignore[too-many-locals] - Build the eight children and their tagged boundary with shared midpoint IDs.
+    """Split each Tet4 into eight along its shortest octahedron diagonal.
+
+    Returns:
+        Refined coordinates, tetrahedra, boundary triangles and inherited CAD tags.
+    """
     points, tets, skin, tags = arrays
     midpoints = {}
     new_points = []
 
-    def midpoint(a, b):
+    def midpoint(a: int, b: int) -> int:
         edge = (min(a, b), max(a, b))
         if edge not in midpoints:
             midpoints[edge] = len(points) + len(new_points)
@@ -64,7 +74,7 @@ def red_refine(arrays):
         x, y, ring = min(
             diagonals,
             key=lambda pair: np.linalg.norm(
-                new_points[pair[0] - len(points)] - new_points[pair[1] - len(points)]
+                new_points[pair[0] - len(points)] - new_points[pair[1] - len(points)],
             ),
         )
         children.extend((x, y, ring[i - 1], ring[i]) for i in range(4))
@@ -81,8 +91,12 @@ def red_refine(arrays):
     return points, children, np.asarray(boundary), np.repeat(tags, 4)
 
 
-def refill_skin(arrays, size, level):
-    """Refill the archived oriented triangles with external Gmsh Delaunay."""
+def refill_skin(arrays: MeshArrays, size: float, level: int) -> MeshArrays:  # ruff: ignore[too-many-locals] - Keep the original facet IDs through Gmsh refill and coordinate readback.
+    """Refill the archived oriented triangles with external Gmsh Delaunay.
+
+    Returns:
+        Refilled mesh coordinates, tetrahedra and the original oriented boundary with tags.
+    """
     points, _, skin, tags = arrays
     used, compact = np.unique(skin, return_inverse=True)
     boundary = points[used]
@@ -90,7 +104,9 @@ def refill_skin(arrays, size, level):
     for _ in range(level):
         edges = triangles[:, [[0, 1], [1, 2], [2, 0]]]
         edges, inverse = np.unique(
-            np.sort(edges.reshape(-1, 2), axis=1), axis=0, return_inverse=True
+            np.sort(edges.reshape(-1, 2), axis=1),
+            axis=0,
+            return_inverse=True,
         )
         ab, bc, ca = (inverse.reshape(-1, 3) + len(boundary)).T
         a, b, c = triangles.T
@@ -100,8 +116,7 @@ def refill_skin(arrays, size, level):
         tags = np.repeat(tags, 4)
     gmsh.initialize(readConfigFiles=False)
     try:
-        if gmsh.option.getString("General.Version") != GMSH_VERSION:
-            raise ValueError("Unexpected Gmsh version")
+        require(gmsh.option.getString("General.Version") == GMSH_VERSION, "Unexpected Gmsh version")
         for option, value in OPTIONS.items():
             gmsh.option.setNumber(option, value)
         gmsh.option.setNumber("Mesh.Algorithm3D", 1)
@@ -131,17 +146,18 @@ def refill_skin(arrays, size, level):
         gmsh.finalize()
 
 
-def evaluate(route, divisions, archive, level=0):
+def evaluate(route: str, divisions: int, archive: Path, level: int = 0) -> dict[str, object]:
+    """Return audited Tet4 elasticity results for one generation and refinement route."""
     step = _wheel_files()[0][CASE]
-    if _digest(step) != MODELS[CASE]:
-        raise ValueError("Unexpected STEP digest")
+    require(_digest(step) == MODELS[CASE], "Unexpected STEP digest")
     cad = _inspect(step)
     start = time.perf_counter()
-    if route in ("fan", "fan-gmsh-refill"):
+    if route in {"fan", "fan-gmsh-refill"}:
         replay = json.loads((ROOT / "benchmarks/cad/partition/2026-12-01-replay.json").read_text())
-        row = next(r for r in replay["runs"] if r["case"] == CASE and r["divisions"] == 3)
-        if _digest(archive) != row["archive"]["sha256"]:
-            raise ValueError("Unexpected archived fan digest")
+        row = next(
+            r for r in replay["runs"] if r["case"] == CASE and r["divisions"] == ARCHIVED_DIVISIONS
+        )
+        require(_digest(archive) == row["archive"]["sha256"], "Unexpected archived fan digest")
         with np.load(archive) as data:
             arrays = tuple(data[k] for k in ("points", "tetrahedra", "surface", "boundary_tags"))
         generation = row["inspection_and_generation_seconds"]
@@ -159,7 +175,8 @@ def evaluate(route, divisions, archive, level=0):
     return solve_energy(step, arrays, audit, generation, refinement)
 
 
-def reference_energy(step):
+def reference_energy(step: Path) -> tuple[tuple[float, float, float], np.ndarray, float]:
+    """Return the centroid, central second moments and exact energy norm of the solid."""
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(read_solid(step)[0], props, Eps=1e-9, OnlyClosed=True)
     inertia = props.MatrixOfInertia()
@@ -169,18 +186,25 @@ def reference_energy(step):
     return props.CentreOfMass().Coord(), moments, norm
 
 
-def solve_energy(step, arrays, audit, generation, refinement):
+def solve_energy(  # ruff: ignore[too-many-locals] - Time assembly and solve separately against the same reference moments.
+    step: Path,
+    arrays: MeshArrays,
+    audit: dict,
+    generation: float,
+    refinement: float,
+) -> dict[str, object]:
+    """Return the geometry audit, elasticity error and timings for one Tet4 mesh."""
     center, moments, norm = reference_energy(step)
     points, tets, skin, tags = arrays
     mesh = meshers.Mesh(points - center, tets, skin, tags, (), {})
-    row = dict(
-        geometry=audit,
-        refinement_seconds=refinement,
-        generation_seconds=generation,
-        centroid_mm=center,
-        reference_energy_norm=norm,
-        central_second_moments_mm5=moments.tolist(),
-    )
+    row = {
+        "geometry": audit,
+        "refinement_seconds": refinement,
+        "generation_seconds": generation,
+        "centroid_mm": center,
+        "reference_energy_norm": norm,
+        "central_second_moments_mm5": moments.tolist(),
+    }
     if audit["status"] != "ok":
         return dict(row, status="geometry_failed")
     start = time.perf_counter()
@@ -205,16 +229,21 @@ def solve_energy(step, arrays, audit, generation, refinement):
     )
 
 
-def main():
+def main() -> None:
+    """Run the chosen t20 refinements and write each completed measurement."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
-        "--refine-fan", action="store_true", help="Try two red levels (125,952 cells maximum)"
+        "--refine-fan",
+        action="store_true",
+        help="Try two red levels (125,952 cells maximum)",
     )
     mode.add_argument(
-        "--refill-fan", action="store_true", help="Refill the tagged fan skin with Gmsh"
+        "--refill-fan",
+        action="store_true",
+        help="Refill the tagged fan skin with Gmsh",
     )
     args = parser.parse_args()
     settings = [("fan", 3), ("gmsh-delaunay", 12), ("gmsh-hxt", 12), ("gmsh-delaunay", 24)]
@@ -227,13 +256,13 @@ def main():
             for level, d in ((0, 12), (0, 24), (1, 12), (1, 18), (2, 18))
         ]
     labels = [f"{r} {d} level {level}" for r, d, level in settings]
-    result = dict(
-        configuration=_configuration(),
-        step_sha256=MODELS[CASE],
-        fan_sha256=_digest(args.archive),
-        relative_energy_limit=TARGET,
-        runs=[],
-    )
+    result = {
+        "configuration": _configuration(),
+        "step_sha256": MODELS[CASE],
+        "fan_sha256": _digest(args.archive),
+        "relative_energy_limit": TARGET,
+        "runs": [],
+    }
     for source in ("demos/solver/cad_t20.py", "demos/solver/convergence.py", "tools/cad_corpus.py"):
         result["configuration"]["script_sha256"][source] = _digest(ROOT / source)
     with Job(parts=labels) as job:
@@ -249,10 +278,11 @@ def main():
                 with multiprocessing.get_context("spawn").Pool(1) as pool:
                     try:
                         row = pool.apply_async(
-                            evaluate, (route, divisions, args.archive, level)
+                            evaluate,
+                            (route, divisions, args.archive, level),
                         ).get(180)
-                    except Exception as exc:
-                        row = dict(status="failed", reason=f"{type(exc).__name__}: {exc}")
+                    except Exception as exc:  # ruff: ignore[blind-except] - Retain every failed benchmark case in the output.
+                        row = {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
                 result["runs"].append(
                     dict(
                         route=route,
@@ -260,7 +290,7 @@ def main():
                         divisions=divisions,
                         wall_seconds=time.perf_counter() - start,
                         **row,
-                    )
+                    ),
                 )
                 args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
                 job.result(label, accepted=int(row["status"] == "accepted"))

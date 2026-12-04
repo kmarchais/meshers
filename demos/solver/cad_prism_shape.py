@@ -2,21 +2,32 @@
 """Measure corner-simplex mean ratios on the solver study meshes."""
 
 import argparse
-import json
 from itertools import combinations
 from pathlib import Path
 
 import meshers
 import numpy as np
 from cad_cubic import tet
-from meshers import _cad_profile
+from meshers import _cad_profile  # ruff: ignore[import-private-name] - Read the CAD cap tag used by the native prism mesher.
+
+from demos.solver.reporting import write_json_line
+
+COARSE_SIZE_MM = 4
 
 
-def measure(path, size, route, plate):
-    layers = 1 if size == 4 else 3
+def measure(
+    path: Path,
+    size: float,
+    route: str,
+    plate: bool,  # ruff: ignore[boolean-type-hint-positional-argument] - Preserve positional replay arguments.
+) -> dict[str, object]:
+    """Return cap and tetrahedron mean-ratio quantiles and the minimum corner determinant."""
+    layers = 1 if size == COARSE_SIZE_MM else 3
     if route == "gmsh":
         xyz, cells, faces, tags = tet.gmsh_quadratic(
-            path, size, import_options={"Mesh.SecondOrderLinear": int(plate)}
+            path,
+            size,
+            import_options={"Mesh.SecondOrderLinear": int(plate)},
         )
     else:
         mesh = meshers.generate_cad(
@@ -40,14 +51,14 @@ def measure(path, size, route, plate):
     det = np.linalg.det(t[:, 1:] - t[:, :1])
     lengths2 = sum(((t[:, i] - t[:, j]) ** 2).sum(axis=1) for i, j in combinations(range(4), 2))
     tet_ratio = 12 * np.cbrt(det / 2) ** 2 / lengths2
-    return dict(
-        cap_tag=cap,
-        elements=len(t),
-        cap_triangles=len(tri),
-        cap_ratio_min_p01_p05=np.quantile(tri_ratio, [0, 0.01, 0.05]).tolist(),
-        tet_ratio_min_p01_p05=np.quantile(tet_ratio, [0, 0.01, 0.05]).tolist(),
-        minimum_corner_determinant_mm3=float(det.min()),
-    )
+    return {
+        "cap_tag": cap,
+        "elements": len(t),
+        "cap_triangles": len(tri),
+        "cap_ratio_min_p01_p05": np.quantile(tri_ratio, [0, 0.01, 0.05]).tolist(),
+        "tet_ratio_min_p01_p05": np.quantile(tet_ratio, [0, 0.01, 0.05]).tolist(),
+        "minimum_corner_determinant_mm3": float(det.min()),
+    }
 
 
 if __name__ == "__main__":
@@ -56,4 +67,4 @@ if __name__ == "__main__":
     parser.add_argument("size", type=float)
     parser.add_argument("route", choices=("gmsh", "prism"))
     args = parser.parse_args()
-    print(json.dumps(measure(args.path, args.size, args.route, args.path.stem == "plate")))
+    write_json_line(measure(args.path, args.size, args.route, plate=args.path.stem == "plate"))
