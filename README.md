@@ -36,7 +36,7 @@ mesh.write_vtkhdf("part.vtkhdf")  # Install the io extra for VTKHDF.
 
 For a rectilinear part with steps or an enclosed cavity, use `method="orthogonal"`. For a more general STEP or IGES solid, `method="gmsh"` explicitly selects Gmsh HXT. Install the optional `gmsh` Python module to use it.
 
-[Rust CAD API and build instructions](crates/meshers-cad/README.md) · [CAD shape limits and face tags](docs/site/api/python.md#cad-solids) · [CAD benchmark and exchange files](benchmarks/cad/README.md) · [CAD coverage and FEA comparisons](benchmarks/cad/generalization/study.md)
+[CAD meshing algorithms](docs/site/cad.md) · [Rust CAD API and build instructions](crates/meshers-cad/README.md) · [CAD shape limits and face tags](docs/site/api/python.md#cad-solids) · [CAD benchmark and exchange files](benchmarks/cad/README.md) · [CAD coverage and FEA comparisons](benchmarks/cad/generalization/study.md)
 
 ## Develop
 

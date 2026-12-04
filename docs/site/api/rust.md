@@ -1,5 +1,7 @@
 # Rust API
 
+[Mesh a STEP or IGES solid from Rust](../cad.md#run-the-same-mesher-from-python-or-rust).
+
 Use `meshers-core` for implicit solids and `meshers-cad` for STEP and IGES exchange. [Core reference](../rust/meshers_core/index.html) · [CAD reference](../rust/meshers_cad/index.html)
 
 Pass a closure to `implicit::generate` for numerical gradients. Implement `implicit::ScalarField` to supply gradients or batched evaluation.

@@ -19,9 +19,9 @@ uv run pytest crates/meshers-python/tests tools/tests
 
 ```sh
 cargo fmt --all -- --check
-cargo check --all-targets
-cargo clippy --all-targets -- -D warnings
-cargo test --release
+cargo check --workspace --locked --all-targets
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked --release
 cargo fmt --manifest-path crates/meshers-python/Cargo.toml -- --check
 cargo clippy --manifest-path crates/meshers-python/Cargo.toml --all-targets -- -D warnings
 uv build --package meshers --wheel

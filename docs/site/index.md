@@ -11,5 +11,6 @@ mesh = meshers.generate("gyroid", band=(-0.5, 0.5), cells=12, periodic=(True, Tr
 ```
 
 - [Generate and export your first mesh](getting-started.md)
+- [Mesh a STEP or IGES solid and select its CAD faces](cad.md)
 - [Keep a cut face or pair periodic boundaries](intersections.md)
 - [Check the mesh](quality.md) and [see how displacement error changes with refinement](solver-verification.md)

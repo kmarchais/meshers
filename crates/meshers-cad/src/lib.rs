@@ -25,15 +25,25 @@ use std::{path::Path, str::FromStr, time::Instant};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Method {
     #[default]
+    /// Translate a constrained cap triangulation along a right or oblique prism.
     Prism,
+    /// Sweep the cap with locally graded spacing along each column.
     GradedPrism,
+    /// Seed the cap with a triangular lattice and stagger columns to form Tet4 cells.
     LatticePrism,
+    /// Sweep a triangulated polar grid between two concentric cylinders.
     Annular,
+    /// Keep the polar grid as trilinear Hex8 cells with tagged boundary quads.
     AnnularHex8,
+    /// Rotate a positive-radius meridian around the axis of a sleeve or ring torus.
     Revolution,
+    /// Clip a background grid against the face planes of a convex solid (experimental).
     Polyhedral,
+    /// Split a mapped grid into tetrahedra on a convex six-quadrilateral solid (experimental).
     Mapped,
+    /// Keep the trilinear hexahedra of a mapped six-face grid (experimental).
     MappedHex8,
+    /// Subdivide occupied boxes of a rectilinear solid into conforming Tet4 cells.
     Orthogonal,
 }
 
@@ -78,13 +88,21 @@ impl FromStr for Method {
 /// All lengths are in millimetres. The cell budget also applies to Hex8 grids.
 #[derive(Clone, Debug)]
 pub struct Options {
+    /// Target edge spacing in millimetres. Must be finite and positive.
     pub size: f64,
+    /// Construction to apply. The default is [`Method::Prism`].
     pub method: Method,
+    /// Maximum volume cell count, including hexahedra on Hex8 routes. Defaults to 2,000,000.
     pub max_tetrahedra: usize,
+    /// Use 1 for linear cells (default) or 2 for Tet10 on supported tetrahedral routes.
     pub order: usize,
+    /// Optional maximum sag per curved sampling direction, in millimetres.
     pub chord_tolerance: Option<f64>,
+    /// Explicit positive number of equal sweep intervals for [`Method::Prism`].
     pub axial_layers: Option<usize>,
+    /// Cap spacing growth in mm/mm away from sampled circular rims for [`Method::LatticePrism`].
     pub rim_growth: Option<f64>,
+    /// Tip spacing (mm) and growth (mm/mm) at reentrant corners of a polygonal [`Method::Prism`].
     pub reentrant_sizing: Option<(f64, f64)>,
 }
 
@@ -183,13 +201,19 @@ pub enum Surface {
 
 #[derive(Debug)]
 pub struct Mesh {
+    /// Physical coordinates in millimetres. Cells and boundary facets index the same points.
     pub points: Vec<Point>,
+    /// Volume connectivity in VTK order.
     pub cells: Cells,
+    /// Outward-oriented facets of the volume mesh.
     pub surface: Surface,
     /// One-based imported CAD face ID for each boundary facet.
     pub boundary_tags: Vec<u32>,
+    /// Where supplied, bit j marks a point on the face named by constraint j.
     pub constraint_masks: Option<Vec<u32>>,
+    /// Face names in bit order for routes that return constraint masks.
     pub constraint_names: Vec<String>,
+    /// Route-specific measurements, including signed mesh volume in cubic millimetres.
     pub diagnostics: Map<String, Value>,
 }
 

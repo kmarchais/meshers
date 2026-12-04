@@ -1,0 +1,96 @@
+# Mesh a STEP or IGES solid
+
+Choose a method from the shape of the solid and the elements your solver accepts. Meshers reads one watertight solid from a STEP (`.step`, `.stp`) or IGES (`.iges`, `.igs`) file. Coordinates and length options are in millimetres. Each boundary facet carries the original CAD face number, so you can apply a pressure or restraint to a trimmed face.
+
+## Run the same mesher from Python or Rust
+
+Use a wheel built from this checkout for Python 3.11 or later. It bundles the Open CASCADE Technology (OCCT) shared libraries. A Rust application links `meshers-cad` to an OCCT 7.9.x SDK and runs without a Python interpreter. Python calls that same crate for all ten native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/7f16db02/crates/meshers-cad/README.md)
+
+From the repository root, mesh the supplied tube with curved ten-node tetrahedra. Select the bore using its tag in **this** STEP fixture.
+
+```python
+import meshers
+
+mesh = meshers.generate_cad(
+    "benchmarks/cad/fixtures/tube.step", method="annular", size=0.5, order=2
+)
+bore = mesh.surface[mesh.boundary_tags == 4]
+print(mesh.tetrahedra.shape, bore.shape, mesh.diagnostics["volume"])
+```
+
+In a Rust client with a dependency on `meshers-cad`, run this example from the same directory. The cells reference rows in `mesh.points` with zero-based indices.
+
+```rust
+use meshers_cad::{Cells, Method, Options, generate};
+use std::path::Path;
+
+fn main() -> Result<(), String> {
+    let path = Path::new("benchmarks/cad/fixtures/tube.step");
+    let options = Options { method: Method::Annular, order: 2, ..Options::new(0.5) };
+    let mesh = generate(path, &options)?;
+    if let Cells::Tet10(tets) = &mesh.cells {
+        println!("{} Tet10 cells, volume {} mm³", tets.len(), mesh.diagnostics["volume"]);
+    }
+    Ok(())
+}
+```
+
+If you already have a planar cap, annulus or meridian in memory, the lower-level Rust functions in `meshers_core::cad` accept those profiles directly. [Sweep functions and profile types](rust/meshers_core/cad/index.html)
+
+## Choose a construction
+
+| Shape in the exchange file | Method | Volume elements |
+| --- | --- | --- |
+| Translated polygonal caps, including through-holes. A right prism can also have cylindrical walls. | `prism` (default), `graded-prism` | Tet4 or Tet10 |
+| Same prism, with fine features near circular rims or a need for more uniform tetrahedron shapes | `lattice-prism` | Tet4 |
+| Concentric straight tube | `annular`, `annular-hex8` | Tet4 or Tet10 for `annular`, Hex8 for `annular-hex8` |
+| Full ring torus or full-turn coaxial sleeve whose meridian clears the axis | `revolution` | Tet4 or Tet10 |
+| Convex solid with straight edges and one distinct plane per face | `polyhedral` (experimental) | Tet4 or Tet10 |
+| Convex solid with six planar quadrilateral faces and eight corners | `mapped`, `mapped-hex8` (experimental) | Tet4 or Tet10 for `mapped`, Hex8 for `mapped-hex8` |
+| Axis-aligned faces in a shared local frame, including a rotated stair or a sealed rectangular cavity | `orthogonal` | Tet4 |
+| General trimmed solid, such as a filleted bracket or loft | `gmsh` (optional Python backend) | Tet4 |
+
+### Prisms and local sizing
+
+The prism reader identifies two caps related by one translation, follows their trim loops and samples each edge with its wall tag. A constrained Delaunay triangulation fills the material on the cap and leaves the holes open. The plain sweep translates those triangles along the rails and splits each triangular prism into three tetrahedra. On an oblique wall, ordering the split by position along the sweep axis selects the shorter diagonal and gives adjacent cells the same face. Use `axial_layers` with `prism` to set the number of intervals along the rail independently of the cap spacing. [Oblique diagonal construction and holdouts](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/generalization/oblique-holdout/diagonals.md)
+
+Fine rim samples on one wall can make long, thin triangles if all columns have the same height. The graded sweep smooths the cap and wall triangulations and chooses intervals for each column from the local spacing. The lattice variant seeds the cap with a triangular lattice and staggers neighboring columns. It accepts `rim_growth` to increase spacing with distance from a circular rim. Across a narrow ligament, it can also insert the closest pair of points on two circular trims while retaining their seams. For a polygonal notch, the plain prism's `reentrant_sizing=(tip_spacing, growth)` refines the edges and cap interior around material angles above 180°. [Rim and ligament sizing](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/generalization/bore-clearance.md) · [Notch refinement and transfer](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/features/reentrant-sizing.md)
+
+### Tubes and solids of revolution
+
+The annular methods build radial rows between the bore and the outer cylinder, then subdivide along the axis. The mesh wraps around the tube with shared nodes at the seam. The Hex8 grid interpolates the angular shift across the wall when the two imported seams differ and keeps the original endpoints on both axial seam rails. OCCT can recognize circular rims even on some spline-encoded exchanges. Acceptance depends on the recovered geometry. [Tilted and nearly coincident seams](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/2026-12-01/tube-hex8.md) · [Spline-encoded tube fixture](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/corpus/README.md)
+
+The revolution method triangulates a meridian in radius and axial position, rotates it through a full turn and joins the last layer to the first. A sleeve can include straight meridian segments at different radii. Compatible rim seams can use a continuous angular offset across the meridian. Conflicting original trims retain distinct angular sectors, which can create thin cells. A horn torus reaches the axis and falls outside this construction. On circular sweeps, `chord_tolerance` limits the sag along each sampled curved direction. Measure distance across the whole face as well, especially on a torus that curves in two directions. [Sleeve seam recovery and elasticity](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/corpus/sleeve-transfer.md)
+
+### Plane clipping and structured grids
+
+The polyhedral method treats each oriented face plane as a half-space and clips background tetrahedra against their intersection. It checks that every plane supports the entire solid. Coplanar split faces make the plane-to-tag assignment ambiguous. The standard cutter accepts eight planes, or 32 with the Rust `wide-constraints` feature. The background grid and final tetrahedra must both fit the budget. A thin solid in a large bounding box can exhaust the budget during clipping. [Tetrahedron and cut-cell quality](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/tetrahedron/README.md)
+
+The mapped methods identify three pairs of opposite faces and interpolate a grid from the eight corners. The mean length of the four edges in each direction sets its interval count. Keep the trilinear cells with `mapped-hex8`, or select `mapped` to split each block into six conforming tetrahedra. For a stepped or hollow rectilinear part, the orthogonal method first collects the CAD planes in the part's local frame. It classifies the boxes between planes as material or void, grids the occupied boxes, and matches each exposed patch to its trimmed CAD face. This route accepts up to 32 faces and 100,000 boxes before subdivision. [Frustum study](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/frustum/README.md) · [Stair and cavity fixtures](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/generalization/study.md)
+
+### General solids with Gmsh HXT
+
+In Python, install `gmsh` and select `method="gmsh"` explicitly. Meshers validates and orients the solid in OCCT, writes a normalized BRep, then matches Gmsh's faces to the original faces by area, centre of mass and bounding box. HXT generates first-order tetrahedra. `curvature_segments` requests finer spacing where a surface curves. Call this backend on the main thread with Gmsh uninitialized. Its cell-budget check runs after generation. [Options and restrictions](api/python.md#cad-solids)
+
+## Read the mesh your solver receives
+
+The reader requires a valid closed solid. Where the exchange supplies faces or shells, OCCT attempts sewing at a tolerance of `1e-5` mm and checks the correspondence to the original faces. After sewing, `diagnostics["repair"]` records the settings and time. Face tags start at one and refer to the current file's face map. A second export of the same part can number its faces differently.
+
+- **Boundary conditions.** Match `boundary_tags` to the rows of `surface`. Where the mesh supplies named face constraints, `surface_for("face1")` selects facets by their CAD tag, and `feature_edges` finds edges between differently tagged facets. This distinction matters for adjacent coplanar trims that share vertices.
+- **Element order.** Tet4 cells have Tri3 boundary faces. Tet10 cells share one midside node per edge, including the Tri6 boundary. Planar edges retain straight midpoints. Curved sweeps project the appropriate boundary nodes onto the recognized cylinder, sleeve or torus and check the curved Jacobian. Hex8 cells have outward Quad4 faces. The Hex8 check uses Bernstein coefficients to bound the trilinear map's Jacobian throughout each cell.
+- **Budgets and diagnostics.** `size` is a target edge length. `max_tetrahedra` counts volume cells, including hexahedra on Hex8 routes. Use `diagnostics["volume"]` for the integrated signed mesh volume. On curved Tet10, the minimum MMG quality describes the corner tetrahedra. Check the curved Jacobian diagnostic as well. A positive volume alone cannot certify a curved cell.
+- **Export.** With the Python `io` extra, `mesh.write_vtkhdf("volume.vtkhdf")` writes the volume grid. Pass `surface=True` to write the tagged skin. Read its `BoundaryTag` array when assigning CAD loads downstream. [Python mesh API](api/python.md) · [Rust mesh types](api/rust.md)
+
+## Remeshing, experiments and solver evidence
+
+For an existing Tet4 seed with known implicit boundary constraints, `adapt_intersection` can refine or coarsen the mesh. The ported-shell repair first tries moving the three vertices of a failing face while checking the incident cells' orientation and quality and the incident boundary facets' sampled distance. If the move fails, it retries from the original coordinates with a larger neighborhood. The crossed-bore study uses vertex incidence and defers expensive wall checks until cheaper tests admit a candidate. Its archive measures saved native seeds, freshly generated seeds and direct HXT separately. [Adaptation API](api/python.md) · [Shell repair and crossed-bore results](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/features/reentrant-sizing.md)
+
+For general B-spline parts, the research partition-fan driver cuts the solid with planes, triangulates shared interfaces once and preserves the source face IDs on the exterior. A linear program seeks a point inside each piece with positive clearance from every oriented facet plane. Joining that point to the shell triangles forms a tetrahedral fan. The driver rejects pieces without a visibility kernel. The radial subdivision experiment refines the fan while sharing edge nodes across pieces. These are repository examples for studying the limits of trimmed solids. [Partition construction, IGES trim recovery, quality trials and replay commands](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/partition/README.md)
+
+Choose a mesh against the quantity of interest. For the pressure tube, the analytic Lamé solution sets a 1% bore-expansion target. The fastest tested qualifying STEP settings took 0.451 s through solve with the annular method and 0.767 s with HXT on the Ryzen 7 7730U. At equal 0.32 mm spacing HXT finished sooner. For notched-plate bending, Fedoo solves the candidate meshes and a separately refined scikit-fem solution supplies reference stresses and energy. For crossed bores, scikit-fem independently checks the repository's Tet10 elasticity solve. The studies retain tolerance misses and record which boundary distances were sampled. [Pressure-tube measurements](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/README.md) · [Notched-plate reference](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/partition/notch-fedoo-edges.md) · [Geometry and FEA comparisons across parts](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/generalization/low-error.md)
+
+| Study | What the archived experiment measures |
+| --- | --- |
+| A singular corner, a short bevel or a perforated shell | Thermal flux and energy at reentrant edges, survival of the bevel and bore intersection, and separate face-area and wall-thickness checks on the shell. [Feature studies](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/features/README.md) |
+| The cost of curved Tet10 elasticity | An optional assembly experiment checks all six midside coordinates for exact affine midpoints. Certified cells use a four-point stiffness rule, while curved cells retain the caller's quadrature. [Mixed quadrature and independent checks](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/partition/2026-12-01-notch-assembly.md) |
+| Generation time and memory on large sweeps | Shared-edge numbering assigns one node per undirected edge during Tet10 elevation. Wall-clock and peak-memory measurements compare the production hash table with an experimental numbering scheme that reuses the sweep pattern. [Edge numbering and measured tradeoffs](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/2026-12-01/sweep-edges/README.md) |

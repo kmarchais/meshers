@@ -26,6 +26,8 @@ The default wheel exposes volume meshing, field compilation and cancellation. `F
 
 ## CAD solids
 
+[Choose a CAD algorithm and inspect the resulting mesh](../cad.md).
+
 The Python wheel reads STEP and IGES through the native Open CASCADE reader. Coordinates use millimetres. Install `meshers[io]` for the VTKHDF export example. Choose a method for the solid in the exchange file.
 
 | Method | Supported geometry |
@@ -83,6 +85,8 @@ mesh = meshers.generate_cad(
 In the Gmsh route, `size` sets the target spacing. With `curvature_segments`, Gmsh can reduce spacing on curved features to target that many segments per full turn. The setting controls sizing. Measure the resulting boundary distance if the analysis requires a specific tolerance. Use `order=1` and leave `chord_tolerance`, `axial_layers`, and `rim_growth` unset.
 
 ::: meshers.generate_cad
+
+::: meshers.HexMesh
 
 ## Experimental surface build
 
