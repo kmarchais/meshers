@@ -81,6 +81,27 @@ The shell requires a maximum sampled face deviation of 0.012 mm and a thickness 
 
 Using one adaptation iteration, a 0.65 mm maximum length and 0.0103 mm geometry tolerance gave the fastest passing shell remesh tested. It took 4.02 s to generate and 6.47 s audited with 7,849 cells and a wall of 0.19492–0.20541 mm. The corresponding HXT generation time was 0.311 s. Native reduced the count and maximum sampled wall deviation but remained slower at this tighter target. These shell timings are single observations.
 
+## Ported-shell elasticity and time to solution
+
+The original shell trial checked wall thickness and CAD geometry. For the follow-up, both selected STEP meshes received the same straight-sided Tet10 elasticity problem as the crossed bores. The material has Lamé constants λ = μ = 1 MPa. Every boundary node receives the exact displacement **u = (10⁻⁴x³, 0, 0)** mm and the body force is **(−18 × 10⁻⁴x, 0, 0)**. The relative strain-energy error limit was 0.5%. The norm compares the numerical and exact fields on each polyhedral volume. The original CAD, tag, volume and 287-ray wall-thickness checks still apply.
+
+| Ported shell, STEP | Tet4 parents | Free DOFs | Energy error | Mesh (s) | Tet10 setup (s) | Assemble (s) | Solve (s) | Time to solution (s) | Audited (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Meshers, saved HXT seed | 7,849 | 16,083 | 0.05566% | 3.958 | 0.044 | 0.450 | 0.045 | 4.502 | 6.871 |
+| Gmsh HXT, direct CAD | 11,745 | 24,981 | 0.05484% | 0.300 | 0.056 | 0.583 | 0.093 | 1.045 | 4.871 |
+
+Three pairs of isolated workers ran in forward, reverse and forward route order. Times are medians. A separate scikit-fem P2 assembly with a direct solve reproduced both free-DOF counts and both relative errors within 2 × 10⁻¹⁴. This load verifies global displacement discretization. Pressure-driven stresses at the port and shell buckling need their own loads and references. All 11 release fixtures reproduced their numerical metrics on the same release extension. [Shell workers, input hashes, configuration and independent checks](2026-12-04-shell-fea.json)
+
+**Time to solution** sums the recorded mesh generation, element setup, assembly and solve stages for each worker before taking the median. Element setup includes the measured Tet10 readback where applicable. Independent CAD audits and post-solve reference comparisons belong to the separate audited total. The shell remesh uses an existing seed. Creating it from CAD previously took a further 0.292 s, before storage.
+
+The heatmap compares the same selected settings across eight geometries. Both routes meet the geometry and load-specific error limits, including the ligament stress limit where specified. Rank these runs by time to the accepted solution. Retain edge-triangle scores to diagnose local geometry or solver problems. A global energy norm alone cannot qualify a local peak stress. The archived studies also retain attempts that missed the limits or timed out. [Interactive cost and quality heatmap](solver-costs.html)
+
+To replay the shell from the repository root, use the same release build and single-thread environment as the corner study.
+
+```bash
+qrun -l 'Replay ported-shell elasticity' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_generalization.py benchmarks/cad/features/2026-12-04-shell-fea.json shell-results.json --phase shell
+```
+
 ## Verification
 
 The full Python suite passed 597 tests and skipped 17. The core release suite passed 135 tests with one ignored. Clippy passed for the core and bindings. All 11 release fixtures reproduced their stored numerical metrics. A worker launched from the archive reproduced the complete L-corner geometry audit and energy error. The archive retains all 88 full workers, including 15 tolerance misses and two timeouts, alongside 112 FEA-only screens and 42 exploratory trim-only measurements.
