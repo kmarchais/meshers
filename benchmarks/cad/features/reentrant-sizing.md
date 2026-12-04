@@ -116,3 +116,46 @@ qrun -l 'Replay locally sized CAD prisms' --progress report --interrupt restart 
 ```
 
 [Measured settings and results](2026-12-04-reentrant-sizing.json)
+
+## Faster ported-shell repair
+
+On the pinned shell, eight constrained optimizations accounted for 3.70 s of a 3.96 s remesh. One moved a 36-vertex neighborhood and took 2.57 s. Meshers now tries moving the three vertices of a failing face first. It checks every incident tetrahedron for orientation and quality and every incident boundary facet for sampled distance. If the face cannot move within those limits, the two-ring repair runs from the original coordinates.
+
+| Ported shell | Mesh (s) | Through solve (s) | Audited (s) | Energy error |
+| --- | ---: | ---: | ---: | ---: |
+| Previous Meshers, saved HXT seed | 3.958 | 4.502 | 6.871 | 0.05566% |
+| Meshers, saved HXT seed | 0.277 | 0.830 | 3.321 | 0.05566% |
+| Fresh HXT seed + Meshers | 0.566 | 1.093 | 3.542 | 0.05566% |
+| Gmsh HXT from STEP | 0.306 | 1.087 | 4.930 | 0.05484% |
+
+Reusing the seed reduced mesh generation by 14.3× versus the previous Meshers build. It also cut time through solve by 24% versus direct HXT. From STEP, fresh HXT plus adaptation took 0.566 s to mesh versus 0.306 s for HXT alone. The smaller adapted system brought the two through-solve medians within 6 ms.
+
+Each current row is the median of three isolated, single-thread workers on the Ryzen 7 7730U. Each route ran once in each position. The fresh-seed timer includes generating the seed from STEP and adapting it in memory. Both Meshers routes returned 7,849 tetrahedra and 16,083 free DOFs. Direct HXT returned 11,745 tetrahedra and 24,981 free DOFs. The connectivity and CAD tags match the earlier Meshers result. The vertex coordinates changed.
+
+The Meshers shell had a maximum sampled two-way CAD distance of 0.00938 mm, up from 0.00935 mm and within the 0.012 mm limit. Fifth-percentile tetrahedron quality stayed at 0.535. All 287 wall probes were within the required 0.194–0.206 mm interval. The independent scikit-fem Tet10 solve reproduced the energy errors of both meshes. These errors measure the manufactured displacement field on the polyhedral domains. Local port stresses and buckling remain unmeasured.
+
+The crossed-bore and short-bevel holdouts reproduced their previous geometry audits and FEA errors. Each holdout below ran once with its archived settings. The 0.005 mm shell trials used the original 120 s worker limit.
+
+| Geometry | Adaptation tolerance (mm) | Max edge setting (mm) | Previous mesh time | Current mesh time | Current result |
+| --- | ---: | ---: | ---: | ---: | --- |
+| cross-bores | 0.01 | 0.38 | 0.736 s | 0.709 s | ok |
+| short-bevel | 1e-06 | 0.4 | 0.116 s | 0.115 s | ok |
+| ported-shell | 0.008 | 0.65 | 53.124 s | 25.287 s | ok |
+| ported-shell | 0.005 | 0.65 | timeout | 120 s timeout | timeout |
+| ported-shell | 0.005 | 0.5 | timeout | 120 s timeout | timeout |
+| ported-shell | 0.012 | 0.65 | 0.629 s | 0.291 s | outside wall thickness tolerance |
+
+Two cheaper seeds used 0.6 mm HXT sizing and the original Meshers adaptation settings. Each row is a single worker. Failed geometry checks stop the worker before FEA.
+
+| Curvature segments | From STEP | Mesh (s) | Through solve (s) | Energy error | Result |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 48 | HXT | 0.209 | — | — | outside feature tolerance |
+| 48 | HXT + Meshers | — | — | — | rejected |
+| 56 | HXT + Meshers | 44.732 | — | — | outside wall thickness tolerance |
+| 56 | HXT | 0.271 | — | — | outside feature tolerance |
+
+The release suites passed 136 Rust and 597 Python tests, with one Rust test ignored and 17 Python tests skipped. All 11 release fixtures matched their pinned numerical results. Other machine configurations await measurement. [Timing and accuracy heatmap](solver-costs.html#shell) · [Workers, geometry audits and configuration](2026-12-04-shell-repair.json)
+
+```bash
+qrun -l 'Replay ported-shell repair' --progress report --interrupt restart --check-start 5 --wait -- python demos/solver/cad_generalization.py benchmarks/cad/features/2026-12-04-shell-repair.json shell-results.json --phase comparison
+```
