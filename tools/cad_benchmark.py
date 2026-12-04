@@ -85,7 +85,12 @@ def _hashes() -> dict[str, str]:
     }
 
 
-def _prepare_gmsh_sweep(gmsh: ModuleType, volume: int, layers: int) -> dict[int, int]:
+def _prepare_gmsh_sweep(
+    gmsh: ModuleType,
+    volume: int,
+    height: float,
+    layers: int,
+) -> dict[int, int]:
     """Extrude the pinned solid's lower cap along the fixture's known translation.
 
     Returns:
@@ -111,7 +116,7 @@ def _prepare_gmsh_sweep(gmsh: ModuleType, volume: int, layers: int) -> dict[int,
         raise ValueError(msg)
     cap = occ.copy([(2, caps[0])])
     occ.remove([(3, volume)], recursive=True)
-    occ.extrude(cap, 0, 0, SWEEP_HEIGHT_MM, numElements=[layers], recombine=False)
+    occ.extrude(cap, 0, 0, height, numElements=[layers], recombine=False)
     occ.synchronize()
     [(_, swept_volume)] = gmsh.model.getEntities(3)
     if abs(occ.getMass(3, swept_volume) - original_volume) > SWEEP_TOL:
@@ -201,6 +206,7 @@ def _gmsh_arrays(  # ruff: ignore[complex-structure, too-many-arguments] - share
     curvature_segments: int = 0,
     import_options: dict[str, int] | None = None,
     repair: dict | None = None,
+    sweep: tuple[float, int] | None = None,
 ) -> tuple[NDArray, ...]:
     import numpy as np  # ruff: ignore[import-outside-top-level] - import only in the worker.
 
@@ -232,7 +238,11 @@ def _gmsh_arrays(  # ruff: ignore[complex-structure, too-many-arguments] - share
             msg = "Expected one imported CAD volume"
             raise ValueError(msg)
         face_tags = (
-            _prepare_gmsh_sweep(gmsh, volumes[0][1], math.ceil(SWEEP_HEIGHT_MM / size))
+            _prepare_gmsh_sweep(
+                gmsh,
+                volumes[0][1],
+                *(sweep or (SWEEP_HEIGHT_MM, math.ceil(SWEEP_HEIGHT_MM / size))),
+            )
             if route == "gmsh-sweep"
             else {tag: tag for _, tag in gmsh.model.getEntities(2)}
         )

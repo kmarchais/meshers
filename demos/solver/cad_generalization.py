@@ -112,6 +112,15 @@ def _read_back(
         tags = vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag"))
         np.testing.assert_array_equal(faces, mesh.surface)
         np.testing.assert_array_equal(tags, mesh.boundary_tags)
+        for key, expected in (
+            ("ParameterCoordinates", mesh.parameters),
+            ("SurfaceConstraints", mesh.constraint_masks),
+        ):
+            if expected is not None:
+                np.testing.assert_array_equal(
+                    vtk_to_numpy(grid.GetPointData().GetArray(key)),
+                    expected,
+                )
         return faces.copy(), tags.copy()
 
 
@@ -128,12 +137,16 @@ def _quadratic_space(mesh: meshers.Mesh) -> meshers.Mesh:
     if mesh.constraint_masks is not None:
         masks = np.zeros(len(points), dtype=mesh.constraint_masks.dtype)
         masks[: len(mesh.points)] = mesh.constraint_masks
-        # A midside node belongs to the trimmed CAD faces that actually use its edge.
+        # Constraint bits on physical fields can differ from the trimmed CAD face tags.
+        support_bits = np.bitwise_and.reduce(mesh.constraint_masks[faces[:, :3]], axis=1)
         np.bitwise_or.at(
             masks,
             faces[:, 3:].ravel(),
-            np.repeat(1 << (tags - 1), 3).astype(masks.dtype),
+            np.repeat(support_bits, 3),
         )
+    parameters = mesh.parameters
+    if parameters is not None:
+        parameters = np.vstack((parameters, parameters[topology["edges"]].mean(axis=1)))
     enriched = replace(
         mesh,
         points=points,
@@ -141,6 +154,7 @@ def _quadratic_space(mesh: meshers.Mesh) -> meshers.Mesh:
         surface=faces,
         boundary_tags=tags,
         constraint_masks=masks,
+        parameters=parameters,
     )
     _read_back(enriched)
     return enriched
@@ -197,9 +211,32 @@ def _run_mesh(path: Path, case: dict, size: float) -> tuple[meshers.Mesh, float]
     gmsh = importlib.import_module("gmsh")
     route = case["route"]
     start = perf_counter()
-    if route == "gmsh-hxt":
+    if route == "adapt-seed":
+        from cad_feature_remesh import adapt_seed  # ruff: ignore[import-outside-top-level] - saved mesh benchmark.
+
+        return adapt_seed(path, case), perf_counter() - start
+    if route in {"implicit-cross-bores", "implicit-shell"}:
+        from cad_feature_remesh import implicit_cross_bores, implicit_shell  # ruff: ignore[import-outside-top-level] - known physical fields.
+
+        build = implicit_shell if route == "implicit-shell" else implicit_cross_bores
+        return build(path, case["cells"]), perf_counter() - start
+    if "corner_grade" in case:
+        from cad_corner_conduction import grade_corner  # ruff: ignore[import-outside-top-level] - square-sector study.
+
+        parent = case.copy()
+        power = parent.pop("corner_grade")
+        mesh, _ = _run_mesh(path, parent, size)
+        return grade_corner(mesh, power), perf_counter() - start
+    if route in {"gmsh-hxt", "gmsh-sweep"}:
 
         def prepare(gmsh_model: ModuleType) -> None:
+            if "corner_size_mm" in case:
+                fine = case["corner_size_mm"]
+                field = gmsh_model.model.mesh.field
+                tag = field.add("MathEval")
+                field.setString(tag, "F", f"{fine}+({size}-{fine})*Sqrt(Max(Abs(x),Abs(y))/4)")
+                field.setAsBackgroundMesh(tag)
+                gmsh_model.option.setNumber("Mesh.MeshSizeMin", fine)
             if "wall_size_mm" in case:
                 # Grow spacing from both bore walls in the actual specimen frame.
                 from cad_bore_ligament import CENTERS, RADII  # ruff: ignore[import-outside-top-level] - this load alone.
@@ -228,6 +265,9 @@ def _run_mesh(path: Path, case: dict, size: float) -> tuple[meshers.Mesh, float]
             repair={} if case.get("sew") else None,
             curvature_segments=case.get("curvature_segments", 0),
             prepare=prepare,
+            sweep=(case["sweep_height_mm"], case["axial_layers"])
+            if route == "gmsh-sweep"
+            else None,
         )
         return meshers.Mesh(*arrays, (), {}), perf_counter() - start
     method: CadMethod = route
@@ -245,6 +285,11 @@ def _solve_case(
     tags: np.ndarray,
     reference: Path | None,
 ) -> tuple[dict, bool]:
+    if "corner_angle_deg" in case:
+        from cad_corner_conduction import solve_corner  # ruff: ignore[import-outside-top-level] - scalar thermal load.
+
+        fea = solve_corner(mesh, case["corner_angle_deg"])
+        return fea, fea["relative_energy_error"] > case["energy_limit"]
     if case["elasticity"] != "ligament":
         fea = _fea(mesh, np.array(case["center_mm"]), quadratic=case.get("quadratic_space", False))
         return fea, fea["relative_energy_error"] > case.get("energy_limit", MAX_RELATIVE_ENERGY)
@@ -291,7 +336,7 @@ def _check_geometry(  # ruff: ignore[too-many-arguments,too-many-positional-argu
     return geometry
 
 
-def _worker(
+def _worker(  # ruff: ignore[complex-structure] - retain each independent CAD and solver outcome.
     case: dict,
     root: Path,
     ligament_reference: Path | None,
@@ -318,6 +363,10 @@ def _worker(
     distance_limit = case.get("distance_limit_mm", RELATIVE_DISTANCE_LIMIT * cad["max_extent_mm"])
     if geometry["status"] == "ok" and geometry["sampled_two_sided_max_mm"] > distance_limit:
         geometry["status"] = "outside_feature_tolerance"
+    if "face_area_limit" in case and geometry["status"] == "ok":
+        from cad_feature_remesh import check_features  # ruff: ignore[import-outside-top-level] - per-trim and crossing-curve gates.
+
+        check_features(path, mesh, case, geometry)
     checked = perf_counter()
     row = {
         "status": geometry["status"],
@@ -330,7 +379,13 @@ def _worker(
         "peak_bytes": worker_peak_bytes(),
         "solver_readback": True,
     }
-    if geometry["status"] == "ok" and case.get("elasticity"):
+    if case["route"] == "adapt-seed":
+        row["adaptation"] = {
+            key: value
+            for key, value in mesh.diagnostics.items()
+            if isinstance(value, (int, float, str)) and np.isscalar(value)
+        }
+    if geometry["status"] == "ok" and (case.get("elasticity") or "corner_angle_deg" in case):
         try:
             row["fea"], missed = _solve_case(case, mesh, faces, tags, ligament_reference)
         except ValueError as error:
@@ -408,6 +463,10 @@ def main() -> None:
     config["script_sha256"]["demos/solver/cad_generalization.py"] = _digest(
         Path(__file__),
     )
+    for filename in ("cad_corner_conduction.py", "cad_feature_remesh.py", "cad_ported_shell.py"):
+        config["script_sha256"][f"demos/solver/{filename}"] = _digest(
+            Path(__file__).with_name(filename),
+        )
     config["versions"]["scipy"] = importlib.metadata.version("scipy")
     data = {"configuration": config, "cases": cases, "runs": []}
     names = [f"{i + 1} {Path(c['input']).name} {c['route']}" for i, c in enumerate(cases)]

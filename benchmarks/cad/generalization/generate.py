@@ -48,6 +48,8 @@ from OCP.TopoDS import TopoDS, TopoDS_Iterator
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from OCP.TopAbs import TopAbs_ShapeEnum
     from OCP.TopoDS import TopoDS_Shape
 
@@ -258,7 +260,10 @@ def _volume(shape: TopoDS_Shape) -> float:
 
 def _shell_euler(shell: TopoDS_Shape) -> int:
     vertices = len(_subshapes(shell, TopAbs_VERTEX))
-    edges = len(_subshapes(shell, TopAbs_EDGE))
+    # An OCC pole edge collapses to a vertex in the physical boundary.
+    edges = sum(
+        not BRep_Tool.Degenerated_s(TopoDS.Edge_s(edge)) for edge in _subshapes(shell, TopAbs_EDGE)
+    )
     # A trimmed face with h holes contributes 1 - h, including CAD seam edges.
     face_euler = sum(
         2 - len(_subshapes(face, TopAbs_WIRE)) for face in _subshapes(shell, TopAbs_FACE)
@@ -362,7 +367,7 @@ def _measure(shape: TopoDS_Shape, expected: dict, name: str) -> dict:
     }
 
 
-def main() -> None:
+def write_fixtures(directory: Path, builders: dict[str, Callable]) -> None:
     """Regenerate the CAD files and manifest after validating every imported solid.
 
     Raises:
@@ -371,15 +376,6 @@ def main() -> None:
     if version(OCP_PACKAGE) != OCP_VERSION:
         msg = f"Install {OCP_PACKAGE}=={OCP_VERSION} to regenerate the fixtures"
         raise RuntimeError(msg)
-    directory = Path(__file__).resolve().parent
-    builders = {
-        "two-bore-prism": _two_bore_prism,
-        "skew-plate": _skew_plate,
-        "stepped-block": _stepped_block,
-        "filleted-bracket": _filleted_bracket,
-        "elliptic-loft": _elliptic_loft,
-        "sealed-housing": _sealed_housing,
-    }
     cases = {}
     checksums = {}
     for name, builder in builders.items():
@@ -407,6 +403,20 @@ def main() -> None:
         "".join(f"{checksums[name]}  {name}\n" for name in sorted(checksums)),
         encoding="ascii",
     )
+
+
+def main() -> None:
+    """Build the original generalization suite."""
+    directory = Path(__file__).resolve().parent
+    builders = {
+        "two-bore-prism": _two_bore_prism,
+        "skew-plate": _skew_plate,
+        "stepped-block": _stepped_block,
+        "filleted-bracket": _filleted_bracket,
+        "elliptic-loft": _elliptic_loft,
+        "sealed-housing": _sealed_housing,
+    }
+    write_fixtures(directory, builders)
 
 
 if __name__ == "__main__":
