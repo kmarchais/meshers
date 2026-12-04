@@ -11,7 +11,7 @@ genus two. The sealed housing has two closed shells. The outer and chamber
 shells enclose 8,820 mm³ and −1,632 mm³ respectively with their imported
 orientations. Their sum gives the material volume.
 
-[Tet4 coverage and FEA study](study.md) · [Rotated stair construction](orthogonal-holdout/manifest.json) · [Oblique prism holdouts](../partition/2026-12-04-oblique-prism.md)
+[Tet4 coverage and FEA study](study.md) · [Lower-error linear and quadratic solves](low-error.md) · [Rotated stair construction](orthogonal-holdout/manifest.json) · [Oblique prism holdouts](../partition/2026-12-04-oblique-prism.md)
 
 ## Replay
 
