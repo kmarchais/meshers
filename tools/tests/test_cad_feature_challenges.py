@@ -2,9 +2,11 @@
 
 """Regression checks for solver metadata and the four crossing curves."""
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
+import meshers
 import numpy as np
 import pytest
 from meshers import Mesh
@@ -132,3 +134,23 @@ def test_corner_energy_by_independent_volume_integration(monkeypatch, name, angl
         error, exact = _volume_energies(domain.p.T[domain.t.T], gradient, alpha, order)
         assert error == pytest.approx(reference["relative_energy_error"], abs=1e-6)
         assert exact == pytest.approx(reference["exact_energy"], rel=1e-6)
+
+
+def test_stepped_sleeve_clamp_reproduces_archived_compliance(monkeypatch, tmp_path):
+    for package in ("OCP", "gmsh", "skfem", "vtkmodules", "pueue_progress"):
+        pytest.importorskip(package)
+    monkeypatch.syspath_prepend(str(ROOT / "demos" / "solver"))
+    monkeypatch.syspath_prepend(str(ROOT / "crates" / "meshers-python" / "tests"))
+    from cad_sleeve_tet4 import clamp, fixture  # ruff: ignore[import-outside-top-level] - optional solver dependencies.
+
+    archive = ROOT / "benchmarks/cad/corpus/2026-12-01-sleeve-tet4.json"
+    reference = next(
+        row
+        for row in json.loads(archive.read_bytes())["runs"]
+        if row["route"] == "public" and row["ext"] == "step" and row["angle"] is None
+    )
+    path, _, to_local = fixture(tmp_path, "step", None, reference["inner"], reference["scale"])
+    mesh = meshers.generate_cad(path, method="revolution", size=reference["size_mm"])
+    measured = clamp(to_local(mesh.points), mesh.tetrahedra, mesh.surface, mesh.boundary_tags)
+    assert measured["free_dofs"] == reference["free_dofs"]
+    assert measured["relative_error"] == pytest.approx(reference["relative_error"], rel=1e-8)

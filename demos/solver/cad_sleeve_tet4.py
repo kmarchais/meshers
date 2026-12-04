@@ -124,8 +124,7 @@ def clamp(
 ) -> dict[str, object]:
     """Return pressure errors and timings for the linear mesh with a fixed base."""
     start = perf_counter()
-    with patch.multiple(tube, YOUNG=2.5, POISSON=0.25):
-        matrix, _ = _stiffness(x, cells)
+    matrix, _ = _stiffness(x, cells, young=2.5, poisson=0.25)
     rhs = _bore_load(x, faces, tags)
     free = np.ones_like(x, dtype=bool)
     free[faces[tags == 1]] = False
