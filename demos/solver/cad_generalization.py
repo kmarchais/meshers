@@ -215,10 +215,11 @@ def _run_mesh(path: Path, case: dict, size: float) -> tuple[meshers.Mesh, float]
         from cad_feature_remesh import adapt_seed  # ruff: ignore[import-outside-top-level] - saved mesh benchmark.
 
         return adapt_seed(path, case), perf_counter() - start
-    if route == "hxt-then-adapt":
+    if route in {"hxt-then-adapt", "implicit-cross-bores-then-adapt"}:
         from cad_feature_remesh import adapt_mesh  # ruff: ignore[import-outside-top-level] - include fresh CAD seed generation in the benchmark.
 
-        seed, seed_seconds = _run_mesh(path, {**case, "route": "gmsh-hxt"}, size)
+        seed_route = "gmsh-hxt" if route == "hxt-then-adapt" else "implicit-cross-bores"
+        seed, seed_seconds = _run_mesh(path, {**case, "route": seed_route}, size)
         adapted = adapt_mesh(path, case, seed)
         adapted.diagnostics["seed_generation_s"] = seed_seconds
         return adapted, perf_counter() - start
@@ -391,7 +392,7 @@ def _worker(  # ruff: ignore[complex-structure] - retain each independent CAD an
         "peak_bytes": worker_peak_bytes(),
         "solver_readback": True,
     }
-    if case["route"] in {"adapt-seed", "hxt-then-adapt"}:
+    if case["route"] in {"adapt-seed", "hxt-then-adapt", "implicit-cross-bores-then-adapt"}:
         row["adaptation"] = {
             key: value
             for key, value in mesh.diagnostics.items()
