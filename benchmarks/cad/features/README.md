@@ -100,3 +100,5 @@ python -m pytest -q tools/tests/test_cad_feature_challenges.py
 | Ported shell, HXT | 0.55 mm, 64 curvature segments | 11,745 |
 
 The worker checks the source CAD and seed hashes before adaptation. Each phase stores its inputs and one outcome per attempted worker, including missed tolerances, invalid meshes and the historical export failure. The coverage phase used the driver at `9ed6e316`. Early exploratory phases used evolving scripts and weaker checks. The `confirmation`, `strict`, `finalists` and `repeat` phases use the committed runner at `b67ac4b6`. [Settings, results, hardware and validation](2026-12-04-features.json) · [Seed digests](SEED-SHA256SUMS)
+
+The follow-up compares local sizing at both singular edges and tighter geometric limits on the crossed bores and thin shell. [Reentrant sizing and remeshing measurements](reentrant-sizing.md)
