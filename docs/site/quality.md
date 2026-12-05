@@ -36,9 +36,15 @@ With every vertex on the wall, flat facets lie inside a convex wall and the mesh
 
 ## Quality recovery and narrow gaps
 
-A mesh below `minimum_quality` is remeshed locally: short edges collapse, long ones split, interior edges and faces swap. A wall edge swaps for the other diagonal of its two facets where the solid is convex along it and the new facets stay within `geometry_tolerance` of the wall. With a quality floor set, the same operations also work on the elements below an MMG quality of 0.2 (`improved_elements`), and are kept when the final checks accept the result. Without a floor, the mesh is returned as cut.
+A mesh below `minimum_quality` is remeshed locally: short edges collapse, long ones split, interior edges and faces swap. A wall edge swaps for the other diagonal of its two facets where the solid is convex along it and the new facets stay within `geometry_tolerance` of the wall. Two triangles on the same nonperiodic box face can also swap diagonals to improve the incident tetrahedra. Both triangles keep their cap label and the cap stays flat. With a quality floor set, the same operations also work on the elements below an MMG quality of 0.2 (`improved_elements`), and are kept when the final checks accept the result. Without a floor, the mesh is returned as cut.
 
 If the floor is still missed, a last resort trades geometry for shape around the poor elements. Two crossings of the wall with one box edge merge, a crossing next to a box corner slides along its edge, and other wall vertices may leave the wall. Vertices stay in their box planes, periodic images move alike, and the result stays within `geometry_tolerance`. Each move is accepted on the samples and the measure of the final geometry check. `defeaturing_moves` counts these moves and `generate` emits a `UserWarning` when it is nonzero.
+
+On a scalar wall, positive tetrahedron volumes and small surface distances can still hide a reversed triangle. When quality recovery slides a wall vertex, Meshers checks the incident triangles against the outward field normal at their centroids. With a quality floor set, smoothing rejects a move that would turn an outward-facing wall triangle inward. Volume balancing rechecks the triangles its moves change. On the lower wall of a band, the outward direction points toward decreasing field values.
+
+The section below cuts through the tilted plane from issue #34 at `y = 0.70`. Both meshes use eight cells per axis, a quality floor of 0.2 and a distance tolerance of 0.03. In Meshers 0.3.0 the six red faces fold back toward the bottom of the box. Swapping cap diagonals lets repair meet the quality floor without moving any vertex off this plane.
+
+![Six reversed wall triangles in Meshers 0.3.0 and zero after repair, with a section through the fold](assets/tilted-plane-repair.png)
 
 Before cutting, lattice edges that hide a wall crossing deeper than a quarter of `geometry_tolerance` are split, so a gap or film thinner than a cell gets its own nodes. `refined_lattice_edges` counts the splits. The search samples lattice edges: it sees gaps and films, not a ligament or channel thinner than a cell that passes between edges. It covers plain fields; meshes with a supplied background, retained constraints or half-spaces skip it, as they skip volume balancing and the coverage measure.
 
