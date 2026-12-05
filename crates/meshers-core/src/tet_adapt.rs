@@ -1431,28 +1431,33 @@ impl<'g, G: Geometry> Tets<'g, G> {
         true
     }
 
-    /// Swap a wall edge for the other diagonal of its two wall facets, when
-    /// that lifts the worst element around it and the new facets stay
-    /// within `tolerance` of the wall by the measure of the final gate.
+    /// Swap the diagonal of two facets on the same boundary patch to improve
+    /// the worst incident element. A flat box cap keeps its geometry exactly.
+    /// On the implicit wall the new facets must stay within `tolerance`.
     ///
     /// The elements around the edge are replaced by the best triangulation of
     /// the fan they form. A single flat element lying on the wall is removed.
     /// The solid changes by the volume between the two pairs of facets.
-    fn swap_wall_edge(&mut self, u: usize, v: usize, tolerance: f64) -> Result<bool, String> {
+    fn swap_boundary_edge(&mut self, u: usize, v: usize, tolerance: f64) -> Result<bool, String> {
         let old = self.edge_faces(u, v);
         if old.len() != 2
-            || old.iter().any(|f| self.faces[f] != 0)
+            || self.faces[&old[0]] != self.faces[&old[1]]
             || self.constraint_faces.is_some()
             || self.g.halfspaces().is_some()
         {
+            return Ok(false);
+        }
+        let label = self.faces[&old[0]];
+        // Both sides of a periodic cap belong to the same edge shell.
+        if label != 0 && self.period[usize::from(label - 2) / 2].is_some() {
             return Ok(false);
         }
         let apex = |f: &Face| f.iter().copied().find(|&w| w != u && w != v);
         let (Some(c), Some(d)) = (apex(&old[0]), apex(&old[1])) else {
             return Ok(false);
         };
-        // An edge between two vertices of one box plane would lie in it.
-        if self.masks[c] & self.masks[d] & !WALL != 0 {
+        // A new implicit wall edge must not become a box edge.
+        if label == 0 && self.masks[c] & self.masks[d] & !WALL != 0 {
             return Ok(false);
         }
         let shell = self.shell(u, v);
@@ -1524,12 +1529,14 @@ impl<'g, G: Geometry> Tets<'g, G> {
         }
         // The four other edges of the new facets stay where they are.
         let facets = [sorted([u, c, d]), sorted([v, c, d])];
-        if !self.fits_wall(
-            &[],
-            &facets,
-            |a, b| [a, b] == [c, d] || [a, b] == [d, c],
-            tolerance,
-        )? {
+        if label == 0
+            && !self.fits_wall(
+                &[],
+                &facets,
+                |a, b| [a, b] == [c, d] || [a, b] == [d, c],
+                tolerance,
+            )?
+        {
             return Ok(false);
         }
         for t in shell {
@@ -1542,7 +1549,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             self.remove_face(f);
         }
         for f in facets {
-            self.add_feature_face(f, 0, 0);
+            self.add_feature_face(f, label, 0);
         }
         for w in [u, v, c, d] {
             self.refresh(w);
@@ -2679,7 +2686,7 @@ pub(crate) fn remove_slivers(
             }
         }
         for (_, [u, v]) in seeded(&s, SLIVER) {
-            if s.remove_edge(u, v) || s.swap_wall_edge(u, v, tolerance)? {
+            if s.remove_edge(u, v) || s.swap_boundary_edge(u, v, tolerance)? {
                 changed += 1;
             }
         }
@@ -3662,13 +3669,27 @@ mod tests {
         let flat = fan(0.);
         let mut state = super::Tets::new(&flat, &Floor, 0., [false; 3]);
         let before = quality(&state);
-        assert!(state.swap_wall_edge(0, 1, 1e-6).unwrap());
+        assert!(state.swap_boundary_edge(0, 1, 1e-6).unwrap());
         assert!(quality(&state) > before);
         assert_eq!(state.live_tetrahedra, 2);
         assert!(state.faces.contains_key(&super::sorted([0, 2, 3])));
         assert!(state.faces.contains_key(&super::sorted([1, 2, 3])));
         assert!(!state.faces.contains_key(&super::sorted([0, 1, 2])));
         assert!(state.edge_faces(0, 1).is_empty());
+
+        // The same fan on the upper z cap is far from the implicit floor.
+        // Its new facets must keep the cap label.
+        let mut cap = fan(0.);
+        for point in &mut cap.points {
+            point[2] += 3.;
+        }
+        let mut state = super::Tets::new(&cap, &Floor, 0., [false; 3]);
+        let before = quality(&state);
+        assert!(state.swap_boundary_edge(0, 1, 0.).unwrap());
+        assert!(quality(&state) > before);
+        for facet in [[0, 2, 3], [1, 2, 3]] {
+            assert_eq!(state.faces[&super::sorted(facet)], 7);
+        }
 
         // Along a convex edge the swap cuts the element between the two
         // diagonals off the solid: the new diagonal lies 0.05 under the wall.
@@ -3684,10 +3705,10 @@ mod tests {
                 .sum()
         };
         let mut state = super::Tets::new(&convex, &Floor, 0., [false; 3]);
-        assert!(!state.swap_wall_edge(0, 1, 0.04).unwrap());
+        assert!(!state.swap_boundary_edge(0, 1, 0.04).unwrap());
         assert_eq!(state.edge_faces(0, 1).len(), 2);
         let (before, solid) = (quality(&state), volume(&state));
-        assert!(state.swap_wall_edge(0, 1, 0.1).unwrap());
+        assert!(state.swap_boundary_edge(0, 1, 0.1).unwrap());
         assert!(quality(&state) > before);
         let cut = crate::determinant([0, 1, 2, 3].map(|node| convex.points[node])).abs();
         assert!(cut > 1e-3);
@@ -3702,7 +3723,7 @@ mod tests {
         // Along a reentrant edge the new facets would pass outside the solid.
         let reentrant = fan(0.3);
         let mut state = super::Tets::new(&reentrant, &Floor, 0., [false; 3]);
-        assert!(!state.swap_wall_edge(0, 1, 1.).unwrap());
+        assert!(!state.swap_boundary_edge(0, 1, 1.).unwrap());
         assert_eq!(state.edge_faces(0, 1).len(), 2);
     }
 

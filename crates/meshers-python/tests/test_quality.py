@@ -159,8 +159,10 @@ def test_quality_repair_preserves_tilted_wall_orientation(slope_x, slope_y, comp
     assert np.all(np.cross(b - a, c - a) @ [slope_x, slope_y, -1.0] > 0)
     vertices = mesh.points[mesh.tetrahedra]
     assert np.all(np.linalg.det(vertices[:, 1:] - vertices[:, :1]) > 0)
-    assert mesh.diagnostics["minimum_mmg_quality"] >= 0.2
-    assert mesh.diagnostics["sampled_surface_error"] <= 0.03
+    # The cap can retriangulate while the tagged wall stays on the exact plane.
+    np.testing.assert_allclose(plane(*mesh.points[wall].reshape(-1, 3).T), 0.0, atol=1e-10)
+    assert mesh.diagnostics["defeaturing_moves"] == 0
+    assert mesh.diagnostics["minimum_mmg_quality"] >= 0.3
 
 
 def test_curved_band_repair_preserves_both_wall_normals():
