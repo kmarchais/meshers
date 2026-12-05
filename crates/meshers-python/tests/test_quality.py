@@ -140,15 +140,23 @@ def test_safe_snapping_preserves_periodic_pairs(compiled):
         )
 
 
-def test_quality_repair_preserves_tilted_wall_orientation():
+@pytest.mark.parametrize(("slope_x", "slope_y"), [(0.13, 0.04), (0.04, 0.13)])
+@pytest.mark.parametrize("compiled", [True, False])
+def test_quality_repair_preserves_tilted_wall_orientation(slope_x, slope_y, compiled):
     def plane(x, y, z):
-        return 0.13 * x + 0.04 * y - z - 0.051
+        return slope_x * x + slope_y * y - z - 0.051
 
-    mesh = meshers.generate(plane, cells=8, minimum_quality=0.2, geometry_tolerance=0.03)
+    mesh = meshers.generate(
+        plane,
+        cells=8,
+        minimum_quality=0.2,
+        geometry_tolerance=0.03,
+        compile_expression=compiled,
+    )
     wall = mesh.surface[mesh.boundary_tags == 0]
     assert len(wall) > 0
     a, b, c = mesh.points[wall].transpose(1, 0, 2)
-    assert np.all(np.cross(b - a, c - a) @ [0.13, 0.04, -1.0] > 0)
+    assert np.all(np.cross(b - a, c - a) @ [slope_x, slope_y, -1.0] > 0)
     vertices = mesh.points[mesh.tetrahedra]
     assert np.all(np.linalg.det(vertices[:, 1:] - vertices[:, :1]) > 0)
     assert mesh.diagnostics["minimum_mmg_quality"] >= 0.2

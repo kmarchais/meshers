@@ -264,12 +264,7 @@ pub(crate) trait Geometry: Sync {
             .enumerate()
             .map(|(i, ([a, b, c], gradient))| {
                 let normal = crate::cross(crate::sub(*b, *a), crate::sub(*c, *a));
-                let side = if values.as_ref().is_some_and(|v| v[i] < 0.) {
-                    -1.
-                } else {
-                    1.
-                };
-                side * crate::dot(normal, gradient) > 0.
+                faces_outward(normal, gradient, values.as_ref().is_some_and(|v| v[i] < 0.))
             })
             .collect()
     }
@@ -278,6 +273,15 @@ pub(crate) trait Geometry: Sync {
         (0..3).any(|a| points.iter().all(|p| p[a] == lo[a]) || points.iter().all(|p| p[a] == hi[a]))
     }
 }
+pub(crate) fn faces_outward(normal: Point, gradient: Point, lower_band_wall: bool) -> bool {
+    let alignment = crate::dot(normal, gradient);
+    if lower_band_wall {
+        alignment < 0.
+    } else {
+        alignment > 0.
+    }
+}
+
 pub(crate) fn wall_distance(residual: f64, mut gradient: Point, locked: [bool; 3]) -> f64 {
     let residual = residual.abs();
     if residual == 0. {

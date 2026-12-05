@@ -345,6 +345,8 @@ pub(super) fn surface_moves(
     let Some(tolerance) = g.geometry_tolerance() else {
         return Ok(accepted);
     };
+    let guard_orientation =
+        g.minimum_quality() > 0. && g.constraints().is_none() && g.halfspaces().is_none();
     for (chunk_index, chunk) in queries.chunks(128).enumerate() {
         g.check()?;
         let mut samples = Vec::new();
@@ -363,6 +365,8 @@ pub(super) fn surface_moves(
                         mesh.points[i]
                     }
                 });
+                let normals = guard_orientation
+                    .then(|| [old, new].map(|[a, b, c]| crate::cross(sub(b, a), sub(c, a))));
                 for p in [old, new] {
                     samples.extend([
                         std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.),
@@ -371,7 +375,7 @@ pub(super) fn surface_moves(
                         std::array::from_fn(|a| (p[2][a] + p[0][a]) * 0.5),
                     ]);
                 }
-                owners.push(chunk_index * 128 + qi);
+                owners.push((chunk_index * 128 + qi, normals));
             }
         }
         let (gradients, values) = if g.batched() {
@@ -382,13 +386,23 @@ pub(super) fn surface_moves(
                 samples.iter().map(|&p| g.value(p)).collect(),
             )
         };
-        for (owner, (gradients, values)) in owners.into_iter().zip(
+        for ((owner, normals), (gradients, values)) in owners.into_iter().zip(
             gradients
                 .as_chunks::<8>()
                 .0
                 .iter()
                 .zip(values.as_chunks::<8>().0),
         ) {
+            if let Some([old, new]) = normals {
+                // Both centroid gradients are already sampled for the distance check.
+                let outward = |normal, i: usize| {
+                    crate::geometry::faces_outward(normal, gradients[i], g.band() && values[i] < 0.)
+                };
+                if outward(old, 0) && !outward(new, 4) {
+                    accepted[owner] = false;
+                    continue;
+                }
+            }
             let mut errors = [0_f64; 2];
             for i in 0..8 {
                 let residual = if g.band() {
