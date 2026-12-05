@@ -138,3 +138,40 @@ def test_safe_snapping_preserves_periodic_pairs(compiled):
             np.broadcast_to(shift, (len(pairs), 3)),
             atol=1e-10,
         )
+
+
+def test_quality_repair_preserves_tilted_wall_orientation():
+    def plane(x, y, z):
+        return 0.13 * x + 0.04 * y - z - 0.051
+
+    mesh = meshers.generate(plane, cells=8, minimum_quality=0.2, geometry_tolerance=0.03)
+    wall = mesh.surface[mesh.boundary_tags == 0]
+    assert len(wall) > 0
+    a, b, c = mesh.points[wall].transpose(1, 0, 2)
+    assert np.all(np.cross(b - a, c - a) @ [0.13, 0.04, -1.0] > 0)
+    vertices = mesh.points[mesh.tetrahedra]
+    assert np.all(np.linalg.det(vertices[:, 1:] - vertices[:, :1]) > 0)
+    assert mesh.diagnostics["minimum_mmg_quality"] >= 0.2
+    assert mesh.diagnostics["sampled_surface_error"] <= 0.03
+
+
+def test_curved_band_repair_preserves_both_wall_normals():
+    def field(x, y, z):
+        return 0.13 * x + 0.04 * y + 0.015 * x**2 - z - 0.051
+
+    mesh = meshers.generate(
+        field,
+        band=(-0.25, 0),
+        cells=8,
+        minimum_quality=0.2,
+        geometry_tolerance=0.03,
+    )
+    a, b, c = mesh.points[mesh.surface[mesh.boundary_tags == 0]].transpose(1, 0, 2)
+    x, y, z = ((a + b + c) / 3).T
+    lower = field(x, y, z) < -0.125
+    assert lower.any()
+    assert (~lower).any()
+    normals = np.cross(b - a, c - a)
+    alignment = normals[:, 0] * (0.13 + 0.03 * x) + normals[:, 1] * 0.04 - normals[:, 2]
+    assert np.all(alignment[lower] < 0)
+    assert np.all(alignment[~lower] > 0)

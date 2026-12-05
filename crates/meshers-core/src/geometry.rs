@@ -235,6 +235,44 @@ pub(crate) trait Geometry: Sync {
         }
         Ok(distance.into_iter().zip(at).collect())
     }
+    /// Whether each facet faces out of the solid at its centroid.
+    /// On a band's lower wall the solid lies on the increasing-field side.
+    fn outward_facets(&self, facets: &[[Point; 3]]) -> Vec<bool> {
+        if facets.is_empty() {
+            return Vec::new();
+        }
+        let [lo, hi] = self.bounds();
+        let periodic = self.periodic();
+        let centers: Vec<Point> = facets
+            .iter()
+            .map(|[a, b, c]| {
+                std::array::from_fn(|i| {
+                    let x = (a[i] + b[i] + c[i]) / 3.;
+                    // Repair works on unwrapped facets across periodic seams.
+                    if periodic[i] && (x < lo[i] || x > hi[i]) {
+                        lo[i] + (x - lo[i]).rem_euclid(hi[i] - lo[i])
+                    } else {
+                        x
+                    }
+                })
+            })
+            .collect();
+        let values = self.band().then(|| self.values(&centers));
+        facets
+            .iter()
+            .zip(self.gradients(&centers))
+            .enumerate()
+            .map(|(i, ([a, b, c], gradient))| {
+                let normal = crate::cross(crate::sub(*b, *a), crate::sub(*c, *a));
+                let side = if values.as_ref().is_some_and(|v| v[i] < 0.) {
+                    -1.
+                } else {
+                    1.
+                };
+                side * crate::dot(normal, gradient) > 0.
+            })
+            .collect()
+    }
     fn cap(&self, points: [Point; 3]) -> bool {
         let [lo, hi] = self.bounds();
         (0..3).any(|a| points.iter().all(|p| p[a] == lo[a]) || points.iter().all(|p| p[a] == hi[a]))

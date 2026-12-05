@@ -40,6 +40,12 @@ A mesh below `minimum_quality` is remeshed locally: short edges collapse, long o
 
 If the floor is still missed, a last resort trades geometry for shape around the poor elements. Two crossings of the wall with one box edge merge, a crossing next to a box corner slides along its edge, and other wall vertices may leave the wall. Vertices stay in their box planes, periodic images move alike, and the result stays within `geometry_tolerance`. Each move is accepted on the samples and the measure of the final geometry check. `defeaturing_moves` counts these moves and `generate` emits a `UserWarning` when it is nonzero.
 
+On a scalar wall, positive tetrahedron volumes and small surface distances can still hide a reversed triangle. When quality recovery slides a wall vertex, Meshers checks the incident triangles against the outward field normal at their centroids. Volume balancing also checks the triangles its moves change when a quality floor is set. On the lower wall of a band, the outward direction points toward decreasing field values.
+
+The section below cuts through the tilted plane from issue #34 at `y = 0.70`. Both meshes use eight cells per axis, a quality floor of 0.2 and a distance tolerance of 0.03. In Meshers 0.3.0 the red faces fold back toward the bottom of the box.
+
+![Six reversed wall triangles in Meshers 0.3.0 and zero after repair, with a section through the fold](assets/tilted-plane-repair.png)
+
 Before cutting, lattice edges that hide a wall crossing deeper than a quarter of `geometry_tolerance` are split, so a gap or film thinner than a cell gets its own nodes. `refined_lattice_edges` counts the splits. The search samples lattice edges: it sees gaps and films, not a ligament or channel thinner than a cell that passes between edges. It covers plain fields; meshes with a supplied background, retained constraints or half-spaces skip it, as they skip volume balancing and the coverage measure.
 
 Where the search does not run, an element left outside the solid by more than `geometry_tolerance` is removed when the boundary stays valid (`removed_bridging_elements`), otherwise the mesh is rejected. An adapted mesh with such an element is refused.

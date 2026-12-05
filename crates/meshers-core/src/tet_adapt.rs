@@ -1198,11 +1198,23 @@ impl<'g, G: Geometry> Tets<'g, G> {
     /// planes where the gate holds them. The edges opposite to `v` stay where
     /// they are wherever `v` goes.
     fn near_wall(&self, v: usize, tolerance: f64) -> Result<bool, String> {
-        let wall: Vec<Face> = self.vb[v]
+        // Boundary keys are sorted. Take the winding from the incident tet.
+        let mut wall = Vec::new();
+        for &t in &self.vt[v] {
+            for face in crate::tet_faces(&self.tets[t]) {
+                if face.contains(&v) && self.faces.get(&sorted(face)) == Some(&0) {
+                    wall.push(face);
+                }
+            }
+        }
+        let triangles: Vec<_> = wall
             .iter()
-            .copied()
-            .filter(|f| self.faces[f] == 0)
+            .map(|f| self.local(f.map(|i| self.points[i])))
             .collect();
+        if self.g.outward_facets(&triangles).contains(&false) {
+            self.g.check()?;
+            return Ok(false);
+        }
         self.fits_wall(&[v], &wall, |a, b| a == v || b == v, tolerance)
     }
 

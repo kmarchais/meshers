@@ -2999,6 +2999,24 @@ fn balance_volume_trial<F: ScalarField>(
                 undo.extend(tet.iter().filter_map(moved_by).filter(|&i| !reverted[i]));
             }
         }
+        // A cap vertex can tip a wall face past the field normal while all
+        // its tets stay positive. Recheck after each rollback: neighbouring
+        // faces can now have a different combination of original and moved nodes.
+        if o.minimum_quality > 0. {
+            for facets in wall.chunks(1024) {
+                let changed: Vec<_> = facets
+                    .iter()
+                    .filter(|f| f.iter().filter_map(moved_by).any(|i| !reverted[i]))
+                    .collect();
+                let triangles: Vec<_> = changed.iter().map(|f| f.map(|v| mesh.points[v])).collect();
+                for (face, outward) in changed.into_iter().zip(g.outward_facets(&triangles)) {
+                    if !outward {
+                        undo.extend(face.iter().filter_map(moved_by).filter(|&i| !reverted[i]));
+                    }
+                }
+                g.check()?;
+            }
+        }
         if undo.is_empty() {
             break;
         }
