@@ -1,0 +1,786 @@
+{
+  "configuration": {
+    "utc": "2026-11-30T23:43:01+00:00",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "python": "3.12.16",
+    "versions": {
+      "gmsh": "4.15.2",
+      "cadquery-ocp-novtk": "7.9.3.1.1",
+      "numpy": "2.5.3",
+      "scipy": "1.18.1",
+      "vtk": "9.7.2",
+      "meshers": "0.3.0"
+    },
+    "git_head": "36d0578acd876454482faf7df2f7ddc70493a115",
+    "script_sha256": {
+      "tools/cad_benchmark.py": "8cd7c7c1b92edf2bed39256901163c840aea3e97b143f614219ed47df589f6a0",
+      "benchmarks/cad/metrics.py": "e39beaaab0227ada070092a414d684e30dd477a4189b97cc03606f3f67c40941",
+      "benchmarks/cad/fixtures/SHA256SUMS": "d982e0bb9c1cdd5f6adb444025503e67ec99cb0c47a5f51572af60e866727c48",
+      "demos/solver/cad_tube.py": "e58b5ca4fd316d9098ae9b8c60a13b84ac714787f1b8406a45fff0751dfb30ca",
+      "demos/solver/cad_torus_quadratic.py": "f14125337e46f65cb089fa31615642fe7faa595b1ec25dc035efaa5f015676a7",
+      "demos/solver/cad_tube_quadratic.py": "b966fbbf720ee97ae1f53919d8b3b9ee462686e0fc69a86bb6bdee15c9f75bc7",
+      "demos/solver/cad_torus.py": "29ef317a9bf4d6ecc1ce5b56ca924eb033e4005f397ecd3b66bf4d8a806f095f",
+      "demos/solver/cad_t20.py": "9287eab34a358348f69332a3abb46060daee0a655fd584ee3a2f1b385c7b5606",
+      "demos/solver/convergence.py": "958de0418db79c2fc8a8c7be5ac4476e4d7ca8f721ed57f359d6fd9879dbbd44"
+    },
+    "installed_meshers_sha256": {
+      "__init__.py": "080b44a899c8a4a52f01b1fd094a0a5ee6f2b42daff42586e470b0ea21265d28",
+      "_cad_hex_grid.py": "9069b9b6de11d958da379f0b6f018967a79fe83a862d671b47b0ac2b43f74cc3",
+      "_cad_import.py": "719b41fd61abfa85491de6c0cf41b52601ae765f670e6c4afa7614c084e5f0dc",
+      "_cad_polyhedral.py": "a8300f8c641ca8c4f35778cb2158029609239e5ec932c3bab47cc38233b86e73",
+      "_cad_profile.py": "db79c7fba15e99c519c76cabfef71ae650d4f8f4da7a359ffb165720f68cb512",
+      "_cad_revolution.py": "99a90e5e07ab936059a670572482158e14f4632cf1cdea9196db89a10489bf74",
+      "_options.py": "c59ce68ff2bdeaa57e79b2fb7cba26ed4b90ed13625d0718dd9631f25af57b72",
+      "_vtkhdf.py": "f5a592472ca0a2f48031237a075054735c1bc4750c337a7adbb9b052eb27b8fc",
+      "cad.py": "95ada7aabd259de31eadae271ea01cf714c070f9b4d589d71a0fbc269d24ff99",
+      "compiler.py": "36e6853c7909fdad1cc1ddc7daeb949b78dad06cff3c52d1310b3316e06df735",
+      "expression.py": "70bcafdb9a0b34b7fc4b203a7bfb75b01a6042e9c1ce093adf038c9f834d9735",
+      "intersection.py": "c4730aaeb52071e77b0329fa110e65cb91f5e5466ae51577a593cb8dc5e3fd34",
+      "mesh.py": "23148a20c4bae4bac108ba8ddc6413296effb6cd44712d41a6ead1c7818e3ff0",
+      "surface.py": "5991f269c3638ddbd0c33fe6504a361c7edb30d34ce1f6b26f261e53c0bdf762",
+      "volume.py": "63415205b4b6fcc5c95a24303b2e95931e73e44b9da60b2e31a9836fcafe4f4b",
+      "_meshers.abi3.so": "bb57c8325dcedd38570f6ccac2a909ab4fe8e5d80569118f0e6854a5268cdc17"
+    },
+    "thread_environment": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1",
+      "VTK_SMP_MAX_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "gmsh_options": {
+      "General.Terminal": 0,
+      "General.NumThreads": 1,
+      "Mesh.RandomSeed": 1,
+      "Mesh.Algorithm": 6,
+      "Mesh.ElementOrder": 1,
+      "Mesh.Optimize": 1,
+      "Mesh.OptimizeNetgen": 0,
+      "Mesh.MeshSizeFromCurvature": 0,
+      "Mesh.MeshSizeFromPoints": 1,
+      "Mesh.MeshSizeExtendFromBoundary": 1,
+      "Geometry.OCCSewFaces": 0
+    },
+    "gmsh_algorithm_3d": {
+      "gmsh-delaunay": 1,
+      "gmsh-hxt": 10,
+      "gmsh-sweep": 1
+    },
+    "gmsh_sweep": {
+      "cap_z_mm": 0.0,
+      "translation_mm": [
+        0.0,
+        0.0,
+        4.0
+      ],
+      "layers": "ceil(translation_length_mm / size_mm)",
+      "recombine": false,
+      "cad_absolute_tolerance": 1e-06
+    }
+  },
+  "limits": {
+    "distance_mm": 0.002,
+    "relative_volume": 0.01,
+    "relative_energy": 0.01
+  },
+  "inputs": {
+    "step_header_data.stp": "8bee5ce2756d42c729566724e61028fc0b6ffea1bb3e6cd8544a9f7a7c079017",
+    "torus.iges": "9f0a63ae06ee4a558b5d0bf558798d72f39764bc9ff4b06ed30d85b94e1333f2",
+    "tilted-torus.step": "9db546059afe42bfcf9f858b81268581bca4595c25f78a2f8c578b97f8f6e673",
+    "tilted-torus.iges": "faad97aaab9962b2545aa2507cf371df3a966621c3dfa096de75acde5312f475"
+  },
+  "runs": [
+    {
+      "input": "step_header_data.stp",
+      "route": "revolution",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": 0.04,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 62,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 24,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.002404854854256514,
+      "forward_mm": 0.0005276698177222872,
+      "reverse_upper_bound_mm": 0.0005278766236751017,
+      "relative_volume_error": 0.00025529383218636514,
+      "signed_solid_volume_mm3": 0.7893667801567714,
+      "minimum_signed_volume_mm3": 0.00027381091560953116,
+      "minimum_quadrature_jacobian_mm3": 0.0015300553070547586,
+      "minimum_quadrature_jacobian_ratio": 0.7325245389233471,
+      "p05_quadrature_jacobian_ratio": 0.7685544367870809,
+      "cells": 2046,
+      "nodes": 3534,
+      "free_dofs": 6138,
+      "iterations": 88,
+      "residual": 9.983456289813057e-11,
+      "generation_s": 0.00744549700175412,
+      "assembly_s": 0.13174566900124773,
+      "solve_s": 0.03614748700056225,
+      "peak_rss_bytes": 473366528
+    },
+    {
+      "input": "step_header_data.stp",
+      "route": "revolution",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": 0.01,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 110,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 46,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0005764365127312405,
+      "forward_mm": 8.526184276205773e-05,
+      "reverse_upper_bound_mm": 8.264265491986106e-05,
+      "relative_volume_error": 2.030512023198927e-05,
+      "signed_solid_volume_mm3": 0.7895523198068283,
+      "minimum_signed_volume_mm3": 4.1711849683686835e-05,
+      "minimum_quadrature_jacobian_mm3": 0.00024100136586300286,
+      "minimum_quadrature_jacobian_ratio": 0.8166204646244313,
+      "p05_quadrature_jacobian_ratio": 0.8686658954091868,
+      "cells": 8415,
+      "nodes": 13860,
+      "free_dofs": 26400,
+      "iterations": 116,
+      "residual": 9.719910461258928e-11,
+      "generation_s": 0.013470646008499898,
+      "assembly_s": 0.4877040930005023,
+      "solve_s": 0.1946557390037924,
+      "peak_rss_bytes": 548151296
+    },
+    {
+      "input": "step_header_data.stp",
+      "route": "gmsh",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": null,
+      "status": "failed",
+      "reason": "Nonpositive sampled curved Jacobian"
+    },
+    {
+      "input": "step_header_data.stp",
+      "route": "gmsh",
+      "spacing_over_major": 0.16,
+      "sag_over_minor": null,
+      "status": "failed",
+      "reason": "Nonpositive sampled curved Jacobian"
+    },
+    {
+      "input": "step_header_data.stp",
+      "route": "gmsh",
+      "spacing_over_major": 0.1,
+      "sag_over_minor": null,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 152,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 26,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0021225969661294326,
+      "forward_mm": 9.873846115560081e-05,
+      "reverse_upper_bound_mm": 8.947669554531355e-05,
+      "relative_volume_error": 7.548695973214059e-05,
+      "signed_solid_volume_mm3": 0.789508749972749,
+      "minimum_signed_volume_mm3": 5.500580213729325e-05,
+      "minimum_quadrature_jacobian_mm3": 0.0003238528278774967,
+      "minimum_quadrature_jacobian_ratio": 0.6981608763110736,
+      "p05_quadrature_jacobian_ratio": 0.8651198843019161,
+      "cells": 4328,
+      "nodes": 7816,
+      "free_dofs": 11808,
+      "iterations": 98,
+      "residual": 1.1716759324467878e-10,
+      "generation_s": 0.12486960399837699,
+      "assembly_s": 0.2871196170017356,
+      "solve_s": 0.07130613400659058,
+      "peak_rss_bytes": 484888576
+    },
+    {
+      "input": "step_header_data.stp",
+      "route": "gmsh",
+      "spacing_over_major": 0.075,
+      "sag_over_minor": null,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 202,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 34,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0011216617572435254,
+      "forward_mm": 4.159687671406731e-05,
+      "reverse_upper_bound_mm": 3.049086241264844e-05,
+      "relative_volume_error": 2.4395772995067233e-05,
+      "signed_solid_volume_mm3": 0.7895490899568672,
+      "minimum_signed_volume_mm3": 2.3297775462024232e-05,
+      "minimum_quadrature_jacobian_mm3": 0.00013636142453513347,
+      "minimum_quadrature_jacobian_ratio": 0.7520739615272367,
+      "p05_quadrature_jacobian_ratio": 0.8911197376793292,
+      "cells": 9237,
+      "nodes": 15788,
+      "free_dofs": 26976,
+      "iterations": 128,
+      "residual": 1.3251650369165754e-10,
+      "generation_s": 0.2768191740033217,
+      "assembly_s": 0.583442332004779,
+      "solve_s": 0.22339668200584128,
+      "peak_rss_bytes": 550563840
+    },
+    {
+      "input": "torus.iges",
+      "route": "revolution",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": 0.04,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 62,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 24,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.002366281556687672,
+      "forward_mm": 0.0005276698177222872,
+      "reverse_upper_bound_mm": 0.0005278766236755978,
+      "relative_volume_error": 0.00025529383218636514,
+      "signed_solid_volume_mm3": 0.7893667801567714,
+      "minimum_signed_volume_mm3": 0.00027381091560949803,
+      "minimum_quadrature_jacobian_mm3": 0.0015300553070545697,
+      "minimum_quadrature_jacobian_ratio": 0.7273744958668494,
+      "p05_quadrature_jacobian_ratio": 0.7780490896488594,
+      "cells": 1860,
+      "nodes": 3286,
+      "free_dofs": 5394,
+      "iterations": 87,
+      "residual": 8.746425048947093e-11,
+      "generation_s": 0.007031610992271453,
+      "assembly_s": 0.12310133400023915,
+      "solve_s": 0.030442667004535906,
+      "peak_rss_bytes": 466239488
+    },
+    {
+      "input": "torus.iges",
+      "route": "revolution",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": 0.01,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 110,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 46,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0006442224190439372,
+      "forward_mm": 8.526184276208548e-05,
+      "reverse_upper_bound_mm": 8.294021394204884e-05,
+      "relative_volume_error": 2.030512023198927e-05,
+      "signed_solid_volume_mm3": 0.7895523198068283,
+      "minimum_signed_volume_mm3": 4.296533743048993e-05,
+      "minimum_quadrature_jacobian_mm3": 0.0002464753774126072,
+      "minimum_quadrature_jacobian_ratio": 0.8040607242776224,
+      "p05_quadrature_jacobian_ratio": 0.8431081138230385,
+      "cells": 8085,
+      "nodes": 13420,
+      "free_dofs": 25080,
+      "iterations": 115,
+      "residual": 9.631283134871124e-11,
+      "generation_s": 0.014322574992547743,
+      "assembly_s": 0.5067195650044596,
+      "solve_s": 0.17805975399096496,
+      "peak_rss_bytes": 544391168
+    },
+    {
+      "input": "torus.iges",
+      "route": "gmsh",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": null,
+      "status": "failed",
+      "reason": "Nonpositive sampled curved Jacobian"
+    },
+    {
+      "input": "torus.iges",
+      "route": "gmsh",
+      "spacing_over_major": 0.16,
+      "sag_over_minor": null,
+      "status": "failed",
+      "reason": "Nonpositive sampled curved Jacobian"
+    },
+    {
+      "input": "torus.iges",
+      "route": "gmsh",
+      "spacing_over_major": 0.1,
+      "sag_over_minor": null,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 152,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 26,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0021699548606923364,
+      "forward_mm": 0.00011478653825611196,
+      "reverse_upper_bound_mm": 8.646058528641608e-05,
+      "relative_volume_error": 7.652353499509879e-05,
+      "signed_solid_volume_mm3": 0.7895079315257268,
+      "minimum_signed_volume_mm3": 5.844662847501106e-05,
+      "minimum_quadrature_jacobian_mm3": 0.0003399022695107919,
+      "minimum_quadrature_jacobian_ratio": 0.6697860571259543,
+      "p05_quadrature_jacobian_ratio": 0.8647293887691646,
+      "cells": 4281,
+      "nodes": 7766,
+      "free_dofs": 11646,
+      "iterations": 97,
+      "residual": 1.2243441506423896e-10,
+      "generation_s": 0.1232518599863397,
+      "assembly_s": 0.29820883899810724,
+      "solve_s": 0.0854938530101208,
+      "peak_rss_bytes": 482295808
+    },
+    {
+      "input": "torus.iges",
+      "route": "gmsh",
+      "spacing_over_major": 0.075,
+      "sag_over_minor": null,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 202,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 34,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0011217486215357225,
+      "forward_mm": 4.1596876714039555e-05,
+      "reverse_upper_bound_mm": 3.049086241151137e-05,
+      "relative_volume_error": 2.4395750940375827e-05,
+      "signed_solid_volume_mm3": 0.7895490899742809,
+      "minimum_signed_volume_mm3": 2.3297775461809228e-05,
+      "minimum_quadrature_jacobian_mm3": 0.00013636142453391604,
+      "minimum_quadrature_jacobian_ratio": 0.7520739615271593,
+      "p05_quadrature_jacobian_ratio": 0.890958572458719,
+      "cells": 9228,
+      "nodes": 15775,
+      "free_dofs": 26937,
+      "iterations": 128,
+      "residual": 1.2985393366066738e-10,
+      "generation_s": 0.25209853101114277,
+      "assembly_s": 0.5926800640008878,
+      "solve_s": 0.22015575399564113,
+      "peak_rss_bytes": 548990976
+    },
+    {
+      "input": "tilted-torus.step",
+      "route": "revolution",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": 0.04,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 62,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 24,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0025651556714263147,
+      "forward_mm": 0.0016873357556799196,
+      "reverse_upper_bound_mm": 0.0016958495738465397,
+      "relative_volume_error": 0.0002467056446625593,
+      "signed_solid_volume_mm3": 30.943443595819396,
+      "minimum_signed_volume_mm3": 0.0105680620825494,
+      "minimum_quadrature_jacobian_mm3": 0.05936519358792503,
+      "minimum_quadrature_jacobian_ratio": 0.740454165713418,
+      "p05_quadrature_jacobian_ratio": 0.7737743602937865,
+      "cells": 2046,
+      "nodes": 3534,
+      "free_dofs": 6138,
+      "iterations": 88,
+      "residual": 8.532604303019984e-11,
+      "generation_s": 0.008025781004107557,
+      "assembly_s": 0.13342192501295358,
+      "solve_s": 0.03416835599637125,
+      "peak_rss_bytes": 473821184
+    },
+    {
+      "input": "tilted-torus.step",
+      "route": "revolution",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": 0.01,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 106,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 46,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0006688858983873792,
+      "forward_mm": 0.0002933668574635062,
+      "reverse_upper_bound_mm": 0.00028038392114612714,
+      "relative_volume_error": 2.050282563481609e-05,
+      "signed_solid_volume_mm3": 30.95044481723204,
+      "minimum_signed_volume_mm3": 0.001818733391115319,
+      "minimum_quadrature_jacobian_mm3": 0.010474911774607368,
+      "minimum_quadrature_jacobian_ratio": 0.8057643451529275,
+      "p05_quadrature_jacobian_ratio": 0.86088751830896,
+      "cells": 8109,
+      "nodes": 13356,
+      "free_dofs": 25440,
+      "iterations": 117,
+      "residual": 8.263796925666323e-11,
+      "generation_s": 0.013655999006005004,
+      "assembly_s": 0.5118754720024299,
+      "solve_s": 0.19205375600722618,
+      "peak_rss_bytes": 543764480
+    },
+    {
+      "input": "tilted-torus.step",
+      "route": "gmsh",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": null,
+      "status": "failed",
+      "reason": "Nonpositive sampled curved Jacobian"
+    },
+    {
+      "input": "tilted-torus.step",
+      "route": "gmsh",
+      "spacing_over_major": 0.16,
+      "sag_over_minor": null,
+      "status": "failed",
+      "reason": "Nonpositive sampled curved Jacobian"
+    },
+    {
+      "input": "tilted-torus.step",
+      "route": "gmsh",
+      "spacing_over_major": 0.1,
+      "sag_over_minor": null,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 154,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 28,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.001973346877591092,
+      "forward_mm": 0.0003311898090209153,
+      "reverse_upper_bound_mm": 0.0002671240504265578,
+      "relative_volume_error": 5.2875393872442444e-05,
+      "signed_solid_volume_mm3": 30.949442851302074,
+      "minimum_signed_volume_mm3": 0.0019165088414898775,
+      "minimum_quadrature_jacobian_mm3": 0.011187853106158755,
+      "minimum_quadrature_jacobian_ratio": 0.7548980145578805,
+      "p05_quadrature_jacobian_ratio": 0.8761677824717987,
+      "cells": 4790,
+      "nodes": 8621,
+      "free_dofs": 13155,
+      "iterations": 101,
+      "residual": 9.442072877513272e-11,
+      "generation_s": 0.14989383400825318,
+      "assembly_s": 0.3115423749986803,
+      "solve_s": 0.08648051800264511,
+      "peak_rss_bytes": 493875200
+    },
+    {
+      "input": "tilted-torus.step",
+      "route": "gmsh",
+      "spacing_over_major": 0.075,
+      "sag_over_minor": null,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 206,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 38,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0009624313055569019,
+      "forward_mm": 0.00012064079504281455,
+      "reverse_upper_bound_mm": 9.311618833155319e-05,
+      "relative_volume_error": 1.6665160423978698e-05,
+      "signed_solid_volume_mm3": 30.950563597112698,
+      "minimum_signed_volume_mm3": 0.0007584414143020075,
+      "minimum_quadrature_jacobian_mm3": 0.004550648485811835,
+      "minimum_quadrature_jacobian_ratio": 0.7966624578046071,
+      "p05_quadrature_jacobian_ratio": 0.8993076194562483,
+      "cells": 11354,
+      "nodes": 18969,
+      "free_dofs": 34215,
+      "iterations": 147,
+      "residual": 9.297971378066403e-11,
+      "generation_s": 0.3104271250049351,
+      "assembly_s": 0.7072251899953699,
+      "solve_s": 0.31806834500457626,
+      "peak_rss_bytes": 586055680
+    },
+    {
+      "input": "tilted-torus.iges",
+      "route": "revolution",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": 0.04,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 62,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 24,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.002821671680098451,
+      "forward_mm": 0.0016873357543292222,
+      "reverse_upper_bound_mm": 0.0016958495744276488,
+      "relative_volume_error": 0.00024670564466233724,
+      "signed_solid_volume_mm3": 30.943443595819403,
+      "minimum_signed_volume_mm3": 0.009686900821999744,
+      "minimum_quadrature_jacobian_mm3": 0.05603499677950994,
+      "minimum_quadrature_jacobian_ratio": 0.7123709542077219,
+      "p05_quadrature_jacobian_ratio": 0.7966559619366224,
+      "cells": 2046,
+      "nodes": 3534,
+      "free_dofs": 6138,
+      "iterations": 85,
+      "residual": 9.06079572876058e-11,
+      "generation_s": 0.006872960002510808,
+      "assembly_s": 0.14357643999392167,
+      "solve_s": 0.0344951370061608,
+      "peak_rss_bytes": 471928832
+    },
+    {
+      "input": "tilted-torus.iges",
+      "route": "revolution",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": 0.01,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 106,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 46,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0006777163023435965,
+      "forward_mm": 0.0002933668560014535,
+      "reverse_upper_bound_mm": 0.00028192035946828436,
+      "relative_volume_error": 2.0502825634483024e-05,
+      "signed_solid_volume_mm3": 30.95044481723205,
+      "minimum_signed_volume_mm3": 0.0017091585424593991,
+      "minimum_quadrature_jacobian_mm3": 0.009829830053581791,
+      "minimum_quadrature_jacobian_ratio": 0.7995501559986995,
+      "p05_quadrature_jacobian_ratio": 0.8522222891510042,
+      "cells": 8109,
+      "nodes": 13356,
+      "free_dofs": 25440,
+      "iterations": 121,
+      "residual": 8.419905910974407e-11,
+      "generation_s": 0.013831101008690894,
+      "assembly_s": 0.4699776589986868,
+      "solve_s": 0.19241776700073387,
+      "peak_rss_bytes": 550309888
+    },
+    {
+      "input": "tilted-torus.iges",
+      "route": "gmsh",
+      "spacing_over_major": 0.25,
+      "sag_over_minor": null,
+      "status": "failed",
+      "reason": "Nonpositive sampled curved Jacobian"
+    },
+    {
+      "input": "tilted-torus.iges",
+      "route": "gmsh",
+      "spacing_over_major": 0.16,
+      "sag_over_minor": null,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 96,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 18,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.006627873836373832,
+      "forward_mm": 0.0016355020319381852,
+      "reverse_upper_bound_mm": 0.001177004211756061,
+      "relative_volume_error": 0.00038306384228614654,
+      "signed_solid_volume_mm3": 30.939223162417658,
+      "minimum_signed_volume_mm3": 0.007444275277311427,
+      "minimum_quadrature_jacobian_mm3": 0.009427448206039767,
+      "minimum_quadrature_jacobian_ratio": 0.12000999203845933,
+      "p05_quadrature_jacobian_ratio": 0.8707170310748525,
+      "cells": 1126,
+      "nodes": 2412,
+      "free_dofs": 2340,
+      "iterations": 69,
+      "residual": 7.584455571575324e-11,
+      "generation_s": 0.042559540990623645,
+      "assembly_s": 0.08972853999875952,
+      "solve_s": 0.010098148995894007,
+      "peak_rss_bytes": 456581120
+    },
+    {
+      "input": "tilted-torus.iges",
+      "route": "gmsh",
+      "spacing_over_major": 0.1,
+      "sag_over_minor": null,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 154,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 28,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0019704033418841377,
+      "forward_mm": 0.0003355356791340247,
+      "reverse_upper_bound_mm": 0.000309857696900553,
+      "relative_volume_error": 5.393916864360193e-05,
+      "signed_solid_volume_mm3": 30.949409926324666,
+      "minimum_signed_volume_mm3": 0.00185372794663963,
+      "minimum_quadrature_jacobian_mm3": 0.011065854128499893,
+      "minimum_quadrature_jacobian_ratio": 0.7254845152302515,
+      "p05_quadrature_jacobian_ratio": 0.8799612840015324,
+      "cells": 4751,
+      "nodes": 8579,
+      "free_dofs": 12993,
+      "iterations": 104,
+      "residual": 8.165351851779609e-11,
+      "generation_s": 0.14157445599266794,
+      "assembly_s": 0.2971670590050053,
+      "solve_s": 0.08142752699495759,
+      "peak_rss_bytes": 492769280
+    },
+    {
+      "input": "tilted-torus.iges",
+      "route": "gmsh",
+      "spacing_over_major": 0.075,
+      "sag_over_minor": null,
+      "status": "accepted",
+      "seams": {
+        "outer_equator": {
+          "nodes": 206,
+          "missing_edges": 0,
+          "closed": true
+        },
+        "positive_x_meridian": {
+          "nodes": 38,
+          "missing_edges": 0,
+          "closed": true
+        }
+      },
+      "energy_error": 0.0009612548461498033,
+      "forward_mm": 0.00012662393472295808,
+      "reverse_upper_bound_mm": 0.00011030163606097757,
+      "relative_volume_error": 1.658026045503469e-05,
+      "signed_solid_volume_mm3": 30.950566224858377,
+      "minimum_signed_volume_mm3": 0.0007252596401866729,
+      "minimum_quadrature_jacobian_mm3": 0.004291771997021923,
+      "minimum_quadrature_jacobian_ratio": 0.7633629920469552,
+      "p05_quadrature_jacobian_ratio": 0.8992505046527351,
+      "cells": 11261,
+      "nodes": 18875,
+      "free_dofs": 33825,
+      "iterations": 144,
+      "residual": 9.463507241366168e-11,
+      "generation_s": 0.28543925398844294,
+      "assembly_s": 0.7285954779945314,
+      "solve_s": 0.3052048219979042,
+      "peak_rss_bytes": 580988928
+    }
+  ]
+}

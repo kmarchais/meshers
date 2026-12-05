@@ -11,6 +11,8 @@ license = "MIT"
 name = "_meshers"
 crate-type = ["cdylib"]
 [dependencies]
+meshers-cad = { version = "0.3.0", path = "../meshers-cad", features = ["wheel-bridge"] }
+serde_json = "1"
 meshers-core = { version = "0.3.0", path = "../meshers-core" }
 pyo3 = { version = "0.28", features = ["extension-module", "abi3-py311"] }
 numpy = "0.28"

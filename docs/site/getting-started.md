@@ -12,7 +12,7 @@ For meshing without file export, install `meshers`. It requires NumPy.
 | [PyPI 0.3.0](https://pypi.org/project/meshers/0.3.0/) | 3.11+ | VTK |
 | [Development checkout](contributing.md) | 3.11+ | VTK |
 
-These docs follow the development checkout.
+These docs follow the development checkout. For STEP and IGES, use a wheel built from this checkout or build against the OCCT SDK. [CAD setup and first mesh](cad.md)
 
 ```python
 import meshers

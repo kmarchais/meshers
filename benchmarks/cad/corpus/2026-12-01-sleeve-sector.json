@@ -1,0 +1,2090 @@
+[
+  {
+    "angle": null,
+    "route": "native",
+    "audit": {},
+    "elapsed_s": 1.215479033999145,
+    "status": "failed",
+    "generation_s": 0.18059617700055242,
+    "forward_mm": 0.0002272473817787706,
+    "reverse_upper_bound_mm": 0.0002243661157613713,
+    "matched_faces": 7,
+    "relative_volume_error": 7.222163046605168e-06,
+    "signed_solid_volume_mm3": 117.64525023292757,
+    "minimum_signed_volume_mm3": 1.4144805123856458e-10,
+    "minimum_quadrature_jacobian_mm3": 8.486878883939053e-10,
+    "minimum_quadrature_jacobian_ratio": 0.7548232263166754,
+    "p05_quadrature_jacobian_ratio": 0.8737699394880583,
+    "cells": 1932,
+    "nodes": 3696,
+    "free_dofs": 10248,
+    "bore_tag": 7,
+    "bore_faces": 392,
+    "bore_area_mm2": 94.24749265002848,
+    "base_tag": 1,
+    "compliance": 277.4509733518404,
+    "assembly_s": 0.10631180301425047,
+    "solve_s": 0.3543257479905151,
+    "residual": 2.7227018958577594e-07,
+    "peak_rss_bytes": 579678208,
+    "solver_profile_tags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "pipeline_s": 1.2154459109879099,
+    "relative_error": 0.004654718942448917,
+    "accepted": false
+  },
+  {
+    "angle": null,
+    "route": "sector",
+    "audit": {
+      "walls": {
+        "2": {
+          "sector": 0,
+          "endpoint_mm": 6.08451957772139e-09,
+          "trace_nodes_mm": 4.184001603438546e-09,
+          "trace_bound_mm": 4.184001603438546e-09
+        },
+        "4": {
+          "sector": 0,
+          "endpoint_mm": 1.831598776698177e-08,
+          "trace_nodes_mm": 1.8315987667970003e-08,
+          "trace_bound_mm": 1.8315987667970003e-08
+        },
+        "5": {
+          "sector": 0,
+          "endpoint_mm": 7.072864911089383e-09,
+          "trace_nodes_mm": 7.072864911089383e-09,
+          "trace_bound_mm": 7.072864911089383e-09
+        },
+        "7": {
+          "sector": 0,
+          "endpoint_mm": 1.680021663252959e-08,
+          "trace_nodes_mm": 1.6519697240904264e-08,
+          "trace_bound_mm": 1.6519697240904264e-08
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        8.95090418262362e-16,
+        6.661338147750939e-16,
+        2.220446049250313e-16,
+        9.930136612989092e-16,
+        8.005932084973442e-16
+      ],
+      "sectors": 27,
+      "rim_residual_rad": [
+        -3.056166987920254e-10,
+        1.5760226991903878e-09,
+        2.117238689394756e-09,
+        1.7576415555726356e-09,
+        -8.079772753304412e-10,
+        1.1616396786191478e-11,
+        4.046753153859935e-10
+      ],
+      "budget_outcomes": {
+        "1863": 1863,
+        "1862": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+      }
+    },
+    "elapsed_s": 1.222402568004327,
+    "status": "accepted",
+    "generation_s": 0.231334384996444,
+    "forward_mm": 0.00022724738183348595,
+    "reverse_upper_bound_mm": 0.000224366116146268,
+    "matched_faces": 7,
+    "relative_volume_error": 7.222162986986191e-06,
+    "signed_solid_volume_mm3": 117.64525023293459,
+    "minimum_signed_volume_mm3": 0.027206182899491768,
+    "minimum_quadrature_jacobian_mm3": 0.16231494387666554,
+    "minimum_quadrature_jacobian_ratio": 0.7548232262877612,
+    "p05_quadrature_jacobian_ratio": 0.8737699395576136,
+    "cells": 1863,
+    "nodes": 3564,
+    "free_dofs": 9882,
+    "bore_tag": 7,
+    "bore_faces": 378,
+    "bore_area_mm2": 94.24749265002819,
+    "base_tag": 1,
+    "compliance": 277.45097700214575,
+    "assembly_s": 0.09316059699631296,
+    "solve_s": 0.3391568780061789,
+    "residual": 6.128852876661375e-14,
+    "peak_rss_bytes": 581787648,
+    "solver_profile_tags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "pipeline_s": 1.2223767789837439,
+    "relative_error": 0.004654705842660344,
+    "accepted": true
+  },
+  {
+    "angle": null,
+    "route": "gmsh-sewn",
+    "audit": {},
+    "elapsed_s": 0.7740806360088754,
+    "status": "accepted",
+    "generation_s": 0.05639350300771184,
+    "forward_mm": 0.0005251877194566946,
+    "reverse_upper_bound_mm": 0.00041259061857841874,
+    "matched_faces": 7,
+    "relative_volume_error": 1.9493563289563198e-05,
+    "raw_entities": [
+      14,
+      22,
+      7,
+      0
+    ],
+    "repair_s": 0.013345323997782543,
+    "sewn_entities": [
+      7,
+      11,
+      7,
+      1
+    ],
+    "max_face_center_shift_mm": 2.0625246851263677e-10,
+    "max_seam_node_to_original_trim_mm": 8.238193016870869e-09,
+    "seam_segments_per_face": {
+      "2": 2,
+      "4": 2,
+      "5": 3,
+      "7": 6
+    },
+    "signed_solid_volume_mm3": 117.64839323393682,
+    "minimum_signed_volume_mm3": 0.01590552447812387,
+    "minimum_quadrature_jacobian_mm3": 0.06259942042385952,
+    "minimum_quadrature_jacobian_ratio": 0.5206992779740786,
+    "p05_quadrature_jacobian_ratio": 0.7628002826817764,
+    "cells": 879,
+    "nodes": 1851,
+    "free_dofs": 5016,
+    "bore_tag": 7,
+    "bore_faces": 184,
+    "bore_area_mm2": 94.24574294392846,
+    "base_tag": 1,
+    "compliance": 276.1982388205639,
+    "assembly_s": 0.04662354101310484,
+    "solve_s": 0.12408934900304303,
+    "residual": 3.633274713252542e-14,
+    "peak_rss_bytes": 581787648,
+    "solver_profile_tags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "pipeline_s": 0.7740589140157681,
+    "relative_error": 0.0091503859848892,
+    "accepted": true
+  },
+  {
+    "angle": 1.21e-09,
+    "route": "native",
+    "audit": {},
+    "elapsed_s": 8.301930151006673,
+    "volume_mm3": 113.09706100969973,
+    "accepted": false,
+    "nodes": 5530,
+    "tetrahedra": 3360,
+    "surface_triangles": 980,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15607,
+    "assembly_seconds": 0.16750927301472984,
+    "solve_seconds": 8.070833457983099,
+    "cg_status": 10000,
+    "absolute_residual_n": 0.01995534650048086,
+    "signed_solid_volume_mm3": 113.09706100969973,
+    "minimum_signed_volume_mm3": 1.2999234520819313e-10,
+    "minimum_quadrature_jacobian_mm3": 7.799529737582867e-10,
+    "minimum_quadrature_jacobian_ratio": 0.872999067040793,
+    "p05_quadrature_jacobian_ratio": 0.9129488549686146,
+    "bore_volume_mm3": 37.699020336557,
+    "bore_volume_change_mm3": 0.1413247449058408,
+    "pressure_work_over_pressure_mm3": 0.14132474490584088,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 8.251489499001764,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 8.326672684688674e-17,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.6924505699902364e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.00033192297930147906,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:50.034004+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 1.21e-09,
+    "route": "full",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 0,
+          "endpoint_mm": 4.527230721753896e-12,
+          "trace_nodes_mm": 4.051171730098125e-12,
+          "trace_bound_mm": 4.051171730098125e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "elapsed_s": 0.7917389050126076,
+    "volume_mm3": 113.09706100969943,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.16110345200286247,
+    "solve_seconds": 0.5217357029905543,
+    "cg_status": 0,
+    "absolute_residual_n": 9.894306793129722e-11,
+    "signed_solid_volume_mm3": 113.09706100969943,
+    "minimum_signed_volume_mm3": 0.019387398488768384,
+    "minimum_quadrature_jacobian_mm3": 0.11106970430484096,
+    "minimum_quadrature_jacobian_ratio": 0.8729990669049764,
+    "p05_quadrature_jacobian_ratio": 0.9129488549420695,
+    "bore_volume_mm3": 37.69902033655693,
+    "bore_volume_change_mm3": 0.14132490968662295,
+    "pressure_work_over_pressure_mm3": 0.14132490968662303,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 0.6970502449839842,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 8.326672684688674e-17,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.675972491774427e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0003307573937011676,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:50.826769+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 1.21e-09,
+    "route": "sector",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 0,
+          "endpoint_mm": 4.527230721753896e-12,
+          "trace_nodes_mm": 4.051171730098125e-12,
+          "trace_bound_mm": 4.051171730098125e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sectors": 34,
+      "rim_residual_rad": [
+        -3.498312750596352e-13,
+        -3.500116863011368e-13,
+        1.2093382822938604e-09,
+        1.209338490460678e-09
+      ],
+      "budget_outcomes": {
+        "3264": 3264,
+        "3263": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+      }
+    },
+    "elapsed_s": 0.8009128550183959,
+    "volume_mm3": 113.09706100969943,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.16987894600606523,
+    "solve_seconds": 0.5079735449980944,
+    "cg_status": 0,
+    "absolute_residual_n": 9.894306793129722e-11,
+    "signed_solid_volume_mm3": 113.09706100969943,
+    "minimum_signed_volume_mm3": 0.019387398488768384,
+    "minimum_quadrature_jacobian_mm3": 0.11106970430484096,
+    "minimum_quadrature_jacobian_ratio": 0.8729990669049764,
+    "p05_quadrature_jacobian_ratio": 0.9129488549420695,
+    "bore_volume_mm3": 37.69902033655693,
+    "bore_volume_change_mm3": 0.14132490968662295,
+    "pressure_work_over_pressure_mm3": 0.14132490968662303,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 0.692282185977092,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 8.326672684688674e-17,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.675972491774427e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0003307573937011676,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:51.628922+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 1.21e-09,
+    "route": "gmsh",
+    "audit": {},
+    "elapsed_s": 0.42411570201511495,
+    "volume_mm3": 113.09789159123503,
+    "accepted": true,
+    "nodes": 3425,
+    "tetrahedra": 1810,
+    "surface_triangles": 974,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 9286,
+    "assembly_seconds": 0.09473894600523636,
+    "solve_seconds": 0.24148891799268313,
+    "cg_status": 0,
+    "absolute_residual_n": 9.421255198327763e-11,
+    "signed_solid_volume_mm3": 113.09789159123505,
+    "minimum_signed_volume_mm3": 0.019133944626552882,
+    "minimum_quadrature_jacobian_mm3": 0.11480366775931593,
+    "minimum_quadrature_jacobian_ratio": 0.8084737327069188,
+    "p05_quadrature_jacobian_ratio": 0.9189967970502327,
+    "bore_volume_mm3": 37.6983381092827,
+    "bore_volume_change_mm3": 0.1411684233271537,
+    "pressure_work_over_pressure_mm3": 0.14116842332715357,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999997340920157,
+    "fea_seconds": 0.34616533399093896,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 1.3877787807814457e-16,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 0.00020324608438698766,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0014376719553005146,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:52.127940+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 0.717,
+    "route": "native",
+    "audit": {},
+    "elapsed_s": 0.7470522240037099,
+    "volume_mm3": 113.09706068842016,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.1729452410072554,
+    "solve_seconds": 0.5091021090047434,
+    "cg_status": 0,
+    "absolute_residual_n": 9.475861119453164e-11,
+    "signed_solid_volume_mm3": 113.09706068842017,
+    "minimum_signed_volume_mm3": 0.018831772160214803,
+    "minimum_quadrature_jacobian_mm3": 0.10819466446824995,
+    "minimum_quadrature_jacobian_ratio": 0.8720372807113196,
+    "p05_quadrature_jacobian_ratio": 0.917357023785807,
+    "bore_volume_mm3": 37.69902022946387,
+    "bore_volume_change_mm3": 0.14132489770858006,
+    "pressure_work_over_pressure_mm3": 0.14132489770857987,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985214961,
+    "fea_seconds": 0.6947850110009313,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 1.942890293094024e-16,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.677170296063515e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.00033084212102270756,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:52.876241+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 0.717,
+    "route": "full",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 0,
+          "endpoint_mm": 7.431272652752308e-12,
+          "trace_nodes_mm": 7.54489775438923e-12,
+          "trace_bound_mm": 9.004672336047633e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "initial_min_vertex_det_mm3": 0.1079711416539001,
+      "rotated_min_vertex_det_mm3": -0.5314026686821749,
+      "worst_vertex": {
+        "cell": 2820,
+        "vertex": 3,
+        "angle_rad": [
+          -3.500116863011368e-13,
+          0.43087772368649,
+          0.7169999999975227,
+          0.7169999999975227,
+          0.33493886184266725,
+          0.4544388618421165,
+          -3.500116863011368e-13,
+          -3.500116863011368e-13,
+          0.4586150743047807,
+          0.7169999999975227
+        ],
+        "rz_mm": [
+          [
+            3.3333333333296595,
+            3.0000000000051514
+          ],
+          [
+            2.7981095573505006,
+            2.427063325637771
+          ],
+          [
+            2.6666666666629935,
+            3.0000000000051505
+          ],
+          [
+            2.6666666666629912,
+            3.0000000000051528
+          ],
+          [
+            3.065721445340083,
+            2.713531662821461
+          ],
+          [
+            2.732388112006748,
+            2.7135316628214623
+          ],
+          [
+            2.999999999996325,
+            3.000000000005152
+          ],
+          [
+            2.999999999996325,
+            3.0000000000051505
+          ],
+          [
+            2.720738983798426,
+            2.7135316628214627
+          ],
+          [
+            2.6666666666629943,
+            3.0000000000051514
+          ]
+        ],
+        "nearest_fallback": [
+          true,
+          false,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "elapsed_s": 0.051436996000120416,
+    "failure": "Nonpositive sampled curved Jacobian"
+  },
+  {
+    "angle": 0.717,
+    "route": "sector",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 4,
+          "endpoint_mm": 7.427221552978767e-12,
+          "trace_nodes_mm": 7.427221552978767e-12,
+          "trace_bound_mm": 7.427221552978767e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sectors": 34,
+      "rim_residual_rad": [
+        -3.498312750596352e-13,
+        -3.500116863011368e-13,
+        -0.022198271435369676,
+        -0.022198271435369787
+      ],
+      "budget_outcomes": {
+        "3264": 3264,
+        "3263": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+      }
+    },
+    "elapsed_s": 0.8007888989814091,
+    "volume_mm3": 113.09706100969933,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.16520490401308052,
+    "solve_seconds": 0.5153226479887962,
+    "cg_status": 0,
+    "absolute_residual_n": 9.977928974796579e-11,
+    "signed_solid_volume_mm3": 113.09706100969935,
+    "minimum_signed_volume_mm3": 0.019386724509893382,
+    "minimum_quadrature_jacobian_mm3": 0.11106626667453105,
+    "minimum_quadrature_jacobian_ratio": 0.8746363870163852,
+    "p05_quadrature_jacobian_ratio": 0.9130012010460815,
+    "bore_volume_mm3": 37.69902033655698,
+    "bore_volume_change_mm3": 0.141324163341404,
+    "pressure_work_over_pressure_mm3": 0.1413241633414038,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 0.6948957509885076,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 1.942890293094024e-16,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.7506070136704714e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.00033603670618341454,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:53.731194+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 0.717,
+    "route": "gmsh",
+    "audit": {},
+    "elapsed_s": 0.3110672809998505,
+    "volume_mm3": 113.09796182033018,
+    "accepted": true,
+    "nodes": 2722,
+    "tetrahedra": 1380,
+    "surface_triangles": 832,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 7449,
+    "assembly_seconds": 0.07315305501106195,
+    "solve_seconds": 0.16350359198986553,
+    "cg_status": 0,
+    "absolute_residual_n": 9.209348247694697e-11,
+    "signed_solid_volume_mm3": 113.0979618203302,
+    "minimum_signed_volume_mm3": 0.025119902782752786,
+    "minimum_quadrature_jacobian_mm3": 0.1441491846813737,
+    "minimum_quadrature_jacobian_ratio": 0.7971736615967377,
+    "p05_quadrature_jacobian_ratio": 0.9103135013415286,
+    "bore_volume_mm3": 37.69826788018526,
+    "bore_volume_change_mm3": 0.14116313930912142,
+    "pressure_work_over_pressure_mm3": 0.1411631393091236,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999993307209776,
+    "fea_seconds": 0.24474134697811678,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 2.192690473634684e-15,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 0.00020853010241927983,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0014750487370438928,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:54.119349+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": -0.46199901964555784,
+    "route": "native",
+    "audit": {},
+    "elapsed_s": 0.7648105839907657,
+    "volume_mm3": 113.09708697722941,
+    "accepted": true,
+    "nodes": 5530,
+    "tetrahedra": 3360,
+    "surface_triangles": 980,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15607,
+    "assembly_seconds": 0.16609637800138444,
+    "solve_seconds": 0.5377494870044757,
+    "cg_status": 0,
+    "absolute_residual_n": 9.806238054534655e-11,
+    "signed_solid_volume_mm3": 113.09708697722944,
+    "minimum_signed_volume_mm3": 0.016274180147076045,
+    "minimum_quadrature_jacobian_mm3": 0.09460218769053688,
+    "minimum_quadrature_jacobian_ratio": 0.876723614242602,
+    "p05_quadrature_jacobian_ratio": 0.9202821199867568,
+    "bore_volume_mm3": 37.69902899240034,
+    "bore_volume_change_mm3": 0.1413260555648675,
+    "pressure_work_over_pressure_mm3": 0.14132605556486758,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999986863813,
+    "fea_seconds": 0.7162894979992416,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 8.326672684688674e-17,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.561384667320367e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.00032265196317671864,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:54.885518+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": -0.46199901964555784,
+    "route": "full",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 0,
+          "endpoint_mm": 5.592351642947201e-12,
+          "trace_nodes_mm": 5.453171456024282e-12,
+          "trace_bound_mm": 5.453171456024282e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "initial_min_vertex_det_mm3": 0.10797114165389875,
+      "rotated_min_vertex_det_mm3": -0.14199415678123958,
+      "worst_vertex": {
+        "cell": 728,
+        "vertex": 0,
+        "angle_rad": [
+          -0.4619990196485625,
+          -0.4619990196485625,
+          -0.23099950982433287,
+          -3.498312750596352e-13,
+          -0.4619990196485625,
+          -0.26949942812843963,
+          -0.27228172238126375,
+          -3.498312750596352e-13,
+          -3.498312750596352e-13,
+          -0.19249959152022636
+        ],
+        "rz_mm": [
+          [
+            2.666666666666667,
+            -1.5748103677129218e-15
+          ],
+          [
+            2.666666666666668,
+            1.1740477023128268e-15
+          ],
+          [
+            3.0000000000000027,
+            0.5502537856867294
+          ],
+          [
+            3.3333333333333353,
+            6.502126475703083e-16
+          ],
+          [
+            2.6666666666666687,
+            -2.3579704049242467e-15
+          ],
+          [
+            2.8333333333333353,
+            0.27512689284336533
+          ],
+          [
+            2.8212887439100234,
+            0.275126892843363
+          ],
+          [
+            3.0000000000000004,
+            6.48228103760878e-16
+          ],
+          [
+            3.0000000000000013,
+            9.121301749415676e-16
+          ],
+          [
+            3.1666666666666687,
+            0.2751268928433651
+          ]
+        ],
+        "nearest_fallback": [
+          true,
+          true,
+          false,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          false
+        ]
+      }
+    },
+    "elapsed_s": 0.04996915700030513,
+    "failure": "Nonpositive sampled curved Jacobian"
+  },
+  {
+    "angle": -0.46199901964555784,
+    "route": "sector",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 31,
+          "endpoint_mm": 5.594442617628308e-12,
+          "trace_nodes_mm": 5.45517543292961e-12,
+          "trace_bound_mm": 5.45517543292961e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sectors": 34,
+      "rim_residual_rad": [
+        -3.498312750596352e-13,
+        -3.500116863011368e-13,
+        0.09239968392610687,
+        0.09239968392610709
+      ],
+      "budget_outcomes": {
+        "3264": 3264,
+        "3263": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+      }
+    },
+    "elapsed_s": 0.8281193240254652,
+    "volume_mm3": 113.0970610096993,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.16387816399219446,
+    "solve_seconds": 0.5524619890202302,
+    "cg_status": 0,
+    "absolute_residual_n": 9.882630099360353e-11,
+    "signed_solid_volume_mm3": 113.0970610096993,
+    "minimum_signed_volume_mm3": 0.01938466050631124,
+    "minimum_quadrature_jacobian_mm3": 0.1110639029296196,
+    "minimum_quadrature_jacobian_ratio": 0.8568092335040297,
+    "p05_quadrature_jacobian_ratio": 0.9172334411480941,
+    "bore_volume_mm3": 37.69902033655699,
+    "bore_volume_change_mm3": 0.1413162403906548,
+    "pressure_work_over_pressure_mm3": 0.1413162403906547,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 0.7304997759929392,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 8.326672684688674e-17,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 5.542902088589985e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0003920801184326608,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:55.766618+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": -0.46199901964555784,
+    "route": "gmsh",
+    "audit": {},
+    "elapsed_s": 0.314525591005804,
+    "volume_mm3": 113.09796477965995,
+    "accepted": true,
+    "nodes": 2748,
+    "tetrahedra": 1400,
+    "surface_triangles": 832,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 7527,
+    "assembly_seconds": 0.07407968398183584,
+    "solve_seconds": 0.16523272800259292,
+    "cg_status": 0,
+    "absolute_residual_n": 9.644684849818964e-11,
+    "signed_solid_volume_mm3": 113.09796477965995,
+    "minimum_signed_volume_mm3": 0.02739742339764418,
+    "minimum_quadrature_jacobian_mm3": 0.1578976989659614,
+    "minimum_quadrature_jacobian_ratio": 0.7497190582204573,
+    "p05_quadrature_jacobian_ratio": 0.9156208972997769,
+    "bore_volume_mm3": 37.6982649208578,
+    "bore_volume_change_mm3": 0.14114959760991208,
+    "pressure_work_over_pressure_mm3": 0.14114959760991216,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999993199728121,
+    "fea_seconds": 0.2476397340069525,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 8.326672684688674e-17,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 0.00022207180162861495,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.001570836664467417,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:56.157807+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": -0.46199891964555784,
+    "route": "native",
+    "audit": {},
+    "elapsed_s": 0.7657965060207061,
+    "volume_mm3": 113.09708697721956,
+    "accepted": true,
+    "nodes": 5530,
+    "tetrahedra": 3360,
+    "surface_triangles": 980,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15607,
+    "assembly_seconds": 0.1654385190049652,
+    "solve_seconds": 0.5392389070184436,
+    "cg_status": 0,
+    "absolute_residual_n": 9.600966411474032e-11,
+    "signed_solid_volume_mm3": 113.09708697721956,
+    "minimum_signed_volume_mm3": 0.016274176740691357,
+    "minimum_quadrature_jacobian_mm3": 0.09460216922619089,
+    "minimum_quadrature_jacobian_ratio": 0.8767236102364974,
+    "p05_quadrature_jacobian_ratio": 0.9202821174830487,
+    "bore_volume_mm3": 37.699028992396926,
+    "bore_volume_change_mm3": 0.14132605556447844,
+    "pressure_work_over_pressure_mm3": 0.14132605556447828,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999986863813,
+    "fea_seconds": 0.7169790280167945,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 1.6653345369377348e-16,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.5613847062253576e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0003226519659286838,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:56.925414+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": -0.46199891964555784,
+    "route": "full",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 0,
+          "endpoint_mm": 6.490339478039498e-12,
+          "trace_nodes_mm": 6.490339478039498e-12,
+          "trace_bound_mm": 6.490339478039498e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "initial_min_vertex_det_mm3": 0.10797114165389884,
+      "rotated_min_vertex_det_mm3": -0.1419940368152867,
+      "worst_vertex": {
+        "cell": 440,
+        "vertex": 0,
+        "angle_rad": [
+          -0.4619989196498243,
+          -0.4619989196498243,
+          -0.23099945982494827,
+          -3.498312750596352e-13,
+          -0.4619989196498243,
+          -0.2694993697958241,
+          -0.27228166344642646,
+          -3.498312750596352e-13,
+          -3.498312750596352e-13,
+          -0.19249954985407264
+        ],
+        "rz_mm": [
+          [
+            2.666666666666664,
+            1.2346971773840787e-15
+          ],
+          [
+            2.6666666666666634,
+            -1.540945050474404e-15
+          ],
+          [
+            3.000000000000002,
+            0.5502537856867229
+          ],
+          [
+            3.333333333333337,
+            8.369409610023996e-16
+          ],
+          [
+            2.666666666666663,
+            -2.0711223548804114e-15
+          ],
+          [
+            2.8333333333333353,
+            0.27512689284336167
+          ],
+          [
+            2.821288743910022,
+            0.27512689284336034
+          ],
+          [
+            3.0,
+            2.8407845081850495e-15
+          ],
+          [
+            3.0000000000000004,
+            1.671269974524253e-15
+          ],
+          [
+            3.166666666666668,
+            0.27512689284336267
+          ]
+        ],
+        "nearest_fallback": [
+          true,
+          true,
+          false,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          false
+        ]
+      }
+    },
+    "elapsed_s": 0.05076805502176285,
+    "failure": "Nonpositive sampled curved Jacobian"
+  },
+  {
+    "angle": -0.46199891964555784,
+    "route": "sector",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 31,
+          "endpoint_mm": 6.4885666402769214e-12,
+          "trace_nodes_mm": 6.4885666402769214e-12,
+          "trace_bound_mm": 6.4885666402769214e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sectors": 34,
+      "rim_residual_rad": [
+        -3.498312750596352e-13,
+        -3.500116863011368e-13,
+        0.09239978392484505,
+        0.09239978392484449
+      ],
+      "budget_outcomes": {
+        "3264": 3264,
+        "3263": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+      }
+    },
+    "elapsed_s": 0.7995807230181526,
+    "volume_mm3": 113.09706100969942,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.15486053100903518,
+    "solve_seconds": 0.5355029089841992,
+    "cg_status": 0,
+    "absolute_residual_n": 9.43892757182293e-11,
+    "signed_solid_volume_mm3": 113.09706100969942,
+    "minimum_signed_volume_mm3": 0.019384660503439455,
+    "minimum_quadrature_jacobian_mm3": 0.11106390293542699,
+    "minimum_quadrature_jacobian_ratio": 0.8568092007860364,
+    "p05_quadrature_jacobian_ratio": 0.9074211583064461,
+    "bore_volume_mm3": 37.69902033655692,
+    "bore_volume_change_mm3": 0.141302838564418,
+    "pressure_work_over_pressure_mm3": 0.1413028385644179,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 0.7037463469896466,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 1.1102230246251565e-16,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 6.883084712269727e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0004868786469679925,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:57.779327+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": -0.46199891964555784,
+    "route": "gmsh",
+    "audit": {},
+    "elapsed_s": 0.3265121149888728,
+    "volume_mm3": 113.09797828846251,
+    "accepted": true,
+    "nodes": 2793,
+    "tetrahedra": 1437,
+    "surface_triangles": 832,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 7662,
+    "assembly_seconds": 0.07525055899168365,
+    "solve_seconds": 0.17444240499753505,
+    "cg_status": 0,
+    "absolute_residual_n": 9.910296944387087e-11,
+    "signed_solid_volume_mm3": 113.09797828846254,
+    "minimum_signed_volume_mm3": 0.028939992227061596,
+    "minimum_quadrature_jacobian_mm3": 0.1610124710529532,
+    "minimum_quadrature_jacobian_ratio": 0.7614063764259102,
+    "p05_quadrature_jacobian_ratio": 0.9115621263074525,
+    "bore_volume_mm3": 37.698251412053025,
+    "bore_volume_change_mm3": 0.14114628881437843,
+    "pressure_work_over_pressure_mm3": 0.14114628881438127,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999993199728123,
+    "fea_seconds": 0.2582157680008095,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 2.831068712794149e-15,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 0.00022538059716226133,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0015942416051278707,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:58.182051+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": -0.46199881964555783,
+    "route": "native",
+    "audit": {},
+    "elapsed_s": 0.837716306996299,
+    "volume_mm3": 113.09708697720959,
+    "accepted": true,
+    "nodes": 5530,
+    "tetrahedra": 3360,
+    "surface_triangles": 980,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15607,
+    "assembly_seconds": 0.16627874501864426,
+    "solve_seconds": 0.6081286409753375,
+    "cg_status": 0,
+    "absolute_residual_n": 9.769989123449887e-11,
+    "signed_solid_volume_mm3": 113.09708697720959,
+    "minimum_signed_volume_mm3": 0.016274173334324918,
+    "minimum_quadrature_jacobian_mm3": 0.09460215076193929,
+    "minimum_quadrature_jacobian_ratio": 0.8767236062304263,
+    "p05_quadrature_jacobian_ratio": 0.9202821149793685,
+    "bore_volume_mm3": 37.699028992393636,
+    "bore_volume_change_mm3": 0.14132605556408964,
+    "pressure_work_over_pressure_mm3": 0.14132605556408956,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999986863812,
+    "fea_seconds": 0.789420479995897,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 8.326672684688674e-17,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.561384745105368e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0003226519686788819,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:59.021819+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": -0.46199881964555783,
+    "route": "full",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 0,
+          "endpoint_mm": 6.817865821730749e-12,
+          "trace_nodes_mm": 6.817865821730749e-12,
+          "trace_bound_mm": 6.817865821730749e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "initial_min_vertex_det_mm3": 0.10797114165389894,
+      "rotated_min_vertex_det_mm3": -0.1207854929611772,
+      "worst_vertex": {
+        "cell": 1668,
+        "vertex": 0,
+        "angle_rad": [
+          -3.500116863011368e-13,
+          -0.27763598292625047,
+          -0.46199881964932366,
+          -0.46199881964932366,
+          -0.2158177947384563,
+          -0.2928175980135152,
+          -0.46199881964932366,
+          -0.46199881964932366,
+          -0.2955085397546148,
+          -0.46199881964932366
+        ],
+        "rz_mm": [
+          [
+            3.3333333333296586,
+            3.000000000005152
+          ],
+          [
+            2.798109557350499,
+            2.4270633256377696
+          ],
+          [
+            2.6666666666629926,
+            3.000000000005152
+          ],
+          [
+            2.6666666666629926,
+            3.000000000005152
+          ],
+          [
+            3.065721445340077,
+            2.713531662821462
+          ],
+          [
+            2.7323881120067455,
+            2.713531662821461
+          ],
+          [
+            2.999999999996324,
+            3.0000000000051514
+          ],
+          [
+            2.999999999996326,
+            3.0000000000051505
+          ],
+          [
+            2.720738983798426,
+            2.7135316628214605
+          ],
+          [
+            2.666666666662991,
+            3.000000000005153
+          ]
+        ],
+        "nearest_fallback": [
+          true,
+          false,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "elapsed_s": 0.05276960800983943,
+    "failure": "Nonpositive sampled curved Jacobian"
+  },
+  {
+    "angle": -0.46199881964555783,
+    "route": "sector",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 32,
+          "endpoint_mm": 6.820437920680583e-12,
+          "trace_nodes_mm": 6.820437920680583e-12,
+          "trace_bound_mm": 6.820437920680583e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sectors": 34,
+      "rim_residual_rad": [
+        -3.498312750596352e-13,
+        -3.500116863011368e-13,
+        -0.09239968393287723,
+        -0.0923996839328774
+      ],
+      "budget_outcomes": {
+        "3264": 3264,
+        "3263": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+      }
+    },
+    "elapsed_s": 0.803887024987489,
+    "volume_mm3": 113.09706100969939,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.162275689013768,
+    "solve_seconds": 0.5309461620054208,
+    "cg_status": 0,
+    "absolute_residual_n": 9.937265036621111e-11,
+    "signed_solid_volume_mm3": 113.09706100969942,
+    "minimum_signed_volume_mm3": 0.019384660506310814,
+    "minimum_quadrature_jacobian_mm3": 0.11106390292961421,
+    "minimum_quadrature_jacobian_ratio": 0.8476928579548451,
+    "p05_quadrature_jacobian_ratio": 0.9077070501995984,
+    "bore_volume_mm3": 37.699020336556906,
+    "bore_volume_change_mm3": 0.14130389885554445,
+    "pressure_work_over_pressure_mm3": 0.14130389885554454,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 0.7082671159878373,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 8.326672684688674e-17,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 6.777055599624382e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.00047937862146170185,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:43:59.882713+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": -0.46199881964555783,
+    "route": "gmsh",
+    "audit": {},
+    "elapsed_s": 0.3324621189967729,
+    "volume_mm3": 113.09797432139172,
+    "accepted": true,
+    "nodes": 2760,
+    "tetrahedra": 1410,
+    "surface_triangles": 832,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 7563,
+    "assembly_seconds": 0.08241115399869159,
+    "solve_seconds": 0.16852854899480008,
+    "cg_status": 0,
+    "absolute_residual_n": 9.500907922743038e-11,
+    "signed_solid_volume_mm3": 113.09797432139175,
+    "minimum_signed_volume_mm3": 0.0290984930968173,
+    "minimum_quadrature_jacobian_mm3": 0.1665992421029558,
+    "minimum_quadrature_jacobian_ratio": 0.8137776314237753,
+    "p05_quadrature_jacobian_ratio": 0.9144286980579501,
+    "bore_volume_mm3": 37.69825537912603,
+    "bore_volume_change_mm3": 0.14114459813117258,
+    "pressure_work_over_pressure_mm3": 0.14114459813117247,
+    "minimum_sampled_bore_normal_radial_cosine": 0.999998694401888,
+    "fea_seconds": 0.2604096060094889,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 1.1102230246251565e-16,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 0.00022707128036811297,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.001606200742435148,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:44:00.301076+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 3.141592653589793,
+    "route": "native",
+    "audit": {},
+    "elapsed_s": 0.7367338699987158,
+    "volume_mm3": 113.09706100969932,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.16345854799146764,
+    "solve_seconds": 0.5134165959898382,
+    "cg_status": 0,
+    "absolute_residual_n": 9.951426496501588e-11,
+    "signed_solid_volume_mm3": 113.09706100969933,
+    "minimum_signed_volume_mm3": 0.019387398488805403,
+    "minimum_quadrature_jacobian_mm3": 0.11106970430506397,
+    "minimum_quadrature_jacobian_ratio": 0.8729990669946058,
+    "p05_quadrature_jacobian_ratio": 0.9129488549382216,
+    "bore_volume_mm3": 37.69902033655696,
+    "bore_volume_change_mm3": 0.14132490968660566,
+    "pressure_work_over_pressure_mm3": 0.1413249096866056,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 0.6892299559840467,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 5.551115123125783e-17,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.6759724935035996e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.00033075739382348147,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:44:01.040100+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 3.141592653589793,
+    "route": "full",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 0,
+          "endpoint_mm": 4.2546045492532395e-12,
+          "trace_nodes_mm": 4.228186463477598e-12,
+          "trace_bound_mm": 4.228186463477598e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "initial_min_vertex_det_mm3": 0.1079711416538987,
+      "rotated_min_vertex_det_mm3": -9.755607269387173,
+      "worst_vertex": {
+        "cell": 132,
+        "vertex": 0,
+        "angle_rad": [
+          -3.500116863011368e-13,
+          -1.8879250925224678,
+          -2.0943951023980225,
+          -2.094395102398024,
+          -1.467561321861156,
+          -1.9911600974602468,
+          -3.1415926535895595,
+          -3.1415926535895595,
+          -2.009458505260262,
+          -2.094395102398022
+        ],
+        "rz_mm": [
+          [
+            3.333333333329659,
+            3.000000000005153
+          ],
+          [
+            2.7981095573504993,
+            2.4270633256377714
+          ],
+          [
+            2.66666666666299,
+            3.00000000000515
+          ],
+          [
+            2.666666666662989,
+            3.000000000005149
+          ],
+          [
+            3.0657214453400776,
+            2.7135316628214614
+          ],
+          [
+            2.7323881120067433,
+            2.7135316628214596
+          ],
+          [
+            2.9999999999963243,
+            3.0000000000051514
+          ],
+          [
+            2.999999999996325,
+            3.0000000000051537
+          ],
+          [
+            2.720738983798426,
+            2.7135316628214605
+          ],
+          [
+            2.6666666666629903,
+            3.0000000000051505
+          ]
+        ],
+        "nearest_fallback": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true,
+          false,
+          false
+        ]
+      }
+    },
+    "elapsed_s": 0.04538165099802427,
+    "failure": "Nonpositive sampled curved Jacobian"
+  },
+  {
+    "angle": 3.141592653589793,
+    "route": "sector",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 17,
+          "endpoint_mm": 4.254505166483638e-12,
+          "trace_nodes_mm": 4.228158493629242e-12,
+          "trace_bound_mm": 4.228158493629242e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sectors": 34,
+      "rim_residual_rad": [
+        -3.498312750596352e-13,
+        -3.500116863011368e-13,
+        2.3359092438113294e-13,
+        2.3359092438113294e-13
+      ],
+      "budget_outcomes": {
+        "3264": 3264,
+        "3263": "empty CAD profile or CAD mesh exceeds max_tetrahedra"
+      }
+    },
+    "elapsed_s": 0.7935000309953466,
+    "volume_mm3": 113.09706100969933,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.1564871020091232,
+    "solve_seconds": 0.5264754079980776,
+    "cg_status": 0,
+    "absolute_residual_n": 9.654448111532514e-11,
+    "signed_solid_volume_mm3": 113.09706100969936,
+    "minimum_signed_volume_mm3": 0.019387398488805274,
+    "minimum_quadrature_jacobian_mm3": 0.11106970430506381,
+    "minimum_quadrature_jacobian_ratio": 0.8729990669945603,
+    "p05_quadrature_jacobian_ratio": 0.9129488549382179,
+    "bore_volume_mm3": 37.699020336556934,
+    "bore_volume_change_mm3": 0.1413249096866055,
+    "pressure_work_over_pressure_mm3": 0.14132490968660533,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 0.697739374008961,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 1.6653345369377348e-16,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 4.675972493520253e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.00033075739382465945,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:44:01.883786+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 3.141592653589793,
+    "route": "gmsh",
+    "audit": {},
+    "elapsed_s": 0.4308593250170816,
+    "volume_mm3": 113.09797382057388,
+    "accepted": true,
+    "nodes": 3370,
+    "tetrahedra": 1779,
+    "surface_triangles": 966,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 9121,
+    "assembly_seconds": 0.09262240401585586,
+    "solve_seconds": 0.24890244301059283,
+    "cg_status": 0,
+    "absolute_residual_n": 8.931006968686459e-11,
+    "signed_solid_volume_mm3": 113.09797382057388,
+    "minimum_signed_volume_mm3": 0.019099561791689014,
+    "minimum_quadrature_jacobian_mm3": 0.11459737075013339,
+    "minimum_quadrature_jacobian_ratio": 0.7594965517905321,
+    "p05_quadrature_jacobian_ratio": 0.9166204051479637,
+    "bore_volume_mm3": 37.698255879943865,
+    "bore_volume_change_mm3": 0.14115276883480385,
+    "pressure_work_over_pressure_mm3": 0.14115276883480374,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999996559697396,
+    "fea_seconds": 0.3517212489969097,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 1.1102230246251565e-16,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 0.00021890057673684682,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0015484048370371522,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:44:02.404586+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  },
+  {
+    "angle": 0.717,
+    "route": "full-radial",
+    "audit": {
+      "walls": {
+        "1": {
+          "sector": 0,
+          "endpoint_mm": 8.437318765083556e-12,
+          "trace_nodes_mm": 8.437318765083556e-12,
+          "trace_bound_mm": 8.437318765083556e-12
+        },
+        "4": {
+          "sector": 0,
+          "endpoint_mm": 7.876248442225545e-12,
+          "trace_nodes_mm": 7.876248442225545e-12,
+          "trace_bound_mm": 7.876248442225545e-12
+        }
+      },
+      "rim_endpoint_spread_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "elapsed_s": 0.9742384880082682,
+    "volume_mm3": 113.09706100969932,
+    "accepted": true,
+    "nodes": 5372,
+    "tetrahedra": 3264,
+    "surface_triangles": 952,
+    "boundary_tags": {
+      "inner": 4,
+      "outer": 1,
+      "bottom": 3,
+      "top": 2
+    },
+    "free_dofs": 15161,
+    "assembly_seconds": 0.162691208999604,
+    "solve_seconds": 0.700544382998487,
+    "cg_status": 0,
+    "absolute_residual_n": 9.446090105474571e-11,
+    "signed_solid_volume_mm3": 113.09706100969936,
+    "minimum_signed_volume_mm3": 0.019368239673391983,
+    "minimum_quadrature_jacobian_mm3": 0.11159179982009074,
+    "minimum_quadrature_jacobian_ratio": 0.8698121211841517,
+    "p05_quadrature_jacobian_ratio": 0.8953949632106267,
+    "bore_volume_mm3": 37.699020336556984,
+    "bore_volume_change_mm3": 0.14129879983069626,
+    "pressure_work_over_pressure_mm3": 0.14129879983069626,
+    "minimum_sampled_bore_normal_radial_cosine": 0.9999999985564578,
+    "fea_seconds": 0.8752278659958392,
+    "pressure_mpa": 1.0,
+    "young_modulus_mpa": 1000.0,
+    "poisson_ratio": 0.25,
+    "process_peak_rss_bytes": 581787648,
+    "cg_atol_n": 1e-10,
+    "cg_rtol": 0.0,
+    "cg_maxiter": 10000,
+    "absolute_residual_tolerance_n": 1e-08,
+    "pressure_work_error_mm3": 0.0,
+    "pressure_work_tolerance_mm3": 1.413716694115407e-11,
+    "reference_bore_volume_change_mm3": 0.1413716694115407,
+    "absolute_error_mm3": 7.286958084443129e-05,
+    "absolute_tolerance_mm3": 0.001413716694115407,
+    "relative_error": 0.0005154468441078102,
+    "relative_tolerance": 0.01,
+    "curved_jacobian_check": "positive cubic Bernstein bounds with adaptive subdivision",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "timestamp_utc": "2026-12-01T10:44:03.381749+00:00",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1"
+  }
+]

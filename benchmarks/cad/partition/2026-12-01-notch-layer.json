@@ -1,0 +1,94 @@
+{
+  "holdout step baseline slab": {
+    "status": "solved",
+    "sha256": "5056fee9dd813d29ca8e9bbbe43e5a53d0319e1b19e33b580eddfa94a13da963",
+    "cells": 15735,
+    "nodes": 31974,
+    "free_dofs": 30972,
+    "iterations": 55,
+    "residual": 8.075566487180457e-11,
+    "quality": {
+      "signed_solid_volume_mm3": 23.1164284409527,
+      "minimum_signed_volume_mm3": 0.0007518026188120623,
+      "minimum_quadrature_jacobian_mm3": 0.004510815712872317,
+      "minimum_quadrature_jacobian_ratio": 0.8712717958995532,
+      "p05_quadrature_jacobian_ratio": 0.9999999999999342
+    },
+    "reference_norm": 0.028532039796395445,
+    "relative_energy_error": 0.0002370298696856219,
+    "quadrature_change": 9.24491060962096e-15,
+    "generation_seconds": 0.13380575200426392,
+    "assembly_seconds": 3.2332960659987293,
+    "solve_seconds": 0.06294443798833527,
+    "worker_peak_bytes": 707088384
+  },
+  "holdout step integrated slab": {
+    "status": "solved",
+    "sha256": "5056fee9dd813d29ca8e9bbbe43e5a53d0319e1b19e33b580eddfa94a13da963",
+    "cells": 15735,
+    "nodes": 31974,
+    "free_dofs": 30972,
+    "iterations": 55,
+    "residual": 8.075566487180457e-11,
+    "quality": {
+      "signed_solid_volume_mm3": 23.1164284409527,
+      "minimum_signed_volume_mm3": 0.0007518026188120623,
+      "minimum_quadrature_jacobian_mm3": 0.004510815712872317,
+      "minimum_quadrature_jacobian_ratio": 0.8712717958995532,
+      "p05_quadrature_jacobian_ratio": 0.9999999999999342
+    },
+    "reference_norm": 0.028532039796395445,
+    "relative_energy_error": 0.0002370298696856219,
+    "quadrature_change": 9.24491060962096e-15,
+    "generation_seconds": 0.1371220310102217,
+    "assembly_seconds": 3.211914343992248,
+    "solve_seconds": 0.0625866079935804,
+    "worker_peak_bytes": 708907008
+  },
+  "holdout iges baseline slab": {
+    "status": "solved",
+    "sha256": "5ef3bf63c7aa83cd283ee3ed4effa8f1148ac81978556cc403bba68b6ede56cc",
+    "cells": 15888,
+    "nodes": 32283,
+    "free_dofs": 31275,
+    "iterations": 56,
+    "residual": 6.525791017379089e-11,
+    "quality": {
+      "signed_solid_volume_mm3": 23.116428439930754,
+      "minimum_signed_volume_mm3": 0.0007723622416459249,
+      "minimum_quadrature_jacobian_mm3": 0.00463417344987546,
+      "minimum_quadrature_jacobian_ratio": 0.881758631238885,
+      "p05_quadrature_jacobian_ratio": 0.9999999999999174
+    },
+    "reference_norm": 0.028532039795500334,
+    "relative_energy_error": 0.0002345649053254466,
+    "quadrature_change": 3.786684507622873e-15,
+    "generation_seconds": 0.13606375199742615,
+    "assembly_seconds": 3.5261524919769727,
+    "solve_seconds": 0.07546678301878273,
+    "worker_peak_bytes": 683245568
+  },
+  "holdout iges integrated slab": {
+    "status": "solved",
+    "sha256": "5ef3bf63c7aa83cd283ee3ed4effa8f1148ac81978556cc403bba68b6ede56cc",
+    "cells": 15975,
+    "nodes": 32454,
+    "free_dofs": 31452,
+    "iterations": 56,
+    "residual": 9.592938785883205e-11,
+    "quality": {
+      "signed_solid_volume_mm3": 23.116428439930758,
+      "minimum_signed_volume_mm3": 0.0007518026188692113,
+      "minimum_quadrature_jacobian_mm3": 0.004510815713215138,
+      "minimum_quadrature_jacobian_ratio": 0.8712717958989427,
+      "p05_quadrature_jacobian_ratio": 0.9999999999999147
+    },
+    "reference_norm": 0.028532039795500334,
+    "relative_energy_error": 0.00023391040234508996,
+    "quadrature_change": 9.375556971405463e-15,
+    "generation_seconds": 0.14427039999281988,
+    "assembly_seconds": 3.2320258740219288,
+    "solve_seconds": 0.06458634597947821,
+    "worker_peak_bytes": 685420544
+  }
+}

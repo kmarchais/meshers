@@ -1,0 +1,1478 @@
+{
+  "utc": "2026-12-03T23:32:16+00:00",
+  "hardware": {
+    "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+    "cpu_count": 16,
+    "ram_bytes": 32476962816,
+    "machine": "x86_64",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+  },
+  "versions": {
+    "meshers": "0.3.0",
+    "gmsh": "4.15.2",
+    "numpy": "2.5.3",
+    "cadquery-ocp-novtk": "7.9.3.1.1",
+    "vtk": "9.7.2"
+  },
+  "meshers_extension_sha256": "d41e3b42e612a6db53e2122cf6e0444d49a30ae90ce58c7f9dec5c2c6cfa1275",
+  "gmsh_options": {
+    "General.Terminal": 0,
+    "General.NumThreads": 1,
+    "Mesh.RandomSeed": 1,
+    "Mesh.Algorithm": 6,
+    "Mesh.ElementOrder": 1,
+    "Mesh.Optimize": 1,
+    "Mesh.OptimizeNetgen": 0,
+    "Mesh.MeshSizeFromCurvature": 0,
+    "Mesh.MeshSizeFromPoints": 1,
+    "Mesh.MeshSizeExtendFromBoundary": 1,
+    "Geometry.OCCSewFaces": 0,
+    "Mesh.Algorithm3D": 1
+  },
+  "analytic_volume_mm3": 103.892,
+  "timed_repeats": 9,
+  "results": [
+    {
+      "repair": null,
+      "sha256": "7438934216e6c05ebacd4dd2460319a61c2a3448090d40aa92d60dc0ac514faf",
+      "orientation": "original",
+      "format": ".step",
+      "routes": {
+        "prism": {
+          "size_mm": 1.15,
+          "time_ms": 8.739457000046968,
+          "timing_samples_ms": [
+            8.739457000046968,
+            8.923467015847564,
+            9.076737973373383,
+            10.082138993311673,
+            10.431331989821047,
+            7.765766989905387,
+            7.78468296630308,
+            8.488079998642206,
+            7.935479981824756
+          ],
+          "tets": 1200,
+          "nodes": 324,
+          "tris": 420,
+          "minimum_signed_tet_mm3": 0.05413777289379259,
+          "signed_volume_mm3": 103.89199999996919,
+          "tet_mmg": {
+            "min": 0.27624753176758793,
+            "p05": 0.33323784612450896,
+            "p50": 0.49307498252583865
+          },
+          "feature_tri_mmg": {
+            "min": 0.599085203728746,
+            "p05": 0.5999674773124004,
+            "p50": 0.9379232441149075
+          },
+          "feature_triangles": 152,
+          "feature_edges": 82,
+          "analytic_to_tagged_mesh_sampled_mm": 2.690925660530733e-12,
+          "tagged_mesh_to_analytic_sampled_mm": 2.6910717490074907e-12,
+          "analytic_edge_to_mesh_feature_sampled_mm": 2.690946758516286e-12,
+          "max_face_area_error_mm2": 9.35784782996052e-12,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199999996893
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "graded-prism": {
+          "size_mm": 1.15,
+          "time_ms": 10.934808989986777,
+          "timing_samples_ms": [
+            10.517615999560803,
+            12.186286970973015,
+            11.811995005700737,
+            13.079122989438474,
+            13.921813981141895,
+            10.519339004531503,
+            10.382239008322358,
+            10.934808989986777,
+            10.394943004939705
+          ],
+          "tets": 1286,
+          "nodes": 340,
+          "tris": 420,
+          "minimum_signed_tet_mm3": 0.027273848852768498,
+          "signed_volume_mm3": 103.89199999996919,
+          "tet_mmg": {
+            "min": 0.31487606930818424,
+            "p05": 0.4076044283366507,
+            "p50": 0.6566275461653848
+          },
+          "feature_tri_mmg": {
+            "min": 0.5855474215003157,
+            "p05": 0.7022084442900043,
+            "p50": 0.8992488772203076
+          },
+          "feature_triangles": 152,
+          "feature_edges": 82,
+          "analytic_to_tagged_mesh_sampled_mm": 2.6908943957236355e-12,
+          "tagged_mesh_to_analytic_sampled_mm": 2.6910717490074907e-12,
+          "analytic_edge_to_mesh_feature_sampled_mm": 2.6909436872718374e-12,
+          "max_face_area_error_mm2": 9.372058684675721e-12,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199999996949
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "lattice-prism": {
+          "size_mm": 1.15,
+          "time_ms": 12.079484004061669,
+          "timing_samples_ms": [
+            11.320060992147774,
+            13.819139974657446,
+            13.099081988912076,
+            14.140689978376031,
+            14.68606700655073,
+            12.057362007908523,
+            11.293440009467304,
+            12.079484004061669,
+            11.280786013230681
+          ],
+          "tets": 1120,
+          "nodes": 319,
+          "tris": 448,
+          "minimum_signed_tet_mm3": 0.025889378617391712,
+          "signed_volume_mm3": 103.8919999999692,
+          "tet_mmg": {
+            "min": 0.2555511954716285,
+            "p05": 0.42869544656281006,
+            "p50": 0.6662450999883448
+          },
+          "feature_tri_mmg": {
+            "min": 0.5966881480346083,
+            "p05": 0.6916292704342096,
+            "p50": 0.8927843751545275
+          },
+          "feature_triangles": 160,
+          "feature_edges": 88,
+          "analytic_to_tagged_mesh_sampled_mm": 2.6908943957236355e-12,
+          "tagged_mesh_to_analytic_sampled_mm": 2.6910717490074907e-12,
+          "analytic_edge_to_mesh_feature_sampled_mm": 2.6909436872718374e-12,
+          "max_face_area_error_mm2": 9.36495325731812e-12,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199999996906
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to prism": {
+          "size_mm": 0.825,
+          "time_ms": 30.298303987365216,
+          "timing_samples_ms": [
+            29.564048978500068,
+            30.594807991292328,
+            33.87464000843465,
+            33.64993300056085,
+            33.88686303514987,
+            29.278225963935256,
+            29.897311993408948,
+            30.298303987365216,
+            29.934933001641184
+          ],
+          "tets": 1251,
+          "nodes": 402,
+          "tris": 690,
+          "minimum_signed_tet_mm3": 0.017628559946108766,
+          "signed_volume_mm3": 103.89200000000237,
+          "tet_mmg": {
+            "min": 0.2538445893069842,
+            "p05": 0.4627256766325618,
+            "p50": 0.7481207723087349
+          },
+          "feature_tri_mmg": {
+            "min": 0.8071649145264516,
+            "p05": 0.9396593771471065,
+            "p50": 0.9989906079595567
+          },
+          "feature_triangles": 196,
+          "feature_edges": 104,
+          "analytic_to_tagged_mesh_sampled_mm": 2.186027319885296e-12,
+          "tagged_mesh_to_analytic_sampled_mm": 2.2421757677012124e-12,
+          "analytic_edge_to_mesh_feature_sampled_mm": 2.186366396980379e-12,
+          "max_face_area_error_mm2": 7.105427357601002e-15,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89200000000227
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to graded-prism": {
+          "size_mm": 0.8,
+          "time_ms": 30.03580600488931,
+          "timing_samples_ms": [
+            29.84508196823299,
+            29.566904006060213,
+            37.790320988278836,
+            33.77494099549949,
+            34.03184801572934,
+            30.4213979979977,
+            29.846745950635523,
+            29.91492598084733,
+            30.03580600488931
+          ],
+          "tets": 1261,
+          "nodes": 402,
+          "tris": 690,
+          "minimum_signed_tet_mm3": 0.017709997995070784,
+          "signed_volume_mm3": 103.89200000000244,
+          "tet_mmg": {
+            "min": 0.263422712757822,
+            "p05": 0.44536338464739295,
+            "p50": 0.7314131258983181
+          },
+          "feature_tri_mmg": {
+            "min": 0.8071649145264546,
+            "p05": 0.9396593771471063,
+            "p50": 0.9989620570253057
+          },
+          "feature_triangles": 196,
+          "feature_edges": 104,
+          "analytic_to_tagged_mesh_sampled_mm": 2.1860859258427303e-12,
+          "tagged_mesh_to_analytic_sampled_mm": 2.2421757677012124e-12,
+          "analytic_edge_to_mesh_feature_sampled_mm": 2.1862149729452788e-12,
+          "max_face_area_error_mm2": 3.552713678800501e-15,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89200000000244
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to lattice-prism": {
+          "size_mm": 0.85,
+          "time_ms": 27.415224991273135,
+          "timing_samples_ms": [
+            27.415224991273135,
+            27.235324028879404,
+            35.14520399039611,
+            31.96668397868052,
+            31.49920597206801,
+            29.867595003452152,
+            27.252635976765305,
+            27.35186502104625,
+            27.2422669804655
+          ],
+          "tets": 1107,
+          "nodes": 359,
+          "tris": 624,
+          "minimum_signed_tet_mm3": 0.01961158591708365,
+          "signed_volume_mm3": 103.8920000000025,
+          "tet_mmg": {
+            "min": 0.2720941355953977,
+            "p05": 0.4386352626666118,
+            "p50": 0.7347968036009084
+          },
+          "feature_tri_mmg": {
+            "min": 0.9283086451878553,
+            "p05": 0.9429245191573536,
+            "p50": 0.997467453734417
+          },
+          "feature_triangles": 188,
+          "feature_edges": 100,
+          "analytic_to_tagged_mesh_sampled_mm": 2.186596781012041e-12,
+          "tagged_mesh_to_analytic_sampled_mm": 2.2421757677012124e-12,
+          "analytic_edge_to_mesh_feature_sampled_mm": 2.186421473761464e-12,
+          "max_face_area_error_mm2": 7.105427357601002e-15,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89200000000248
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        }
+      }
+    },
+    {
+      "gmsh_without_repair": "Expected one imported CAD volume",
+      "repair": {
+        "settings": {
+          "tolerance": 1e-05,
+          "fixDegenerated": false,
+          "fixSmallEdges": false,
+          "fixSmallFaces": false,
+          "sewFaces": true,
+          "makeSolids": true
+        },
+        "repaired_to_original": {
+          "1": 1,
+          "2": 2,
+          "3": 3,
+          "4": 4,
+          "5": 5,
+          "6": 6,
+          "7": 7,
+          "8": 8
+        },
+        "repair_and_relabel_seconds": 0.0031552049913443625
+      },
+      "sha256": "dd0df1b6e7780d17dbcf1a518f0cf047fe634af286c9109650ad12c6cdbbd5b9",
+      "orientation": "original",
+      "format": ".iges",
+      "routes": {
+        "prism": {
+          "size_mm": 1.15,
+          "time_ms": 7.063141034450382,
+          "timing_samples_ms": [
+            8.026483003050089,
+            7.035109039861709,
+            7.168201031163335,
+            7.028596010059118,
+            6.964594009332359,
+            7.922814984340221,
+            8.004720963072032,
+            7.063141034450382,
+            7.036731985863298
+          ],
+          "tets": 1200,
+          "nodes": 324,
+          "tris": 420,
+          "minimum_signed_tet_mm3": 0.05413777276502346,
+          "signed_volume_mm3": 103.89199987265141,
+          "tet_mmg": {
+            "min": 0.2762475316551904,
+            "p05": 0.33323784601690803,
+            "p50": 0.49307498175308007
+          },
+          "feature_tri_mmg": {
+            "min": 0.5990852034342677,
+            "p05": 0.5999674770166926,
+            "p50": 0.9379232442506873
+          },
+          "feature_triangles": 152,
+          "feature_edges": 82,
+          "analytic_to_tagged_mesh_sampled_mm": 9.728432789221264e-09,
+          "tagged_mesh_to_analytic_sampled_mm": 9.450689946922835e-09,
+          "analytic_edge_to_mesh_feature_sampled_mm": 9.450689946922835e-09,
+          "max_face_area_error_mm2": 5.3528236065858437e-08,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199987265165
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "graded-prism": {
+          "size_mm": 1.15,
+          "time_ms": 9.728627046570182,
+          "timing_samples_ms": [
+            9.882899990770966,
+            9.711073013022542,
+            10.207646992057562,
+            9.72125300904736,
+            9.507347014732659,
+            10.653864999767393,
+            10.829959996044636,
+            9.728627046570182,
+            9.536231053061783
+          ],
+          "tets": 1286,
+          "nodes": 340,
+          "tris": 420,
+          "minimum_signed_tet_mm3": 0.027273848802288433,
+          "signed_volume_mm3": 103.89199987265143,
+          "tet_mmg": {
+            "min": 0.31487606907221555,
+            "p05": 0.40760442822402576,
+            "p50": 0.6566275458476638
+          },
+          "feature_tri_mmg": {
+            "min": 0.5855474212162755,
+            "p05": 0.7022084440619759,
+            "p50": 0.8992488769047804
+          },
+          "feature_triangles": 152,
+          "feature_edges": 82,
+          "analytic_to_tagged_mesh_sampled_mm": 9.728432789221264e-09,
+          "tagged_mesh_to_analytic_sampled_mm": 9.450689946922835e-09,
+          "analytic_edge_to_mesh_feature_sampled_mm": 9.450689946922835e-09,
+          "max_face_area_error_mm2": 5.352823251314476e-08,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199987265171
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "lattice-prism": {
+          "size_mm": 1.15,
+          "time_ms": 11.262632033322006,
+          "timing_samples_ms": [
+            10.59714803704992,
+            11.303528968710452,
+            10.577529959846288,
+            11.262632033322006,
+            10.772039007861167,
+            12.781117053236812,
+            11.998960981145501,
+            11.368273000698537,
+            10.424399049952626
+          ],
+          "tets": 1120,
+          "nodes": 319,
+          "tris": 448,
+          "minimum_signed_tet_mm3": 0.025889378530513624,
+          "signed_volume_mm3": 103.89199987265141,
+          "tet_mmg": {
+            "min": 0.2555511946225361,
+            "p05": 0.42869544622856715,
+            "p50": 0.6662450996420195
+          },
+          "feature_tri_mmg": {
+            "min": 0.5966881477463374,
+            "p05": 0.6916292701684249,
+            "p50": 0.8927843750048976
+          },
+          "feature_triangles": 160,
+          "feature_edges": 88,
+          "analytic_to_tagged_mesh_sampled_mm": 9.728432789221264e-09,
+          "tagged_mesh_to_analytic_sampled_mm": 9.450689946922835e-09,
+          "analytic_edge_to_mesh_feature_sampled_mm": 9.450689946922835e-09,
+          "max_face_area_error_mm2": 5.3528239618572115e-08,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.8919998726513
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to prism": {
+          "size_mm": 0.825,
+          "time_ms": 25.13198700034991,
+          "timing_samples_ms": [
+            25.668376008979976,
+            24.661153031047434,
+            25.13198700034991,
+            24.61625699652359,
+            26.439742010552436,
+            30.905056977644563,
+            26.72282001003623,
+            24.550701957195997,
+            24.746273993514478
+          ],
+          "tets": 1253,
+          "nodes": 402,
+          "tris": 690,
+          "minimum_signed_tet_mm3": 0.017669262459574873,
+          "signed_volume_mm3": 103.89199992329459,
+          "tet_mmg": {
+            "min": 0.25077998407872965,
+            "p05": 0.46626888790257387,
+            "p50": 0.7483436073124137
+          },
+          "feature_tri_mmg": {
+            "min": 0.80703775024525,
+            "p05": 0.9396593773398723,
+            "p50": 0.9989729406976698
+          },
+          "feature_triangles": 196,
+          "feature_edges": 104,
+          "analytic_to_tagged_mesh_sampled_mm": 1.1924999677600383e-08,
+          "tagged_mesh_to_analytic_sampled_mm": 1.1968817179888175e-08,
+          "analytic_edge_to_mesh_feature_sampled_mm": 7.79999975719648e-09,
+          "max_face_area_error_mm2": 5.247085965720544e-08,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199992329458
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to graded-prism": {
+          "size_mm": 0.8,
+          "time_ms": 24.766181013546884,
+          "timing_samples_ms": [
+            24.817890021950006,
+            24.428069998975843,
+            24.728050047997385,
+            24.55624198773876,
+            26.848909037653357,
+            27.385669003706425,
+            24.766181013546884,
+            24.869238026440144,
+            24.61030601989478
+          ],
+          "tets": 1270,
+          "nodes": 405,
+          "tris": 692,
+          "minimum_signed_tet_mm3": 0.017669262459574613,
+          "signed_volume_mm3": 103.89199992349666,
+          "tet_mmg": {
+            "min": 0.25078082470624213,
+            "p05": 0.4600374664587659,
+            "p50": 0.7513740012188728
+          },
+          "feature_tri_mmg": {
+            "min": 0.8070377502452498,
+            "p05": 0.9446635146338869,
+            "p50": 0.9984529075542129
+          },
+          "feature_triangles": 196,
+          "feature_edges": 104,
+          "analytic_to_tagged_mesh_sampled_mm": 1.1924999707242948e-08,
+          "tagged_mesh_to_analytic_sampled_mm": 1.196881715024561e-08,
+          "analytic_edge_to_mesh_feature_sampled_mm": 7.79999975719648e-09,
+          "max_face_area_error_mm2": 5.247085965720544e-08,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199992349651
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to lattice-prism": {
+          "size_mm": 0.85,
+          "time_ms": 23.153136018663645,
+          "timing_samples_ms": [
+            23.043048044200987,
+            23.01552501739934,
+            23.153136018663645,
+            23.017159022856504,
+            25.00050701200962,
+            24.860862002242357,
+            23.568696051370353,
+            23.349349037744105,
+            23.01628701388836
+          ],
+          "tets": 1131,
+          "nodes": 364,
+          "tris": 628,
+          "minimum_signed_tet_mm3": 0.02490376291155597,
+          "signed_volume_mm3": 103.89199991442926,
+          "tet_mmg": {
+            "min": 0.25794318243242004,
+            "p05": 0.46440817833375936,
+            "p50": 0.7423278416797112
+          },
+          "feature_tri_mmg": {
+            "min": 0.914931510848432,
+            "p05": 0.9429245188130109,
+            "p50": 0.9978523199799314
+          },
+          "feature_triangles": 188,
+          "feature_edges": 100,
+          "analytic_to_tagged_mesh_sampled_mm": 1.1837499991337226e-08,
+          "tagged_mesh_to_analytic_sampled_mm": 1.1892638799696501e-08,
+          "analytic_edge_to_mesh_feature_sampled_mm": 7.79999975719648e-09,
+          "max_face_area_error_mm2": 5.247085610449176e-08,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199991442946
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        }
+      }
+    },
+    {
+      "repair": null,
+      "sha256": "9018e20a9e84fb86381ce37e38ed58b89a6dba1bf6cac7048bb5b46fa2803dc7",
+      "orientation": "rotated",
+      "format": ".step",
+      "routes": {
+        "prism": {
+          "size_mm": 1.15,
+          "time_ms": 8.852482016663998,
+          "timing_samples_ms": [
+            8.852482016663998,
+            7.891385001130402,
+            7.923647004645318,
+            7.948505051899701,
+            7.87494401447475,
+            9.881286998279393,
+            9.339347016066313,
+            10.090283991303295,
+            9.22082201577723
+          ],
+          "tets": 1200,
+          "nodes": 324,
+          "tris": 420,
+          "minimum_signed_tet_mm3": 0.05413777289364455,
+          "signed_volume_mm3": 103.89199999997577,
+          "tet_mmg": {
+            "min": 0.2762475317678947,
+            "p05": 0.3332378461254701,
+            "p50": 0.4930749825255284
+          },
+          "feature_tri_mmg": {
+            "min": 0.5990852037294108,
+            "p05": 0.5999674773128695,
+            "p50": 0.9379232441154867
+          },
+          "feature_triangles": 152,
+          "feature_edges": 82,
+          "analytic_to_tagged_mesh_sampled_mm": 9.695599720846182e-12,
+          "tagged_mesh_to_analytic_sampled_mm": 9.2513859681851e-12,
+          "analytic_edge_to_mesh_feature_sampled_mm": 9.145166890841576e-12,
+          "max_face_area_error_mm2": 4.8190784696089395e-11,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.8919999999762
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "graded-prism": {
+          "size_mm": 1.15,
+          "time_ms": 10.665437032002956,
+          "timing_samples_ms": [
+            10.655166988726705,
+            10.576969012618065,
+            10.665437032002956,
+            10.622505040373653,
+            10.555688000749797,
+            13.183251023292542,
+            12.288722035009414,
+            12.103779998142272,
+            12.023416988085955
+          ],
+          "tets": 1286,
+          "nodes": 340,
+          "tris": 420,
+          "minimum_signed_tet_mm3": 0.02727384885285206,
+          "signed_volume_mm3": 103.89199999997747,
+          "tet_mmg": {
+            "min": 0.31487606930715745,
+            "p05": 0.40760442833725835,
+            "p50": 0.6566275461660822
+          },
+          "feature_tri_mmg": {
+            "min": 0.585547421500761,
+            "p05": 0.7022084442899227,
+            "p50": 0.8992488772201244
+          },
+          "feature_triangles": 152,
+          "feature_edges": 82,
+          "analytic_to_tagged_mesh_sampled_mm": 9.695599720846182e-12,
+          "tagged_mesh_to_analytic_sampled_mm": 9.2513859681851e-12,
+          "analytic_edge_to_mesh_feature_sampled_mm": 9.145166890841576e-12,
+          "max_face_area_error_mm2": 4.816591570033779e-11,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199999997747
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "lattice-prism": {
+          "size_mm": 1.15,
+          "time_ms": 12.302808987442404,
+          "timing_samples_ms": [
+            11.471768957562745,
+            12.231683009304106,
+            11.407156998757273,
+            12.156169977970421,
+            12.302808987442404,
+            13.707456993870437,
+            13.46678996924311,
+            13.759827008470893,
+            13.518047984689474
+          ],
+          "tets": 1114,
+          "nodes": 318,
+          "tris": 448,
+          "minimum_signed_tet_mm3": 0.025924217031643725,
+          "signed_volume_mm3": 103.89199999997538,
+          "tet_mmg": {
+            "min": 0.25548628287534586,
+            "p05": 0.426575466222552,
+            "p50": 0.6568928102334652
+          },
+          "feature_tri_mmg": {
+            "min": 0.5963089982748225,
+            "p05": 0.6926184428318859,
+            "p50": 0.8914975248888808
+          },
+          "feature_triangles": 160,
+          "feature_edges": 88,
+          "analytic_to_tagged_mesh_sampled_mm": 9.695599720846182e-12,
+          "tagged_mesh_to_analytic_sampled_mm": 9.2513859681851e-12,
+          "analytic_edge_to_mesh_feature_sampled_mm": 9.145134708219435e-12,
+          "max_face_area_error_mm2": 4.82192064055198e-11,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199999997537
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to prism": {
+          "size_mm": 0.85,
+          "time_ms": 28.34601403446868,
+          "timing_samples_ms": [
+            28.18877500249073,
+            27.62601600261405,
+            28.15785602433607,
+            27.747197018470615,
+            28.34601403446868,
+            31.52514505200088,
+            33.00816303817555,
+            31.615717976819724,
+            31.962786975782365
+          ],
+          "tets": 1153,
+          "nodes": 367,
+          "tris": 626,
+          "minimum_signed_tet_mm3": 0.019611585917041062,
+          "signed_volume_mm3": 103.89199999990093,
+          "tet_mmg": {
+            "min": 0.2618445495088236,
+            "p05": 0.43345332956704735,
+            "p50": 0.7470999585504342
+          },
+          "feature_tri_mmg": {
+            "min": 0.9149315112152043,
+            "p05": 0.9406178519915115,
+            "p50": 0.9972872781472844
+          },
+          "feature_triangles": 188,
+          "feature_edges": 100,
+          "analytic_to_tagged_mesh_sampled_mm": 1.0497410012679639e-11,
+          "tagged_mesh_to_analytic_sampled_mm": 1.2262883978234546e-11,
+          "analytic_edge_to_mesh_feature_sampled_mm": 1.2098586635258658e-11,
+          "max_face_area_error_mm2": 4.488853733164433e-11,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199999990097
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to graded-prism": {
+          "size_mm": 0.8,
+          "time_ms": 31.002151023130864,
+          "timing_samples_ms": [
+            29.939723026473075,
+            29.819525021594018,
+            29.985269997268915,
+            29.90208100527525,
+            31.002151023130864,
+            36.895110039040446,
+            34.28436804097146,
+            33.808975014835596,
+            34.209396049845964
+          ],
+          "tets": 1274,
+          "nodes": 404,
+          "tris": 690,
+          "minimum_signed_tet_mm3": 0.017669261621754626,
+          "signed_volume_mm3": 103.89199999989434,
+          "tet_mmg": {
+            "min": 0.21666342098071806,
+            "p05": 0.4505726668658162,
+            "p50": 0.7382064248712916
+          },
+          "feature_tri_mmg": {
+            "min": 0.8071649145219085,
+            "p05": 0.9396593771469604,
+            "p50": 0.9988813898228297
+          },
+          "feature_triangles": 196,
+          "feature_edges": 104,
+          "analytic_to_tagged_mesh_sampled_mm": 1.0497410012679639e-11,
+          "tagged_mesh_to_analytic_sampled_mm": 1.2262883978234546e-11,
+          "analytic_edge_to_mesh_feature_sampled_mm": 1.2098586635258658e-11,
+          "max_face_area_error_mm2": 4.530420483206399e-11,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199999989448
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to lattice-prism": {
+          "size_mm": 0.85,
+          "time_ms": 31.688285002019256,
+          "timing_samples_ms": [
+            27.921016968321055,
+            27.70595799665898,
+            27.74594398215413,
+            27.74237800622359,
+            37.96833899104968,
+            36.18171397829428,
+            31.688285002019256,
+            31.805207021534443,
+            32.4601519969292
+          ],
+          "tets": 1153,
+          "nodes": 367,
+          "tris": 626,
+          "minimum_signed_tet_mm3": 0.019611585917041062,
+          "signed_volume_mm3": 103.89199999990093,
+          "tet_mmg": {
+            "min": 0.2618445495088236,
+            "p05": 0.43345332956704735,
+            "p50": 0.7470999585504342
+          },
+          "feature_tri_mmg": {
+            "min": 0.9149315112152043,
+            "p05": 0.9406178519915115,
+            "p50": 0.9972872781472844
+          },
+          "feature_triangles": 188,
+          "feature_edges": 100,
+          "analytic_to_tagged_mesh_sampled_mm": 1.0497410012679639e-11,
+          "tagged_mesh_to_analytic_sampled_mm": 1.2262883978234546e-11,
+          "analytic_edge_to_mesh_feature_sampled_mm": 1.2098586635258658e-11,
+          "max_face_area_error_mm2": 4.488853733164433e-11,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199999990097
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        }
+      }
+    },
+    {
+      "gmsh_without_repair": "Expected one imported CAD volume",
+      "repair": {
+        "settings": {
+          "tolerance": 1e-05,
+          "fixDegenerated": false,
+          "fixSmallEdges": false,
+          "fixSmallFaces": false,
+          "sewFaces": true,
+          "makeSolids": true
+        },
+        "repaired_to_original": {
+          "1": 1,
+          "2": 2,
+          "3": 3,
+          "4": 4,
+          "5": 5,
+          "6": 6,
+          "7": 7,
+          "8": 8
+        },
+        "repair_and_relabel_seconds": 0.0032969460007734597
+      },
+      "sha256": "6839e576fbb485c05d5dfdf29c950d60cc2d404b47208765c6180beb054703cf",
+      "orientation": "rotated",
+      "format": ".iges",
+      "routes": {
+        "prism": {
+          "size_mm": 1.15,
+          "time_ms": 7.101715018507093,
+          "timing_samples_ms": [
+            8.015662024263293,
+            7.108777994289994,
+            7.094431028235704,
+            7.101715018507093,
+            7.049675972666591,
+            7.103157986421138,
+            7.081096002366394,
+            7.106653996743262,
+            7.0955739938654006
+          ],
+          "tets": 1200,
+          "nodes": 324,
+          "tris": 420,
+          "minimum_signed_tet_mm3": 0.054137772729658244,
+          "signed_volume_mm3": 103.89199979035777,
+          "tet_mmg": {
+            "min": 0.2762475315390266,
+            "p05": 0.33323784647290333,
+            "p50": 0.49307498265959315
+          },
+          "feature_tri_mmg": {
+            "min": 0.5990852038977094,
+            "p05": 0.5999674773692498,
+            "p50": 0.9379232407821996
+          },
+          "feature_triangles": 152,
+          "feature_edges": 82,
+          "analytic_to_tagged_mesh_sampled_mm": 3.973421178225268e-08,
+          "tagged_mesh_to_analytic_sampled_mm": 3.9722350971067074e-08,
+          "analytic_edge_to_mesh_feature_sampled_mm": 3.8997644299041344e-08,
+          "max_face_area_error_mm2": 1.0702955677288628e-07,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.8919997903579
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "graded-prism": {
+          "size_mm": 1.15,
+          "time_ms": 9.751270001288503,
+          "timing_samples_ms": [
+            9.9136580247432,
+            9.876467986032367,
+            9.599912038538605,
+            9.888530999887735,
+            9.646239981520921,
+            9.819078957661986,
+            9.653093002270907,
+            9.751270001288503,
+            9.743625996634364
+          ],
+          "tets": 1286,
+          "nodes": 340,
+          "tris": 420,
+          "minimum_signed_tet_mm3": 0.027273849144842936,
+          "signed_volume_mm3": 103.89199979035784,
+          "tet_mmg": {
+            "min": 0.31487606949148983,
+            "p05": 0.40760442736974933,
+            "p50": 0.6566275446746181
+          },
+          "feature_tri_mmg": {
+            "min": 0.5855474217149825,
+            "p05": 0.7022084436622252,
+            "p50": 0.8992488764917292
+          },
+          "feature_triangles": 152,
+          "feature_edges": 82,
+          "analytic_to_tagged_mesh_sampled_mm": 3.973421178225268e-08,
+          "tagged_mesh_to_analytic_sampled_mm": 3.9722350971067074e-08,
+          "analytic_edge_to_mesh_feature_sampled_mm": 3.8997644299041344e-08,
+          "max_face_area_error_mm2": 1.0702957276009784e-07,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199979035781
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "lattice-prism": {
+          "size_mm": 1.15,
+          "time_ms": 10.653283970896155,
+          "timing_samples_ms": [
+            10.653283970896155,
+            11.467881966382265,
+            10.523125994950533,
+            11.434868967626244,
+            10.645909991580993,
+            11.525151028763503,
+            10.52653300575912,
+            11.43806497566402,
+            10.561248986050487
+          ],
+          "tets": 1114,
+          "nodes": 318,
+          "tris": 448,
+          "minimum_signed_tet_mm3": 0.02592421717449255,
+          "signed_volume_mm3": 103.89199979035777,
+          "tet_mmg": {
+            "min": 0.2554862796534215,
+            "p05": 0.42657546742363633,
+            "p50": 0.6568928088104365
+          },
+          "feature_tri_mmg": {
+            "min": 0.5963089985789813,
+            "p05": 0.6926184424153858,
+            "p50": 0.8914975255736353
+          },
+          "feature_triangles": 160,
+          "feature_edges": 88,
+          "analytic_to_tagged_mesh_sampled_mm": 3.973421178225268e-08,
+          "tagged_mesh_to_analytic_sampled_mm": 3.9722350971067074e-08,
+          "analytic_edge_to_mesh_feature_sampled_mm": 3.8997644299041344e-08,
+          "max_face_area_error_mm2": 1.0702956565467048e-07,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199979035773
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to prism": {
+          "size_mm": 0.825,
+          "time_ms": 25.332548015285283,
+          "timing_samples_ms": [
+            25.336925988085568,
+            24.509454029612243,
+            25.410616013687104,
+            24.657275003846735,
+            25.229461956769228,
+            25.63212701352313,
+            25.552265986334532,
+            24.703242001123726,
+            25.332548015285283
+          ],
+          "tets": 1249,
+          "nodes": 400,
+          "tris": 690,
+          "minimum_signed_tet_mm3": 0.017628559599966367,
+          "signed_volume_mm3": 103.89199980601938,
+          "tet_mmg": {
+            "min": 0.2567798685650692,
+            "p05": 0.44136747593667724,
+            "p50": 0.7307091224660188
+          },
+          "feature_tri_mmg": {
+            "min": 0.8070377492674855,
+            "p05": 0.9396593773013971,
+            "p50": 0.9989513443575795
+          },
+          "feature_triangles": 196,
+          "feature_edges": 104,
+          "analytic_to_tagged_mesh_sampled_mm": 6.048290111473278e-08,
+          "tagged_mesh_to_analytic_sampled_mm": 6.05451400093811e-08,
+          "analytic_edge_to_mesh_feature_sampled_mm": 1.5955742679553908e-08,
+          "max_face_area_error_mm2": 7.221788322908651e-08,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199980601944
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to graded-prism": {
+          "size_mm": 0.8,
+          "time_ms": 24.932437983807176,
+          "timing_samples_ms": [
+            25.73369099991396,
+            24.98103998368606,
+            24.955380999017507,
+            24.758146959356964,
+            24.725764989852905,
+            24.840632977429777,
+            24.963457020930946,
+            24.725535011384636,
+            24.932437983807176
+          ],
+          "tets": 1263,
+          "nodes": 402,
+          "tris": 690,
+          "minimum_signed_tet_mm3": 0.017628559599966304,
+          "signed_volume_mm3": 103.89199980395487,
+          "tet_mmg": {
+            "min": 0.26913611171772384,
+            "p05": 0.4317045759384515,
+            "p50": 0.7341682297362706
+          },
+          "feature_tri_mmg": {
+            "min": 0.8070377492674943,
+            "p05": 0.9396593773013999,
+            "p50": 0.9989213937013266
+          },
+          "feature_triangles": 196,
+          "feature_edges": 104,
+          "analytic_to_tagged_mesh_sampled_mm": 6.048289622903495e-08,
+          "tagged_mesh_to_analytic_sampled_mm": 6.054513612025186e-08,
+          "analytic_edge_to_mesh_feature_sampled_mm": 1.5955742679553908e-08,
+          "max_face_area_error_mm2": 7.221787967637283e-08,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199980395489
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        },
+        "gmsh matched to lattice-prism": {
+          "size_mm": 0.85,
+          "time_ms": 23.091930022928864,
+          "timing_samples_ms": [
+            24.852284986991435,
+            23.62017397535965,
+            23.091930022928864,
+            23.51010503480211,
+            22.911456995643675,
+            22.92319998377934,
+            23.124442028347403,
+            22.974166029598564,
+            23.015444981865585
+          ],
+          "tets": 1119,
+          "nodes": 363,
+          "tris": 628,
+          "minimum_signed_tet_mm3": 0.018345473922403436,
+          "signed_volume_mm3": 103.89199978089407,
+          "tet_mmg": {
+            "min": 0.25466024838639,
+            "p05": 0.44185336106586875,
+            "p50": 0.7414320587295957
+          },
+          "feature_tri_mmg": {
+            "min": 0.9149315125030059,
+            "p05": 0.9429244938871877,
+            "p50": 0.9978523199623368
+          },
+          "feature_triangles": 188,
+          "feature_edges": 100,
+          "analytic_to_tagged_mesh_sampled_mm": 6.028853889773665e-08,
+          "tagged_mesh_to_analytic_sampled_mm": 6.033673101864188e-08,
+          "analytic_edge_to_mesh_feature_sampled_mm": 1.5955742679553908e-08,
+          "max_face_area_error_mm2": 7.221787612365915e-08,
+          "tags_to_analytic_faces": {
+            "1": 2,
+            "2": 3,
+            "3": 4,
+            "4": 5,
+            "5": 6,
+            "6": 7,
+            "7": 0,
+            "8": 1
+          },
+          "topology": {
+            "component_signed_volumes_mm3": [
+              103.89199978089401
+            ],
+            "surface_matches_tetrahedral_boundary": true,
+            "boundary_winding_mismatches": 0,
+            "nonmanifold_tet_faces": 0,
+            "inconsistent_interior_orientations": 0,
+            "boundary_edges_with_incidence_other_than_two": 0,
+            "boundary_euler_characteristic": 2
+          }
+        }
+      }
+    }
+  ]
+}

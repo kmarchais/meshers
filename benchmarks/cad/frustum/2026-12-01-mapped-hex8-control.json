@@ -1,0 +1,2768 @@
+{
+  "configuration": {
+    "utc": "2026-12-01T01:00:19+00:00",
+    "hardware": {
+      "cpu_model": "AMD Ryzen 7 7730U with Radeon Graphics",
+      "cpu_count": 16,
+      "ram_bytes": 32476962816,
+      "machine": "x86_64",
+      "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43"
+    },
+    "python": "3.12.16",
+    "versions": {
+      "gmsh": "4.15.2",
+      "cadquery-ocp-novtk": "7.9.3.1.1",
+      "numpy": "2.5.3",
+      "scipy": "1.18.1",
+      "vtk": "9.7.2",
+      "meshers": "0.3.0",
+      "scikit-fem": "12.0.2"
+    },
+    "thread_environment": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1",
+      "VTK_SMP_MAX_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    }
+  },
+  "runs": [
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082625,
+        0.7427813527085523,
+        0.8728715609442439,
+        0.9428090415824527
+      ],
+      "worker_measure_seconds": 0.17054364598880056,
+      "export_readback_topology_seconds": 0.011444474002928473,
+      "audit_seconds": 0.10802205798972864,
+      "peak_worker_bytes": 446427136,
+      "sampled_two_sided_mm": 1.217556029691632e-11,
+      "face_errors": [
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.2146304623519686e-11,
+          "cad_to_mesh_max_mm": 1.217556029691632e-11
+        },
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.88290781869513e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.012578244740529e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.3139693325353975e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.32123208157216e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.10270545757933e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 1.5,
+      "nodes": 100,
+      "hex8": 48,
+      "free_dofs": 54,
+      "iterations": 21,
+      "residual": 2.2592247684984686e-11,
+      "relative_l2": 0.13766417929801947,
+      "relative_energy": 0.3397858985430668,
+      "accepted": false,
+      "mesh_seconds": 0.013317051998456009,
+      "assembly_seconds": 0.035980721993837506,
+      "solve_seconds": 0.001783508007065393,
+      "peak_through_solve_bytes": 436670464,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.9999999999968746,
+      "fresh_process_seconds": 1.3258288049983094,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082643,
+        0.7703712157717423,
+        0.8956955011457783,
+        0.9916339474943162
+      ],
+      "worker_measure_seconds": 0.24433198099723086,
+      "export_readback_topology_seconds": 0.013639134005643427,
+      "audit_seconds": 0.15848019599798135,
+      "peak_worker_bytes": 469344256,
+      "sampled_two_sided_mm": 1.2344017302978962e-11,
+      "face_errors": [
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.2344017302978962e-11,
+          "cad_to_mesh_max_mm": 1.2196179008476454e-11
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 7.080265118747345e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.493428630859285e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.740623570564124e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.56608409229049e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.305327055638623e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 1.0,
+      "nodes": 252,
+      "hex8": 150,
+      "free_dofs": 240,
+      "iterations": 29,
+      "residual": 7.736738916880669e-11,
+      "relative_l2": 0.06313245402674336,
+      "relative_energy": 0.2332030550499231,
+      "accepted": false,
+      "mesh_seconds": 0.01490395599103067,
+      "assembly_seconds": 0.055204686999786645,
+      "solve_seconds": 0.0021077150013297796,
+      "peak_through_solve_bytes": 442191872,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.3199999999990037,
+      "fresh_process_seconds": 1.309299941000063,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082617,
+        0.7807200583591674,
+        0.9002867502830247,
+        0.9847319278349017
+      ],
+      "worker_measure_seconds": 0.4018931719911052,
+      "export_readback_topology_seconds": 0.013975173002108932,
+      "audit_seconds": 0.2758835279964842,
+      "peak_worker_bytes": 479768576,
+      "sampled_two_sided_mm": 1.250300758734891e-11,
+      "face_errors": [
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.250300758734891e-11,
+          "cad_to_mesh_max_mm": 1.2220908644535973e-11
+        },
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 7.309511761951386e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.610683040069307e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.856893908537612e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.83639313712245e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.53604854670912e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 0.75,
+      "nodes": 504,
+      "hex8": 336,
+      "free_dofs": 630,
+      "iterations": 42,
+      "residual": 6.5495189148343e-11,
+      "relative_l2": 0.03722349853503214,
+      "relative_energy": 0.17695768884828597,
+      "accepted": true,
+      "mesh_seconds": 0.014126027992460877,
+      "assembly_seconds": 0.09396307599672582,
+      "solve_seconds": 0.003948833007598296,
+      "peak_through_solve_bytes": 451108864,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.1428571428566971,
+      "fresh_process_seconds": 1.4842476440098835,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082638,
+        0.7840470135314791,
+        0.905676734181879,
+        0.9968121833122037
+      ],
+      "worker_measure_seconds": 0.6243869619938778,
+      "export_readback_topology_seconds": 0.01667099400947336,
+      "audit_seconds": 0.44121711600746494,
+      "peak_worker_bytes": 525770752,
+      "sampled_two_sided_mm": 1.2583507356978072e-11,
+      "face_errors": [
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.2583507356978072e-11,
+          "cad_to_mesh_max_mm": 1.2239742632559703e-11
+        },
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 7.430132256686724e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.763411425385564e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.9790767421977975e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.987108202809755e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.666799951442445e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 0.6,
+      "nodes": 990,
+      "hex8": 720,
+      "free_dofs": 1512,
+      "iterations": 56,
+      "residual": 7.304272728726185e-11,
+      "relative_l2": 0.02273676499288109,
+      "relative_energy": 0.13814537722258122,
+      "accepted": true,
+      "mesh_seconds": 0.015654182992875576,
+      "assembly_seconds": 0.14355483899998944,
+      "solve_seconds": 0.007293125992873684,
+      "peak_through_solve_bytes": 470491136,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.0666666666664599,
+      "fresh_process_seconds": 1.7081165770068765,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294286,
+        0.7427813528769472,
+        0.8728715611270357,
+        0.9428090423585233
+      ],
+      "worker_measure_seconds": 0.13924253600998782,
+      "export_readback_topology_seconds": 0.0102512570010731,
+      "audit_seconds": 0.08296691399300471,
+      "peak_worker_bytes": 446291968,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.411176595557567e-08,
+          "cad_to_mesh_max_mm": 1.4413856449146852e-08
+        },
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.135098088098411e-08,
+          "cad_to_mesh_max_mm": 4.2039627280634815e-08
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 6.870900339956393e-09,
+          "cad_to_mesh_max_mm": 6.891242924801984e-09
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 4.925687637939281e-09,
+          "cad_to_mesh_max_mm": 5.608347701252677e-09
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.311732696510015e-08,
+          "cad_to_mesh_max_mm": 4.343022143005142e-08
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.543379040900702e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 1.5,
+      "nodes": 100,
+      "hex8": 48,
+      "free_dofs": 54,
+      "iterations": 21,
+      "residual": 2.25921144078002e-11,
+      "relative_l2": 0.1376641791572247,
+      "relative_energy": 0.3397858987935395,
+      "accepted": false,
+      "mesh_seconds": 0.011122412004624493,
+      "assembly_seconds": 0.033291072002612054,
+      "solve_seconds": 0.0016144980036187917,
+      "peak_through_solve_bytes": 436326400,
+      "volume_mm3": 111.99999958695892,
+      "minimum_jacobian_bound": 0.9999999923570041,
+      "fresh_process_seconds": 1.230228016996989,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294327,
+        0.7703712158394256,
+        0.8956955014433262,
+        0.9916339472748403
+      ],
+      "worker_measure_seconds": 0.21630774599907454,
+      "export_readback_topology_seconds": 0.010758330987300724,
+      "audit_seconds": 0.1436318449996179,
+      "peak_worker_bytes": 468504576,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.4354152647476828e-08,
+          "cad_to_mesh_max_mm": 1.4386709040348482e-08
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.213054411203394e-08,
+          "cad_to_mesh_max_mm": 4.2040513692501645e-08
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 6.976786487002896e-09,
+          "cad_to_mesh_max_mm": 6.8726870017925046e-09
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 5.2508851099681426e-09,
+          "cad_to_mesh_max_mm": 5.608345989512657e-09
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.362189085135876e-08,
+          "cad_to_mesh_max_mm": 4.3466142035211476e-08
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.611558022349453e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 1.0,
+      "nodes": 252,
+      "hex8": 150,
+      "free_dofs": 240,
+      "iterations": 29,
+      "residual": 7.736747029655414e-11,
+      "relative_l2": 0.0631324539575805,
+      "relative_energy": 0.23320305517897466,
+      "accepted": false,
+      "mesh_seconds": 0.010774220005259849,
+      "assembly_seconds": 0.04913525500160176,
+      "solve_seconds": 0.002012042998103425,
+      "peak_through_solve_bytes": 441155584,
+      "volume_mm3": 111.99999958695902,
+      "minimum_jacobian_bound": 0.3199999975542451,
+      "fresh_process_seconds": 1.2854475810017902,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294307,
+        0.7807200585725701,
+        0.9002867506829006,
+        0.9847319283510241
+      ],
+      "worker_measure_seconds": 0.4194618019973859,
+      "export_readback_topology_seconds": 0.012864402000559494,
+      "audit_seconds": 0.3018769550108118,
+      "peak_worker_bytes": 479260672,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.4551534020128086e-08,
+          "cad_to_mesh_max_mm": 1.4352775488576196e-08
+        },
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.2745626121944466e-08,
+          "cad_to_mesh_max_mm": 4.204094899501718e-08
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 7.025532505027193e-09,
+          "cad_to_mesh_max_mm": 6.872608656754563e-09
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 5.390131100014204e-09,
+          "cad_to_mesh_max_mm": 5.608347701252677e-09
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.388478456882661e-08,
+          "cad_to_mesh_max_mm": 4.350090626270273e-08
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.644011437286644e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 0.75,
+      "nodes": 504,
+      "hex8": 336,
+      "free_dofs": 630,
+      "iterations": 42,
+      "residual": 6.54599213298712e-11,
+      "relative_l2": 0.037223498496332594,
+      "relative_energy": 0.17695768895523262,
+      "accepted": true,
+      "mesh_seconds": 0.011977016009041108,
+      "assembly_seconds": 0.0883256649976829,
+      "solve_seconds": 0.004422632991918363,
+      "peak_through_solve_bytes": 450592768,
+      "volume_mm3": 111.99999958695891,
+      "minimum_jacobian_bound": 0.1428571417652855,
+      "fresh_process_seconds": 1.4821963670110563,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294303,
+        0.7840470131865862,
+        0.9056767346847765,
+        0.9968121831804033
+      ],
+      "worker_measure_seconds": 0.6493112969910726,
+      "export_readback_topology_seconds": 0.016655394996632822,
+      "audit_seconds": 0.45452740498876665,
+      "peak_worker_bytes": 525037568,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.4666822255516294e-08,
+          "cad_to_mesh_max_mm": 1.4332420533137931e-08
+        },
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.310427654389866e-08,
+          "cad_to_mesh_max_mm": 4.2041054152811536e-08
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 7.0712389990050185e-09,
+          "cad_to_mesh_max_mm": 6.8725087174579945e-09
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 5.488857169137118e-09,
+          "cad_to_mesh_max_mm": 5.608345989512657e-09
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.408356992654626e-08,
+          "cad_to_mesh_max_mm": 4.35203219699251e-08
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.670883058791067e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 0.6,
+      "nodes": 990,
+      "hex8": 720,
+      "free_dofs": 1512,
+      "iterations": 56,
+      "residual": 7.306835583406631e-11,
+      "relative_l2": 0.022736764970527682,
+      "relative_energy": 0.13814537731210402,
+      "accepted": true,
+      "mesh_seconds": 0.014328503995784558,
+      "assembly_seconds": 0.15580832000705414,
+      "solve_seconds": 0.007995710999239236,
+      "peak_through_solve_bytes": 469757952,
+      "volume_mm3": 111.99999958695891,
+      "minimum_jacobian_bound": 0.06666666615713401,
+      "fresh_process_seconds": 1.6997208560060244,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397517,
+        0.6804138174398692,
+        0.7724391204730872,
+        0.8735706972685005
+      ],
+      "worker_measure_seconds": 0.15877918498881627,
+      "export_readback_topology_seconds": 0.011206643001060002,
+      "audit_seconds": 0.0995299329952104,
+      "peak_worker_bytes": 446984192,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 7.074502577779685e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.717371569119997e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 7.074502577779685e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.244868475452995e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.0859807522053735e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 6.987085285262358e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 1.5,
+      "nodes": 108,
+      "hex8": 50,
+      "free_dofs": 48,
+      "iterations": 20,
+      "residual": 4.041919211552439e-11,
+      "relative_l2": 0.12593461229566763,
+      "relative_energy": 0.3020913767996609,
+      "accepted": false,
+      "mesh_seconds": 0.012354071994195692,
+      "assembly_seconds": 0.03395897000154946,
+      "solve_seconds": 0.0017328329995507374,
+      "peak_through_solve_bytes": 436887552,
+      "volume_mm3": 84.99999999990744,
+      "minimum_jacobian_bound": 0.4999999999984089,
+      "fresh_process_seconds": 1.2324776210007258,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397513,
+        0.7001400420140514,
+        0.7925939239011618,
+        0.8852961087999734
+      ],
+      "worker_measure_seconds": 0.2248508079937892,
+      "export_readback_topology_seconds": 0.010798997987876646,
+      "audit_seconds": 0.15106819401262328,
+      "peak_worker_bytes": 468312064,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 7.860842459208384e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.8353321558187705e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 7.860842459208384e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.380846038304268e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 98,
+          "mesh_samples": 323,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.1822256843101248e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 98,
+          "mesh_samples": 323,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 7.208541427140651e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 1.0,
+      "nodes": 256,
+      "hex8": 147,
+      "free_dofs": 216,
+      "iterations": 30,
+      "residual": 6.424924260123801e-11,
+      "relative_l2": 0.06211764562289595,
+      "relative_energy": 0.21276244854972753,
+      "accepted": false,
+      "mesh_seconds": 0.011914357004570775,
+      "assembly_seconds": 0.04908439800783526,
+      "solve_seconds": 0.001987526993616484,
+      "peak_through_solve_bytes": 441663488,
+      "volume_mm3": 84.99999999990749,
+      "minimum_jacobian_bound": 0.17006802721034397,
+      "fresh_process_seconds": 1.3062839600024745,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397509,
+        0.6963106238229025,
+        0.7899872411848068,
+        0.9024852563942628
+      ],
+      "worker_measure_seconds": 0.39355899799556937,
+      "export_readback_topology_seconds": 0.012817332011763938,
+      "audit_seconds": 0.2808980659901863,
+      "peak_worker_bytes": 478322688,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 8.252333934237316e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.901050199894905e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 8.252333934237316e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.4537616315970545e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 162,
+          "mesh_samples": 523,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.2359081290899366e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 162,
+          "mesh_samples": 523,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 7.332695079672039e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 0.75,
+      "nodes": 500,
+      "hex8": 324,
+      "free_dofs": 576,
+      "iterations": 40,
+      "residual": 9.774792571534671e-11,
+      "relative_l2": 0.03699787354034821,
+      "relative_energy": 0.16432884553736143,
+      "accepted": true,
+      "mesh_seconds": 0.013113695997162722,
+      "assembly_seconds": 0.08344517298974097,
+      "solve_seconds": 0.0032874760072445497,
+      "peak_through_solve_bytes": 450461696,
+      "volume_mm3": 84.99999999990746,
+      "minimum_jacobian_bound": 0.07716049382691478,
+      "fresh_process_seconds": 1.5139563699922292,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397513,
+        0.6977695489726513,
+        0.7887657901898752,
+        0.9079616978750058
+      ],
+      "worker_measure_seconds": 0.5630982250004308,
+      "export_readback_topology_seconds": 0.015472546991077252,
+      "audit_seconds": 0.39868980599567294,
+      "peak_worker_bytes": 512098304,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 8.48941655601092e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.942757259572701e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 8.48941655601092e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.504999596615221e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 242,
+          "mesh_samples": 771,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.2739192666215112e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 242,
+          "mesh_samples": 771,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 7.413493283599705e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 0.6,
+      "nodes": 864,
+      "hex8": 605,
+      "free_dofs": 1200,
+      "iterations": 51,
+      "residual": 8.325941515104986e-11,
+      "relative_l2": 0.02453846104637804,
+      "relative_energy": 0.13387465029735737,
+      "accepted": true,
+      "mesh_seconds": 0.014641989007941447,
+      "assembly_seconds": 0.12860225900658406,
+      "solve_seconds": 0.005694149003829807,
+      "peak_through_solve_bytes": 465018880,
+      "volume_mm3": 84.99999999990746,
+      "minimum_jacobian_bound": 0.04132231404945525,
+      "fresh_process_seconds": 1.6241953400021885,
+      "repeat": 1
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082625,
+        0.7427813527085523,
+        0.8728715609442439,
+        0.9428090415824527
+      ],
+      "worker_measure_seconds": 0.13452857900119852,
+      "export_readback_topology_seconds": 0.009335426992038265,
+      "audit_seconds": 0.08220375400560442,
+      "peak_worker_bytes": 446517248,
+      "sampled_two_sided_mm": 1.217556029691632e-11,
+      "face_errors": [
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.2146304623519686e-11,
+          "cad_to_mesh_max_mm": 1.217556029691632e-11
+        },
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.88290781869513e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.012578244740529e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.3139693325353975e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.32123208157216e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.10270545757933e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 1.5,
+      "nodes": 100,
+      "hex8": 48,
+      "free_dofs": 54,
+      "iterations": 21,
+      "residual": 2.2592247684984686e-11,
+      "relative_l2": 0.13766417929801947,
+      "relative_energy": 0.3397858985430668,
+      "accepted": false,
+      "mesh_seconds": 0.011253971999394707,
+      "assembly_seconds": 0.030342619997099973,
+      "solve_seconds": 0.0013964829995529726,
+      "peak_through_solve_bytes": 436797440,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.9999999999968746,
+      "fresh_process_seconds": 1.2465990400087321,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082643,
+        0.7703712157717423,
+        0.8956955011457783,
+        0.9916339474943162
+      ],
+      "worker_measure_seconds": 0.2197668589942623,
+      "export_readback_topology_seconds": 0.010902465000981465,
+      "audit_seconds": 0.14511706700432114,
+      "peak_worker_bytes": 468824064,
+      "sampled_two_sided_mm": 1.2344017302978962e-11,
+      "face_errors": [
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.2344017302978962e-11,
+          "cad_to_mesh_max_mm": 1.2196179008476454e-11
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 7.080265118747345e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.493428630859285e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.740623570564124e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.56608409229049e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.305327055638623e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 1.0,
+      "nodes": 252,
+      "hex8": 150,
+      "free_dofs": 240,
+      "iterations": 29,
+      "residual": 7.736738916880669e-11,
+      "relative_l2": 0.06313245402674336,
+      "relative_energy": 0.2332030550499231,
+      "accepted": false,
+      "mesh_seconds": 0.011823654000181705,
+      "assembly_seconds": 0.04988805500033777,
+      "solve_seconds": 0.002039324986981228,
+      "peak_through_solve_bytes": 441671680,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.3199999999990037,
+      "fresh_process_seconds": 1.2715713770012371,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082617,
+        0.7807200583591674,
+        0.9002867502830247,
+        0.9847319278349017
+      ],
+      "worker_measure_seconds": 0.4133471340028336,
+      "export_readback_topology_seconds": 0.014364382004714571,
+      "audit_seconds": 0.28458069199405145,
+      "peak_worker_bytes": 480157696,
+      "sampled_two_sided_mm": 1.250300758734891e-11,
+      "face_errors": [
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.250300758734891e-11,
+          "cad_to_mesh_max_mm": 1.2220908644535973e-11
+        },
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 7.309511761951386e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.610683040069307e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.856893908537612e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.83639313712245e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.53604854670912e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 0.75,
+      "nodes": 504,
+      "hex8": 336,
+      "free_dofs": 630,
+      "iterations": 42,
+      "residual": 6.5495189148343e-11,
+      "relative_l2": 0.03722349853503214,
+      "relative_energy": 0.17695768884828597,
+      "accepted": true,
+      "mesh_seconds": 0.013999389004311524,
+      "assembly_seconds": 0.09640321199549362,
+      "solve_seconds": 0.00400302599882707,
+      "peak_through_solve_bytes": 451489792,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.1428571428566971,
+      "fresh_process_seconds": 1.4902875699917786,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082638,
+        0.7840470135314791,
+        0.905676734181879,
+        0.9968121833122037
+      ],
+      "worker_measure_seconds": 0.6378709699929459,
+      "export_readback_topology_seconds": 0.016757249002694152,
+      "audit_seconds": 0.444439427999896,
+      "peak_worker_bytes": 525819904,
+      "sampled_two_sided_mm": 1.2583507356978072e-11,
+      "face_errors": [
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.2583507356978072e-11,
+          "cad_to_mesh_max_mm": 1.2239742632559703e-11
+        },
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 7.430132256686724e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.763411425385564e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.9790767421977975e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.987108202809755e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.666799951442445e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 0.6,
+      "nodes": 990,
+      "hex8": 720,
+      "free_dofs": 1512,
+      "iterations": 56,
+      "residual": 7.304272728726185e-11,
+      "relative_l2": 0.02273676499288109,
+      "relative_energy": 0.13814537722258122,
+      "accepted": true,
+      "mesh_seconds": 0.015752808991237544,
+      "assembly_seconds": 0.15313796600094065,
+      "solve_seconds": 0.007787786002154462,
+      "peak_through_solve_bytes": 470540288,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.0666666666664599,
+      "fresh_process_seconds": 1.7294006549927872,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294286,
+        0.7427813528769472,
+        0.8728715611270357,
+        0.9428090423585233
+      ],
+      "worker_measure_seconds": 0.14375663299870212,
+      "export_readback_topology_seconds": 0.010148822009796277,
+      "audit_seconds": 0.08836866699857637,
+      "peak_worker_bytes": 445919232,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.411176595557567e-08,
+          "cad_to_mesh_max_mm": 1.4413856449146852e-08
+        },
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.135098088098411e-08,
+          "cad_to_mesh_max_mm": 4.2039627280634815e-08
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 6.870900339956393e-09,
+          "cad_to_mesh_max_mm": 6.891242924801984e-09
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 4.925687637939281e-09,
+          "cad_to_mesh_max_mm": 5.608347701252677e-09
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.311732696510015e-08,
+          "cad_to_mesh_max_mm": 4.343022143005142e-08
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.543379040900702e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 1.5,
+      "nodes": 100,
+      "hex8": 48,
+      "free_dofs": 54,
+      "iterations": 21,
+      "residual": 2.25921144078002e-11,
+      "relative_l2": 0.1376641791572247,
+      "relative_energy": 0.3397858987935395,
+      "accepted": false,
+      "mesh_seconds": 0.010939785992377438,
+      "assembly_seconds": 0.03274870099266991,
+      "solve_seconds": 0.0015546140057267621,
+      "peak_through_solve_bytes": 435949568,
+      "volume_mm3": 111.99999958695892,
+      "minimum_jacobian_bound": 0.9999999923570041,
+      "fresh_process_seconds": 1.328007884992985,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294327,
+        0.7703712158394256,
+        0.8956955014433262,
+        0.9916339472748403
+      ],
+      "worker_measure_seconds": 0.21628570499888156,
+      "export_readback_topology_seconds": 0.011191664001671597,
+      "audit_seconds": 0.14291734799917322,
+      "peak_worker_bytes": 468361216,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.4354152647476828e-08,
+          "cad_to_mesh_max_mm": 1.4386709040348482e-08
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.213054411203394e-08,
+          "cad_to_mesh_max_mm": 4.2040513692501645e-08
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 6.976786487002896e-09,
+          "cad_to_mesh_max_mm": 6.8726870017925046e-09
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 5.2508851099681426e-09,
+          "cad_to_mesh_max_mm": 5.608345989512657e-09
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.362189085135876e-08,
+          "cad_to_mesh_max_mm": 4.3466142035211476e-08
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.611558022349453e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 1.0,
+      "nodes": 252,
+      "hex8": 150,
+      "free_dofs": 240,
+      "iterations": 29,
+      "residual": 7.736747029655414e-11,
+      "relative_l2": 0.0631324539575805,
+      "relative_energy": 0.23320305517897466,
+      "accepted": false,
+      "mesh_seconds": 0.010788498009787872,
+      "assembly_seconds": 0.04938267498800997,
+      "solve_seconds": 0.002009077012189664,
+      "peak_through_solve_bytes": 441044992,
+      "volume_mm3": 111.99999958695902,
+      "minimum_jacobian_bound": 0.3199999975542451,
+      "fresh_process_seconds": 1.2549782209971454,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294307,
+        0.7807200585725701,
+        0.9002867506829006,
+        0.9847319283510241
+      ],
+      "worker_measure_seconds": 0.3861980420042528,
+      "export_readback_topology_seconds": 0.012792505003744736,
+      "audit_seconds": 0.27172040900040884,
+      "peak_worker_bytes": 478904320,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.4551534020128086e-08,
+          "cad_to_mesh_max_mm": 1.4352775488576196e-08
+        },
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.2745626121944466e-08,
+          "cad_to_mesh_max_mm": 4.204094899501718e-08
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 7.025532505027193e-09,
+          "cad_to_mesh_max_mm": 6.872608656754563e-09
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 5.390131100014204e-09,
+          "cad_to_mesh_max_mm": 5.608347701252677e-09
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.388478456882661e-08,
+          "cad_to_mesh_max_mm": 4.350090626270273e-08
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.644011437286644e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 0.75,
+      "nodes": 504,
+      "hex8": 336,
+      "free_dofs": 630,
+      "iterations": 42,
+      "residual": 6.54599213298712e-11,
+      "relative_l2": 0.037223498496332594,
+      "relative_energy": 0.17695768895523262,
+      "accepted": true,
+      "mesh_seconds": 0.011987256002612412,
+      "assembly_seconds": 0.08610390398825984,
+      "solve_seconds": 0.003598126000724733,
+      "peak_through_solve_bytes": 450240512,
+      "volume_mm3": 111.99999958695891,
+      "minimum_jacobian_bound": 0.1428571417652855,
+      "fresh_process_seconds": 1.4517942539969226,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294303,
+        0.7840470131865862,
+        0.9056767346847765,
+        0.9968121831804033
+      ],
+      "worker_measure_seconds": 0.6562849370093318,
+      "export_readback_topology_seconds": 0.017891754003358074,
+      "audit_seconds": 0.45472056200378574,
+      "peak_worker_bytes": 525316096,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.4666822255516294e-08,
+          "cad_to_mesh_max_mm": 1.4332420533137931e-08
+        },
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.310427654389866e-08,
+          "cad_to_mesh_max_mm": 4.2041054152811536e-08
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 7.0712389990050185e-09,
+          "cad_to_mesh_max_mm": 6.8725087174579945e-09
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 5.488857169137118e-09,
+          "cad_to_mesh_max_mm": 5.608345989512657e-09
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.408356992654626e-08,
+          "cad_to_mesh_max_mm": 4.35203219699251e-08
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.670883058791067e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 0.6,
+      "nodes": 990,
+      "hex8": 720,
+      "free_dofs": 1512,
+      "iterations": 56,
+      "residual": 7.306835583406631e-11,
+      "relative_l2": 0.022736764970527682,
+      "relative_energy": 0.13814537731210402,
+      "accepted": true,
+      "mesh_seconds": 0.015346909000072628,
+      "assembly_seconds": 0.1605020270071691,
+      "solve_seconds": 0.007828543995856307,
+      "peak_through_solve_bytes": 470028288,
+      "volume_mm3": 111.99999958695891,
+      "minimum_jacobian_bound": 0.06666666615713401,
+      "fresh_process_seconds": 1.7648582639958477,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397517,
+        0.6804138174398692,
+        0.7724391204730872,
+        0.8735706972685005
+      ],
+      "worker_measure_seconds": 0.140322136998293,
+      "export_readback_topology_seconds": 0.00936972199997399,
+      "audit_seconds": 0.08794747698993888,
+      "peak_worker_bytes": 447197184,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 7.074502577779685e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.717371569119997e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 7.074502577779685e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.244868475452995e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.0859807522053735e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 6.987085285262358e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 1.5,
+      "nodes": 108,
+      "hex8": 50,
+      "free_dofs": 48,
+      "iterations": 20,
+      "residual": 4.041919211552439e-11,
+      "relative_l2": 0.12593461229566763,
+      "relative_energy": 0.3020913767996609,
+      "accepted": false,
+      "mesh_seconds": 0.011190150995389558,
+      "assembly_seconds": 0.03046888999233488,
+      "solve_seconds": 0.0013485820090863854,
+      "peak_through_solve_bytes": 437108736,
+      "volume_mm3": 84.99999999990744,
+      "minimum_jacobian_bound": 0.4999999999984089,
+      "fresh_process_seconds": 1.1874216760043055,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397513,
+        0.7001400420140514,
+        0.7925939239011618,
+        0.8852961087999734
+      ],
+      "worker_measure_seconds": 0.22302156199293677,
+      "export_readback_topology_seconds": 0.010811061001732014,
+      "audit_seconds": 0.1495772709895391,
+      "peak_worker_bytes": 468619264,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 7.860842459208384e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.8353321558187705e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 7.860842459208384e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.380846038304268e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 98,
+          "mesh_samples": 323,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.1822256843101248e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 98,
+          "mesh_samples": 323,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 7.208541427140651e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 1.0,
+      "nodes": 256,
+      "hex8": 147,
+      "free_dofs": 216,
+      "iterations": 30,
+      "residual": 6.424924260123801e-11,
+      "relative_l2": 0.06211764562289595,
+      "relative_energy": 0.21276244854972753,
+      "accepted": false,
+      "mesh_seconds": 0.011804027002654038,
+      "assembly_seconds": 0.048878977991989814,
+      "solve_seconds": 0.0019528700067894533,
+      "peak_through_solve_bytes": 441970688,
+      "volume_mm3": 84.99999999990749,
+      "minimum_jacobian_bound": 0.17006802721034397,
+      "fresh_process_seconds": 1.29057456299779,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397509,
+        0.6963106238229025,
+        0.7899872411848068,
+        0.9024852563942628
+      ],
+      "worker_measure_seconds": 0.37350126799719874,
+      "export_readback_topology_seconds": 0.012745164989610203,
+      "audit_seconds": 0.2613155500002904,
+      "peak_worker_bytes": 478490624,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 8.252333934237316e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.901050199894905e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 8.252333934237316e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.4537616315970545e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 162,
+          "mesh_samples": 523,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.2359081290899366e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 162,
+          "mesh_samples": 523,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 7.332695079672039e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 0.75,
+      "nodes": 500,
+      "hex8": 324,
+      "free_dofs": 576,
+      "iterations": 40,
+      "residual": 9.774792571534671e-11,
+      "relative_l2": 0.03699787354034821,
+      "relative_energy": 0.16432884553736143,
+      "accepted": true,
+      "mesh_seconds": 0.013129806000506505,
+      "assembly_seconds": 0.08296974000404589,
+      "solve_seconds": 0.0033445339940954,
+      "peak_through_solve_bytes": 450617344,
+      "volume_mm3": 84.99999999990746,
+      "minimum_jacobian_bound": 0.07716049382691478,
+      "fresh_process_seconds": 1.4245744579966413,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397513,
+        0.6977695489726513,
+        0.7887657901898752,
+        0.9079616978750058
+      ],
+      "worker_measure_seconds": 0.5646953399991617,
+      "export_readback_topology_seconds": 0.01614380200044252,
+      "audit_seconds": 0.3977045130013721,
+      "peak_worker_bytes": 511983616,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 8.48941655601092e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.942757259572701e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 8.48941655601092e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.504999596615221e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 242,
+          "mesh_samples": 771,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.2739192666215112e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 242,
+          "mesh_samples": 771,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 7.413493283599705e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 0.6,
+      "nodes": 864,
+      "hex8": 605,
+      "free_dofs": 1200,
+      "iterations": 51,
+      "residual": 8.325941515104986e-11,
+      "relative_l2": 0.02453846104637804,
+      "relative_energy": 0.13387465029735737,
+      "accepted": true,
+      "mesh_seconds": 0.01638586299668532,
+      "assembly_seconds": 0.12877067000954412,
+      "solve_seconds": 0.005693296989193186,
+      "peak_through_solve_bytes": 464900096,
+      "volume_mm3": 84.99999999990746,
+      "minimum_jacobian_bound": 0.04132231404945525,
+      "fresh_process_seconds": 1.6890331790054915,
+      "repeat": 2
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082625,
+        0.7427813527085523,
+        0.8728715609442439,
+        0.9428090415824527
+      ],
+      "worker_measure_seconds": 0.1342786140012322,
+      "export_readback_topology_seconds": 0.009788727998966351,
+      "audit_seconds": 0.08181167900329456,
+      "peak_worker_bytes": 446619648,
+      "sampled_two_sided_mm": 1.217556029691632e-11,
+      "face_errors": [
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.2146304623519686e-11,
+          "cad_to_mesh_max_mm": 1.217556029691632e-11
+        },
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.88290781869513e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.012578244740529e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.3139693325353975e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.32123208157216e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.10270545757933e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 1.5,
+      "nodes": 100,
+      "hex8": 48,
+      "free_dofs": 54,
+      "iterations": 21,
+      "residual": 2.2592247684984686e-11,
+      "relative_l2": 0.13766417929801947,
+      "relative_energy": 0.3397858985430668,
+      "accepted": false,
+      "mesh_seconds": 0.01109929800441023,
+      "assembly_seconds": 0.030179779991158284,
+      "solve_seconds": 0.0014030760066816583,
+      "peak_through_solve_bytes": 436862976,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.9999999999968746,
+      "fresh_process_seconds": 1.2182771600055275,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082643,
+        0.7703712157717423,
+        0.8956955011457783,
+        0.9916339474943162
+      ],
+      "worker_measure_seconds": 0.21805561700602993,
+      "export_readback_topology_seconds": 0.010879701003432274,
+      "audit_seconds": 0.1425658390071476,
+      "peak_worker_bytes": 468975616,
+      "sampled_two_sided_mm": 1.2344017302978962e-11,
+      "face_errors": [
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.2344017302978962e-11,
+          "cad_to_mesh_max_mm": 1.2196179008476454e-11
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 7.080265118747345e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.493428630859285e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.740623570564124e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.56608409229049e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.305327055638623e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 1.0,
+      "nodes": 252,
+      "hex8": 150,
+      "free_dofs": 240,
+      "iterations": 29,
+      "residual": 7.736738916880669e-11,
+      "relative_l2": 0.06313245402674336,
+      "relative_energy": 0.2332030550499231,
+      "accepted": false,
+      "mesh_seconds": 0.013341247002244927,
+      "assembly_seconds": 0.04926100399461575,
+      "solve_seconds": 0.0020123339927522466,
+      "peak_through_solve_bytes": 441827328,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.3199999999990037,
+      "fresh_process_seconds": 1.2791769479954382,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082617,
+        0.7807200583591674,
+        0.9002867502830247,
+        0.9847319278349017
+      ],
+      "worker_measure_seconds": 0.37210223099100403,
+      "export_readback_topology_seconds": 0.012758992001181468,
+      "audit_seconds": 0.25709034499595873,
+      "peak_worker_bytes": 479858688,
+      "sampled_two_sided_mm": 1.250300758734891e-11,
+      "face_errors": [
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.250300758734891e-11,
+          "cad_to_mesh_max_mm": 1.2220908644535973e-11
+        },
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 7.309511761951386e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.610683040069307e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.856893908537612e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.83639313712245e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.53604854670912e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 0.75,
+      "nodes": 504,
+      "hex8": 336,
+      "free_dofs": 630,
+      "iterations": 42,
+      "residual": 6.5495189148343e-11,
+      "relative_l2": 0.03722349853503214,
+      "relative_energy": 0.17695768884828597,
+      "accepted": true,
+      "mesh_seconds": 0.012926540992339142,
+      "assembly_seconds": 0.08574186099576764,
+      "solve_seconds": 0.003587016006349586,
+      "peak_through_solve_bytes": 451190784,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.1428571428566971,
+      "fresh_process_seconds": 1.4241649320028955,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813527082638,
+        0.7840470135314791,
+        0.905676734181879,
+        0.9968121833122037
+      ],
+      "worker_measure_seconds": 0.7082861149974633,
+      "export_readback_topology_seconds": 0.019215308988350444,
+      "audit_seconds": 0.4905698010115884,
+      "peak_worker_bytes": 525860864,
+      "sampled_two_sided_mm": 1.2583507356978072e-11,
+      "face_errors": [
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 71,
+          "mesh_to_cad_max_mm": 1.2583507356978072e-11,
+          "cad_to_mesh_max_mm": 1.2239742632559703e-11
+        },
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 7.430132256686724e-12,
+          "cad_to_mesh_max_mm": 7.874848123789457e-12
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 6.763411425385564e-12,
+          "cad_to_mesh_max_mm": 6.12644563118059e-12
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 5.9790767421977975e-12,
+          "cad_to_mesh_max_mm": 6.373215831115257e-12
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 74,
+          "mesh_to_cad_max_mm": 8.987108202809755e-12,
+          "cad_to_mesh_max_mm": 9.512681954218595e-12
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.666799951442445e-12,
+          "cad_to_mesh_max_mm": 8.115320388914009e-12
+        }
+      ],
+      "fixture": "frustum.step",
+      "size_mm": 0.6,
+      "nodes": 990,
+      "hex8": 720,
+      "free_dofs": 1512,
+      "iterations": 56,
+      "residual": 7.304272728726185e-11,
+      "relative_l2": 0.02273676499288109,
+      "relative_energy": 0.13814537722258122,
+      "accepted": true,
+      "mesh_seconds": 0.016785212006652728,
+      "assembly_seconds": 0.1733420430100523,
+      "solve_seconds": 0.008377416990697384,
+      "peak_through_solve_bytes": 470585344,
+      "volume_mm3": 111.9999999999716,
+      "minimum_jacobian_bound": 0.0666666666664599,
+      "fresh_process_seconds": 1.7873344740073662,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294286,
+        0.7427813528769472,
+        0.8728715611270357,
+        0.9428090423585233
+      ],
+      "worker_measure_seconds": 0.1334483839891618,
+      "export_readback_topology_seconds": 0.010119726997800171,
+      "audit_seconds": 0.08160192500508856,
+      "peak_worker_bytes": 446009344,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.411176595557567e-08,
+          "cad_to_mesh_max_mm": 1.4413856449146852e-08
+        },
+        {
+          "triangles": 32,
+          "mesh_samples": 113,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.135098088098411e-08,
+          "cad_to_mesh_max_mm": 4.2039627280634815e-08
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 6.870900339956393e-09,
+          "cad_to_mesh_max_mm": 6.891242924801984e-09
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 4.925687637939281e-09,
+          "cad_to_mesh_max_mm": 5.608347701252677e-09
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.311732696510015e-08,
+          "cad_to_mesh_max_mm": 4.343022143005142e-08
+        },
+        {
+          "triangles": 24,
+          "mesh_samples": 87,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.543379040900702e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 1.5,
+      "nodes": 100,
+      "hex8": 48,
+      "free_dofs": 54,
+      "iterations": 21,
+      "residual": 2.25921144078002e-11,
+      "relative_l2": 0.1376641791572247,
+      "relative_energy": 0.3397858987935395,
+      "accepted": false,
+      "mesh_seconds": 0.010517172995605506,
+      "assembly_seconds": 0.02978208700369578,
+      "solve_seconds": 0.0014310889964690432,
+      "peak_through_solve_bytes": 436039680,
+      "volume_mm3": 111.99999958695892,
+      "minimum_jacobian_bound": 0.9999999923570041,
+      "fresh_process_seconds": 1.1761131940002088,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294327,
+        0.7703712158394256,
+        0.8956955014433262,
+        0.9916339472748403
+      ],
+      "worker_measure_seconds": 0.21869691699976102,
+      "export_readback_topology_seconds": 0.010857147994101979,
+      "audit_seconds": 0.14580879900313448,
+      "peak_worker_bytes": 468361216,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.4354152647476828e-08,
+          "cad_to_mesh_max_mm": 1.4386709040348482e-08
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.213054411203394e-08,
+          "cad_to_mesh_max_mm": 4.2040513692501645e-08
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 6.976786487002896e-09,
+          "cad_to_mesh_max_mm": 6.8726870017925046e-09
+        },
+        {
+          "triangles": 60,
+          "mesh_samples": 203,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 5.2508851099681426e-09,
+          "cad_to_mesh_max_mm": 5.608345989512657e-09
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.362189085135876e-08,
+          "cad_to_mesh_max_mm": 4.3466142035211476e-08
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.611558022349453e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 1.0,
+      "nodes": 252,
+      "hex8": 150,
+      "free_dofs": 240,
+      "iterations": 29,
+      "residual": 7.736747029655414e-11,
+      "relative_l2": 0.0631324539575805,
+      "relative_energy": 0.23320305517897466,
+      "accepted": false,
+      "mesh_seconds": 0.01075511499948334,
+      "assembly_seconds": 0.04923105999478139,
+      "solve_seconds": 0.002048262002062984,
+      "peak_through_solve_bytes": 441012224,
+      "volume_mm3": 111.99999958695902,
+      "minimum_jacobian_bound": 0.3199999975542451,
+      "fresh_process_seconds": 1.2957895519939484,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294307,
+        0.7807200585725701,
+        0.9002867506829006,
+        0.9847319283510241
+      ],
+      "worker_measure_seconds": 0.3949419959972147,
+      "export_readback_topology_seconds": 0.01516314000764396,
+      "audit_seconds": 0.2618712989933556,
+      "peak_worker_bytes": 478834688,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.4551534020128086e-08,
+          "cad_to_mesh_max_mm": 1.4352775488576196e-08
+        },
+        {
+          "triangles": 112,
+          "mesh_samples": 367,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.2745626121944466e-08,
+          "cad_to_mesh_max_mm": 4.204094899501718e-08
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 7.025532505027193e-09,
+          "cad_to_mesh_max_mm": 6.872608656754563e-09
+        },
+        {
+          "triangles": 96,
+          "mesh_samples": 317,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 5.390131100014204e-09,
+          "cad_to_mesh_max_mm": 5.608347701252677e-09
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.388478456882661e-08,
+          "cad_to_mesh_max_mm": 4.350090626270273e-08
+        },
+        {
+          "triangles": 84,
+          "mesh_samples": 279,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.644011437286644e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 0.75,
+      "nodes": 504,
+      "hex8": 336,
+      "free_dofs": 630,
+      "iterations": 42,
+      "residual": 6.54599213298712e-11,
+      "relative_l2": 0.037223498496332594,
+      "relative_energy": 0.17695768895523262,
+      "accepted": true,
+      "mesh_seconds": 0.013712152998778038,
+      "assembly_seconds": 0.10027584599447437,
+      "solve_seconds": 0.003922944000805728,
+      "peak_through_solve_bytes": 450170880,
+      "volume_mm3": 111.99999958695891,
+      "minimum_jacobian_bound": 0.1428571417652855,
+      "fresh_process_seconds": 1.4597147820022656,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.7427813524294303,
+        0.7840470131865862,
+        0.9056767346847765,
+        0.9968121831804033
+      ],
+      "worker_measure_seconds": 0.655920689998311,
+      "export_readback_topology_seconds": 0.016581816002144478,
+      "audit_seconds": 0.472674630000256,
+      "peak_worker_bytes": 525152256,
+      "sampled_two_sided_mm": 7.756973435478878e-08,
+      "face_errors": [
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 1.4666822255516294e-08,
+          "cad_to_mesh_max_mm": 1.4332420533137931e-08
+        },
+        {
+          "triangles": 180,
+          "mesh_samples": 579,
+          "cad_samples": 69,
+          "mesh_to_cad_max_mm": 4.310427654389866e-08,
+          "cad_to_mesh_max_mm": 4.2041054152811536e-08
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 70,
+          "mesh_to_cad_max_mm": 7.0712389990050185e-09,
+          "cad_to_mesh_max_mm": 6.8725087174579945e-09
+        },
+        {
+          "triangles": 160,
+          "mesh_samples": 517,
+          "cad_samples": 67,
+          "mesh_to_cad_max_mm": 5.488857169137118e-09,
+          "cad_to_mesh_max_mm": 5.608345989512657e-09
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 72,
+          "mesh_to_cad_max_mm": 4.408356992654626e-08,
+          "cad_to_mesh_max_mm": 4.35203219699251e-08
+        },
+        {
+          "triangles": 144,
+          "mesh_samples": 467,
+          "cad_samples": 91,
+          "mesh_to_cad_max_mm": 7.670883058791067e-08,
+          "cad_to_mesh_max_mm": 7.756973435478878e-08
+        }
+      ],
+      "fixture": "frustum.iges",
+      "size_mm": 0.6,
+      "nodes": 990,
+      "hex8": 720,
+      "free_dofs": 1512,
+      "iterations": 56,
+      "residual": 7.306835583406631e-11,
+      "relative_l2": 0.022736764970527682,
+      "relative_energy": 0.13814537731210402,
+      "accepted": true,
+      "mesh_seconds": 0.014565345001756214,
+      "assembly_seconds": 0.1448496059892932,
+      "solve_seconds": 0.007253021001815796,
+      "peak_through_solve_bytes": 469860352,
+      "volume_mm3": 111.99999958695891,
+      "minimum_jacobian_bound": 0.06666666615713401,
+      "fresh_process_seconds": 1.722408343994175,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397517,
+        0.6804138174398692,
+        0.7724391204730872,
+        0.8735706972685005
+      ],
+      "worker_measure_seconds": 0.14037314099550713,
+      "export_readback_topology_seconds": 0.009437271000933833,
+      "audit_seconds": 0.08770121399720665,
+      "peak_worker_bytes": 447037440,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 7.074502577779685e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.717371569119997e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 7.074502577779685e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 20,
+          "mesh_samples": 75,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.244868475452995e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.0859807522053735e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 50,
+          "mesh_samples": 171,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 6.987085285262358e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 1.5,
+      "nodes": 108,
+      "hex8": 50,
+      "free_dofs": 48,
+      "iterations": 20,
+      "residual": 4.041919211552439e-11,
+      "relative_l2": 0.12593461229566763,
+      "relative_energy": 0.3020913767996609,
+      "accepted": false,
+      "mesh_seconds": 0.011194920996786095,
+      "assembly_seconds": 0.03067689599993173,
+      "solve_seconds": 0.00136526400456205,
+      "peak_through_solve_bytes": 436940800,
+      "volume_mm3": 84.99999999990744,
+      "minimum_jacobian_bound": 0.4999999999984089,
+      "fresh_process_seconds": 1.1950871549925068,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397513,
+        0.7001400420140514,
+        0.7925939239011618,
+        0.8852961087999734
+      ],
+      "worker_measure_seconds": 0.23324061100720428,
+      "export_readback_topology_seconds": 0.011852740004542284,
+      "audit_seconds": 0.15356666900333948,
+      "peak_worker_bytes": 468500480,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 7.860842459208384e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.8353321558187705e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 7.860842459208384e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 42,
+          "mesh_samples": 147,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.380846038304268e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 98,
+          "mesh_samples": 323,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.1822256843101248e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 98,
+          "mesh_samples": 323,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 7.208541427140651e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 1.0,
+      "nodes": 256,
+      "hex8": 147,
+      "free_dofs": 216,
+      "iterations": 30,
+      "residual": 6.424924260123801e-11,
+      "relative_l2": 0.06211764562289595,
+      "relative_energy": 0.21276244854972753,
+      "accepted": false,
+      "mesh_seconds": 0.01282534800702706,
+      "assembly_seconds": 0.05293921599513851,
+      "solve_seconds": 0.0020589619962265715,
+      "peak_through_solve_bytes": 441888768,
+      "volume_mm3": 84.99999999990749,
+      "minimum_jacobian_bound": 0.17006802721034397,
+      "fresh_process_seconds": 1.278080313000828,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397509,
+        0.6963106238229025,
+        0.7899872411848068,
+        0.9024852563942628
+      ],
+      "worker_measure_seconds": 0.3714003860077355,
+      "export_readback_topology_seconds": 0.012683288005064242,
+      "audit_seconds": 0.25937839299149346,
+      "peak_worker_bytes": 478781440,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 8.252333934237316e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.901050199894905e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 8.252333934237316e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 72,
+          "mesh_samples": 243,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.4537616315970545e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 162,
+          "mesh_samples": 523,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.2359081290899366e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 162,
+          "mesh_samples": 523,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 7.332695079672039e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 0.75,
+      "nodes": 500,
+      "hex8": 324,
+      "free_dofs": 576,
+      "iterations": 40,
+      "residual": 9.774792571534671e-11,
+      "relative_l2": 0.03699787354034821,
+      "relative_energy": 0.16432884553736143,
+      "accepted": true,
+      "mesh_seconds": 0.01288904900138732,
+      "assembly_seconds": 0.08301447899430059,
+      "solve_seconds": 0.0034380630095256492,
+      "peak_through_solve_bytes": 450920448,
+      "volume_mm3": 84.99999999990746,
+      "minimum_jacobian_bound": 0.07716049382691478,
+      "fresh_process_seconds": 1.4437137490021996,
+      "repeat": 3
+    },
+    {
+      "route": "mapped",
+      "scaled_jacobian_p0_p5_p50_p100": [
+        0.6804138174397513,
+        0.6977695489726513,
+        0.7887657901898752,
+        0.9079616978750058
+      ],
+      "worker_measure_seconds": 0.5636543820000952,
+      "export_readback_topology_seconds": 0.015488228003960103,
+      "audit_seconds": 0.40033335000043735,
+      "peak_worker_bytes": 511885312,
+      "sampled_two_sided_mm": 9.4307439150003e-12,
+      "face_errors": [
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 73,
+          "mesh_to_cad_max_mm": 8.48941655601092e-12,
+          "cad_to_mesh_max_mm": 7.386109894809427e-12
+        },
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 60,
+          "mesh_to_cad_max_mm": 3.942757259572701e-12,
+          "cad_to_mesh_max_mm": 3.530656548462688e-12
+        },
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 65,
+          "mesh_to_cad_max_mm": 8.48941655601092e-12,
+          "cad_to_mesh_max_mm": 9.4307439150003e-12
+        },
+        {
+          "triangles": 110,
+          "mesh_samples": 363,
+          "cad_samples": 55,
+          "mesh_to_cad_max_mm": 4.504999596615221e-12,
+          "cad_to_mesh_max_mm": 4.941702031727367e-12
+        },
+        {
+          "triangles": 242,
+          "mesh_samples": 771,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 3.2739192666215112e-12,
+          "cad_to_mesh_max_mm": 3.2157607761798076e-12
+        },
+        {
+          "triangles": 242,
+          "mesh_samples": 771,
+          "cad_samples": 86,
+          "mesh_to_cad_max_mm": 7.413493283599705e-12,
+          "cad_to_mesh_max_mm": 8.023449810075328e-12
+        }
+      ],
+      "fixture": "distorted.step",
+      "size_mm": 0.6,
+      "nodes": 864,
+      "hex8": 605,
+      "free_dofs": 1200,
+      "iterations": 51,
+      "residual": 8.325941515104986e-11,
+      "relative_l2": 0.02453846104637804,
+      "relative_energy": 0.13387465029735737,
+      "accepted": true,
+      "mesh_seconds": 0.014747118999366648,
+      "assembly_seconds": 0.12732373799372,
+      "solve_seconds": 0.0057670670066727325,
+      "peak_through_solve_bytes": 464797696,
+      "volume_mm3": 84.99999999990746,
+      "minimum_jacobian_bound": 0.04132231404945525,
+      "fresh_process_seconds": 1.6454559630074073,
+      "repeat": 3
+    }
+  ]
+}

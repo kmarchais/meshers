@@ -69,10 +69,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.12'
+      - uses: ./candidate/.github/actions/occt-sdk
       - name: Build and install both wheels
         run: |
           for source in baseline candidate; do
-            uv tool run --from maturin==1.15.0 maturin build --locked --release --manifest-path "$source/crates/meshers-python/Cargo.toml" --out "$source/dist" -i python3.12
+            uv tool run --from maturin==1.15.0 maturin build --auditwheel skip --locked --release --manifest-path "$source/crates/meshers-python/Cargo.toml" --out "$source/dist" -i python3.12
             uv venv "$source/env" --python 3.12
             uv pip install --python "$source/env" numpy==2.2.6 "$source"/dist/*.whl
           done

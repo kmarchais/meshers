@@ -1,0 +1,1311 @@
+{
+  "date": "2026-12-01",
+  "base_commit": "49fdd0b762e06f6b361162872ac6d0cd5cdf20ee",
+  "configuration": {
+    "cpu": "AMD Ryzen 7 7730U with Radeon Graphics",
+    "logical_cpus": 16,
+    "ram_bytes": 32476962816,
+    "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.43",
+    "architecture": "x86_64"
+  },
+  "runs": {
+    "base": {
+      "notch.step/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5179695470142178,
+            0.029530589003115892
+          ],
+          [
+            0.03370794400689192,
+            0.024740711000049487
+          ],
+          [
+            0.036226967989932746,
+            0.0272369830054231
+          ],
+          [
+            0.0351826649857685,
+            0.02622618299210444
+          ]
+        ],
+        "peak_kib": 428688,
+        "hashes": {
+          "points": "0c98e6d6506d7da1a73d8b2372833b1e49820ad9d314331bcf52a40e672ffdfc",
+          "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+          "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+          "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 61980,
+        "nodes": 89019,
+        "minimum_det": 0.01897567165082454,
+        "volume_mm3": 369.8629711321586,
+        "relative_volume_error": 3.733095090829863e-07
+      },
+      "notch.step/0.25": {
+        "times_complete_native_s": [
+          [
+            0.6070768829958979,
+            0.12488258600933477
+          ],
+          [
+            0.11492402199655771,
+            0.10564892401453108
+          ],
+          [
+            0.12142811401281506,
+            0.11210060899611562
+          ],
+          [
+            0.12157199799548835,
+            0.11229532898869365
+          ]
+        ],
+        "peak_kib": 471900,
+        "hashes": {
+          "points": "d1e9065a98e805dd4a9e92fa301f2b9fa4759914b3757e3915e72a3378609c23",
+          "tetrahedra": "a888f09bba270e1f96371c1f254e1d5ce48aca8dd466e32ed881cb4935c20166",
+          "surface": "1656cb9ca89a79a9aef4b4b527b17ce015230aa7d5e3756dc945ff05a6a529a2",
+          "boundary_tags": "c63396b45670f1802957680275e828261fd7fe6638a5a554047dec19eabf0ad9",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 255504,
+        "nodes": 356862,
+        "minimum_det": 0.004510815712872021,
+        "volume_mm3": 369.86285505530975,
+        "relative_volume_error": 5.94719498092644e-08
+      },
+      "notch.step/0.2": {
+        "times_complete_native_s": [
+          [
+            0.7527656870079227,
+            0.2597437649965286
+          ],
+          [
+            0.22586338402470574,
+            0.2162600339797791
+          ],
+          [
+            0.2510463560174685,
+            0.2417055940022692
+          ],
+          [
+            0.24425871300627477,
+            0.23490689101163298
+          ]
+        ],
+        "peak_kib": 525972,
+        "hashes": {
+          "points": "79f64941927f9f86590d5b0d29984a8eee34f8128174e4dd241f1b0541ee2b56",
+          "tetrahedra": "e4a8c4ab81940812daafa7e5fb8667fa398dda7dec865b878c7071524e1ce5b9",
+          "surface": "c111a133cb74f20f014050fa41d9ecc0c690745d5b2968010af09f5e4c875c08",
+          "boundary_tags": "9a6e9afb1f032c2e05a6e380a3617fa9a73b9a1f42402954397c7c1d04450c75",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 497280,
+        "nodes": 688267,
+        "minimum_det": 0.0023115651991104523,
+        "volume_mm3": 369.8628417016414,
+        "relative_volume_error": 2.336756965704012e-08
+      },
+      "notch.iges/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5344111539889127,
+            0.03585742600262165
+          ],
+          [
+            0.03828592799254693,
+            0.028398077993188053
+          ],
+          [
+            0.038332698022713885,
+            0.029477628995664418
+          ],
+          [
+            0.03517744498094544,
+            0.026388600992504507
+          ]
+        ],
+        "peak_kib": 426788,
+        "hashes": {
+          "points": "722525e4290f708394f4c69b4036ea7d7598ad234c15e58a4f9a107adb969310",
+          "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+          "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+          "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 61980,
+        "nodes": 89019,
+        "minimum_det": 0.01897567165082454,
+        "volume_mm3": 369.8629711321586,
+        "relative_volume_error": 3.733095090829863e-07
+      },
+      "notch.iges/0.25": {
+        "times_complete_native_s": [
+          [
+            0.6095030110154767,
+            0.12836658299784176
+          ],
+          [
+            0.11431793900555931,
+            0.1061402769992128
+          ],
+          [
+            0.12441083998419344,
+            0.11621766799362376
+          ],
+          [
+            0.12411062998580746,
+            0.11591703700833023
+          ]
+        ],
+        "peak_kib": 470784,
+        "hashes": {
+          "points": "d1e9065a98e805dd4a9e92fa301f2b9fa4759914b3757e3915e72a3378609c23",
+          "tetrahedra": "a888f09bba270e1f96371c1f254e1d5ce48aca8dd466e32ed881cb4935c20166",
+          "surface": "1656cb9ca89a79a9aef4b4b527b17ce015230aa7d5e3756dc945ff05a6a529a2",
+          "boundary_tags": "c63396b45670f1802957680275e828261fd7fe6638a5a554047dec19eabf0ad9",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 255504,
+        "nodes": 356862,
+        "minimum_det": 0.004510815712872021,
+        "volume_mm3": 369.86285505530975,
+        "relative_volume_error": 5.94719498092644e-08
+      },
+      "notch.iges/0.2": {
+        "times_complete_native_s": [
+          [
+            0.7692961540014949,
+            0.25903986699995585
+          ],
+          [
+            0.22543793599470519,
+            0.21698670397745445
+          ],
+          [
+            0.2460952620021999,
+            0.23779820298659615
+          ],
+          [
+            0.2445990999985952,
+            0.23631963398656808
+          ]
+        ],
+        "peak_kib": 525308,
+        "hashes": {
+          "points": "02b003ac83b640872970dab5c5446b1d1d65fbfd346fb2cee97b8f5bed90a3c3",
+          "tetrahedra": "77230f7c1bb9aebd7183761806fdb11b23f803f56c058bd5b6cd4c94ea2dc65c",
+          "surface": "f9a83a04ecbabaf49e7566e4f77e48a1c746bbd5d7ec461d821d99cf978e36db",
+          "boundary_tags": "9a6e9afb1f032c2e05a6e380a3617fa9a73b9a1f42402954397c7c1d04450c75",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 497280,
+        "nodes": 688267,
+        "minimum_det": 0.0023115651991104523,
+        "volume_mm3": 369.86284170164146,
+        "relative_volume_error": 2.336756965704012e-08
+      },
+      "tube.step/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5055287269933615,
+            0.015138764021685347
+          ],
+          [
+            0.01830911499564536,
+            0.014007916004629806
+          ],
+          [
+            0.017843071022070944,
+            0.01362768397666514
+          ],
+          [
+            0.017619054997339845,
+            0.013537402002839372
+          ]
+        ],
+        "peak_kib": 418460,
+        "hashes": {
+          "points": "6cdb28fc83b4b8776c5eaaa97bea2903bea7f11ae2eb450fda499c0e3d2bfa95",
+          "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+          "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+          "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 23700,
+        "nodes": 36498,
+        "minimum_det": 0.037170501054398744,
+        "volume_mm3": 201.06191307191085,
+        "relative_volume_error": 8.33466381466863e-08
+      },
+      "tube.step/0.25": {
+        "times_complete_native_s": [
+          [
+            0.537908177007921,
+            0.054370989004382864
+          ],
+          [
+            0.04923141800099984,
+            0.044592255988391116
+          ],
+          [
+            0.05273174602189101,
+            0.04794012600905262
+          ],
+          [
+            0.052475870004855096,
+            0.04771591900498606
+          ]
+        ],
+        "peak_kib": 437496,
+        "hashes": {
+          "points": "2dc5e263818afdf2b89fd6de228965499769102455fd40dd200436f756e94b75",
+          "tetrahedra": "04469ae6c7432cf840aa0cb4032256307d55e8bb04e43527014df04368bab026",
+          "surface": "3eb2f5c6cf6359fca0da1b8747738a3a17a97791402a82f95c8b941dfd8af54e",
+          "boundary_tags": "6fb766d84dc1d2aa4aec89029dca1d0659e5a87ef27efebb7958d15f69925cd8",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 96768,
+        "nodes": 141372,
+        "minimum_det": 0.009200811541549638,
+        "volume_mm3": 201.06192723978296,
+        "relative_volume_error": 1.2881423150368221e-08
+      },
+      "tube.step/0.2": {
+        "times_complete_native_s": [
+          [
+            0.6233303229964804,
+            0.11198786401655525
+          ],
+          [
+            0.0976484089915175,
+            0.09286560499458574
+          ],
+          [
+            0.11164494301192462,
+            0.106514127983246
+          ],
+          [
+            0.10902358399471268,
+            0.10362531099235639
+          ]
+        ],
+        "peak_kib": 459988,
+        "hashes": {
+          "points": "2d630b60322882b8356e8949f96aab183e413b6880789dcd70d65e15332c3016",
+          "tetrahedra": "a4bcfc636a2d98053fcf289d27c7258a4e79bec2e394266b148877576d07f70e",
+          "surface": "437a4a9e6858916f8fb927e184ea418f98ae5e73b1ad322f0a90c45c4d90f306",
+          "boundary_tags": "5c558c634f16e3eef9dd92cde0d6656ad4e09ed5b6a659bedd1aa685174f4f21",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 189600,
+        "nodes": 272076,
+        "minimum_det": 0.004712301676513294,
+        "volume_mm3": 201.06192878223442,
+        "relative_volume_error": 5.209898956692882e-09
+      },
+      "tube.iges/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5197426440136041,
+            0.015312934992834926
+          ],
+          [
+            0.020127199008129537,
+            0.015121692005777732
+          ],
+          [
+            0.01878135302104056,
+            0.013651018001837656
+          ],
+          [
+            0.021195888984948397,
+            0.01695738799753599
+          ]
+        ],
+        "peak_kib": 418064,
+        "hashes": {
+          "points": "5b609b07a2752baaec022a47f8ccb2b1766a12ab05b824df146f83c11cbfcd31",
+          "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+          "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+          "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 23700,
+        "nodes": 36498,
+        "minimum_det": 0.037170501054398744,
+        "volume_mm3": 201.06191307191085,
+        "relative_volume_error": 8.33466381466863e-08
+      },
+      "tube.iges/0.25": {
+        "times_complete_native_s": [
+          [
+            0.5372198690020014,
+            0.05413660500198603
+          ],
+          [
+            0.04955030299606733,
+            0.04488113499246538
+          ],
+          [
+            0.05299915399518795,
+            0.048557688016444445
+          ],
+          [
+            0.058298429008573294,
+            0.05315551100648008
+          ]
+        ],
+        "peak_kib": 437112,
+        "hashes": {
+          "points": "e7cac657f8da6f531a9750fc868e3704f029e1175a5de25687942e380b582e45",
+          "tetrahedra": "04469ae6c7432cf840aa0cb4032256307d55e8bb04e43527014df04368bab026",
+          "surface": "3eb2f5c6cf6359fca0da1b8747738a3a17a97791402a82f95c8b941dfd8af54e",
+          "boundary_tags": "6fb766d84dc1d2aa4aec89029dca1d0659e5a87ef27efebb7958d15f69925cd8",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 96768,
+        "nodes": 141372,
+        "minimum_det": 0.009200811541549638,
+        "volume_mm3": 201.06192723978296,
+        "relative_volume_error": 1.2881423150368221e-08
+      },
+      "tube.iges/0.2": {
+        "times_complete_native_s": [
+          [
+            0.6127154319838155,
+            0.12464978400385007
+          ],
+          [
+            0.10403937700903043,
+            0.09925997999380343
+          ],
+          [
+            0.10792540799593553,
+            0.10310814800322987
+          ],
+          [
+            0.10433490900322795,
+            0.09939886399661191
+          ]
+        ],
+        "peak_kib": 459580,
+        "hashes": {
+          "points": "7a8354882945af5147381540d643e5b350650611607d4f3076ef0c3cba672c3f",
+          "tetrahedra": "a4bcfc636a2d98053fcf289d27c7258a4e79bec2e394266b148877576d07f70e",
+          "surface": "437a4a9e6858916f8fb927e184ea418f98ae5e73b1ad322f0a90c45c4d90f306",
+          "boundary_tags": "5c558c634f16e3eef9dd92cde0d6656ad4e09ed5b6a659bedd1aa685174f4f21",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 189600,
+        "nodes": 272076,
+        "minimum_det": 0.004712301676513294,
+        "volume_mm3": 201.06192878223442,
+        "relative_volume_error": 5.209898956692882e-09
+      },
+      "plate.step/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5144465249904897,
+            0.02926258000661619
+          ],
+          [
+            0.03216110498760827,
+            0.023947805020725355
+          ],
+          [
+            0.034934894007164985,
+            0.026725650997832417
+          ],
+          [
+            0.03542494401335716,
+            0.027180003991816193
+          ]
+        ],
+        "peak_kib": 427584,
+        "hashes": {
+          "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+          "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+          "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+          "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 60600,
+        "nodes": 87444,
+        "minimum_det": 0.018877449630229994,
+        "volume_mm3": 355.7259422643164,
+        "relative_volume_error": 7.76290976167715e-07
+      },
+      "plate.step/0.25": {
+        "times_complete_native_s": [
+          [
+            0.6117777310137171,
+            0.12655884999549016
+          ],
+          [
+            0.11561081497347914,
+            0.10707246800302528
+          ],
+          [
+            0.1240764649992343,
+            0.11570821001078002
+          ],
+          [
+            0.1220012329868041,
+            0.1135272580140736
+          ]
+        ],
+        "peak_kib": 470212,
+        "hashes": {
+          "points": "aaad7c2a511c372849a0b9110216d354541587c3b71187d36a0d52d1334478b4",
+          "tetrahedra": "36cc763a4aa6b2b994ba3505060d24790aaf75250d2227c5c91f1282ea720936",
+          "surface": "57e2e516edfa64a95aa057bb5883f8c287da37e97634af8dc17b26dcba9a27eb",
+          "boundary_tags": "bcfc3b2e570f3b940ffafbc3b5b7ae467d17a409565547a858fe8c57acb56d0d",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 246432,
+        "nodes": 345378,
+        "minimum_det": 0.004510742801429674,
+        "volume_mm3": 355.72571011061893,
+        "relative_volume_error": 1.2367093882303948e-07
+      },
+      "plate.step/0.2": {
+        "times_complete_native_s": [
+          [
+            0.7580980450147763,
+            0.2619255289901048
+          ],
+          [
+            0.21788438901421614,
+            0.20923127300920896
+          ],
+          [
+            0.23696575098438188,
+            0.22854435601038858
+          ],
+          [
+            0.23657061098492704,
+            0.22804964598617516
+          ]
+        ],
+        "peak_kib": 521940,
+        "hashes": {
+          "points": "f73321b1365c1034e3db1ede4b1c0a1d6d37b5a5ec22bb8ffe574fb5803f5fb9",
+          "tetrahedra": "65e384d55d4221f9b6f02f363587002ffa24f6e8dbf4214fd2e1043e87436c50",
+          "surface": "d05e7d9766de06f63edc9fcdc787968a1cae08e2c9901c97ead38b4600ce3dbc",
+          "boundary_tags": "1efec09f7275e1d53d686ae079e59e52c7a69c5c78b313d3519ec57a89ee0dc7",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 477840,
+        "nodes": 663216,
+        "minimum_det": 0.002312581859665118,
+        "volume_mm3": 355.725683403282,
+        "relative_volume_error": 4.859247404453981e-08
+      }
+    },
+    "trial": {
+      "notch.step/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5142060580255929,
+            0.025321944995084777
+          ],
+          [
+            0.03160659200511873,
+            0.02262625499861315
+          ],
+          [
+            0.03152245300589129,
+            0.022433047997765243
+          ],
+          [
+            0.0314822559885215,
+            0.022525855019921437
+          ]
+        ],
+        "peak_kib": 429432,
+        "hashes": {
+          "points": "0c98e6d6506d7da1a73d8b2372833b1e49820ad9d314331bcf52a40e672ffdfc",
+          "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+          "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+          "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 61980,
+        "nodes": 89019,
+        "minimum_det": 0.01897567165082454,
+        "volume_mm3": 369.8629711321586,
+        "relative_volume_error": 3.733095090829863e-07
+      },
+      "notch.step/0.25": {
+        "times_complete_native_s": [
+          [
+            0.6011917050054763,
+            0.10063263599295169
+          ],
+          [
+            0.10402067098766565,
+            0.09486101500806399
+          ],
+          [
+            0.10181694600032642,
+            0.09257685599732213
+          ],
+          [
+            0.10280686698388308,
+            0.09277432097587734
+          ]
+        ],
+        "peak_kib": 474984,
+        "hashes": {
+          "points": "d1e9065a98e805dd4a9e92fa301f2b9fa4759914b3757e3915e72a3378609c23",
+          "tetrahedra": "a888f09bba270e1f96371c1f254e1d5ce48aca8dd466e32ed881cb4935c20166",
+          "surface": "1656cb9ca89a79a9aef4b4b527b17ce015230aa7d5e3756dc945ff05a6a529a2",
+          "boundary_tags": "c63396b45670f1802957680275e828261fd7fe6638a5a554047dec19eabf0ad9",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 255504,
+        "nodes": 356862,
+        "minimum_det": 0.004510815712872021,
+        "volume_mm3": 369.86285505530975,
+        "relative_volume_error": 5.94719498092644e-08
+      },
+      "notch.step/0.2": {
+        "times_complete_native_s": [
+          [
+            0.6808590510045178,
+            0.1853163610212505
+          ],
+          [
+            0.18842816198593937,
+            0.17906223199679516
+          ],
+          [
+            0.18294471700210124,
+            0.1734993660065811
+          ],
+          [
+            0.18419034199905582,
+            0.1747912400169298
+          ]
+        ],
+        "peak_kib": 530520,
+        "hashes": {
+          "points": "79f64941927f9f86590d5b0d29984a8eee34f8128174e4dd241f1b0541ee2b56",
+          "tetrahedra": "e4a8c4ab81940812daafa7e5fb8667fa398dda7dec865b878c7071524e1ce5b9",
+          "surface": "c111a133cb74f20f014050fa41d9ecc0c690745d5b2968010af09f5e4c875c08",
+          "boundary_tags": "9a6e9afb1f032c2e05a6e380a3617fa9a73b9a1f42402954397c7c1d04450c75",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 497280,
+        "nodes": 688267,
+        "minimum_det": 0.0023115651991104523,
+        "volume_mm3": 369.8628417016414,
+        "relative_volume_error": 2.336756965704012e-08
+      },
+      "notch.iges/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5490108139929362,
+            0.02680990198859945
+          ],
+          [
+            0.03194588699261658,
+            0.02341630498995073
+          ],
+          [
+            0.030956257018260658,
+            0.02286377700511366
+          ],
+          [
+            0.031067867996171117,
+            0.02299250999931246
+          ]
+        ],
+        "peak_kib": 427900,
+        "hashes": {
+          "points": "722525e4290f708394f4c69b4036ea7d7598ad234c15e58a4f9a107adb969310",
+          "tetrahedra": "358b4fc4aae5d53343bc76db785ba37d59549a5535adb3d21646fc6cc54495ee",
+          "surface": "563a4fb30247022c52cafac4d19704aa0c664f84d1f4d55953b7bc98e6f9b381",
+          "boundary_tags": "b23c178f4ade1168b181adecf51c25c5319917ad3e384675a6571e1b3607b8ed",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 61980,
+        "nodes": 89019,
+        "minimum_det": 0.01897567165082454,
+        "volume_mm3": 369.8629711321586,
+        "relative_volume_error": 3.733095090829863e-07
+      },
+      "notch.iges/0.25": {
+        "times_complete_native_s": [
+          [
+            0.5924956770031713,
+            0.10002367000561208
+          ],
+          [
+            0.10484435700345784,
+            0.09640280299936421
+          ],
+          [
+            0.10039390399469994,
+            0.09207511399290524
+          ],
+          [
+            0.10201353998854756,
+            0.09377671501715668
+          ]
+        ],
+        "peak_kib": 473888,
+        "hashes": {
+          "points": "d1e9065a98e805dd4a9e92fa301f2b9fa4759914b3757e3915e72a3378609c23",
+          "tetrahedra": "a888f09bba270e1f96371c1f254e1d5ce48aca8dd466e32ed881cb4935c20166",
+          "surface": "1656cb9ca89a79a9aef4b4b527b17ce015230aa7d5e3756dc945ff05a6a529a2",
+          "boundary_tags": "c63396b45670f1802957680275e828261fd7fe6638a5a554047dec19eabf0ad9",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 255504,
+        "nodes": 356862,
+        "minimum_det": 0.004510815712872021,
+        "volume_mm3": 369.86285505530975,
+        "relative_volume_error": 5.94719498092644e-08
+      },
+      "notch.iges/0.2": {
+        "times_complete_native_s": [
+          [
+            0.6723054549947847,
+            0.18385180999757722
+          ],
+          [
+            0.18688905800809152,
+            0.17828390398062766
+          ],
+          [
+            0.18052616299246438,
+            0.1720110189926345
+          ],
+          [
+            0.18112217501038685,
+            0.17256201599957421
+          ]
+        ],
+        "peak_kib": 529552,
+        "hashes": {
+          "points": "02b003ac83b640872970dab5c5446b1d1d65fbfd346fb2cee97b8f5bed90a3c3",
+          "tetrahedra": "77230f7c1bb9aebd7183761806fdb11b23f803f56c058bd5b6cd4c94ea2dc65c",
+          "surface": "f9a83a04ecbabaf49e7566e4f77e48a1c746bbd5d7ec461d821d99cf978e36db",
+          "boundary_tags": "9a6e9afb1f032c2e05a6e380a3617fa9a73b9a1f42402954397c7c1d04450c75",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 497280,
+        "nodes": 688267,
+        "minimum_det": 0.0023115651991104523,
+        "volume_mm3": 369.86284170164146,
+        "relative_volume_error": 2.336756965704012e-08
+      },
+      "tube.step/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5039382559771184,
+            0.013095522997900844
+          ],
+          [
+            0.016227321000769734,
+            0.011968603008426726
+          ],
+          [
+            0.016033894004067406,
+            0.011883289989782497
+          ],
+          [
+            0.016131498996401206,
+            0.011909891007235274
+          ]
+        ],
+        "peak_kib": 419096,
+        "hashes": {
+          "points": "6cdb28fc83b4b8776c5eaaa97bea2903bea7f11ae2eb450fda499c0e3d2bfa95",
+          "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+          "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+          "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 23700,
+        "nodes": 36498,
+        "minimum_det": 0.037170501054398744,
+        "volume_mm3": 201.06191307191085,
+        "relative_volume_error": 8.33466381466863e-08
+      },
+      "tube.step/0.25": {
+        "times_complete_native_s": [
+          [
+            0.5343802159768529,
+            0.045608487009303644
+          ],
+          [
+            0.04767956997966394,
+            0.042930770985549316
+          ],
+          [
+            0.04688765702303499,
+            0.04222578200278804
+          ],
+          [
+            0.047429916012333706,
+            0.04267645798972808
+          ]
+        ],
+        "peak_kib": 438060,
+        "hashes": {
+          "points": "2dc5e263818afdf2b89fd6de228965499769102455fd40dd200436f756e94b75",
+          "tetrahedra": "04469ae6c7432cf840aa0cb4032256307d55e8bb04e43527014df04368bab026",
+          "surface": "3eb2f5c6cf6359fca0da1b8747738a3a17a97791402a82f95c8b941dfd8af54e",
+          "boundary_tags": "6fb766d84dc1d2aa4aec89029dca1d0659e5a87ef27efebb7958d15f69925cd8",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 96768,
+        "nodes": 141372,
+        "minimum_det": 0.009200811541549638,
+        "volume_mm3": 201.06192723978296,
+        "relative_volume_error": 1.2881423150368221e-08
+      },
+      "tube.step/0.2": {
+        "times_complete_native_s": [
+          [
+            0.5888364969869144,
+            0.08601004298543558
+          ],
+          [
+            0.08700502300052904,
+            0.0822226999734994
+          ],
+          [
+            0.08458967600017786,
+            0.07970787401427515
+          ],
+          [
+            0.08600930200191215,
+            0.08122737001394853
+          ]
+        ],
+        "peak_kib": 460340,
+        "hashes": {
+          "points": "2d630b60322882b8356e8949f96aab183e413b6880789dcd70d65e15332c3016",
+          "tetrahedra": "a4bcfc636a2d98053fcf289d27c7258a4e79bec2e394266b148877576d07f70e",
+          "surface": "437a4a9e6858916f8fb927e184ea418f98ae5e73b1ad322f0a90c45c4d90f306",
+          "boundary_tags": "5c558c634f16e3eef9dd92cde0d6656ad4e09ed5b6a659bedd1aa685174f4f21",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 189600,
+        "nodes": 272076,
+        "minimum_det": 0.004712301676513294,
+        "volume_mm3": 201.06192878223442,
+        "relative_volume_error": 5.209898956692882e-09
+      },
+      "tube.iges/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5131008189928252,
+            0.013140148017555475
+          ],
+          [
+            0.015861346008023247,
+            0.011929508997127414
+          ],
+          [
+            0.01582067899289541,
+            0.012025329982861876
+          ],
+          [
+            0.01576974301133305,
+            0.011936230992432684
+          ]
+        ],
+        "peak_kib": 418436,
+        "hashes": {
+          "points": "5b609b07a2752baaec022a47f8ccb2b1766a12ab05b824df146f83c11cbfcd31",
+          "tetrahedra": "5c48db190f888b8169823c2e5c784c85401f674fd3a9efb0b70a17ea23342d6c",
+          "surface": "281c68cf7a9caded486acfc297be64b4e3f0fffb09e13bb9c0eb29b275f61eba",
+          "boundary_tags": "d98861c2a6509c3051bd0f65531856cf95ace94197994443113ba5eba528a3c2",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 23700,
+        "nodes": 36498,
+        "minimum_det": 0.037170501054398744,
+        "volume_mm3": 201.06191307191085,
+        "relative_volume_error": 8.33466381466863e-08
+      },
+      "tube.iges/0.25": {
+        "times_complete_native_s": [
+          [
+            0.5319990540156141,
+            0.046581354981753975
+          ],
+          [
+            0.047475372994085774,
+            0.043059395015006885
+          ],
+          [
+            0.047063120000530034,
+            0.042621313012205064
+          ],
+          [
+            0.04711231298279017,
+            0.04267076699761674
+          ]
+        ],
+        "peak_kib": 437496,
+        "hashes": {
+          "points": "e7cac657f8da6f531a9750fc868e3704f029e1175a5de25687942e380b582e45",
+          "tetrahedra": "04469ae6c7432cf840aa0cb4032256307d55e8bb04e43527014df04368bab026",
+          "surface": "3eb2f5c6cf6359fca0da1b8747738a3a17a97791402a82f95c8b941dfd8af54e",
+          "boundary_tags": "6fb766d84dc1d2aa4aec89029dca1d0659e5a87ef27efebb7958d15f69925cd8",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 96768,
+        "nodes": 141372,
+        "minimum_det": 0.009200811541549638,
+        "volume_mm3": 201.06192723978296,
+        "relative_volume_error": 1.2881423150368221e-08
+      },
+      "tube.iges/0.2": {
+        "times_complete_native_s": [
+          [
+            0.5744380189862568,
+            0.08712115397793241
+          ],
+          [
+            0.099609202996362,
+            0.09481463598785922
+          ],
+          [
+            0.1000710100051947,
+            0.09491267200792208
+          ],
+          [
+            0.09112349600763991,
+            0.08612689501023851
+          ]
+        ],
+        "peak_kib": 459248,
+        "hashes": {
+          "points": "7a8354882945af5147381540d643e5b350650611607d4f3076ef0c3cba672c3f",
+          "tetrahedra": "a4bcfc636a2d98053fcf289d27c7258a4e79bec2e394266b148877576d07f70e",
+          "surface": "437a4a9e6858916f8fb927e184ea418f98ae5e73b1ad322f0a90c45c4d90f306",
+          "boundary_tags": "5c558c634f16e3eef9dd92cde0d6656ad4e09ed5b6a659bedd1aa685174f4f21",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 189600,
+        "nodes": 272076,
+        "minimum_det": 0.004712301676513294,
+        "volume_mm3": 201.06192878223442,
+        "relative_volume_error": 5.209898956692882e-09
+      },
+      "plate.step/0.4": {
+        "times_complete_native_s": [
+          [
+            0.5154310950019863,
+            0.02489498400245793
+          ],
+          [
+            0.030981374002294615,
+            0.02271063599619083
+          ],
+          [
+            0.03059394800220616,
+            0.022359038004651666
+          ],
+          [
+            0.030698207003297284,
+            0.022399604989914224
+          ]
+        ],
+        "peak_kib": 428684,
+        "hashes": {
+          "points": "98c6e1e026b22f14426d4818ce7583aeeb8a2b7d799c815077eacfc9be0fe8a3",
+          "tetrahedra": "bc9a54055abedb5c42d5ce8e409198ae4dc79b24554474fd5b5bd8f96944d9a0",
+          "surface": "11a4f01223eb0f1b2552616f177f9f7b20fdfb3f010235deb09c213ab83d4af6",
+          "boundary_tags": "f6e9b220e62a0fc1a8782bda824936070f5f2830e10585e6fa1a3c8160f36b50",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 60600,
+        "nodes": 87444,
+        "minimum_det": 0.018877449630229994,
+        "volume_mm3": 355.7259422643164,
+        "relative_volume_error": 7.76290976167715e-07
+      },
+      "plate.step/0.25": {
+        "times_complete_native_s": [
+          [
+            0.5816312120005023,
+            0.09563086600974202
+          ],
+          [
+            0.09703283998533152,
+            0.0885599059984088
+          ],
+          [
+            0.09455151599831879,
+            0.08601054400787689
+          ],
+          [
+            0.09536853802273981,
+            0.08691060400451533
+          ]
+        ],
+        "peak_kib": 473648,
+        "hashes": {
+          "points": "aaad7c2a511c372849a0b9110216d354541587c3b71187d36a0d52d1334478b4",
+          "tetrahedra": "36cc763a4aa6b2b994ba3505060d24790aaf75250d2227c5c91f1282ea720936",
+          "surface": "57e2e516edfa64a95aa057bb5883f8c287da37e97634af8dc17b26dcba9a27eb",
+          "boundary_tags": "bcfc3b2e570f3b940ffafbc3b5b7ae467d17a409565547a858fe8c57acb56d0d",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 246432,
+        "nodes": 345378,
+        "minimum_det": 0.004510742801429674,
+        "volume_mm3": 355.72571011061893,
+        "relative_volume_error": 1.2367093882303948e-07
+      },
+      "plate.step/0.2": {
+        "times_complete_native_s": [
+          [
+            0.6817874039988965,
+            0.1927591869898606
+          ],
+          [
+            0.188270332000684,
+            0.17943564101005904
+          ],
+          [
+            0.17968984399340115,
+            0.17126216701581143
+          ],
+          [
+            0.1801721100055147,
+            0.1716388829809148
+          ]
+        ],
+        "peak_kib": 524504,
+        "hashes": {
+          "points": "f73321b1365c1034e3db1ede4b1c0a1d6d37b5a5ec22bb8ffe574fb5803f5fb9",
+          "tetrahedra": "65e384d55d4221f9b6f02f363587002ffa24f6e8dbf4214fd2e1043e87436c50",
+          "surface": "d05e7d9766de06f63edc9fcdc787968a1cae08e2c9901c97ead38b4600ce3dbc",
+          "boundary_tags": "1efec09f7275e1d53d686ae079e59e52c7a69c5c78b313d3519ec57a89ee0dc7",
+          "periodic_pairs": [
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ]
+        },
+        "cells": 477840,
+        "nodes": 663216,
+        "minimum_det": 0.002312581859665118,
+        "volume_mm3": 355.725683403282,
+        "relative_volume_error": 4.859247404453981e-08
+      }
+    },
+    "stages": {
+      "notch.step/0.4/base": {
+        "seconds": 0.01192543,
+        "before_peak_kib": 334500,
+        "after_peak_kib": 343944,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 61980
+      },
+      "notch.step/0.4/trial": {
+        "seconds": 0.006681901,
+        "before_peak_kib": 333900,
+        "after_peak_kib": 341068,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 61980
+      },
+      "notch.step/0.25/base": {
+        "seconds": 0.053284686,
+        "before_peak_kib": 341596,
+        "after_peak_kib": 379404,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 255504
+      },
+      "notch.step/0.25/trial": {
+        "seconds": 0.025517386,
+        "before_peak_kib": 341700,
+        "after_peak_kib": 369960,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 255504
+      },
+      "notch.step/0.2/base": {
+        "seconds": 0.129098504,
+        "before_peak_kib": 350896,
+        "after_peak_kib": 425920,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 497280
+      },
+      "notch.step/0.2/trial": {
+        "seconds": 0.046155095,
+        "before_peak_kib": 350624,
+        "after_peak_kib": 402868,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 497280
+      },
+      "tube.step/0.4/base": {
+        "seconds": 0.004370361,
+        "before_peak_kib": 331660,
+        "after_peak_kib": 336412,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 23700
+      },
+      "tube.step/0.4/trial": {
+        "seconds": 0.002698546,
+        "before_peak_kib": 331544,
+        "after_peak_kib": 334912,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 23700
+      },
+      "tube.step/0.25/base": {
+        "seconds": 0.020755231,
+        "before_peak_kib": 335136,
+        "after_peak_kib": 353848,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 96768
+      },
+      "tube.step/0.25/trial": {
+        "seconds": 0.008441874,
+        "before_peak_kib": 335576,
+        "after_peak_kib": 346560,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 96768
+      },
+      "tube.step/0.2/base": {
+        "seconds": 0.040095275,
+        "before_peak_kib": 339416,
+        "after_peak_kib": 376636,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 189600
+      },
+      "tube.step/0.2/trial": {
+        "seconds": 0.018436858,
+        "before_peak_kib": 339188,
+        "after_peak_kib": 359724,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 189600
+      }
+    },
+    "reverse": {
+      "notch.step/0.4/trial": {
+        "seconds": 0.006787903,
+        "before_peak_kib": 333836,
+        "after_peak_kib": 341004,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 61980,
+        "complete_peak_kib": 346564
+      },
+      "notch.step/0.4/base": {
+        "seconds": 0.011059075,
+        "before_peak_kib": 333884,
+        "after_peak_kib": 343308,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 61980,
+        "complete_peak_kib": 345364
+      },
+      "notch.step/0.25/trial": {
+        "seconds": 0.025328428,
+        "before_peak_kib": 341588,
+        "after_peak_kib": 369848,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 255504,
+        "complete_peak_kib": 392288
+      },
+      "notch.step/0.25/base": {
+        "seconds": 0.052209645,
+        "before_peak_kib": 341524,
+        "after_peak_kib": 379088,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 255504,
+        "complete_peak_kib": 389484
+      },
+      "notch.step/0.2/trial": {
+        "seconds": 0.041671118,
+        "before_peak_kib": 350708,
+        "after_peak_kib": 402644,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 497280,
+        "complete_peak_kib": 448748
+      },
+      "notch.step/0.2/base": {
+        "seconds": 0.126039293,
+        "before_peak_kib": 350592,
+        "after_peak_kib": 425340,
+        "budget_error": "Requested layer count exceeds the tetrahedron budget",
+        "cells": 497280,
+        "complete_peak_kib": 444116
+      },
+      "tube.step/0.4/trial": {
+        "seconds": 0.002570192,
+        "before_peak_kib": 331856,
+        "after_peak_kib": 335220,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 23700,
+        "complete_peak_kib": 336476
+      },
+      "tube.step/0.4/base": {
+        "seconds": 0.00451708,
+        "before_peak_kib": 331572,
+        "after_peak_kib": 336520,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 23700,
+        "complete_peak_kib": 336752
+      },
+      "tube.step/0.25/trial": {
+        "seconds": 0.008137646,
+        "before_peak_kib": 335568,
+        "after_peak_kib": 346444,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 96768,
+        "complete_peak_kib": 355240
+      },
+      "tube.step/0.25/base": {
+        "seconds": 0.01886958,
+        "before_peak_kib": 335400,
+        "after_peak_kib": 353932,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 96768,
+        "complete_peak_kib": 354208
+      },
+      "tube.step/0.2/trial": {
+        "seconds": 0.015871876,
+        "before_peak_kib": 338812,
+        "after_peak_kib": 359664,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 189600,
+        "complete_peak_kib": 377004
+      },
+      "tube.step/0.2/base": {
+        "seconds": 0.039707618,
+        "before_peak_kib": 339100,
+        "after_peak_kib": 375864,
+        "budget_error": "Requested chord tolerance exceeds the tetrahedron budget",
+        "cells": 189600,
+        "complete_peak_kib": 375864
+      }
+    }
+  }
+}

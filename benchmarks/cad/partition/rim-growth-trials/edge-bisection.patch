@@ -1,0 +1,35 @@
+--- a/crates/meshers-core/src/cad.rs
++++ b/crates/meshers-core/src/cad.rs
+@@ -279,14 +279,30 @@
+         }
+         let Some(field) = &sizing else { break excluded };
+         let mut sites = Vec::new();
++        let mut split_edges = HashSet::new();
+         for face in cdt.inner_faces().filter(|f| !excluded.contains(&f.fix())) {
+             let center = face.center();
+             if field.refine(center, face.area()) {
+-                // Inserting a point inside a material face creates two more triangles.
++                // Adjacent triangles can request the same bisection. Keep labeled
++                // chords fixed, placing the site inside the face in that case.
++                let edge = face
++                    .adjacent_edges()
++                    .into_iter()
++                    .max_by(|a, b| a.length_2().total_cmp(&b.length_2()))
++                    .unwrap()
++                    .as_undirected();
++                let site = if edge.is_constraint_edge() {
++                    center
++                } else if split_edges.insert(edge.fix()) {
++                    edge.center()
++                } else {
++                    continue;
++                };
++                // Each new site in the material adds two cap triangles.
+                 if sites.len() >= (max_triangles - triangles) / 2 {
+                     return Err("CAD rim refinement exceeds max_tetrahedra".into());
+                 }
+-                sites.push(center);
++                sites.push(site);
+             }
+         }
+         if sites.is_empty() {

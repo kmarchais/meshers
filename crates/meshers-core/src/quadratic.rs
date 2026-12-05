@@ -139,26 +139,6 @@ pub(crate) fn elevate(
     periodic: [bool; 3],
 ) -> Result<Quadratic, String> {
     let [lo, hi] = g.bounds();
-    let mut index = HashMap::<[usize; 2], usize>::new();
-    let mut ends = Vec::new();
-    let mut tets = Vec::with_capacity(mesh.tets.len());
-    for t in &mesh.tets {
-        let mut q = [0; 10];
-        q[..4].copy_from_slice(t);
-        for (k, [i, j]) in EDGES.iter().enumerate() {
-            let e = key(t[*i], t[*j]);
-            q[4 + k] = mesh.points.len()
-                + *index.entry(e).or_insert_with(|| {
-                    ends.push(e);
-                    ends.len() - 1
-                });
-        }
-        tets.push(q);
-    }
-    let straight: Vec<Point> = ends
-        .iter()
-        .map(|&[a, b]| std::array::from_fn(|c| 0.5 * (mesh.points[a][c] + mesh.points[b][c])))
-        .collect();
     let mut wall = HashSet::new();
     for (f, &tag) in mesh.surface.iter().zip(tags) {
         if tag == 0 {
@@ -167,25 +147,8 @@ pub(crate) fn elevate(
             }
         }
     }
-    let mut mid = straight.clone();
-    let mut curved = vec![false; ends.len()];
-    g.check()?;
-    for (e, &[a, b]) in ends.iter().enumerate() {
-        if !wall.contains(&[a, b]) {
-            continue;
-        }
-        let (pa, pb) = (mesh.points[a], mesh.points[b]);
-        let locked: [bool; 3] =
-            std::array::from_fn(|c| pa[c] == pb[c] && (pa[c] == lo[c] || pa[c] == hi[c]));
-        let level = g.level(g.value(pa), threshold);
-        let reach = 0.5 * norm(crate::sub(pa, pb));
-        if let Some(p) = project(g, straight[e], level, locked, reach) {
-            mid[e] = p;
-            curved[e] = true;
-        }
-    }
     // Periodic copies of a box-plane edge share one canonical straight midpoint.
-    let canonical = |p: Point| -> [i64; 3] {
+    let canonical = |_: usize, p: Point| -> [i64; 3] {
         std::array::from_fn(|c| {
             let x = if periodic[c] && p[c] == hi[c] {
                 lo[c]
@@ -195,6 +158,43 @@ pub(crate) fn elevate(
             ((x - lo[c]) / (hi[c] - lo[c]) * 1e11).round() as i64
         })
     };
+    let target = |[a, b]: [usize; 2], midpoint: Point| {
+        if !wall.contains(&[a, b]) {
+            return None;
+        }
+        let (pa, pb) = (mesh.points[a], mesh.points[b]);
+        let locked = std::array::from_fn(|c| pa[c] == pb[c] && (pa[c] == lo[c] || pa[c] == hi[c]));
+        let level = g.level(g.value(pa), threshold);
+        project(g, midpoint, level, locked, 0.5 * norm(crate::sub(pa, pb)))
+    };
+    elevate_with(mesh, target, canonical, || g.check())
+}
+
+/// Share one mid-edge node across incident elements and limit each proposed
+/// displacement until all affected quadratic Jacobians pass the whole-cell bound.
+pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
+    mesh: &Mesh,
+    target: impl Fn([usize; 2], Point) -> Option<Point>,
+    group: impl Fn(usize, Point) -> K,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<Quadratic, String> {
+    let (ends, tets, surface) = edge_nodes(mesh.points.len(), &mesh.tets, &mesh.surface)?;
+    let straight: Vec<Point> = ends
+        .iter()
+        .map(|&[a, b]| std::array::from_fn(|c| 0.5 * (mesh.points[a][c] + mesh.points[b][c])))
+        .collect();
+    let mut points = Vec::with_capacity(mesh.points.len() + straight.len());
+    points.extend_from_slice(&mesh.points);
+    points.extend_from_slice(&straight);
+    let mid = &mut points[mesh.points.len()..];
+    let mut curved = vec![false; ends.len()];
+    check()?;
+    for (e, &edge) in ends.iter().enumerate() {
+        if let Some(p) = target(edge, straight[e]) {
+            mid[e] = p;
+            curved[e] = true;
+        }
+    }
     let points_of = |q: &[usize; 10], mid: &[Point]| -> [Point; 10] {
         std::array::from_fn(|n| {
             if n < 4 {
@@ -209,14 +209,14 @@ pub(crate) fn elevate(
     let mut reductions = vec![0u8; ends.len()];
     let mut minimum_ratio;
     loop {
-        g.check()?;
+        check()?;
         minimum_ratio = f64::INFINITY;
         let mut bad = HashSet::new();
         for q in &tets {
             if (4..10).all(|n| !curved[q[n] - mesh.points.len()]) {
                 continue;
             }
-            let x = points_of(q, &mid);
+            let x = points_of(q, mid);
             let x = x.map(|p| crate::sub(p, x[0]));
             let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
             for &l in &sample {
@@ -234,7 +234,7 @@ pub(crate) fn elevate(
                 for &node in &q[4..] {
                     let e = node - mesh.points.len();
                     if curved[e] {
-                        bad.insert(canonical(straight[e]));
+                        bad.insert(group(e, straight[e]));
                     }
                 }
             }
@@ -243,7 +243,7 @@ pub(crate) fn elevate(
             break;
         }
         for e in 0..ends.len() {
-            if curved[e] && bad.contains(&canonical(straight[e])) {
+            if curved[e] && bad.contains(&group(e, straight[e])) {
                 if reductions[e] < 8 {
                     mid[e] = std::array::from_fn(|axis| 0.5 * (mid[e][axis] + straight[e][axis]));
                     reductions[e] += 1;
@@ -258,17 +258,6 @@ pub(crate) fn elevate(
     if minimum_ratio == f64::INFINITY {
         minimum_ratio = 1.;
     }
-    let mut surface = Vec::with_capacity(mesh.surface.len());
-    for f in &mesh.surface {
-        let mut s = [0; 6];
-        s[..3].copy_from_slice(f);
-        for k in 0..3 {
-            s[3 + k] = mesh.points.len() + index[&key(f[k], f[(k + 1) % 3])];
-        }
-        surface.push(s);
-    }
-    let mut points = mesh.points.clone();
-    points.extend(mid);
     if points.iter().flatten().any(|v| !v.is_finite()) {
         return Err("nonfinite quadratic node".into());
     }
@@ -284,6 +273,46 @@ pub(crate) fn elevate(
         minimum_jacobian_ratio: minimum_ratio,
         fit: None,
     })
+}
+
+/// Edge endpoints and elevated volume and boundary connectivity in VTK order.
+pub type EdgeNodes = (Vec<[usize; 2]>, Vec<[usize; 10]>, Vec<[usize; 6]>);
+
+/// Assign a shared node to every edge of the volume and its surface.
+pub fn edge_nodes(
+    node_count: usize,
+    cells: &[[usize; 4]],
+    faces: &[[usize; 3]],
+) -> Result<EdgeNodes, String> {
+    let mut index = HashMap::<[usize; 2], usize, foldhash::fast::RandomState>::default();
+    let mut ends = Vec::new();
+    let mut tets = Vec::with_capacity(cells.len());
+    for t in cells {
+        let mut q = [0; 10];
+        q[..4].copy_from_slice(t);
+        for (k, [i, j]) in EDGES.iter().enumerate() {
+            let e = key(t[*i], t[*j]);
+            q[4 + k] = node_count
+                + *index.entry(e).or_insert_with(|| {
+                    ends.push(e);
+                    ends.len() - 1
+                });
+        }
+        tets.push(q);
+    }
+    let mut surface = Vec::with_capacity(faces.len());
+    for f in faces {
+        let mut s = [0; 6];
+        s[..3].copy_from_slice(f);
+        for k in 0..3 {
+            s[3 + k] = node_count
+                + *index
+                    .get(&key(f[k], f[(k + 1) % 3]))
+                    .ok_or("surface edge absent from tetrahedra")?;
+        }
+        surface.push(s);
+    }
+    Ok((ends, tets, surface))
 }
 
 /// Opposite node pairs over all quadratic nodes, per periodic axis.
