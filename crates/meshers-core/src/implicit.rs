@@ -1870,7 +1870,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
             for step_idx in 0..8 {
                 if step_idx > 0 {
                     f = g.value(p) - level;
-                    if f.abs() < 1e-13 {
+                    if f.abs() < 1e-15 {
                         converged = true;
                         break;
                     }
@@ -1880,7 +1880,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
                             *component = 0.;
                         }
                     }
-                } else if f.abs() < 1e-13 {
+                } else if f.abs() < 1e-15 {
                     converged = true;
                     break;
                 }
@@ -2374,6 +2374,7 @@ fn clip_lattice<F: ScalarField>(
     let mut pending_tets: Vec<(crate::Tet, bool)> = Vec::new();
     let band = g.band();
     let batched = g.batched();
+    let batch_limit = 4096.min(g.options.max_tetrahedra.saturating_add(1).max(64));
     for z in 0..nz {
         g.check()?;
         for y in 0..ny {
@@ -2445,19 +2446,18 @@ fn clip_lattice<F: ScalarField>(
                                 && v3 >= -threshold - 1e-12);
                         if batched {
                             pending_tets.push((tet, hi_in && lo_in));
+                            if pending_tets.len() >= batch_limit {
+                                flush_pending_tets(
+                                    b,
+                                    g,
+                                    &mut pending_tets,
+                                    &mut tets,
+                                    h,
+                                    threshold,
+                                )?;
+                            }
                         } else if hi_in && lo_in {
-                            let mut t = tet;
-                            let det = determinant(t.map(|i| b.points[i]));
-                            if det.abs() < h * h * h * 0.01 {
-                                return Err("snapping degenerated a background tetrahedron".into());
-                            }
-                            if det < 0. {
-                                t.swap(2, 3);
-                            }
-                            tets.push(t);
-                            if tets.len() > g.options.max_tetrahedra {
-                                return Err("tetrahedron budget exhausted".into());
-                            }
+                            emit_inside_tet(b, g, tet, h, &mut tets)?;
                         } else {
                             clip_background_tet(b, g, tet, h, threshold, &mut tets)?;
                         }
@@ -2467,39 +2467,94 @@ fn clip_lattice<F: ScalarField>(
         }
     }
     if !pending_tets.is_empty() {
-        // Pre-solve all crossing edges in batches so Python callbacks do not
-        // cross the FFI boundary once per secant iteration per edge, while
-        // emitting tets in the exact same (z, y, x) order as the scalar path.
-        let mut edge_keys = Vec::new();
-        let mut seen = HashMap::<(usize, usize, i8), ()>::new();
-        for &(tet, inside) in &pending_tets {
-            if inside {
-                continue;
-            }
-            for [i, j] in [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] {
-                let (u, v) = (tet[i], tet[j]);
-                let (a, c) = if u < v { (u, v) } else { (v, u) };
-                let (va, vc) = (b.values[a], b.values[c]);
-                for side in if band {
-                    [1i8, -1i8].as_slice()
-                } else {
-                    [1i8].as_slice()
-                } {
-                    let level = threshold * f64::from(*side);
-                    if (va - level).abs() < 1e-12 || (vc - level).abs() < 1e-12 {
-                        continue;
-                    }
-                    let ia = f64::from(*side) * va - threshold <= 1e-12;
-                    let ic = f64::from(*side) * vc - threshold <= 1e-12;
-                    if ia != ic {
-                        let key = (a, c, *side);
-                        if seen.insert(key, ()).is_none() {
-                            edge_keys.push(key);
-                        }
+        flush_pending_tets(b, g, &mut pending_tets, &mut tets, h, threshold)?;
+    }
+
+    clipped_mesh(b, tets)
+}
+
+fn emit_inside_tet<F: ScalarField>(
+    b: &crate::Builder<'_, Context<'_, F>>,
+    g: &Context<F>,
+    tet: crate::Tet,
+    h: f64,
+    tets: &mut Vec<crate::Tet>,
+) -> Result<(), String> {
+    if determinant(tet.map(|i| b.points[i])).abs() < h * h * h * 0.01 {
+        return Err("snapping degenerated a background tetrahedron".into());
+    }
+    let anchor_idx = (0..4).min_by_key(|&k| g.rank(b.points[tet[k]])).unwrap();
+    let face = match anchor_idx {
+        0 => [tet[1], tet[3], tet[2]],
+        1 => [tet[0], tet[2], tet[3]],
+        2 => [tet[0], tet[3], tet[1]],
+        _ => [tet[0], tet[1], tet[2]],
+    };
+    let pivot = (0..3).min_by_key(|&k| g.rank(b.points[face[k]])).unwrap();
+    let mut t = [
+        tet[anchor_idx],
+        face[pivot],
+        face[(pivot + 1) % 3],
+        face[(pivot + 2) % 3],
+    ];
+    let det = determinant(t.map(|i| b.points[i]));
+    if det.abs() < h * h * h * 1e-14 {
+        return Ok(());
+    }
+    if det < 0. {
+        t.swap(2, 3);
+    }
+    tets.push(t);
+    if tets.len() > g.options.max_tetrahedra {
+        return Err("tetrahedron budget exhausted".into());
+    }
+    Ok(())
+}
+
+fn flush_pending_tets<F: ScalarField>(
+    b: &mut crate::Builder<'_, Context<'_, F>>,
+    g: &Context<F>,
+    pending_tets: &mut Vec<(crate::Tet, bool)>,
+    tets: &mut Vec<crate::Tet>,
+    h: f64,
+    threshold: f64,
+) -> Result<(), String> {
+    let band = g.band();
+    // Pre-solve crossing edges for this bounded batch so Python callbacks do
+    // not cross the FFI boundary once per secant iteration per edge, while
+    // preserving exact (z, y, x) emission order and enforcing max_tetrahedra
+    // during traversal.
+    let mut edge_keys = Vec::new();
+    let mut seen = HashMap::<(usize, usize, i8), ()>::new();
+    for &(tet, inside) in pending_tets.iter() {
+        if inside {
+            continue;
+        }
+        for [i, j] in [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] {
+            let (u, v) = (tet[i], tet[j]);
+            let (a, c) = if u < v { (u, v) } else { (v, u) };
+            let (va, vc) = (b.values[a], b.values[c]);
+            for side in if band {
+                [1i8, -1i8].as_slice()
+            } else {
+                [1i8].as_slice()
+            } {
+                let level = threshold * f64::from(*side);
+                if (va - level).abs() < 1e-12 || (vc - level).abs() < 1e-12 {
+                    continue;
+                }
+                let ia = f64::from(*side) * va - threshold <= 1e-12;
+                let ic = f64::from(*side) * vc - threshold <= 1e-12;
+                if ia != ic {
+                    let key = (a, c, *side);
+                    if !b.edges.contains_key(&key) && seen.insert(key, ()).is_none() {
+                        edge_keys.push(key);
                     }
                 }
             }
         }
+    }
+    if !edge_keys.is_empty() {
         struct EdgeState {
             key: (usize, usize, i8),
             pa: Point,
@@ -2578,27 +2633,15 @@ fn clip_lattice<F: ScalarField>(
             let id = b.add(pt, s.level);
             b.edges.insert(s.key, id);
         }
-        for (tet, inside) in pending_tets {
-            if inside {
-                let mut t = tet;
-                let det = determinant(t.map(|i| b.points[i]));
-                if det.abs() < h * h * h * 0.01 {
-                    return Err("snapping degenerated a background tetrahedron".into());
-                }
-                if det < 0. {
-                    t.swap(2, 3);
-                }
-                tets.push(t);
-                if tets.len() > g.options.max_tetrahedra {
-                    return Err("tetrahedron budget exhausted".into());
-                }
-            } else {
-                clip_background_tet(b, g, tet, h, threshold, &mut tets)?;
-            }
+    }
+    for (tet, inside) in pending_tets.drain(..) {
+        if inside {
+            emit_inside_tet(b, g, tet, h, tets)?;
+        } else {
+            clip_background_tet(b, g, tet, h, threshold, tets)?;
         }
     }
-
-    clipped_mesh(b, tets)
+    Ok(())
 }
 
 fn observe_linear<F: ScalarField>(_g: &Context<F>, _stage: &'static str, _mesh: &Mesh) {
@@ -2842,7 +2885,7 @@ fn snap_batch<F: ScalarField>(
             let mut next = Vec::new();
             for ((i, value), mut grad) in active.into_iter().zip(field).zip(gradients) {
                 let f = value - levels[i];
-                if f.abs() < 1e-13 {
+                if f.abs() < 1e-15 {
                     converged[i] = true;
                     continue;
                 }

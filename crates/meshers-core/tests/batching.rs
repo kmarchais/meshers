@@ -91,3 +91,54 @@ fn nonperiodic_sphere_batches_preserve_mesh() {
         );
     }
 }
+
+struct ConstantNegative(bool);
+impl ScalarField for ConstantNegative {
+    fn value(&self, _p: Point) -> f64 {
+        -1.0
+    }
+    fn prefers_batches(&self) -> bool {
+        self.0
+    }
+    fn values(&self, p: &[Point]) -> Vec<f64> {
+        vec![-1.0; p.len()]
+    }
+}
+
+#[test]
+fn constant_negative_cube_preserves_origin_and_connectivity() {
+    let options = Options {
+        cells: [4; 3],
+        periodic: [false; 3],
+        snap: 0.0,
+        optimize_passes: 0,
+        ..Options::default()
+    };
+    let scalar = implicit::generate(&ConstantNegative(false), options).unwrap();
+    let batched = implicit::generate(&ConstantNegative(true), options).unwrap();
+    assert_eq!(scalar.mesh.tets.len(), 768);
+    assert_eq!(scalar.mesh.points[0], [0.0, 0.0, 0.0]);
+    assert_eq!(scalar.mesh.points, batched.mesh.points);
+    assert_eq!(scalar.mesh.tets, batched.mesh.tets);
+    assert_eq!(scalar.mesh.surface, batched.mesh.surface);
+}
+
+#[test]
+fn batched_clipping_enforces_max_tetrahedra_during_traversal() {
+    let options = Options {
+        cells: [32; 3],
+        periodic: [false; 3],
+        snap: 0.0,
+        optimize_passes: 0,
+        max_tetrahedra: 1,
+        ..Options::default()
+    };
+    let err = match implicit::generate(&ConstantNegative(true), options) {
+        Ok(_) => panic!("expected tetrahedron budget error"),
+        Err(e) => e.to_string(),
+    };
+    assert!(
+        err.contains("tetrahedron budget exhausted"),
+        "unexpected error: {err}"
+    );
+}
