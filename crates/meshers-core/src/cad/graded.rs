@@ -122,27 +122,6 @@ fn boundary_columns(
     (columns, ranks)
 }
 
-#[inline]
-fn tet_q_cubed(p: [Point; 4]) -> (f64, f64) {
-    let det = determinant(p);
-    if det <= 0. {
-        return (det, 0.);
-    }
-    let d01 = sub(p[0], p[1]);
-    let d02 = sub(p[0], p[2]);
-    let d03 = sub(p[0], p[3]);
-    let d12 = sub(p[1], p[2]);
-    let d13 = sub(p[1], p[3]);
-    let d23 = sub(p[2], p[3]);
-    let l2 = dot(d01, d01)
-        + dot(d02, d02)
-        + dot(d03, d03)
-        + dot(d12, d12)
-        + dot(d13, d13)
-        + dot(d23, d23);
-    (det, (det * det) / (l2 * l2 * l2))
-}
-
 // Keep cap and feature vertices on their original supports. On a planar
 // wall the free vertices may also slide parallel to the cap edge.
 fn relax_walls(
@@ -170,7 +149,7 @@ fn relax_walls(
             }
         }
     }
-    let mut q3_init = vec![0.0f64; tets.len()];
+    let mut initial_quality = vec![0.; tets.len()];
     for (i, tet) in tets.iter().enumerate() {
         let mut touches_free = false;
         for &v in tet {
@@ -180,13 +159,15 @@ fn relax_walls(
             }
         }
         if touches_free {
-            q3_init[i] = tet_q_cubed(tet.map(|v| points[v])).1;
+            let cell = tet.map(|v| points[v]);
+            initial_quality[i] = sweep_mmg_quality(cell, determinant(cell).abs());
         }
     }
     // Descend the sum of inverse eighth powers of incident triangle quality. Shorten
     // moves until the surface objective improves and the volume stays valid.
-    let (passes, quality_floor) = if lattice { (32, 0.72) } else { (20, 0.85) };
-    let floor_cubed = quality_floor * quality_floor * quality_floor;
+    let (passes, quality_floor): (_, f64) = if lattice { (32, 0.72) } else { (20, 0.85) };
+    // The MMG metric is the mean-ratio quality raised to the power 3/2.
+    let mmg_floor = quality_floor * quality_floor.sqrt();
     for _ in 0..passes {
         let mut any_moved = false;
         for &(v, tangent) in freedoms {
@@ -223,7 +204,7 @@ fn relax_walls(
             let axial = dot(delta, axis);
             let across = tangent.map_or([0.; 3], |t| t.map(|c| c * dot(delta, t)));
             let step: Point = std::array::from_fn(|k| (axial * axis[k] + across[k]) / weight);
-            if dot(step, step) < 1e-24 {
+            if step == [0.; 3] {
                 continue;
             }
             for f in [0.8, 0.4, 0.2, 0.1] {
@@ -244,8 +225,8 @@ fn relax_walls(
                 if cost < before
                     && cells_at[v].iter().all(|&i| {
                         let cell = tets[i].map(|n| if n == v { trial } else { points[n] });
-                        let (det, q3) = tet_q_cubed(cell);
-                        det > 0. && q3 >= floor_cubed * q3_init[i]
+                        let det = determinant(cell);
+                        det > 0. && sweep_mmg_quality(cell, det) >= mmg_floor * initial_quality[i]
                     })
                 {
                     points[v] = trial;

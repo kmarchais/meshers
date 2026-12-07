@@ -86,7 +86,7 @@ impl Optimizer<'_> {
         }
         let dx = descent[0] / scale;
         let dy = descent[1] / scale;
-        if dx * dx + dy * dy < 1e-24 {
+        if dx == 0. && dy == 0. {
             return false;
         }
         for step in [1., 0.5, 0.25, 0.125] {
@@ -331,6 +331,25 @@ mod tests {
             assert!(after.0 > before.0);
             assert!(after.1 <= before.1 + 1e-12);
             assert!((after.2 - before.2).abs() < 1e-11);
+        }
+    }
+
+    #[test]
+    fn cap_relaxation_is_independent_of_length_units() {
+        for side in [1., 1e-12] {
+            let mut section = Section {
+                xy: vec![
+                    [0., 0.],
+                    [side, 0.],
+                    [side, side],
+                    [0., side],
+                    [0.25 * side, 0.5 * side],
+                ],
+                triangles: vec![[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
+                sides: vec![(0, 1, 1), (1, 2, 2), (2, 3, 3), (3, 0, 4)],
+            };
+            improve(&mut section, false);
+            assert!(measures(&section, 1.).0 > 0.86);
         }
     }
 
