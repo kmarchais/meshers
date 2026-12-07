@@ -124,60 +124,6 @@ fn angle(a: Point, b: Point) -> f64 {
     norm(cross(a, b)).atan2(dot(a, b))
 }
 
-/// Squared MMG quality and exact analytic gradients of `det` and `l2` for vertex relocation.
-#[inline]
-fn mmg_sq_and_grad(p: [Point; 4], corner: usize) -> (f64, Point) {
-    let e1 = sub(p[1], p[0]);
-    let e2 = sub(p[2], p[0]);
-    let e3 = sub(p[3], p[0]);
-    let g1 = cross(e2, e3);
-    let det = dot(e1, g1);
-    if det <= 0. {
-        return (0., [0.; 3]);
-    }
-    let d12 = sub(p[1], p[2]);
-    let d13 = sub(p[1], p[3]);
-    let d23 = sub(p[2], p[3]);
-    let l2 =
-        dot(e1, e1) + dot(e2, e2) + dot(e3, e3) + dot(d12, d12) + dot(d13, d13) + dot(d23, d23);
-    let q2 = 432. * det * det / (l2 * l2 * l2);
-    let gd = match corner {
-        1 => g1,
-        2 => cross(e3, e1),
-        3 => cross(e1, e2),
-        _ => {
-            let g2 = cross(e3, e1);
-            let g3 = cross(e1, e2);
-            [
-                -(g1[0] + g2[0] + g3[0]),
-                -(g1[1] + g2[1] + g3[1]),
-                -(g1[2] + g2[2] + g3[2]),
-            ]
-        }
-    };
-    let sum = [
-        p[0][0] + p[1][0] + p[2][0] + p[3][0],
-        p[0][1] + p[1][1] + p[2][1] + p[3][1],
-        p[0][2] + p[1][2] + p[2][2] + p[3][2],
-    ];
-    let pk = p[corner];
-    let gl = [
-        2. * (4. * pk[0] - sum[0]),
-        2. * (4. * pk[1] - sum[1]),
-        2. * (4. * pk[2] - sum[2]),
-    ];
-    // Gradient of c = 1 / q2^2 = L^6 / (432^2 * det^4): c * (6 * gl / l2 - 4 * gd / det).
-    let c = 1. / (q2 * q2);
-    let cl = 6. * c / l2;
-    let cd = 4. * c / det;
-    let grad = [
-        cl * gl[0] - cd * gd[0],
-        cl * gl[1] - cd * gd[1],
-        cl * gl[2] - cd * gd[2],
-    ];
-    (q2, grad)
-}
-
 /// MMG-normalized quality: 1 for the regular tetrahedron, 0 when flat or inverted.
 #[inline]
 fn mmg(p: [Point; 4]) -> f64 {
@@ -1351,7 +1297,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
         for w in au {
             self.refresh_topology(w);
         }
-        self.refresh_topology(v);
+        self.refresh(v);
         true
     }
 
@@ -1889,16 +1835,13 @@ impl<'g, G: Geometry> Tets<'g, G> {
         let p = self.points[v];
         let adj = self.adjacent(v);
         let mut mean = [0.; 3];
-        let mut edge_sum = 0.;
         for &w in &adj {
             let d = self.delta(p, self.points[w]);
             for a in 0..3 {
                 mean[a] += d[a];
             }
-            edge_sum += norm(d);
         }
         let inv_n = 1. / adj.len() as f64;
-        let avg_edge = edge_sum * inv_n;
         let centroid: Point = std::array::from_fn(|a| p[a] + mean[a] * inv_n);
         let mut target = std::array::from_fn(|a| p[a] + 0.5 * (centroid[a] - p[a]));
         if mask & WALL != 0 {
@@ -1907,81 +1850,23 @@ impl<'g, G: Geometry> Tets<'g, G> {
             target = std::array::from_fn(|a| p[a] + d[a] - dot(d, n) * n[a]);
         }
         let level = if mask & WALL != 0 { self.level(p) } else { 0. };
-        let mut before = 1_f64;
-        let mut before_cost = 0_f64;
-        let mut grad = [0.; 3];
-        let compute_grad = mask == 0 && self.g.constraints().is_none();
-        for &t in &self.vt[v] {
-            let tet = self.tets[t];
-            let pts = self.tet_points(tet, None);
-            if compute_grad {
-                let corner = tet.iter().position(|&i| i == v).unwrap_or(0);
-                let (q2, g) = mmg_sq_and_grad(pts, corner);
-                let q = q2.sqrt();
-                before = before.min(q);
-                if q2 > 0. {
-                    before_cost += 1. / (q2 * q2);
-                    for a in 0..3 {
-                        grad[a] += g[a];
-                    }
-                }
-            } else {
-                before = before.min(mmg(pts));
-            }
-        }
-        let floor = before.min(o.quality_guard);
-        let eval_candidate = |q: Point| -> Option<(f64, f64)> {
-            let mut worst = 1_f64;
-            let mut cost = 0_f64;
-            for &t in &self.vt[v] {
-                let q_val = mmg(self.tet_points(self.tets[t], Some((v, q))));
-                if q_val <= floor || q_val <= 0. {
-                    return None;
-                }
-                worst = worst.min(q_val);
-                let q2 = q_val * q_val;
-                cost += 1. / (q2 * q2);
-            }
-            if !self.keeps_cells(v, q) {
-                return None;
-            }
-            Some((worst, cost))
-        };
-        let mut best_q = None;
-        let mut best_cost = before_cost;
-        if let Some(q) = self.project(target, mask, level, self.feature_mask(v))
-            && let Some((_, cost)) = eval_candidate(q)
-        {
-            best_q = Some(q);
-            best_cost = cost;
-        }
-        // For interior vertices (zero field calls!), also try exact analytic
-        // quality-gradient relocation without degrading the worst incident tet.
-        if compute_grad {
-            let gnorm = norm(grad);
-            if gnorm > 1e-15 {
-                let inv_g = 1. / gnorm;
-                let best_worst = best_q
-                    .and_then(|q| eval_candidate(q).map(|(w, _)| w))
-                    .unwrap_or(before);
-                let min_allowed = before.min(o.quality_guard).max(0.98 * best_worst);
-                for frac in [0.15, 0.075, 0.03] {
-                    let step = avg_edge * frac * inv_g;
-                    let cand: Point = std::array::from_fn(|a| p[a] - step * grad[a]);
-                    if let Some(q) = self.project(cand, mask, level, self.feature_mask(v))
-                        && let Some((w, cost)) = eval_candidate(q)
-                        && w >= min_allowed
-                        && (best_q.is_none() || cost < best_cost)
-                    {
-                        best_q = Some(q);
-                        break;
-                    }
-                }
-            }
-        }
-        let Some(q) = best_q else {
+        let Some(q) = self.project(target, mask, level, self.feature_mask(v)) else {
             return false;
         };
+        let mut before = 1_f64;
+        for &t in &self.vt[v] {
+            before = before.min(mmg(self.tet_points(self.tets[t], None)));
+        }
+        let floor = before.min(o.quality_guard);
+        for &t in &self.vt[v] {
+            let q_val = mmg(self.tet_points(self.tets[t], Some((v, q))));
+            if q_val <= floor || q_val <= 0. {
+                return false;
+            }
+        }
+        if !self.keeps_cells(v, q) {
+            return false;
+        }
         let mut known_normal = None;
         if mask & WALL != 0 && self.g.halfspaces().is_none() {
             let n = self.outward(q);
@@ -3182,11 +3067,9 @@ pub(crate) fn adapt_with_constraints(
         stats.collapses += s.coarsen(&edges, &size, o);
         lap(&mut stats, 2);
         // Edge removal only pays off around poor elements.
-        let remove_limit = if g.constraints().is_some() { 0.4 } else { 0.52 };
-        let swap_limit = if g.constraints().is_some() { 0.5 } else { 0.62 };
         let mut candidates = Vec::new();
         for t in 0..s.tets.len() {
-            if s.alive[t] && mmg(s.tet_points(s.tets[t], None)) < remove_limit {
+            if s.alive[t] && mmg(s.tet_points(s.tets[t], None)) < 0.4 {
                 let tet = s.tets[t];
                 for i in 0..4 {
                     for j in i + 1..4 {
@@ -3205,7 +3088,7 @@ pub(crate) fn adapt_with_constraints(
         }
         lap(&mut stats, 3);
         for t in 0..s.tets.len() {
-            if !s.alive[t] || mmg(s.tet_points(s.tets[t], None)) > swap_limit {
+            if !s.alive[t] || mmg(s.tet_points(s.tets[t], None)) > 0.5 {
                 continue;
             }
             for i in 0..4 {
@@ -4398,5 +4281,85 @@ mod tests {
         .unwrap();
         assert!(out.periodic_pairs.iter().all(|p| !p.is_empty()));
         assert!(out.diagnostics.maximum_sampled_surface_error <= 2e-3);
+    }
+
+    #[test]
+    fn moved_survivor_collapse_recomputes_curved_wall_normal() {
+        use super::{Geometry, norm, sub, unit};
+        struct UnitSphere;
+        impl Geometry for UnitSphere {
+            fn value(&self, p: Point) -> f64 {
+                norm(p) - 0.35
+            }
+            fn gradient(&self, p: Point) -> Point {
+                unit(p)
+            }
+            fn bounds(&self) -> [Point; 2] {
+                [[-0.5; 3], [0.5; 3]]
+            }
+            fn contains(&self, p: Point) -> bool {
+                p.iter().all(|&x| (-0.5..=0.5).contains(&x))
+            }
+            fn locked(&self, _p: Point) -> [bool; 3] {
+                [false; 3]
+            }
+            fn rank(&self, p: Point) -> [i64; 3] {
+                p.map(|x| (x * 1e6).round() as i64)
+            }
+        }
+        let field = |p: Point| norm(p) - 0.35;
+        let out = generate(
+            &field,
+            Options {
+                bounds: [[-0.5; 3], [0.5; 3]],
+                cells: [10; 3],
+                geometry_tolerance: 0.05,
+                optimize_passes: 1,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut state = super::Tets::new(&out.mesh, &UnitSphere, 0., [false; 3]);
+        let unbounded = vec![f64::INFINITY; state.points.len()];
+        let adapt_opts = super::Options {
+            tolerance: 0.2,
+            min_length: 0.01,
+            max_length: 1.0,
+            gradation: 1.5,
+            quality_guard: 0.01,
+            layers: 1.0,
+            iterations: 1,
+        };
+        let mut tested = false;
+        for [u, v] in state.edges() {
+            if state.masks[u] != super::WALL || state.masks[v] != super::WALL {
+                continue;
+            }
+            let pv = state.points[v];
+            let pu = state.points[u];
+            let old_normal = state.normals[v];
+            let moved = unit(std::array::from_fn(|a| 0.5 * (pu[a] + pv[a]))).map(|x| x * 0.35);
+            state.points[v] = moved;
+            if state.collapse(u, v, &unbounded, &adapt_opts) {
+                let expected = state.outward(state.points[v]);
+                assert!(
+                    norm(sub(state.normals[v], expected)) < 1e-12,
+                    "survivor normal {:?} did not match new coordinates normal {:?}",
+                    state.normals[v],
+                    expected
+                );
+                assert!(
+                    norm(sub(state.normals[v], old_normal)) > 1e-2,
+                    "survivor normal did not change after moving vertex on curved wall"
+                );
+                tested = true;
+                break;
+            }
+            state.points[v] = pv;
+        }
+        assert!(
+            tested,
+            "failed to exercise moved-survivor collapse on sphere"
+        );
     }
 }
