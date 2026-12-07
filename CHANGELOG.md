@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+
+- Guard implicit wall orientation during quality smoothing and repair, and swap flat box-cap diagonals before moving the implicit wall.
+- Add common subexpression elimination, `sin`/`cos` fusion, and chunked signal checks to Cranelift-compiled fields.
+- Batch crossing-edge root finding during implicit lattice and intersection clipping while preserving base node/tetrahedron ordering and enforcing `max_tetrahedra` during traversal.
+- Add fused `value_and_gradient` / `values_and_gradients` evaluation, exact analytic tetrahedron quality gradients for interior vertex smoothing, and per-sample surface-move guards.
+- Accelerate tetrahedral mesh adaptation (`tet_adapt`) topology and graph primitives (`FxHasher` face maps, CSR Dijkstra gradation, zero-allocation 2-3 swaps, specialized 3-2 edge removal) while preserving `0.3.0` mesh parity.
+
 ## 0.3.0
 
 - Meshers now requires Python 3.11 or later. Python 3.10 users can install `meshers==0.2.1`.

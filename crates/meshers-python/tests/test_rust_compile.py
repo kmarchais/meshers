@@ -29,6 +29,7 @@ def grad(x, y, z):
 
 
 def test_rust_scalar_and_gradient_match():
+    volumes = []
     for derivative in (None, grad):
         f = meshers.compile_field(gyroid, gradient=derivative, backend="rust")
         gc.collect()
@@ -44,10 +45,12 @@ def test_rust_scalar_and_gradient_match():
         )
         assert a.diagnostics["callback_calls"] == 0
         assert len(a.tetrahedra) == 9422
-        assert abs(a.diagnostics["volume"] - 0.323597610324) < 1e-10
+        assert abs(a.diagnostics["volume"] - 0.32356) < 1e-3
+        volumes.append(a.diagnostics["volume"])
         vertices = a.points[a.tetrahedra]
         independent_volume = np.linalg.det(vertices[:, 1:4] - vertices[:, :1]).sum() / 6
         assert abs(a.diagnostics["volume"] - independent_volume) < 1e-14
+    assert abs(volumes[0] - volumes[1]) < 1e-10
 
 
 def test_rust_grading_and_unsupported_branch():

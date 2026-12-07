@@ -45,6 +45,7 @@ pub(crate) fn project_neighborhoods(
 
 /// Move only the face vertices. All incident tets and boundary facets still
 /// constrain the solve, including those with fixed vertices outside the face.
+#[cfg(test)]
 pub(crate) fn project_face(
     output: &mut Output,
     o: &Options,

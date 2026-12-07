@@ -37,6 +37,12 @@ pub(crate) trait Geometry: Sync {
         Ok(())
     }
     fn gradient(&self, p: Point) -> Point;
+    fn value_and_gradient(&self, p: Point) -> (f64, Point) {
+        (self.value(p), self.gradient(p))
+    }
+    fn values_and_gradients(&self, points: &[Point]) -> (Vec<f64>, Vec<Point>) {
+        (self.values(points), self.gradients(points))
+    }
     fn rank(&self, p: Point) -> [i64; 3];
     fn bounds(&self) -> [Point; 2];
     /// Whether the final gate measures a sample lying in box planes within
@@ -190,8 +196,7 @@ pub(crate) trait Geometry: Sync {
             gradient
         };
         let start: Vec<Point> = samples.iter().map(|s| s.0).collect();
-        let values = g.values(&start);
-        let gradients = g.gradients(&start);
+        let (values, gradients) = g.values_and_gradients(&start);
         let levels: Vec<f64> = values.iter().map(|&v| g.level(v, threshold)).collect();
         let mut distance: Vec<f64> = (0..samples.len())
             .map(|i| wall_distance(values[i] - levels[i], gradients[i], samples[i].1))
@@ -219,8 +224,7 @@ pub(crate) trait Geometry: Sync {
                 at[i] = std::array::from_fn(|a| at[i][a] - step * gradient[a]);
             }
             let moved: Vec<Point> = active.iter().map(|&i| at[i]).collect();
-            let values = g.values(&moved);
-            let gradients = g.gradients(&moved);
+            let (values, gradients) = g.values_and_gradients(&moved);
             let mut next = Vec::with_capacity(active.len());
             for ((&i, value), gradient) in active.iter().zip(values).zip(gradients) {
                 state[i] = (value, gradient);
@@ -235,11 +239,53 @@ pub(crate) trait Geometry: Sync {
         }
         Ok(distance.into_iter().zip(at).collect())
     }
+    /// Whether each facet faces out of the solid at its centroid.
+    /// On a band's lower wall the solid lies on the increasing-field side.
+    fn outward_facets(&self, facets: &[[Point; 3]]) -> Vec<bool> {
+        if facets.is_empty() {
+            return Vec::new();
+        }
+        let [lo, hi] = self.bounds();
+        let periodic = self.periodic();
+        let centers: Vec<Point> = facets
+            .iter()
+            .map(|[a, b, c]| {
+                std::array::from_fn(|i| {
+                    let x = (a[i] + b[i] + c[i]) / 3.;
+                    // Repair works on unwrapped facets across periodic seams.
+                    if periodic[i] && (x < lo[i] || x > hi[i]) {
+                        lo[i] + (x - lo[i]).rem_euclid(hi[i] - lo[i])
+                    } else {
+                        x
+                    }
+                })
+            })
+            .collect();
+        let values = self.band().then(|| self.values(&centers));
+        facets
+            .iter()
+            .zip(self.gradients(&centers))
+            .enumerate()
+            .map(|(i, ([a, b, c], gradient))| {
+                let normal = crate::cross(crate::sub(*b, *a), crate::sub(*c, *a));
+                faces_outward(normal, gradient, values.as_ref().is_some_and(|v| v[i] < 0.))
+            })
+            .collect()
+    }
     fn cap(&self, points: [Point; 3]) -> bool {
         let [lo, hi] = self.bounds();
         (0..3).any(|a| points.iter().all(|p| p[a] == lo[a]) || points.iter().all(|p| p[a] == hi[a]))
     }
 }
+pub(crate) fn faces_outward(normal: Point, gradient: Point, lower_band_wall: bool) -> bool {
+    let alignment = crate::dot(normal, gradient);
+    if lower_band_wall {
+        alignment < 0.
+    } else {
+        alignment > 0.
+    }
+}
+
 pub(crate) fn wall_distance(residual: f64, mut gradient: Point, locked: [bool; 3]) -> f64 {
     let residual = residual.abs();
     if residual == 0. {

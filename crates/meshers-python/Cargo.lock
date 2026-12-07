@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "meshers-cad"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cc",
  "libloading",
@@ -410,7 +410,7 @@ dependencies = [
 
 [[package]]
 name = "meshers-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "foldhash",
  "rayon",
@@ -422,7 +422,7 @@ dependencies = [
 
 [[package]]
 name = "meshers-python"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",

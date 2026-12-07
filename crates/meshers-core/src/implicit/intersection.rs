@@ -8,7 +8,7 @@
 //! nearby constraints together; it is not a guarantee of element quality.
 mod closed;
 mod coupled;
-pub(crate) use coupled::{project_face, project_neighborhoods};
+pub(crate) use coupled::project_neighborhoods;
 mod repair;
 use super::{Options, ScalarField};
 use crate::{Mesh, Point, Tet, determinant, dot, norm, quality, sub};
@@ -425,29 +425,49 @@ fn generate_with_map(
         masks: Vec::new(),
         edges: HashMap::new(),
     };
+    let canonical_points: Vec<Point> = c
+        .parameters
+        .iter()
+        .map(|&p| {
+            std::array::from_fn(|a| {
+                if options.periodic[a] && p[a] == hi[a] {
+                    lo[a]
+                } else {
+                    p[a]
+                }
+            })
+        })
+        .collect();
     for &p in &c.parameters {
         let q = map(p);
         if q.iter().any(|x| !x.is_finite()) {
             return Err("nonfinite coordinate map".into());
         }
         c.points.push(q);
-        let canonical = std::array::from_fn(|a| {
-            if options.periodic[a] && p[a] == hi[a] {
-                lo[a]
-            } else {
-                p[a]
-            }
-        });
-        let values: Vec<_> = fields.iter().map(|f| f.value(canonical)).collect();
-        if values.iter().any(|v| !v.is_finite()) {
+    }
+    let n_pts = canonical_points.len();
+    let mut field_vals = Vec::with_capacity(fields.len());
+    for field in fields {
+        field.check()?;
+        let vals = field.values(&canonical_points);
+        if vals.len() != n_pts || vals.iter().any(|v| !v.is_finite()) {
             return Err("nonfinite constraint".into());
         }
-        c.masks.push(
-            values
-                .iter()
-                .enumerate()
-                .fold(0, |mask, (j, &v)| mask | if v == 0. { 1 << j } else { 0 }),
-        );
+        field_vals.push(vals);
+    }
+    c.values.reserve(n_pts);
+    c.masks.reserve(n_pts);
+    for i in 0..n_pts {
+        let mut mask = ConstraintMask::default();
+        let mut values = Vec::with_capacity(fields.len());
+        for (j, fv) in field_vals.iter().enumerate() {
+            let v = fv[i];
+            if v == 0. {
+                mask |= 1 << j;
+            }
+            values.push(v);
+        }
+        c.masks.push(mask);
         c.values.push(values);
     }
     // Values at an analytically coincident background vertex can straddle zero
@@ -507,6 +527,33 @@ fn generate_with_map(
         ) {
             continue;
         }
+        if regions.is_none() && (0..fields.len()).all(|j| t.iter().all(|&i| c.values[i][j] <= 0.)) {
+            // Match tetrahedralize()'s anchor-first ordering so vertex compaction
+            // and downstream tie-breaking remain identical.
+            let anchor_idx = (0..4)
+                .min_by(|&a, &b| c.compare_vertices(t[a], t[b]))
+                .unwrap();
+            let anchor = t[anchor_idx];
+            let mut face = match anchor_idx {
+                0 => [t[1], t[2], t[3]],
+                1 => [t[0], t[3], t[2]],
+                2 => [t[0], t[1], t[3]],
+                _ => [t[0], t[2], t[1]],
+            };
+            let pivot = (0..3)
+                .min_by(|&a, &b| c.compare_vertices(face[a], face[b]))
+                .unwrap();
+            face.rotate_left(pivot);
+            let mut ordered = [anchor, face[0], face[1], face[2]];
+            if determinant(ordered.map(|i| c.points[i])) < 0. {
+                ordered.swap(2, 3);
+            }
+            tets.push(ordered);
+            if tets.len() > options.max_tetrahedra {
+                return Err("intersection tetrahedron budget exhausted".into());
+            }
+            continue;
+        }
         let mut faces = vec![
             vec![t[0], t[1], t[2]],
             vec![t[0], t[3], t[1]],
@@ -543,7 +590,9 @@ fn generate_with_map(
             pieces.into_iter().map(|(piece, _)| piece).collect()
         } else {
             for j in 0..fields.len() {
-                faces = c.clip(faces, j)?;
+                if faces.iter().flatten().any(|&v| c.values[v][j] > 0.) {
+                    faces = c.clip(faces, j)?;
+                }
             }
             vec![faces]
         };
