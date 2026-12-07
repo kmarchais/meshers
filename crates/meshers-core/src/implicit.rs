@@ -1793,6 +1793,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         points: Vec::new(),
         values: Vec::new(),
         edges: HashMap::new(),
+        presolved_edges: HashMap::new(),
         threshold,
     };
     if let Some(background) = g.background {
@@ -1907,6 +1908,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         b.points.truncate(original_points.len());
         b.values.truncate(original_values.len());
         b.edges.clear();
+        b.presolved_edges.clear();
         let (candidate, sources) = if let Some(background) = g.background {
             reverted_snap_vertices += restore_background_snaps(
                 &mut b,
@@ -2547,7 +2549,10 @@ fn flush_pending_tets<F: ScalarField>(
                 let ic = f64::from(*side) * vc - threshold <= 1e-12;
                 if ia != ic {
                     let key = (a, c, *side);
-                    if !b.edges.contains_key(&key) && seen.insert(key, ()).is_none() {
+                    if !b.edges.contains_key(&key)
+                        && !b.presolved_edges.contains_key(&key)
+                        && seen.insert(key, ()).is_none()
+                    {
                         edge_keys.push(key);
                     }
                 }
@@ -2630,8 +2635,7 @@ fn flush_pending_tets<F: ScalarField>(
         }
         for s in states {
             let pt = std::array::from_fn(|k| s.pa[k] + s.t * (s.pb[k] - s.pa[k]));
-            let id = b.add(pt, s.level);
-            b.edges.insert(s.key, id);
+            b.presolved_edges.insert(s.key, pt);
         }
     }
     for (tet, inside) in pending_tets.drain(..) {
@@ -4354,6 +4358,7 @@ mod topology_tests {
             points: points.to_vec(),
             values: vec![-1.; 4],
             edges: std::collections::HashMap::new(),
+            presolved_edges: std::collections::HashMap::new(),
             threshold: 0.,
         };
         // The old absolute cell-scale check rejects even this untouched,

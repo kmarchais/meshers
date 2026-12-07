@@ -142,3 +142,35 @@ fn batched_clipping_enforces_max_tetrahedra_during_traversal() {
         "unexpected error: {err}"
     );
 }
+
+struct ObliquePlane(bool);
+impl ScalarField for ObliquePlane {
+    fn value(&self, p: Point) -> f64 {
+        p[0] + 0.21 * p[1] - 0.17 * p[2] - 0.56
+    }
+    fn prefers_batches(&self) -> bool {
+        self.0
+    }
+    fn values(&self, pts: &[Point]) -> Vec<f64> {
+        pts.iter().map(|&p| self.value(p)).collect()
+    }
+}
+
+#[test]
+fn oblique_plane_batches_preserve_exact_node_and_tet_numbering() {
+    let options = Options {
+        cells: [12; 3],
+        periodic: [false; 3],
+        snap: 0.0,
+        optimize_passes: 0,
+        geometry_tolerance: 0.1,
+        threads: 1,
+        ..Options::default()
+    };
+    let scalar = implicit::generate(&ObliquePlane(false), options).unwrap();
+    let batched = implicit::generate(&ObliquePlane(true), options).unwrap();
+    assert_eq!(scalar.mesh.tets.len(), 13_909);
+    assert_eq!(scalar.mesh.points, batched.mesh.points);
+    assert_eq!(scalar.mesh.tets, batched.mesh.tets);
+    assert_eq!(scalar.mesh.surface, batched.mesh.surface);
+}
