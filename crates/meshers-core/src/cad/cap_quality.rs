@@ -60,9 +60,9 @@ impl Optimizer<'_> {
             .sum()
     }
 
-    fn smooth(&mut self, node: usize, bounded: bool) {
+    fn smooth(&mut self, node: usize, bounded: bool) -> bool {
         if self.fixed[node] {
-            return;
+            return false;
         }
         let star = &self.incident[node];
         let at = self.section.xy[node];
@@ -81,13 +81,23 @@ impl Optimizer<'_> {
             }
             scale += cost * (2. / sum + (normal[0] / det).powi(2) + (normal[1] / det).powi(2));
         }
+        if scale <= 0. || !scale.is_finite() {
+            return false;
+        }
+        let dx = descent[0] / scale;
+        let dy = descent[1] / scale;
+        if dx == 0. && dy == 0. {
+            return false;
+        }
         for step in [1., 0.5, 0.25, 0.125] {
-            self.section.xy[node] = std::array::from_fn(|d| at[d] + step * descent[d] / scale);
-            if self.ring_cost(star, bounded) < before {
-                return;
+            self.section.xy[node] = [at[0] + step * dx, at[1] + step * dy];
+            let after = self.ring_cost(star, bounded);
+            if after < before {
+                return before - after > 1e-10 * before;
             }
         }
         self.section.xy[node] = at;
+        false
     }
 
     fn replace(&mut self, face: usize, triangle: Triangle) {
@@ -140,8 +150,12 @@ impl Optimizer<'_> {
 
     fn smooth_all(&mut self, passes: usize) {
         for _ in 0..passes {
+            let mut moved = false;
             for i in 0..self.incident.len() {
-                self.smooth(i, true);
+                moved |= self.smooth(i, true);
+            }
+            if !moved {
+                break;
             }
         }
     }
@@ -150,6 +164,7 @@ impl Optimizer<'_> {
         let mut changed = false;
         for f in 0..self.section.triangles.len() {
             let triangle = self.section.triangles[f];
+            let cf = self.cost(triangle, false);
             for c in triangle {
                 let [a, b] = opposite(triangle, c);
                 // Only an interior edge has a second incident triangle.
@@ -158,6 +173,10 @@ impl Optimizer<'_> {
                     .copied()
                     .find(|&g| g > f && self.section.triangles[g].contains(&b));
                 if let Some(g) = adjacent {
+                    // Both triangles already nearly equilateral (q > 0.985): skip expensive trial flip.
+                    if cf < 1.13 && self.cost(self.section.triangles[g], false) < 1.13 {
+                        continue;
+                    }
                     let d = opposite(self.section.triangles[g], b)[1];
                     if self.try_flip(f, g, [a, b, c, d]) {
                         changed = true;
@@ -312,6 +331,25 @@ mod tests {
             assert!(after.0 > before.0);
             assert!(after.1 <= before.1 + 1e-12);
             assert!((after.2 - before.2).abs() < 1e-11);
+        }
+    }
+
+    #[test]
+    fn cap_relaxation_is_independent_of_length_units() {
+        for side in [1., 1e-12] {
+            let mut section = Section {
+                xy: vec![
+                    [0., 0.],
+                    [side, 0.],
+                    [side, side],
+                    [0., side],
+                    [0.25 * side, 0.5 * side],
+                ],
+                triangles: vec![[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
+                sides: vec![(0, 1, 1), (1, 2, 2), (2, 3, 3), (3, 0, 4)],
+            };
+            improve(&mut section, false);
+            assert!(measures(&section, 1.).0 > 0.86);
         }
     }
 

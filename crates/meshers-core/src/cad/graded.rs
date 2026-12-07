@@ -132,76 +132,111 @@ fn relax_walls(
     axis: Point,
     lattice: bool,
 ) {
+    if freedoms.is_empty() {
+        return;
+    }
+    let mut is_free = vec![false; points.len()];
+    for &(v, _) in freedoms {
+        is_free[v] = true;
+    }
     let mut faces_at = vec![Vec::new(); points.len()];
     let mut cells_at = vec![Vec::new(); points.len()];
     for &face in walls {
         for j in 0..3 {
-            faces_at[face[j]].push([face[(j + 1) % 3], face[(j + 2) % 3]]);
-        }
-    }
-    for (i, tet) in tets.iter().enumerate() {
-        for &v in tet {
-            if !faces_at[v].is_empty() {
-                cells_at[v].push(i);
+            let v = face[j];
+            if is_free[v] {
+                faces_at[v].push([face[(j + 1) % 3], face[(j + 2) % 3]]);
             }
         }
     }
-    let qualities: Vec<_> = tets
-        .iter()
-        .map(|t| crate::quality(t.map(|v| points[v])))
-        .collect();
+    let mut initial_quality = vec![0.; tets.len()];
+    for (i, tet) in tets.iter().enumerate() {
+        let mut touches_free = false;
+        for &v in tet {
+            if is_free[v] {
+                cells_at[v].push(i);
+                touches_free = true;
+            }
+        }
+        if touches_free {
+            let cell = tet.map(|v| points[v]);
+            initial_quality[i] = sweep_mmg_quality(cell, determinant(cell).abs());
+        }
+    }
     // Descend the sum of inverse eighth powers of incident triangle quality. Shorten
     // moves until the surface objective improves and the volume stays valid.
-    let (passes, quality_floor) = if lattice { (32, 0.72) } else { (20, 0.85) };
+    let (passes, quality_floor): (_, f64) = if lattice { (32, 0.72) } else { (20, 0.85) };
+    // The MMG metric is the mean-ratio quality raised to the power 3/2.
+    let mmg_floor = quality_floor * quality_floor.sqrt();
     for _ in 0..passes {
+        let mut any_moved = false;
         for &(v, tangent) in freedoms {
             let at = &faces_at[v];
+            if at.is_empty() {
+                continue;
+            }
             let mut delta = [0.; 3];
             let mut weight = 0.;
             let mut before = 0.;
+            let pv = points[v];
             for &[a, b] in at {
-                let pa = sub(points[a], points[v]);
-                let pb = sub(points[b], points[v]);
+                let pa = sub(points[a], pv);
+                let pb = sub(points[b], pv);
                 let e = sub(pb, pa);
                 let n = cross(pa, pb);
-                let area = norm(n);
-                let inv_q = (dot(pa, pa) + dot(pb, pb) + dot(e, e)) / (2. * 3_f64.sqrt() * area);
-                let cost = inv_q.powi(8);
-                let half_sum = (dot(pa, pa) + dot(pb, pb) + dot(e, e)) * 0.5;
+                let area2 = dot(n, n);
+                let e2 = dot(e, e);
+                let l2_sum = dot(pa, pa) + dot(pb, pb) + e2;
+                let inv_q2 = (l2_sum * l2_sum) / (12. * area2);
+                let inv_q4 = inv_q2 * inv_q2;
+                let cost = inv_q4 * inv_q4;
+                let half_sum = l2_sum * 0.5;
                 let h = cross(n, e);
                 for k in 0..3 {
-                    delta[k] += cost * ((pa[k] + pb[k]) / half_sum + h[k] / (area * area));
+                    delta[k] += cost * ((pa[k] + pb[k]) / half_sum + h[k] / area2);
                 }
-                weight += cost * (2. / half_sum + dot(e, e) / (area * area));
+                weight += cost * (2. / half_sum + e2 / area2);
                 before += cost;
+            }
+            if weight <= 0. || !weight.is_finite() {
+                continue;
             }
             let axial = dot(delta, axis);
             let across = tangent.map_or([0.; 3], |t| t.map(|c| c * dot(delta, t)));
             let step: Point = std::array::from_fn(|k| (axial * axis[k] + across[k]) / weight);
+            if step == [0.; 3] {
+                continue;
+            }
             for f in [0.8, 0.4, 0.2, 0.1] {
-                let trial = std::array::from_fn(|k| points[v][k] + f * step[k]);
+                let trial = std::array::from_fn(|k| pv[k] + f * step[k]);
                 let cost: f64 = at
                     .iter()
                     .map(|&[a, b]| {
                         let pa = sub(points[a], trial);
                         let pb = sub(points[b], trial);
                         let e = sub(pa, pb);
-                        ((dot(pa, pa) + dot(pb, pb) + dot(e, e))
-                            / (2. * 3_f64.sqrt() * norm(cross(pa, pb))))
-                        .powi(8)
+                        let n = cross(pa, pb);
+                        let l2_sum = dot(pa, pa) + dot(pb, pb) + dot(e, e);
+                        let inv_q2 = (l2_sum * l2_sum) / (12. * dot(n, n));
+                        let inv_q4 = inv_q2 * inv_q2;
+                        inv_q4 * inv_q4
                     })
                     .sum();
                 if cost < before
                     && cells_at[v].iter().all(|&i| {
                         let cell = tets[i].map(|n| if n == v { trial } else { points[n] });
-                        determinant(cell) > 0.
-                            && crate::quality(cell) >= quality_floor * qualities[i]
+                        let det = determinant(cell);
+                        det > 0. && sweep_mmg_quality(cell, det) >= mmg_floor * initial_quality[i]
                     })
                 {
                     points[v] = trial;
+                    any_moved = true;
                     break;
                 }
             }
+        }
+        if !any_moved {
+            break;
         }
     }
 }
