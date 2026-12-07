@@ -1782,6 +1782,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         output.diagnostics.adapt = Some(stats);
         return Ok(output);
     }
+    let mut cpu_profile = crate::profile::Profile::new("implicit");
     let [nx, ny, nz] = o.cells;
     let [lo, hi] = o.bounds;
     let step: Point = std::array::from_fn(|a| (hi[a] - lo[a]) / o.cells[a] as f64);
@@ -1840,9 +1841,11 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
     }
     let original_points = b.points.clone();
     let original_values = b.values.clone();
+    cpu_profile.mark("lattice_eval");
     if o.snap > 0. && g.batched() {
         snap_batch(&mut b.points, &mut b.values, g, threshold, o.snap * h)?;
     } else if o.snap > 0. {
+        let max_snap = o.snap * h;
         for i in 0..b.points.len() {
             if i % 256 == 0 {
                 g.check()?;
@@ -1850,23 +1853,36 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
             let original = b.points[i];
             let value = b.values[i];
             let level = g.level(value, threshold);
+            let locked = g.locked(original);
             let mut grad = g.gradient(original);
             for (a, component) in grad.iter_mut().enumerate() {
-                if g.locked(original)[a] {
+                if locked[a] {
                     *component = 0.;
                 }
             }
-            if norm(grad) < 1e-12 || (value - level).abs() / norm(grad) > o.snap * h {
+            let gnorm = norm(grad);
+            if gnorm < 1e-12 || (value - level).abs() / gnorm > max_snap {
                 continue;
             }
             let mut p = original;
-            for _ in 0..8 {
-                let f = g.value(p) - level;
-                let mut grad = g.gradient(p);
-                for (a, component) in grad.iter_mut().enumerate() {
-                    if g.locked(original)[a] {
-                        *component = 0.;
+            let mut f = value - level;
+            let mut converged = false;
+            for step_idx in 0..8 {
+                if step_idx > 0 {
+                    f = g.value(p) - level;
+                    if f.abs() < 1e-13 {
+                        converged = true;
+                        break;
                     }
+                    grad = g.gradient(p);
+                    for (a, component) in grad.iter_mut().enumerate() {
+                        if locked[a] {
+                            *component = 0.;
+                        }
+                    }
+                } else if f.abs() < 1e-13 {
+                    converged = true;
+                    break;
                 }
                 let g2 = dot(grad, grad);
                 if g2 < 1e-20 {
@@ -1875,8 +1891,8 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
                 p = std::array::from_fn(|a| p[a] - f * grad[a] / g2);
             }
             if g.contains(p)
-                && norm(sub(p, original)) <= o.snap * h
-                && (g.value(p) - level).abs() < 1e-11
+                && norm(sub(p, original)) <= max_snap
+                && (converged || (g.value(p) - level).abs() < 1e-11)
             {
                 b.points[i] = p;
                 b.values[i] = level;
@@ -1884,6 +1900,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
     }
     share_snapped_images(&mut b.points, &mut b.values, &original_points, g);
+    cpu_profile.mark("snapping");
     let mut mesh = None;
     let mut reverted_snap_vertices = 0;
     for topology_attempt in 0..8 {
@@ -1970,6 +1987,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
     drop(b);
     drop(original_points);
     drop(original_values);
+    cpu_profile.mark("clip_lattice");
     if mesh.tets.is_empty() {
         return finish(mesh, g);
     }
@@ -2087,8 +2105,11 @@ fn close<F: ScalarField>(
         o.max_tetrahedra,
         g,
     )?;
+    let mut close_profile = crate::profile::Profile::new("close");
     let (balanced_wall_vertices, measured) = balance_volume(&mut mesh, g)?;
+    close_profile.mark("balance_volume");
     let mut output = check(mesh, g, None, true, &measured)?;
+    close_profile.mark("final_check");
     output.diagnostics.defeaturing_moves = defeaturing_moves;
     output.diagnostics.improved_elements = improved_elements;
     output.diagnostics.inserted_interior_nodes = inserted_interior_nodes;
@@ -2350,6 +2371,9 @@ fn clip_lattice<F: ScalarField>(
         [1, 2, 6, 5],
     ];
     let mut tets = Vec::new();
+    let mut pending_tets: Vec<(crate::Tet, bool)> = Vec::new();
+    let band = g.band();
+    let batched = g.batched();
     for z in 0..nz {
         g.check()?;
         for y in 0..ny {
@@ -2376,23 +2400,200 @@ fn clip_lattice<F: ScalarField>(
                     } else {
                         coord == 0
                     };
-                    let mut background = Vec::with_capacity(4);
+                    let mut background = [[0usize; 4]; 4];
+                    let bg_len;
                     if boundary_face {
-                        for tri in b.triangulate(&face) {
-                            background.push([c, tri[0], tri[1], tri[2]]);
+                        let tris = b.triangulate(&face);
+                        bg_len = tris.len();
+                        for (k, tri) in tris.into_iter().enumerate() {
+                            background[k] = [c, tri[0], tri[1], tri[2]];
                         }
                     } else if positive {
                         let neighbor = c + [nx * ny, nx * ny, nx, nx, 1, 1][fi];
+                        bg_len = 4;
                         for j in 0..4 {
-                            background.push([c, neighbor, face[j], face[(j + 1) % 4]]);
+                            background[j] = [c, neighbor, face[j], face[(j + 1) % 4]];
                         }
                     } else {
                         continue;
                     }
-                    for tet in background {
-                        clip_background_tet(b, g, tet, h, threshold, &mut tets)?;
+                    for &tet in &background[..bg_len] {
+                        let v0 = b.values[tet[0]];
+                        let v1 = b.values[tet[1]];
+                        let v2 = b.values[tet[2]];
+                        let v3 = b.values[tet[3]];
+                        let hi_out = v0 > threshold + 1e-12
+                            && v1 > threshold + 1e-12
+                            && v2 > threshold + 1e-12
+                            && v3 > threshold + 1e-12;
+                        let lo_out = band
+                            && v0 < -threshold - 1e-12
+                            && v1 < -threshold - 1e-12
+                            && v2 < -threshold - 1e-12
+                            && v3 < -threshold - 1e-12;
+                        if hi_out || lo_out {
+                            continue;
+                        }
+                        let hi_in = v0 <= threshold + 1e-12
+                            && v1 <= threshold + 1e-12
+                            && v2 <= threshold + 1e-12
+                            && v3 <= threshold + 1e-12;
+                        let lo_in = !band
+                            || (v0 >= -threshold - 1e-12
+                                && v1 >= -threshold - 1e-12
+                                && v2 >= -threshold - 1e-12
+                                && v3 >= -threshold - 1e-12);
+                        if batched {
+                            pending_tets.push((tet, hi_in && lo_in));
+                        } else if hi_in && lo_in {
+                            let mut t = tet;
+                            let det = determinant(t.map(|i| b.points[i]));
+                            if det.abs() < h * h * h * 0.01 {
+                                return Err("snapping degenerated a background tetrahedron".into());
+                            }
+                            if det < 0. {
+                                t.swap(2, 3);
+                            }
+                            tets.push(t);
+                            if tets.len() > g.options.max_tetrahedra {
+                                return Err("tetrahedron budget exhausted".into());
+                            }
+                        } else {
+                            clip_background_tet(b, g, tet, h, threshold, &mut tets)?;
+                        }
                     }
                 }
+            }
+        }
+    }
+    if !pending_tets.is_empty() {
+        // Pre-solve all crossing edges in batches so Python callbacks do not
+        // cross the FFI boundary once per secant iteration per edge, while
+        // emitting tets in the exact same (z, y, x) order as the scalar path.
+        let mut edge_keys = Vec::new();
+        let mut seen = HashMap::<(usize, usize, i8), ()>::new();
+        for &(tet, inside) in &pending_tets {
+            if inside {
+                continue;
+            }
+            for [i, j] in [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] {
+                let (u, v) = (tet[i], tet[j]);
+                let (a, c) = if u < v { (u, v) } else { (v, u) };
+                let (va, vc) = (b.values[a], b.values[c]);
+                for side in if band {
+                    [1i8, -1i8].as_slice()
+                } else {
+                    [1i8].as_slice()
+                } {
+                    let level = threshold * f64::from(*side);
+                    if (va - level).abs() < 1e-12 || (vc - level).abs() < 1e-12 {
+                        continue;
+                    }
+                    let ia = f64::from(*side) * va - threshold <= 1e-12;
+                    let ic = f64::from(*side) * vc - threshold <= 1e-12;
+                    if ia != ic {
+                        let key = (a, c, *side);
+                        if seen.insert(key, ()).is_none() {
+                            edge_keys.push(key);
+                        }
+                    }
+                }
+            }
+        }
+        struct EdgeState {
+            key: (usize, usize, i8),
+            pa: Point,
+            pb: Point,
+            level: f64,
+            lo: f64,
+            hi: f64,
+            flo: f64,
+            fhi: f64,
+            t: f64,
+        }
+        let mut states: Vec<EdgeState> = edge_keys
+            .into_iter()
+            .map(|key @ (a, c, side)| {
+                let level = threshold * f64::from(side);
+                let flo = b.values[a] - level;
+                let fhi = b.values[c] - level;
+                let t = flo / (flo - fhi);
+                EdgeState {
+                    key,
+                    pa: b.points[a],
+                    pb: b.points[c],
+                    level,
+                    lo: 0.,
+                    hi: 1.,
+                    flo,
+                    fhi,
+                    t,
+                }
+            })
+            .collect();
+        let mut active: Vec<usize> = (0..states.len()).collect();
+        for _ in 0..40 {
+            if active.is_empty() {
+                break;
+            }
+            g.check()?;
+            let mut next = Vec::new();
+            for chunk in active.chunks(4096) {
+                let pts: Vec<Point> = chunk
+                    .iter()
+                    .map(|&idx| {
+                        let s = &states[idx];
+                        std::array::from_fn(|k| s.pa[k] + s.t * (s.pb[k] - s.pa[k]))
+                    })
+                    .collect();
+                let vals = g.values(&pts);
+                for (&idx, raw) in chunk.iter().zip(vals) {
+                    let s = &mut states[idx];
+                    let f = raw - s.level;
+                    if f.abs() < 1e-13 {
+                        continue;
+                    }
+                    if f.signum() == s.flo.signum() {
+                        s.lo = s.t;
+                        s.flo = f;
+                    } else {
+                        s.hi = s.t;
+                        s.fhi = f;
+                    }
+                    let secant = (s.lo * s.fhi - s.hi * s.flo) / (s.fhi - s.flo);
+                    s.t = if secant > s.lo + 0.05 * (s.hi - s.lo)
+                        && secant < s.hi - 0.05 * (s.hi - s.lo)
+                    {
+                        secant
+                    } else {
+                        (s.lo + s.hi) / 2.
+                    };
+                    next.push(idx);
+                }
+            }
+            active = next;
+        }
+        for s in states {
+            let pt = std::array::from_fn(|k| s.pa[k] + s.t * (s.pb[k] - s.pa[k]));
+            let id = b.add(pt, s.level);
+            b.edges.insert(s.key, id);
+        }
+        for (tet, inside) in pending_tets {
+            if inside {
+                let mut t = tet;
+                let det = determinant(t.map(|i| b.points[i]));
+                if det.abs() < h * h * h * 0.01 {
+                    return Err("snapping degenerated a background tetrahedron".into());
+                }
+                if det < 0. {
+                    t.swap(2, 3);
+                }
+                tets.push(t);
+                if tets.len() > g.options.max_tetrahedra {
+                    return Err("tetrahedron budget exhausted".into());
+                }
+            } else {
+                clip_background_tet(b, g, tet, h, threshold, &mut tets)?;
             }
         }
     }
@@ -2629,6 +2830,7 @@ fn snap_batch<F: ScalarField>(
             }
         }
         let mut active = selected.clone();
+        let mut converged = vec![false; points.len()];
         for _ in 0..8 {
             if active.is_empty() {
                 break;
@@ -2639,6 +2841,11 @@ fn snap_batch<F: ScalarField>(
             let gradients = g.gradients(&samples);
             let mut next = Vec::new();
             for ((i, value), mut grad) in active.into_iter().zip(field).zip(gradients) {
+                let f = value - levels[i];
+                if f.abs() < 1e-13 {
+                    converged[i] = true;
+                    continue;
+                }
                 for (a, v) in grad.iter_mut().enumerate() {
                     if g.locked(originals[i])[a] {
                         *v = 0.;
@@ -2648,17 +2855,27 @@ fn snap_batch<F: ScalarField>(
                 if g2 < 1e-20 {
                     continue;
                 }
-                points[i] =
-                    std::array::from_fn(|a| points[i][a] - (value - levels[i]) * grad[a] / g2);
+                points[i] = std::array::from_fn(|a| points[i][a] - f * grad[a] / g2);
                 next.push(i);
             }
             active = next;
         }
-        let samples: Vec<_> = selected.iter().map(|&i| points[i]).collect();
-        for (i, v) in selected.into_iter().zip(g.values(&samples)) {
+        let need_check: Vec<usize> = selected
+            .iter()
+            .copied()
+            .filter(|&i| !converged[i])
+            .collect();
+        let mut final_vals = vec![0.; points.len()];
+        if !need_check.is_empty() {
+            let samples: Vec<_> = need_check.iter().map(|&i| points[i]).collect();
+            for (i, v) in need_check.into_iter().zip(g.values(&samples)) {
+                final_vals[i] = v;
+            }
+        }
+        for i in selected {
             if g.contains(points[i])
                 && norm(sub(points[i], originals[i])) <= limit
-                && (v - levels[i]).abs() < 1e-11
+                && (converged[i] || (final_vals[i] - levels[i]).abs() < 1e-11)
             {
                 values[i] = levels[i];
             } else {
