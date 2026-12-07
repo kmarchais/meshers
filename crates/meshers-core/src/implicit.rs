@@ -1866,24 +1866,13 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
                 continue;
             }
             let mut p = original;
-            let mut f = value - level;
-            let mut converged = false;
-            for step_idx in 0..8 {
-                if step_idx > 0 {
-                    f = g.value(p) - level;
-                    if f.abs() < 1e-15 {
-                        converged = true;
-                        break;
+            for _ in 0..8 {
+                let f = g.value(p) - level;
+                let mut grad = g.gradient(p);
+                for (a, component) in grad.iter_mut().enumerate() {
+                    if locked[a] {
+                        *component = 0.;
                     }
-                    grad = g.gradient(p);
-                    for (a, component) in grad.iter_mut().enumerate() {
-                        if locked[a] {
-                            *component = 0.;
-                        }
-                    }
-                } else if f.abs() < 1e-15 {
-                    converged = true;
-                    break;
                 }
                 let g2 = dot(grad, grad);
                 if g2 < 1e-20 {
@@ -1893,7 +1882,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
             }
             if g.contains(p)
                 && norm(sub(p, original)) <= max_snap
-                && (converged || (g.value(p) - level).abs() < 1e-11)
+                && (g.value(p) - level).abs() < 1e-11
             {
                 b.points[i] = p;
                 b.values[i] = level;
@@ -2877,7 +2866,6 @@ fn snap_batch<F: ScalarField>(
             }
         }
         let mut active = selected.clone();
-        let mut converged = vec![false; points.len()];
         for _ in 0..8 {
             if active.is_empty() {
                 break;
@@ -2888,11 +2876,6 @@ fn snap_batch<F: ScalarField>(
             let gradients = g.gradients(&samples);
             let mut next = Vec::new();
             for ((i, value), mut grad) in active.into_iter().zip(field).zip(gradients) {
-                let f = value - levels[i];
-                if f.abs() < 1e-15 {
-                    converged[i] = true;
-                    continue;
-                }
                 for (a, v) in grad.iter_mut().enumerate() {
                     if g.locked(originals[i])[a] {
                         *v = 0.;
@@ -2902,27 +2885,17 @@ fn snap_batch<F: ScalarField>(
                 if g2 < 1e-20 {
                     continue;
                 }
-                points[i] = std::array::from_fn(|a| points[i][a] - f * grad[a] / g2);
+                points[i] =
+                    std::array::from_fn(|a| points[i][a] - (value - levels[i]) * grad[a] / g2);
                 next.push(i);
             }
             active = next;
         }
-        let need_check: Vec<usize> = selected
-            .iter()
-            .copied()
-            .filter(|&i| !converged[i])
-            .collect();
-        let mut final_vals = vec![0.; points.len()];
-        if !need_check.is_empty() {
-            let samples: Vec<_> = need_check.iter().map(|&i| points[i]).collect();
-            for (i, v) in need_check.into_iter().zip(g.values(&samples)) {
-                final_vals[i] = v;
-            }
-        }
-        for i in selected {
+        let samples: Vec<_> = selected.iter().map(|&i| points[i]).collect();
+        for (i, v) in selected.into_iter().zip(g.values(&samples)) {
             if g.contains(points[i])
                 && norm(sub(points[i], originals[i])) <= limit
-                && (converged[i] || (final_vals[i] - levels[i]).abs() < 1e-11)
+                && (v - levels[i]).abs() < 1e-11
             {
                 values[i] = levels[i];
             } else {
