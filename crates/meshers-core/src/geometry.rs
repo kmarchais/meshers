@@ -37,6 +37,12 @@ pub(crate) trait Geometry: Sync {
         Ok(())
     }
     fn gradient(&self, p: Point) -> Point;
+    fn value_and_gradient(&self, p: Point) -> (f64, Point) {
+        (self.value(p), self.gradient(p))
+    }
+    fn values_and_gradients(&self, points: &[Point]) -> (Vec<f64>, Vec<Point>) {
+        (self.values(points), self.gradients(points))
+    }
     fn rank(&self, p: Point) -> [i64; 3];
     fn bounds(&self) -> [Point; 2];
     /// Whether the final gate measures a sample lying in box planes within
@@ -190,8 +196,7 @@ pub(crate) trait Geometry: Sync {
             gradient
         };
         let start: Vec<Point> = samples.iter().map(|s| s.0).collect();
-        let values = g.values(&start);
-        let gradients = g.gradients(&start);
+        let (values, gradients) = g.values_and_gradients(&start);
         let levels: Vec<f64> = values.iter().map(|&v| g.level(v, threshold)).collect();
         let mut distance: Vec<f64> = (0..samples.len())
             .map(|i| wall_distance(values[i] - levels[i], gradients[i], samples[i].1))
@@ -219,8 +224,7 @@ pub(crate) trait Geometry: Sync {
                 at[i] = std::array::from_fn(|a| at[i][a] - step * gradient[a]);
             }
             let moved: Vec<Point> = active.iter().map(|&i| at[i]).collect();
-            let values = g.values(&moved);
-            let gradients = g.gradients(&moved);
+            let (values, gradients) = g.values_and_gradients(&moved);
             let mut next = Vec::with_capacity(active.len());
             for ((&i, value), gradient) in active.iter().zip(values).zip(gradients) {
                 state[i] = (value, gradient);

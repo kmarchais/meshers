@@ -2,9 +2,89 @@
 #[path = "optimize_batch.rs"]
 mod batch;
 use crate::accelerator::Group;
-use crate::{Mesh, Point, determinant, dot, norm, sub};
+use crate::{Mesh, Point, cross, determinant, dot, norm, sub};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
+
+#[inline]
+fn group_contains(members: &[usize], i: usize) -> bool {
+    if members.len() == 1 {
+        members[0] == i
+    } else {
+        members.contains(&i)
+    }
+}
+
+#[inline]
+fn tet_edge_l2(p: [Point; 4]) -> f64 {
+    let d01 = sub(p[0], p[1]);
+    let d02 = sub(p[0], p[2]);
+    let d03 = sub(p[0], p[3]);
+    let d12 = sub(p[1], p[2]);
+    let d13 = sub(p[1], p[3]);
+    let d23 = sub(p[2], p[3]);
+    dot(d01, d01) + dot(d02, d02) + dot(d03, d03) + dot(d12, d12) + dot(d13, d13) + dot(d23, d23)
+}
+
+#[inline]
+fn tet_det_grad(p: [Point; 4], corner: usize) -> Point {
+    let e1 = sub(p[1], p[0]);
+    let e2 = sub(p[2], p[0]);
+    let e3 = sub(p[3], p[0]);
+    match corner {
+        1 => cross(e2, e3),
+        2 => cross(e3, e1),
+        3 => cross(e1, e2),
+        _ => {
+            let g1 = cross(e2, e3);
+            let g2 = cross(e3, e1);
+            let g3 = cross(e1, e2);
+            [
+                -(g1[0] + g2[0] + g3[0]),
+                -(g1[1] + g2[1] + g3[1]),
+                -(g1[2] + g2[2] + g3[2]),
+            ]
+        }
+    }
+}
+
+#[inline]
+fn tet_l2_grad(p: [Point; 4], corner: usize) -> Point {
+    let sum = [
+        p[0][0] + p[1][0] + p[2][0] + p[3][0],
+        p[0][1] + p[1][1] + p[2][1] + p[3][1],
+        p[0][2] + p[1][2] + p[2][2] + p[3][2],
+    ];
+    let pk = p[corner];
+    [
+        2. * (4. * pk[0] - sum[0]),
+        2. * (4. * pk[1] - sum[1]),
+        2. * (4. * pk[2] - sum[2]),
+    ]
+}
+
+fn project_direction(mut g: Point, locked: [bool; 3], wall_normal: Option<Point>) -> Point {
+    for a in 0..3 {
+        if locked[a] {
+            g[a] = 0.;
+        }
+    }
+    if let Some(mut n) = wall_normal {
+        for a in 0..3 {
+            if locked[a] {
+                n[a] = 0.;
+            }
+        }
+        let n2 = dot(n, n);
+        if n2 > 1e-16 {
+            let scale = dot(g, n) / n2;
+            for a in 0..3 {
+                g[a] -= scale * n[a];
+            }
+        }
+    }
+    g
+}
 
 fn projection_level(
     value: f64,
@@ -34,11 +114,11 @@ fn project(
     }
     if let Some(level) = level {
         for _ in 0..8 {
-            let value = geometry.value(p) - level;
+            let (raw, mut g) = geometry.value_and_gradient(p);
+            let value = raw - level;
             if value.abs() < 1e-13 {
-                break;
+                return geometry.contains(p).then_some(p);
             }
-            let mut g = geometry.gradient(p);
             for a in 0..3 {
                 if locked[a] {
                     g[a] = 0.;
@@ -189,10 +269,16 @@ pub(crate) fn optimize_for(
         cpu_profile.mark("serial_iterations");
         return Ok(());
     }
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads.max(1))
-        .build()
-        .map_err(|e| format!("CPU worker pool: {e}"))?;
+    let pool = if threads > 1 {
+        Some(
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .map_err(|e| format!("CPU worker pool: {e}"))?,
+        )
+    } else {
+        None
+    };
     cpu_profile.mark("thread_pool");
     let mut node_group = vec![0; mesh.points.len()];
     for (gi, g) in groups.iter().enumerate() {
@@ -202,8 +288,10 @@ pub(crate) fn optimize_for(
     }
     let mut assigned = vec![usize::MAX; groups.len()];
     let mut colors: Vec<Vec<usize>> = Vec::new();
+    let mut used = Vec::new();
     for (gi, g) in groups.iter().enumerate() {
-        let mut used = vec![false; colors.len()];
+        used.resize(colors.len(), false);
+        used.fill(false);
         for &ci in &g.1 {
             for &v in &mesh.tets[ci] {
                 let color = assigned[node_group[v]];
@@ -245,7 +333,7 @@ pub(crate) fn optimize_for(
                 let start = std::time::Instant::now();
                 let accepted = if device_acceptance {
                     candidates
-                } else {
+                } else if let Some(pool) = &pool {
                     pool.install(|| {
                         color
                             .par_iter()
@@ -263,6 +351,22 @@ pub(crate) fn optimize_for(
                             })
                             .collect()
                     })
+                } else {
+                    color
+                        .iter()
+                        .zip(candidates.iter())
+                        .map(|(&gi, &delta)| {
+                            accept_gpu(
+                                mesh,
+                                &groups[gi],
+                                threshold,
+                                h,
+                                surface_weight,
+                                delta,
+                                geometry,
+                            )
+                        })
+                        .collect()
                 };
                 acceptance_seconds += start.elapsed().as_secs_f64();
                 accepted
@@ -282,7 +386,7 @@ pub(crate) fn optimize_for(
                     )?);
                 }
                 updates
-            } else {
+            } else if let Some(pool) = &pool {
                 pool.install(|| {
                     color
                         .par_iter()
@@ -300,6 +404,22 @@ pub(crate) fn optimize_for(
                         })
                         .collect()
                 })
+            } else {
+                color
+                    .iter()
+                    .map(|&gi| {
+                        proposal(
+                            mesh,
+                            &groups[gi],
+                            &incident,
+                            threshold,
+                            h,
+                            pass,
+                            surface_weight,
+                            geometry,
+                        )
+                    })
+                    .collect()
             };
             let apply_start = std::time::Instant::now();
             let mut changed_nodes = Vec::new();
@@ -373,34 +493,46 @@ fn proposal(
 ) -> Point {
     let (members, _, faces) = group;
     let original = mesh.points[members[0]];
-    let value = geometry.value(original);
-    let level = projection_level(value, !faces.is_empty(), threshold, geometry);
-    let evaluate = |candidate| {
-        evaluate(
-            mesh,
-            group,
-            threshold,
-            h,
-            surface_weight,
-            candidate,
-            geometry,
-        )
+    let (value, origin_grad) = if faces.is_empty() {
+        let v = geometry.value(original);
+        (v, None)
+    } else {
+        let (v, g) = geometry.value_and_gradient(original);
+        (v, Some(g))
     };
-    let (old_min, old_cost) = evaluate(original);
+    let level = projection_level(value, !faces.is_empty(), threshold, geometry);
+    let wall_normal = level.map(|_| origin_grad.unwrap_or_else(|| geometry.gradient(original)));
+    let (old_min, old_cost, grad, face_cache) =
+        evaluate_with_grad(mesh, group, threshold, h, surface_weight, geometry);
     if faces.is_empty() && old_min > 0.8_f64.powi(3) {
         return [0.; 3];
     }
     let mut best = original;
     let mut best_cost = old_cost;
+    let mut best_worst = old_min;
     let floor = old_min.min(0.65_f64.powi(3));
-    let mut try_candidate = |candidate: Point| {
+    let mut try_candidate = |candidate: Point| -> bool {
         if let Some(p) = project(candidate, original, level, geometry) {
-            let (worst, cost) = evaluate(p);
+            let (worst, cost) = evaluate_bounded(
+                mesh,
+                group,
+                threshold,
+                h,
+                surface_weight,
+                p,
+                floor - 1e-12,
+                best_cost,
+                Some(&face_cache),
+                geometry,
+            );
             if worst >= floor - 1e-12 && cost < best_cost {
                 best = p;
                 best_cost = cost;
+                best_worst = worst;
+                return true;
             }
         }
+        false
     };
     // A projected Laplacian proposal often fixes the first large defects.
     let mut avg = [0.; 3];
@@ -419,38 +551,38 @@ fn proposal(
         }
     }
     if count > 0 {
-        let avg = avg.map(|x| x / count as f64);
+        let inv = 1. / count as f64;
+        let avg = avg.map(|x| x * inv);
         for weight in [0.5, 0.25] {
             try_candidate(std::array::from_fn(|a| {
                 original[a] + weight * (avg[a] - original[a])
             }));
         }
     }
-    // Finite differences of a smooth penalty focus work on poor tets.
-    let eps = h * 0.002;
-    let mut direction = [0.; 3];
-    for a in 0..3 {
-        let mut lo = original;
-        lo[a] -= eps;
-        let mut hi = original;
-        hi[a] += eps;
-        let c0 = project(lo, original, level, geometry).map_or(old_cost, |p| evaluate(p).1);
-        let c1 = project(hi, original, level, geometry).map_or(old_cost, |p| evaluate(p).1);
-        if c0.is_finite() && c1.is_finite() {
-            direction[a] = c0 - c1;
-        }
-    }
+    // Exact analytic gradient of the smooth penalty, projected onto the feasible subspace.
+    let locked = geometry.locked(original);
+    let projected_grad = project_direction(grad, locked, wall_normal);
+    let direction = [-projected_grad[0], -projected_grad[1], -projected_grad[2]];
     let length = norm(direction);
     if length > 1e-15 {
         let scale = if pass < 3 { 0.2 } else { 0.1 };
+        let inv_len = 1. / length;
         for step in [scale, scale / 2., scale / 4., scale / 8.] {
-            try_candidate(std::array::from_fn(|a| {
-                original[a] + h * step * direction[a] / length
-            }));
+            let factor = h * step * inv_len;
+            try_candidate(std::array::from_fn(|a| original[a] + factor * direction[a]));
         }
     }
-    if best == original && faces.is_empty() && old_min < 0.65_f64.powi(3) {
-        best = improve_worst(mesh, group, threshold, h, geometry);
+    if faces.is_empty()
+        && old_min < 0.65_f64.powi(3)
+        && (best == original || best_worst <= old_min + 1e-12)
+    {
+        let candidate = improve_worst(mesh, group, threshold, h, geometry);
+        if candidate != original {
+            best = candidate;
+        }
+    }
+    if best == original {
+        return [0.; 3];
     }
     if batch::surface_moves(mesh, &[(group, best)], threshold, geometry)
         .is_ok_and(|accepted| accepted[0])
@@ -472,48 +604,84 @@ pub(super) fn improve_worst(
     geometry: &impl crate::geometry::Geometry,
 ) -> Point {
     let original = mesh.points[group.0[0]];
-    let level = projection_level(
-        geometry.value(original),
-        !group.2.is_empty(),
-        threshold,
-        geometry,
-    );
+    let (value, origin_grad) = geometry.value_and_gradient(original);
+    let level = projection_level(value, !group.2.is_empty(), threshold, geometry);
+    let det_min = h * h * h * 1e-8;
     let quality = |candidate| {
         let delta = sub(candidate, original);
         group.1.iter().fold(1_f64, |worst, &ci| {
             let p = mesh.tets[ci].map(|i| {
-                if group.0.contains(&i) {
+                if group_contains(&group.0, i) {
                     std::array::from_fn(|a| mesh.points[i][a] + delta[a])
                 } else {
                     mesh.points[i]
                 }
             });
             let det = determinant(p);
-            if det <= h * h * h * 1e-8 {
+            if det <= det_min {
                 return 0.;
             }
-            let l2: f64 = (0..4)
-                .flat_map(|i| (i + 1..4).map(move |j| dot(sub(p[i], p[j]), sub(p[i], p[j]))))
-                .sum();
-            worst.min(432. * det.powi(2) / l2.powi(3))
+            let l2 = tet_edge_l2(p);
+            worst.min(432. * det * det / (l2 * l2 * l2))
         })
     };
-    let old = quality(original);
-    let direction: Point = std::array::from_fn(|a| {
-        let mut lo = original;
-        let mut hi = original;
-        lo[a] -= h * 0.002;
-        hi[a] += h * 0.002;
-        project(hi, original, level, geometry).map_or(old, quality)
-            - project(lo, original, level, geometry).map_or(old, quality)
-    });
+    let mut old = 1_f64;
+    let mut worst_grad = [0.; 3];
+    // First find the worst quality, then accumulate a sharp soft-min gradient (1/q^6)
+    // over tets near the worst quality so tied worst tets ascend together.
+    struct TetEntry {
+        tet: [usize; 4],
+        p: [Point; 4],
+        det: f64,
+        l2: f64,
+        q: f64,
+    }
+    let mut tet_data: Vec<TetEntry> = Vec::with_capacity(group.1.len());
+    for &ci in &group.1 {
+        let tet = mesh.tets[ci];
+        let p = tet.map(|i| mesh.points[i]);
+        let det = determinant(p);
+        if det <= det_min {
+            old = 0.;
+            tet_data.clear();
+            break;
+        }
+        let l2 = tet_edge_l2(p);
+        let q = 432. * det * det / (l2 * l2 * l2);
+        old = old.min(q);
+        tet_data.push(TetEntry { tet, p, det, l2, q });
+    }
+    let cutoff = old * 1.5;
+    for TetEntry { tet, p, det, l2, q } in tet_data {
+        if q <= cutoff {
+            let w = (old / q).powi(6);
+            for (k, &vi) in tet.iter().enumerate() {
+                if group_contains(&group.0, vi) {
+                    let gd = tet_det_grad(p, k);
+                    let gl = tet_l2_grad(p, k);
+                    let cd = 2. * w * q / det;
+                    let cl = 3. * w * q / l2;
+                    for a in 0..3 {
+                        worst_grad[a] += cd * gd[a] - cl * gl[a];
+                    }
+                }
+            }
+        }
+    }
+    let direction = project_direction(
+        worst_grad,
+        geometry.locked(original),
+        level.map(|_| origin_grad),
+    );
     let length = norm(direction);
     let mut best = original;
     let mut best_quality = old;
     if length > 1e-15 {
+        let inv_len = 1. / length;
         for step in [0.2, 0.1, 0.05, 0.025, 0.0125] {
+            let factor = h * step * inv_len;
             if let Some(p) = project(
-                std::array::from_fn(|a| original[a] + h * step * direction[a] / length),
+                std::array::from_fn(|a| original[a] + factor * direction[a]),
                 original,
                 level,
                 geometry,
@@ -532,6 +700,235 @@ pub(super) fn improve_worst(
     best
 }
 
+/// Per-face cached invariant data from `original` for fast candidate evaluation:
+/// `(inv_denom, unmoved_edge_mask, cached_unmoved_residual)`.
+/// `unmoved_edge_mask`: 0 = edge (1,2), 1 = edge (2,0), 2 = edge (0,1), 3 = none.
+#[derive(Clone, Copy)]
+struct FaceCache {
+    inv_denom: f64,
+    unmoved_edge: u8,
+    unmoved_residual: f64,
+}
+
+fn evaluate_with_grad(
+    mesh: &Mesh,
+    group: &Group,
+    threshold: f64,
+    h: f64,
+    surface_weight: f64,
+    geometry: &impl crate::geometry::Geometry,
+) -> (f64, f64, Point, Vec<FaceCache>) {
+    let (members, cells, faces) = group;
+    let det_min = h * h * h * 1e-8;
+    let mut worst = 1_f64;
+    let mut cost = 0.;
+    let mut grad = [0.; 3];
+    for &ci in cells {
+        let tet = mesh.tets[ci];
+        let p = tet.map(|i| mesh.points[i]);
+        let det = determinant(p);
+        if det <= det_min {
+            return (0., f64::INFINITY, [0.; 3], Vec::new());
+        }
+        let l2 = tet_edge_l2(p);
+        let q = 432. * det * det / (l2 * l2 * l2);
+        worst = worst.min(q);
+        let c = 1. / (q * q);
+        cost += c;
+        let coeff_l = 6. * c / l2;
+        let coeff_d = 4. * c / det;
+        for (k, &vi) in tet.iter().enumerate() {
+            if group_contains(members, vi) {
+                let gd = tet_det_grad(p, k);
+                let gl = tet_l2_grad(p, k);
+                for a in 0..3 {
+                    grad[a] += coeff_l * gl[a] - coeff_d * gd[a];
+                }
+            }
+        }
+    }
+    let mut cache = Vec::new();
+    if surface_weight > 0. && !faces.is_empty() {
+        cache.reserve(faces.len());
+        let band = geometry.band();
+        let denom_scale = h * h * 0.3 / geometry.optimizer_length();
+        for f in faces {
+            let p = f.map(|i| mesh.points[i]);
+            let center: Point = std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.);
+            let (vc, gc) = geometry.value_and_gradient(center);
+            let inv_denom = 1. / (norm(gc) * denom_scale);
+            let inv_denom2 = inv_denom * inv_denom;
+            let m0 = group_contains(members, f[0]);
+            let m1 = group_contains(members, f[1]);
+            let m2 = group_contains(members, f[2]);
+            let unmoved_edge = if m0 && !m1 && !m2 {
+                0
+            } else if m1 && !m0 && !m2 {
+                1
+            } else if m2 && !m0 && !m1 {
+                2
+            } else {
+                3
+            };
+            let samples = [
+                (
+                    center,
+                    vc,
+                    (usize::from(m0) + usize::from(m1) + usize::from(m2)) as f64 / 3.,
+                    false,
+                ),
+                (
+                    std::array::from_fn(|a| (p[0][a] + p[1][a]) * 0.5),
+                    f64::NAN,
+                    (usize::from(m0) + usize::from(m1)) as f64 * 0.5,
+                    unmoved_edge == 2,
+                ),
+                (
+                    std::array::from_fn(|a| (p[1][a] + p[2][a]) * 0.5),
+                    f64::NAN,
+                    (usize::from(m1) + usize::from(m2)) as f64 * 0.5,
+                    unmoved_edge == 0,
+                ),
+                (
+                    std::array::from_fn(|a| (p[2][a] + p[0][a]) * 0.5),
+                    f64::NAN,
+                    (usize::from(m2) + usize::from(m0)) as f64 * 0.5,
+                    unmoved_edge == 1,
+                ),
+            ];
+            let mut unmoved_residual = 0.;
+            for (sample, cached_v, alpha, is_unmoved) in samples {
+                let v = if cached_v.is_nan() {
+                    geometry.value(sample)
+                } else {
+                    cached_v
+                };
+                let (residual, sgn) = if band {
+                    (v.abs() - threshold, if v < 0. { -1. } else { 1. })
+                } else {
+                    (v, 1.)
+                };
+                if is_unmoved {
+                    unmoved_residual = residual;
+                }
+                let error = residual * inv_denom;
+                cost += surface_weight * error * error;
+                if alpha > 0. {
+                    let factor = 2. * surface_weight * residual * inv_denom2 * alpha * sgn;
+                    for a in 0..3 {
+                        grad[a] += factor * gc[a];
+                    }
+                }
+            }
+            cache.push(FaceCache {
+                inv_denom,
+                unmoved_edge,
+                unmoved_residual,
+            });
+        }
+    }
+    (worst, cost, grad, cache)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn evaluate_bounded(
+    mesh: &Mesh,
+    group: &Group,
+    threshold: f64,
+    h: f64,
+    surface_weight: f64,
+    candidate: Point,
+    min_floor: f64,
+    cost_cap: f64,
+    face_cache: Option<&[FaceCache]>,
+    geometry: &impl crate::geometry::Geometry,
+) -> (f64, f64) {
+    let (members, cells, faces) = group;
+    let original = mesh.points[members[0]];
+    let delta = sub(candidate, original);
+    let det_min = h * h * h * 1e-8;
+    let mut worst = 1_f64;
+    let mut cost = 0.;
+    for &ci in cells {
+        let p = mesh.tets[ci].map(|i| {
+            if group_contains(members, i) {
+                std::array::from_fn(|a| mesh.points[i][a] + delta[a])
+            } else {
+                mesh.points[i]
+            }
+        });
+        let det = determinant(p);
+        if det <= det_min {
+            return (0., f64::INFINITY);
+        }
+        let l2 = tet_edge_l2(p);
+        // Squared MMG quality avoids fractional powers in the hot loop.
+        let q = 432. * det * det / (l2 * l2 * l2);
+        worst = worst.min(q);
+        if worst < min_floor {
+            return (worst, f64::INFINITY);
+        }
+        cost += 1. / (q * q);
+        if cost >= cost_cap {
+            return (worst, cost);
+        }
+    }
+    if surface_weight > 0. && !faces.is_empty() {
+        let band = geometry.band();
+        let denom_scale = h * h * 0.3 / geometry.optimizer_length();
+        for (fi, f) in faces.iter().enumerate() {
+            let p = f.map(|i| {
+                if group_contains(members, i) {
+                    std::array::from_fn(|a| mesh.points[i][a] + delta[a])
+                } else {
+                    mesh.points[i]
+                }
+            });
+            let center: Point = std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.);
+            if let Some(fc) = face_cache.and_then(|c| c.get(fi)) {
+                let inv_denom = fc.inv_denom;
+                let vc = geometry.value(center);
+                let res_c = if band { vc.abs() - threshold } else { vc };
+                let err_c = res_c * inv_denom;
+                cost += surface_weight * err_c * err_c;
+                let edges = [
+                    (0usize, 1usize, 2u8),
+                    (1usize, 2usize, 0u8),
+                    (2usize, 0usize, 1u8),
+                ];
+                for (a, b, tag) in edges {
+                    let res = if fc.unmoved_edge == tag {
+                        fc.unmoved_residual
+                    } else {
+                        let mid = std::array::from_fn(|k| (p[a][k] + p[b][k]) * 0.5);
+                        geometry.residual(mid, threshold)
+                    };
+                    let err = res * inv_denom;
+                    cost += surface_weight * err * err;
+                }
+            } else {
+                let (vc, gc) = geometry.value_and_gradient(center);
+                let inv_denom = 1. / (norm(gc) * denom_scale);
+                let res_c = if band { vc.abs() - threshold } else { vc };
+                let err_c = res_c * inv_denom;
+                cost += surface_weight * err_c * err_c;
+                for sample in [
+                    std::array::from_fn(|a| (p[0][a] + p[1][a]) * 0.5),
+                    std::array::from_fn(|a| (p[1][a] + p[2][a]) * 0.5),
+                    std::array::from_fn(|a| (p[2][a] + p[0][a]) * 0.5),
+                ] {
+                    let error = geometry.residual(sample, threshold) * inv_denom;
+                    cost += surface_weight * error * error;
+                }
+            }
+            if cost >= cost_cap {
+                return (worst, cost);
+            }
+        }
+    }
+    (worst, cost)
+}
+
 fn evaluate(
     mesh: &Mesh,
     group: &Group,
@@ -541,51 +938,18 @@ fn evaluate(
     candidate: Point,
     geometry: &impl crate::geometry::Geometry,
 ) -> (f64, f64) {
-    let (members, cells, faces) = group;
-    let original = mesh.points[members[0]];
-    let delta = sub(candidate, original);
-    let mut worst = 1_f64;
-    let mut cost = 0.;
-    for &ci in cells {
-        let p = mesh.tets[ci].map(|i| {
-            if members.contains(&i) {
-                std::array::from_fn(|a| mesh.points[i][a] + delta[a])
-            } else {
-                mesh.points[i]
-            }
-        });
-        if determinant(p) <= h * h * h * 1e-8 {
-            return (0., f64::INFINITY);
-        }
-        let l2: f64 = (0..4)
-            .flat_map(|i| (i + 1..4).map(move |j| dot(sub(p[i], p[j]), sub(p[i], p[j]))))
-            .sum();
-        // Squared MMG quality avoids fractional powers in the hot loop.
-        let q = 432. * determinant(p).powi(2) / l2.powi(3);
-        worst = worst.min(q);
-        cost += 1. / (q * q);
-    }
-    for f in faces {
-        let p = f.map(|i| {
-            if members.contains(&i) {
-                std::array::from_fn(|a| mesh.points[i][a] + delta[a])
-            } else {
-                mesh.points[i]
-            }
-        });
-        let center: Point = std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.);
-        let denom = norm(geometry.gradient(center)) * h * h * 0.3 / geometry.optimizer_length();
-        for sample in [
-            center,
-            std::array::from_fn(|a| (p[0][a] + p[1][a]) * 0.5),
-            std::array::from_fn(|a| (p[1][a] + p[2][a]) * 0.5),
-            std::array::from_fn(|a| (p[2][a] + p[0][a]) * 0.5),
-        ] {
-            let error = geometry.residual(sample, threshold) / denom;
-            cost += surface_weight * error.powi(2);
-        }
-    }
-    (worst, cost)
+    evaluate_bounded(
+        mesh,
+        group,
+        threshold,
+        h,
+        surface_weight,
+        candidate,
+        0.,
+        f64::INFINITY,
+        None,
+        geometry,
+    )
 }
 
 #[cfg(test)]

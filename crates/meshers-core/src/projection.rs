@@ -121,16 +121,6 @@ pub(crate) fn positive_constraint_distance(
     distance
 }
 
-fn free_gradient(g: &impl Geometry, p: Point, locked: [bool; 3]) -> Point {
-    let mut d = g.gradient(p);
-    for a in 0..3 {
-        if locked[a] {
-            d[a] = 0.;
-        }
-    }
-    d
-}
-
 /// Newton steps along the free gradient. When they do not converge (gradient kinks at
 /// creases of min/max fields, walls nearly tangent to a held box plane), bracket the
 /// level along the starting free gradient within `reach` and bisect, which converges
@@ -146,23 +136,34 @@ pub(crate) fn onto_level(
     let scale = (0..3).map(|a| hi[a] - lo[a]).fold(0., f64::max);
     let mut p = start;
     for _ in 0..30 {
-        let r = g.value(p) - level;
-        let grad = free_gradient(g, p, locked);
+        let (raw, mut grad) = g.value_and_gradient(p);
+        let r = raw - level;
+        for a in 0..3 {
+            if locked[a] {
+                grad[a] = 0.;
+            }
+        }
         let g2 = dot(grad, grad);
         if !r.is_finite() || g2 <= 1e-300 {
             break;
         }
-        if r.abs() / g2.sqrt() <= scale * 1e-13 {
+        let gnorm = g2.sqrt();
+        if r.abs() <= scale * 1e-13 * gnorm {
             return Some(p);
         }
-        let step = (r / g2).clamp(-0.05 * scale / g2.sqrt(), 0.05 * scale / g2.sqrt());
+        let step = (r / g2).clamp(-0.05 * scale / gnorm, 0.05 * scale / gnorm);
         p = std::array::from_fn(|a| p[a] - step * grad[a]);
     }
-    let r0 = g.value(start) - level;
+    let (raw0, mut grad) = g.value_and_gradient(start);
+    let r0 = raw0 - level;
     if r0 == 0. {
         return Some(start);
     }
-    let grad = free_gradient(g, start, locked);
+    for a in 0..3 {
+        if locked[a] {
+            grad[a] = 0.;
+        }
+    }
     let norm = dot(grad, grad).sqrt();
     if !r0.is_finite() || norm <= 1e-300 {
         return None;
