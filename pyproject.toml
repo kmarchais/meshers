@@ -12,13 +12,13 @@ members = ["crates/meshers-python"]
 
 [dependency-groups]
 dev = [
-    "ruff>=0.17.5,<0.18",
+    "ruff",
     "ty",
     "pytest>=8",
     "pyfive>=1.2.1",
     "vtk>=9.7",
     "pyvista>=0.46",
-    "maturin>=1.9,<2",
+    "maturin>=1.15,<2",
     "psutil>=7.2.2",
     "pytest-cov>=7.1.0",
     "defusedxml>=0.7.1",
@@ -64,3 +64,7 @@ root = ["crates/meshers-python/python", ".", "tools"]
 
 [tool.ty.src]
 include = ["crates/meshers-python/python", "tools/performance_gate.py", "tools/performance_worker.py", "tools/commands.py"]
+
+# OCP exposes its CAD classes from a compiled extension without type stubs.
+[tool.ty.analysis]
+allowed-unresolved-imports = ["OCP", "OCP.**"]

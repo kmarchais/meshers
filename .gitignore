@@ -40,6 +40,8 @@ crates/meshers-python/.venv/
 # Editable extension binaries
 /crates/meshers-python/python/meshers/*.so
 /crates/meshers-python/python/meshers/*.pyd
+/crates/meshers-python/python/meshers/meshers_cad_bridge.dll
+/crates/meshers-python/python/meshers/meshers_cad_bridge.dylib
 
 /coverage/
 .coverage*
@@ -57,3 +59,6 @@ htmlcov/
 /demos/frep/output/
 /TASKS.md
 /docs/project-review-2026-11-17.md
+
+# Corresponding OCCT source included in release source distributions
+/crates/meshers-python/vendor/occt-*-source.tar.gz

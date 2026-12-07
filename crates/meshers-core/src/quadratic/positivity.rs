@@ -56,6 +56,7 @@ fn bound(corners: &[Matrix; 4], guard: f64, depth: usize, budget: &mut usize) ->
     for i in 0..4 {
         for j in 0..i {
             let mut difference: f64 = 0.;
+            #[allow(clippy::needless_range_loop)]
             for a in 0..4 {
                 for b in 0..4 {
                     difference = difference

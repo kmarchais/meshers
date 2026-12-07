@@ -40,6 +40,39 @@ pub(crate) fn project_neighborhoods(
     neighborhoods: &[Vec<usize>],
     geometry: Option<f64>,
 ) -> Result<usize, String> {
+    project(output, o, fields, map, neighborhoods, geometry, 2)
+}
+
+/// Move only the face vertices. All incident tets and boundary facets still
+/// constrain the solve, including those with fixed vertices outside the face.
+#[cfg(test)]
+pub(crate) fn project_face(
+    output: &mut Output,
+    o: &Options,
+    fields: &[&dyn ScalarField],
+    face: [usize; 3],
+    tolerance: f64,
+) -> Result<usize, String> {
+    project(
+        output,
+        o,
+        fields,
+        &|p| p,
+        &[face.to_vec()],
+        Some(tolerance),
+        0,
+    )
+}
+
+fn project(
+    output: &mut Output,
+    o: &Options,
+    fields: &[&dyn ScalarField],
+    map: &dyn Fn(Point) -> Point,
+    neighborhoods: &[Vec<usize>],
+    geometry: Option<f64>,
+    rings: usize,
+) -> Result<usize, String> {
     let target = (o.minimum_quality + 2e-7).min(1.);
     let cell: Point =
         std::array::from_fn(|a| (o.bounds[1][a] - o.bounds[0][a]) / o.cells[a] as f64);
@@ -56,7 +89,7 @@ pub(crate) fn project_neighborhoods(
             f.check()?;
         }
         let mut near: BTreeSet<_> = vertices.iter().copied().collect();
-        for _ in 0..2 {
+        for _ in 0..rings {
             near = near
                 .iter()
                 .flat_map(|&v| incident[v].iter().flat_map(|&i| output.mesh.tets[i]))
@@ -409,6 +442,56 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn face_repair_checks_incident_facets_and_keeps_neighbors_fixed() {
+        let y = 0.3 * 3_f64.sqrt();
+        let points = vec![
+            [0.6, 0., 0.8],
+            [-0.3, -y, 0.8],
+            [-0.3, y, 0.8],
+            [0., 0., 0.3],
+        ];
+        let face = [0, 1, 2];
+        let tet = [0, 1, 2, 3];
+        let sphere = |p: Point| crate::norm(p) - 1.;
+        let o = Options {
+            bounds: [[-1.5; 3], [1.5; 3]],
+            cells: [3; 3],
+            minimum_quality: 0.1,
+            ..Default::default()
+        };
+        let tolerance = 0.19;
+        let error = |p| crate::projection::facet_distance(&[&sphere], 1, p, o.bounds);
+        assert!(error(face.map(|v| points[v])) > tolerance);
+        let mut output = Output {
+            mesh: crate::Mesh {
+                points: points.clone(),
+                tets: vec![tet],
+                surface: vec![face, [0, 1, 3]],
+            },
+            parameters: points.clone(),
+            constraints: vec![1; 4],
+            quality: Default::default(),
+        };
+        // The fixed fourth vertex lies off the sphere. Its incident facet vetoes the move.
+        assert_eq!(
+            project_face(&mut output, &o, &[&sphere], face, tolerance).unwrap(),
+            0
+        );
+        assert_eq!(output.mesh.points, points);
+        assert_eq!(output.parameters, points);
+
+        // With an interior fourth vertex, the same target face has a feasible repair.
+        output.mesh.surface.pop();
+        output.constraints[3] = 0;
+        assert!(project_face(&mut output, &o, &[&sphere], face, tolerance).unwrap() > 0);
+        let p = &output.mesh.points;
+        assert_eq!(p[3], points[3]);
+        assert!(error(face.map(|v| p[v])) <= tolerance);
+        assert!(determinant(tet.map(|v| p[v])) > 0.);
+        assert!(quality(tet.map(|v| p[v])).powf(1.5) >= o.minimum_quality);
+    }
+
     #[test]
     fn already_passing_cavity_does_not_report_vertex_moves() {
         let points = vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];

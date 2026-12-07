@@ -1,87 +1,78 @@
 # Copyright (c) 2026 Kevin Marchais
 
-"""Array-backed tetrahedral meshes and their boundary metadata."""
+"""Array-backed volume meshes and their boundary metadata."""
 
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
 
 
-@dataclass(frozen=True)
-class Mesh:
-    """Owned arrays and diagnostics for a tetrahedral mesh.
+class _BoundaryMethods:
+    if TYPE_CHECKING:
 
-    Attributes:
-        points: Float64 coordinates, shape ``(N, 3)``.
-        tetrahedra: Int64 connectivity, shape ``(M, 4)`` or ``(M, 10)``.
-        surface: Boundary triangles, shape ``(K, 3)`` or ``(K, 6)``.
-        boundary_tags: Zero for implicit faces, 1 and 2 for x-/x+, then y and z.
-        periodic_pairs: Three arrays of paired point IDs, one for each box axis.
-            For scalar fields, every material-cap node is matched. Existing
-            edge/corner images form complete constraint classes. A wall-only
-            contact can lack an opposite image when that image has no
-            tetrahedral material support.
-        diagnostics: Integrated volume, corner-based MMG quality, timing,
-            sampled error, evaluator and worker count. For Tet10, quadratic
-            diagnostics also retain the linear parent's volume.
-        parameters: Parameter coordinates for mapped intersections, otherwise None.
-        constraint_masks: Bit j marks membership in constraint j, otherwise None.
-        constraint_names: Names corresponding to the constraint-mask bits.
-        periodic_transforms: Three low-to-high rigid 4x4 transforms for intersections.
-            For mapped meshes, use these to rotate vector degrees of freedom; the
-            exported PeriodicShift alone only describes point displacement.
-
-    Arrays remain mutable even though the container is frozen. Editing coordinates
-    or connectivity can invalidate quality values and periodic metadata.
-    """
-
-    points: npt.NDArray[np.float64]
-    tetrahedra: npt.NDArray[np.int64]
-    surface: npt.NDArray[np.int64]
-    boundary_tags: npt.NDArray[np.uint8]
-    periodic_pairs: tuple[npt.NDArray[np.int64], ...]
-    diagnostics: dict
-    parameters: npt.NDArray[np.float64] | None = None
-    constraint_masks: npt.NDArray[np.uint8] | npt.NDArray[np.uint32] | None = None
-    constraint_names: tuple[str, ...] = ()
-    periodic_transforms: npt.NDArray[np.float64] | None = None
+        @property
+        def surface(self) -> npt.NDArray[np.int64]: ...
+        @property
+        def boundary_tags(self) -> npt.NDArray[np.uint8] | npt.NDArray[np.uint32]: ...
+        @property
+        def constraint_masks(self) -> npt.NDArray[np.uint8] | npt.NDArray[np.uint32] | None: ...
+        @property
+        def constraint_names(self) -> tuple[str, ...]: ...
+        @property
+        def constraint_face_tags(self) -> tuple[int, ...]: ...
 
     def surface_for(self, name: str) -> npt.NDArray[np.int64]:
-        """Return boundary triangles assigned to a named intersection constraint.
+        """Return boundary faces assigned to a named constraint or CAD face.
 
         Returns:
-            Triangle connectivity referencing ``points``.
+            Face connectivity referencing ``points``.
 
         Raises:
             ValueError: The mesh has no constraint with this name.
         """
-        if name not in self.constraint_names or self.constraint_masks is None:
+        if name not in self.constraint_names:
             msg = f"Unknown constraint: {name}"
             raise ValueError(msg)
-        bit = 1 << self.constraint_names.index(name)
+        index = self.constraint_names.index(name)
+        if self.constraint_face_tags:
+            return self.surface[self.boundary_tags == self.constraint_face_tags[index]]
+        if self.constraint_masks is None:
+            msg = f"Unknown constraint: {name}"
+            raise ValueError(msg)
+        bit = 1 << index
         masks = self.constraint_masks[self.surface]
-        labels = masks[:, 0] & masks[:, 1] & masks[:, 2]
+        corners = 4 if isinstance(self, HexMesh) else 3
+        labels = np.bitwise_and.reduce(masks[:, :corners], axis=1, keepdims=True).ravel()
         return self.surface[(labels & bit) != 0]
+
+    def _facet_edges(self) -> npt.NDArray[np.int64]:
+        corners = self.surface[:, : 4 if isinstance(self, HexMesh) else 3]
+        return np.sort(np.stack((corners, np.roll(corners, -1, axis=1)), axis=-1), axis=-1)
 
     @property
     def feature_edges(self) -> npt.NDArray[np.int64]:
-        """Boundary edges shared by at least two named constraints."""
+        """Boundary edges shared by distinct CAD faces or two named constraints."""
+        if self.constraint_face_tags:
+            sides = self._facet_edges()
+            edges, first, inverse = np.unique(
+                sides.reshape(-1, 2),
+                axis=0,
+                return_index=True,
+                return_inverse=True,
+            )
+            tags = np.repeat(self.boundary_tags, sides.shape[1])
+            low = tags[first]
+            high = low.copy()
+            np.minimum.at(low, inverse, tags)
+            np.maximum.at(high, inverse, tags)
+            return edges[low != high]
         if self.constraint_masks is None:
             return np.empty((0, 2), dtype=np.int64)
-        edges = np.unique(
-            np.sort(
-                np.concatenate([
-                    self.surface[:, [0, 1]],
-                    self.surface[:, [1, 2]],
-                    self.surface[:, [2, 0]],
-                ]),
-                axis=1,
-            ),
-            axis=0,
-        )
+        edges = np.unique(self._facet_edges().reshape(-1, 2), axis=0)
         common = self.constraint_masks[edges[:, 0]] & self.constraint_masks[edges[:, 1]]
         return edges[(common & (common - np.uint8(1))) != 0]
 
@@ -90,7 +81,7 @@ class Mesh:
 
         Quadratic cell Volume integrates the current curved mapping.
         CornerVolume and CornerMMGQuality identify the linear parent measures.
-        Linear cells retain the Volume and MMGQuality arrays.
+        Tet4 cells retain Volume and MMGQuality. Hex8 cells carry integrated Volume.
 
         Raises:
             ModuleNotFoundError: The optional VTK writer is unavailable.
@@ -103,3 +94,63 @@ class Mesh:
             msg = "VTKHDF export requires the meshers[io] extra"
             raise ModuleNotFoundError(msg, name=error.name) from error
         writer.write_grid(self, path, surface=surface)
+
+
+@dataclass(frozen=True)
+class Mesh(_BoundaryMethods):
+    """Owned arrays and diagnostics for a tetrahedral mesh.
+
+    Attributes:
+        points: Float64 coordinates, shape ``(N, 3)``.
+        tetrahedra: Int64 connectivity, shape ``(M, 4)`` or ``(M, 10)``.
+        surface: Boundary triangles, shape ``(K, 3)`` or ``(K, 6)``.
+        boundary_tags: Zero for implicit faces, 1 and 2 for x-/x+, then y and z. CAD meshes use the
+            1-based imported face index.
+        periodic_pairs: Three arrays of paired point IDs, one for each box axis.
+            For scalar fields, every material-cap node is matched. Existing
+            edge/corner images form complete constraint classes. A wall-only
+            contact can lack an opposite image when that image has no
+            tetrahedral material support.
+        diagnostics: Integrated volume, corner-based MMG quality, timing,
+            sampled error, evaluator and worker count. For Tet10, quadratic
+            diagnostics also retain the linear parent's volume.
+        parameters: Parameter coordinates for mapped intersections, otherwise None.
+        constraint_masks: Bit j marks membership in constraint j, otherwise None.
+        constraint_names: Names corresponding to the constraint-mask bits.
+        constraint_face_tags: When present, the CAD boundary tag for each constraint name.
+        periodic_transforms: Three low-to-high rigid 4x4 transforms for intersections.
+            For mapped meshes, use these to rotate vector degrees of freedom; the
+            exported PeriodicShift alone only describes point displacement.
+
+    Arrays remain mutable even though the container is frozen. Editing coordinates
+    or connectivity can invalidate quality values and periodic metadata.
+    """
+
+    points: npt.NDArray[np.float64]
+    tetrahedra: npt.NDArray[np.int64]
+    surface: npt.NDArray[np.int64]
+    boundary_tags: npt.NDArray[np.uint8] | npt.NDArray[np.uint32]
+    periodic_pairs: tuple[npt.NDArray[np.int64], ...]
+    diagnostics: dict
+    parameters: npt.NDArray[np.float64] | None = None
+    constraint_masks: npt.NDArray[np.uint8] | npt.NDArray[np.uint32] | None = None
+    constraint_names: tuple[str, ...] = ()
+    periodic_transforms: npt.NDArray[np.float64] | None = None
+    constraint_face_tags: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class HexMesh(_BoundaryMethods):
+    """Trilinear cells and oriented boundary quads in VTK node order."""
+
+    points: np.ndarray
+    hexahedra: np.ndarray
+    surface: np.ndarray
+    boundary_tags: np.ndarray
+    periodic_pairs: tuple[np.ndarray, ...]
+    diagnostics: dict
+    constraint_masks: np.ndarray
+    constraint_names: tuple[str, ...]
+    parameters: None = None
+    periodic_transforms: None = None
+    constraint_face_tags: tuple[int, ...] = ()

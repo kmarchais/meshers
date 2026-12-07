@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Kevin Marchais
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import NotRequired, TypedDict
 
 import numpy as np
@@ -126,6 +127,11 @@ ADAPTIVE_RETAINED_INTERSECTIONS: bool
 
 def available_threads() -> int: ...
 def face_components(tetrahedra: NDArray[np.int64]) -> int: ...
+def edge_nodes(
+    nodes: int,
+    cells: NDArray[np.int64],
+    faces: NDArray[np.int64],
+) -> dict[str, NDArray[np.int64]]: ...
 def quadratic_volumes(
     points: NDArray[np.float64],
     tetrahedra: NDArray[np.int64],
@@ -165,3 +171,68 @@ def adapt_intersection(
     batch_size: int,
     cancel: CancellationToken | None,
 ) -> _AdaptedIntersection: ...
+
+class _CadResult(_GeometryArrays):
+    boundary_tags: NDArray[np.uint32]
+    diagnostics: dict[str, object]
+
+def mesh_cad_prism(
+    origin: Sequence[float],
+    u: Sequence[float],
+    v: Sequence[float],
+    sweep: Sequence[float],
+    xy: Sequence[Sequence[float]],
+    segments: Sequence[Sequence[int]],
+    side_tags: Sequence[int],
+    cap_tags: Sequence[int],
+    size: float,
+    max_tetrahedra: int,
+    cylinders: Sequence[tuple[int, Sequence[float], float]] | None = None,
+    axial_layers: int | None = None,
+    graded_planar_tags: Sequence[int] | None = None,
+    lattice: bool = False,
+    rim_growth: float | None = None,
+    corner_sizing: tuple[Sequence[int], float, float] | None = None,
+) -> _CadResult: ...
+def mesh_cad_revolution(
+    origin: Sequence[float],
+    axis: Sequence[float],
+    radial: Sequence[float],
+    rz: Sequence[Sequence[float]],
+    segments: Sequence[Sequence[int]],
+    side_tags: Sequence[int],
+    seam_angles: Sequence[float],
+    size: float,
+    max_tetrahedra: int,
+    minimum_sectors: int,
+    torus: tuple[float, float, float] | None = None,
+    quadratic_sleeve: bool = False,
+    phases: Sequence[float] | None = None,
+) -> _CadResult: ...
+
+class _NativeCadResult(TypedDict):
+    points: NDArray[np.float64]
+    cells: NDArray[np.int64]
+    surface: NDArray[np.int64]
+    boundary_tags: NDArray[np.uint32]
+    constraint_masks: NDArray[np.uint32] | None
+    constraint_names: list[str]
+    diagnostics: str
+
+def generate_cad(
+    path: Path,
+    method: str,
+    size: float,
+    max_tetrahedra: int,
+    order: int,
+    chord_tolerance: float | None,
+    axial_layers: int | None,
+    rim_growth: float | None,
+    reentrant_sizing: tuple[float, float] | None,
+    bridge_path: Path,
+) -> _NativeCadResult: ...
+def gmsh_reference(
+    path: Path,
+    brep: Path,
+    bridge_path: Path,
+) -> tuple[float, list[list[float]]]: ...
