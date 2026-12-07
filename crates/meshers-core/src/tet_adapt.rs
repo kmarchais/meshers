@@ -9,7 +9,7 @@
 //! Periodic axes are adapted on the torus: copies of a vertex on opposite box faces are
 //! merged, geometry uses minimal-image displacements, and the periodic box planes become
 //! internal constrained faces. Unfolding the result recreates identical opposite faces.
-use crate::{Mesh, Point, cross, determinant, dot, geometry::Geometry, norm, sub};
+use crate::{Mesh, Point, cross, determinant, dot, geometry::Geometry, norm, quality, sub};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -127,25 +127,10 @@ fn angle(a: Point, b: Point) -> f64 {
 /// MMG-normalized quality: 1 for the regular tetrahedron, 0 when flat or inverted.
 #[inline]
 fn mmg(p: [Point; 4]) -> f64 {
-    let det = determinant(p);
-    if det <= 0. {
+    if determinant(p) <= 0. {
         return 0.;
     }
-    let d01 = sub(p[0], p[1]);
-    let d02 = sub(p[0], p[2]);
-    let d03 = sub(p[0], p[3]);
-    let d12 = sub(p[1], p[2]);
-    let d13 = sub(p[1], p[3]);
-    let d23 = sub(p[2], p[3]);
-    let l2 = dot(d01, d01)
-        + dot(d02, d02)
-        + dot(d03, d03)
-        + dot(d12, d12)
-        + dot(d13, d13)
-        + dot(d23, d23);
-    // 12^(3/2) / 2 = sqrt(432) = 12 * sqrt(3).
-    const SQRT_432: f64 = 20.784_609_690_826_528;
-    SQRT_432 * det / (l2 * l2.sqrt())
+    quality(p).powf(1.5)
 }
 
 struct Tets<'g, G: Geometry> {
@@ -1829,15 +1814,11 @@ impl<'g, G: Geometry> Tets<'g, G> {
         }
         let p = self.points[v];
         let adj = self.adjacent(v);
-        let mut mean = [0.; 3];
-        for &w in &adj {
+        let mean: Point = adj.iter().fold([0.; 3], |m, &w| {
             let d = self.delta(p, self.points[w]);
-            for a in 0..3 {
-                mean[a] += d[a];
-            }
-        }
-        let inv_n = 1. / adj.len() as f64;
-        let centroid: Point = std::array::from_fn(|a| p[a] + mean[a] * inv_n);
+            std::array::from_fn(|a| m[a] + d[a] / adj.len() as f64)
+        });
+        let centroid: Point = std::array::from_fn(|a| p[a] + mean[a]);
         let mut target = std::array::from_fn(|a| p[a] + 0.5 * (centroid[a] - p[a]));
         if mask & WALL != 0 {
             let n = self.normals[v];
