@@ -997,7 +997,7 @@ wheels = [
 
 [[package]]
 name = "meshers"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "crates/meshers-python" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -1028,7 +1028,7 @@ provides-extras = ["io", "test"]
 
 [[package]]
 name = "meshers-development"
-version = "0.3.0"
+version = "0.3.1"
 source = { virtual = "." }
 
 [package.dev-dependencies]
