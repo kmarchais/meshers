@@ -31,6 +31,12 @@ pub trait ScalarField: Sync {
     fn gradient(&self, _point: Point) -> Option<Point> {
         None
     }
+    fn value_and_gradient(&self, point: Point) -> (f64, Option<Point>) {
+        (self.value(point), self.gradient(point))
+    }
+    fn values_and_gradients(&self, points: &[Point]) -> (Vec<f64>, Vec<Option<Point>>) {
+        (self.values(points), self.gradients(points))
+    }
 }
 impl<F: Fn(Point) -> f64 + Sync> ScalarField for F {
     fn value(&self, point: Point) -> f64 {
@@ -339,6 +345,46 @@ impl<F: ScalarField> Geometry for Context<'_, F> {
                 )
             })
             .collect()
+    }
+    fn value_and_gradient(&self, p: Point) -> (f64, Point) {
+        let canonical = self.canonical(p);
+        if canonical == p {
+            let (v, g) = self.field.value_and_gradient(p);
+            let value = self.checked((v - self.center) / self.scale);
+            let grad = g.map_or_else(
+                || self.gradient(p),
+                |g| g.map(|x| self.checked(x / self.scale)),
+            );
+            (value, grad)
+        } else {
+            (self.value(p), self.gradient(p))
+        }
+    }
+    fn values_and_gradients(&self, points: &[Point]) -> (Vec<f64>, Vec<Point>) {
+        if self.options.periodic == [false; 3] || points.iter().all(|&p| self.canonical(p) == p) {
+            let (raw_values, raw_grads) = self.field.values_and_gradients(points);
+            if raw_values.len() != points.len() || raw_grads.len() != points.len() {
+                self.invalid.store(true, Ordering::Relaxed);
+                return (vec![0.; points.len()], vec![[0.; 3]; points.len()]);
+            }
+            let values = raw_values
+                .into_iter()
+                .map(|v| self.checked((v - self.center) / self.scale))
+                .collect();
+            let grads = raw_grads
+                .into_iter()
+                .zip(points)
+                .map(|(g, &p)| {
+                    g.map_or_else(
+                        || self.gradient(p),
+                        |g| g.map(|x| self.checked(x / self.scale)),
+                    )
+                })
+                .collect();
+            (values, grads)
+        } else {
+            (self.values(points), self.gradients(points))
+        }
     }
     fn value(&self, p: Point) -> f64 {
         self.checked((self.field.value(self.canonical(p)) - self.center) / self.scale)
@@ -2635,8 +2681,7 @@ fn snap_batch<F: ScalarField>(
             }
             g.check()?;
             let samples: Vec<_> = active.iter().map(|&i| points[i]).collect();
-            let field = g.values(&samples);
-            let gradients = g.gradients(&samples);
+            let (field, gradients) = g.values_and_gradients(&samples);
             let mut next = Vec::new();
             for ((i, value), mut grad) in active.into_iter().zip(field).zip(gradients) {
                 for (a, v) in grad.iter_mut().enumerate() {
@@ -2829,8 +2874,7 @@ fn balance_volume_trial<F: ScalarField>(
     }
     let groups: Vec<Vec<usize>> = groups.into_values().collect();
     let at: Vec<Point> = groups.iter().map(|m| mesh.points[m[0]]).collect();
-    let values = g.values(&at);
-    let gradients = g.gradients(&at);
+    let (values, gradients) = g.values_and_gradients(&at);
     // Only wall vertices move.
     let mut incident = vec![Vec::<u32>::new(); mesh.points.len()];
     for (t, tet) in mesh.tets.iter().enumerate() {

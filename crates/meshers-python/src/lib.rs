@@ -87,6 +87,27 @@ fn native_gradient(name: &str, p: Point) -> Point {
     }
     .map(|v| TAU * v)
 }
+fn native_value_and_gradient(name: &str, p: Point) -> (f64, Point) {
+    let [x, y, z] = p.map(|v| TAU * v);
+    let [sx, sy, sz] = [x.sin(), y.sin(), z.sin()];
+    let [cx, cy, cz] = [x.cos(), y.cos(), z.cos()];
+    match name {
+        "gyroid" => (
+            sx * cy + sy * cz + sz * cx,
+            [cx * cy - sz * sx, cy * cz - sx * sy, cz * cx - sy * sz].map(|v| TAU * v),
+        ),
+        "schwarz_p" => (cx + cy + cz, [-sx, -sy, -sz].map(|v| TAU * v)),
+        _ => (
+            sx * sy * sz + sx * cy * cz + cx * sy * cz + cx * cy * sz,
+            [
+                cx * sy * sz + cx * cy * cz - sx * sy * cz - sx * cy * sz,
+                sx * cy * sz - sx * sy * cz + cx * cy * cz - cx * sy * sz,
+                sx * sy * cz - sx * cy * sz - cx * sy * sz + cx * cy * cz,
+            ]
+            .map(|v| TAU * v),
+        ),
+    }
+}
 impl Field {
     fn check_fast(&self) -> Result<(), String> {
         if self.cancellation.load(Ordering::Relaxed) {
@@ -320,6 +341,103 @@ impl ScalarField for Field {
             }
         }
         output
+    }
+    fn value_and_gradient(&self, p: Point) -> (f64, Option<Point>) {
+        if let Some((kernel, value_kernel, has_gradient)) = self.compiled {
+            if self.check_fast().is_err() {
+                return (f64::NAN, has_gradient.then_some([f64::NAN; 3]));
+            }
+            if has_gradient {
+                return match compiled::evaluate(kernel, p) {
+                    Ok(out) => (out[0], Some([out[1], out[2], out[3]])),
+                    Err(()) => {
+                        self.save(PyValueError::new_err("compiled field evaluation failed"));
+                        (f64::NAN, Some([f64::NAN; 3]))
+                    }
+                };
+            }
+            return match compiled::evaluate(value_kernel, p) {
+                Ok(out) => (out[0], None),
+                Err(()) => {
+                    self.save(PyValueError::new_err("compiled field evaluation failed"));
+                    (f64::NAN, None)
+                }
+            };
+        }
+        if let Some(name) = self.native.as_ref().filter(|_| self.derivative.is_none()) {
+            if self.check_fast().is_err() {
+                return (f64::NAN, Some([f64::NAN; 3]));
+            }
+            let (v, g) = native_value_and_gradient(name, p);
+            return (v, Some(g));
+        }
+        (self.value(p), self.gradient(p))
+    }
+    fn values_and_gradients(&self, points: &[Point]) -> (Vec<f64>, Vec<Option<Point>>) {
+        if let Some((kernel, value_kernel, has_gradient)) = self.compiled {
+            let mut vals = Vec::with_capacity(points.len());
+            let mut grads = Vec::with_capacity(points.len());
+            for chunk in points.chunks(4096) {
+                if self.check_fast().is_err() {
+                    vals.resize(points.len(), f64::NAN);
+                    grads.resize(points.len(), has_gradient.then_some([f64::NAN; 3]));
+                    return (vals, grads);
+                }
+                if has_gradient {
+                    for &pt in chunk {
+                        match compiled::evaluate(kernel, pt) {
+                            Ok(out) => {
+                                vals.push(out[0]);
+                                grads.push(Some([out[1], out[2], out[3]]));
+                            }
+                            Err(()) => {
+                                self.save(PyValueError::new_err(
+                                    "compiled field evaluation failed",
+                                ));
+                                vals.resize(points.len(), f64::NAN);
+                                grads.resize(points.len(), Some([f64::NAN; 3]));
+                                return (vals, grads);
+                            }
+                        }
+                    }
+                } else {
+                    for &pt in chunk {
+                        match compiled::evaluate(value_kernel, pt) {
+                            Ok(out) => {
+                                vals.push(out[0]);
+                                grads.push(None);
+                            }
+                            Err(()) => {
+                                self.save(PyValueError::new_err(
+                                    "compiled field evaluation failed",
+                                ));
+                                vals.resize(points.len(), f64::NAN);
+                                grads.resize(points.len(), None);
+                                return (vals, grads);
+                            }
+                        }
+                    }
+                }
+            }
+            return (vals, grads);
+        }
+        if let Some(name) = self.native.as_ref().filter(|_| self.derivative.is_none()) {
+            if self.check_fast().is_err() {
+                return (
+                    vec![f64::NAN; points.len()],
+                    vec![Some([f64::NAN; 3]); points.len()],
+                );
+            }
+            let mut vals = Vec::with_capacity(points.len());
+            let mut grads = Vec::with_capacity(points.len());
+            for &pt in points {
+                let (v, g) = native_value_and_gradient(name, pt);
+                vals.push(v);
+                grads.push(Some(g));
+            }
+            return (vals, grads);
+        }
+        (self.values(points), self.gradients(points))
     }
     fn check(&self) -> Result<(), String> {
         self.check_fast()?;
