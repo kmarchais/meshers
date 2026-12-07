@@ -69,31 +69,20 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.12'
-      - name: Detect baseline OCCT SDK
-        id: baseline_occt
+      - uses: ./candidate/.github/actions/occt-sdk
+      - name: Build and install both wheels
         run: |
           base_spec=$(sed -n 's/.*\(occt=[^ ]*\).*/\1/p' baseline/.github/actions/occt-sdk/action.yml 2>/dev/null | head -n1)
           head_spec=$(sed -n 's/.*\(occt=[^ ]*\).*/\1/p' candidate/.github/actions/occt-sdk/action.yml 2>/dev/null | head -n1)
+          base_occt="$OCCT_ROOT"
           if [ -n "$base_spec" ] && [ "$base_spec" != "$head_spec" ]; then
-            echo "spec=$base_spec" >> "$GITHUB_OUTPUT"
+            base_occt="$MAMBA_ROOT_PREFIX/envs/meshers-occt-baseline"
+            "$MAMBA_EXE" create -y -p "$base_occt" -c conda-forge "$base_spec"
           fi
-      - uses: mamba-org/setup-micromamba@v2
-        if: steps.baseline_occt.outputs.spec != ''
-        id: baseline_sdk
-        with:
-          environment-name: meshers-occt-baseline
-          create-args: -c conda-forge ${{ steps.baseline_occt.outputs.spec }}
-          init-shell: none
-          cache-environment: true
-      - uses: ./candidate/.github/actions/occt-sdk
-      - name: Build and install both wheels
-        env:
-          BASELINE_OCCT_ROOT: ${{ steps.baseline_sdk.outputs.environment-path }}
-        run: |
           for source in baseline candidate; do
             occt_root="$OCCT_ROOT"
-            if [ "$source" = baseline ] && [ -n "$BASELINE_OCCT_ROOT" ]; then
-              occt_root="$BASELINE_OCCT_ROOT"
+            if [ "$source" = baseline ]; then
+              occt_root="$base_occt"
             fi
             OCCT_ROOT="$occt_root" LD_LIBRARY_PATH="$occt_root/lib" \
               uv tool run --from maturin==1.15.0 maturin build --auditwheel skip --locked --release --manifest-path "$source/crates/meshers-python/Cargo.toml" --out "$source/dist" -i python3.12
