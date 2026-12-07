@@ -64,13 +64,13 @@ bool parallel_rail(const TopoDS_Edge& edge, const gp_Vec& sweep) {
 }
 
 struct Topology {
-    TopTools_IndexedMapOfShape edges;
+    ShapeMap edges;
     std::vector<EdgeIds> face_edges;
     std::vector<Support> supports;
     explicit Topology(const Solid& solid) {
         for (const auto& face : solid.faces) {
             supports.push_back(support(face));
-            TopTools_IndexedMapOfShape local;
+            ShapeMap local;
             TopExp::MapShapes(face, TopAbs_EDGE, local);
             auto& ids = face_edges.emplace_back();
             for (int j = 1; j <= local.Extent(); ++j) ids.insert(edges.Add(local(j)));
@@ -135,7 +135,7 @@ struct Section {
 };
 
 gp_Pnt first_vertex(const TopoDS_Face& face) {
-    TopTools_IndexedMapOfShape vertices;
+    ShapeMap vertices;
     TopExp::MapShapes(face, TopAbs_VERTEX, vertices);
     if (vertices.IsEmpty()) throw std::runtime_error("Prism cap has no vertices");
     return BRep_Tool::Pnt(TopoDS::Vertex(vertices.FindKey(1)));
@@ -202,11 +202,11 @@ Rim rim(const Wall& wall, const gp_Ax2& frame) {
 }
 
 std::array<std::array<double, 3>, 2> rail_endpoints(const Solid& solid, int wall, const std::array<int, 2>& caps) {
-    TopTools_IndexedMapOfShape on_wall;
+    ShapeMap on_wall;
     TopExp::MapShapes(solid.faces[wall - 1], TopAbs_VERTEX, on_wall);
     std::array<std::array<double, 3>, 2> result;
     for (int i = 0; i < 2; ++i) {
-        TopTools_IndexedMapOfShape on_cap;
+        ShapeMap on_cap;
         TopExp::MapShapes(solid.faces[caps[i] - 1], TopAbs_VERTEX, on_cap);
         int count = 0;
         for (int j = 1; j <= on_cap.Extent(); ++j) {

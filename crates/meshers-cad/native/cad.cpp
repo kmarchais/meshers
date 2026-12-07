@@ -9,11 +9,14 @@
 #include <BRepLib.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <IGESControl_Reader.hxx>
 #include <IGESData_IGESModel.hxx>
 #include <STEPControl_Reader.hxx>
 #include <ShapeFix_Solid.hxx>
+#include <Standard_Failure.hxx>
+#include <Standard_Version.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Iterator.hxx>
@@ -92,7 +95,7 @@ Solid read_solid(const char* path, bool iges, bool cavities, double& sew_seconds
     solid.original = iges ? read<IGESControl_Reader>(path) : read<STEPControl_Reader>(path);
     if (solid.original.IsNull())
         throw std::runtime_error("Expected one solid");
-    TopTools_IndexedMapOfShape faces, oriented, shells;
+    ShapeMap faces, oriented, shells;
     TopExp::MapShapes(solid.original, TopAbs_FACE, faces);
     for (int i = 1; i <= faces.Extent(); ++i) solid.faces.push_back(TopoDS::Face(faces(i)));
 
@@ -198,7 +201,12 @@ MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* met
         *result = copy(out.str().c_str());
         return *result ? 0 : 1;
     } catch (const Standard_Failure& e) {
-        *result = copy(e.GetMessageString() ? e.GetMessageString() : "Open CASCADE failure");
+#if OCC_VERSION_HEX >= 0x080000
+        const char* msg = e.what();
+#else
+        const char* msg = e.GetMessageString();
+#endif
+        *result = copy(msg ? msg : "Open CASCADE failure");
     } catch (const std::exception& e) {
         *result = copy(e.what());
     } catch (...) {

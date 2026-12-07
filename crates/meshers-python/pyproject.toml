@@ -26,7 +26,7 @@ module-name = "meshers._meshers"
 strip = true
 locked = true
 include = [
-    { path = "vendor/occt-7.9.2-source.tar.gz", format = "sdist" },
+    { path = "vendor/occt-8.0.2-source.tar.gz", format = "sdist" },
     { path = "meshers_cad_bridge.[ds]*", from = "out-dir", to = "meshers/", crate_name = "meshers-cad" },
 ]
 

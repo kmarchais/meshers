@@ -6,8 +6,8 @@ if(OCCT_SOURCE_DIR)
     set(source SOURCE_DIR "${OCCT_SOURCE_DIR}" DOWNLOAD_COMMAND "")
 else()
     set(source
-        URL https://codeload.github.com/Open-Cascade-SAS/OCCT/tar.gz/refs/tags/V7_9_2
-        URL_HASH SHA256=3cd080d3fc33ba0c6c157e110afe3e015859524c4694dbb09812ec9d61595639
+        URL https://codeload.github.com/Open-Cascade-SAS/OCCT/tar.gz/refs/tags/V8_0_2
+        URL_HASH SHA256=4b3ecaa559cd4f772a8a763668ca692bf79a36b05c41e8871139eb8d4625de9c
         SOURCE_DIR "${CMAKE_BINARY_DIR}/src"
     )
 endif()
@@ -30,7 +30,6 @@ ExternalProject_Add(occt
         -DBUILD_MODULE_Visualization=OFF
         -DBUILD_MODULE_ApplicationFramework=OFF
         -DBUILD_MODULE_DataExchange=OFF
-        -DBUILD_MODULE_DETools=OFF
         -DBUILD_MODULE_Draw=OFF
         "-DBUILD_ADDITIONAL_TOOLKITS=TKDESTEP TKDEIGES TKBO"
         -DUSE_TK=OFF

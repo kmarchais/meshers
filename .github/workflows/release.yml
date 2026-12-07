@@ -188,9 +188,9 @@ jobs:
           cmake -S crates/meshers-cad/occt -B "$RUNNER_TEMP/occt-source"
           cmake --build "$RUNNER_TEMP/occt-source" --target occt-download
           mkdir -p crates/meshers-python/vendor
-          tar -czf crates/meshers-python/vendor/occt-7.9.2-source.tar.gz -C "$RUNNER_TEMP/occt-source/src" .clang-format CMakeLists.txt LICENSE_LGPL_21.txt OCCT_LGPL_EXCEPTION.txt README.md adm src tools
+          tar -czf crates/meshers-python/vendor/occt-8.0.2-source.tar.gz -C "$RUNNER_TEMP/occt-source/src" .clang-format CMakeLists.txt LICENSE_LGPL_21.txt OCCT_LGPL_EXCEPTION.txt README.md adm src
       - run: uv tool run --from maturin==1.15.0 maturin sdist --manifest-path crates/meshers-python/Cargo.toml --out dist
-      - run: tar tf dist/*.tar.gz | grep '/vendor/occt-7.9.2-source.tar.gz$'
+      - run: tar tf dist/*.tar.gz | grep '/vendor/occt-8.0.2-source.tar.gz$'
       - run: uv tool run --from twine twine check --strict dist/*.tar.gz
       - name: Build and test the source distribution in isolation
         run: |

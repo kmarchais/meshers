@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Kevin Marchais
 #pragma once
 
+#include <NCollection_IndexedMap.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Solid.hxx>
 #include <gp_Dir.hxx>
@@ -17,6 +19,7 @@
 
 namespace meshers_cad {
 inline constexpr double LINEAR_MM = 1e-5;
+using ShapeMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
 
 struct Solid {
     TopoDS_Solid shape;

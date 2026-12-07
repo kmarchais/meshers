@@ -2,7 +2,7 @@
 
 Meshers uses Open CASCADE Technology (OCCT) for STEP and IGES import. Building
 `meshers-cad` or the Python extension requires Rust 1.95+, a C++17 compiler,
-and the OCCT 7.9.x headers and shared libraries for your target architecture.
+and the OCCT 8.0.x (or 7.9.x) headers and shared libraries for your target architecture.
 Python wheels include the OCCT runtime. The `meshers-core` crate builds with
 Rust alone.
 
@@ -34,7 +34,7 @@ fn main() -> Result<(), String> {
 
 ## Use an installed SDK
 
-On Debian or Ubuntu with OCCT 7.9.x in the package repository, install
+On Debian or Ubuntu with OCCT 7.9+ or 8.0.x in the package repository, install
 `libocct-data-exchange-dev`. Cargo searches `/usr/include/opencascade` and
 the system linker searches the multiarch library directory.
 
@@ -42,7 +42,7 @@ For an SDK from conda-forge, run these commands from the repository root in
 a shell with Rust and your platform compiler on the path.
 
 ```sh
-micromamba create -y -n meshers-occt -c conda-forge 'occt=7.9.2=novtk_*'
+micromamba create -y -n meshers-occt -c conda-forge 'occt=8.0.2=novtk_*'
 micromamba activate meshers-occt
 export OCCT_ROOT="$CONDA_PREFIX"
 export LD_LIBRARY_PATH="$OCCT_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -60,7 +60,7 @@ the `include/opencascade` and `lib` directories under `OCCT_ROOT`.
 
 ## Rebuild with the release OCCT source
 
-The wheel builds use unmodified OCCT 7.9.2 under LGPL 2.1 with the Open CASCADE
+The wheel builds use unmodified OCCT 8.0.2 under LGPL 2.1 with the Open CASCADE
 exception. From this crate directory, build its SDK with CMake 3.24 or newer.
 
 ```sh
@@ -72,7 +72,7 @@ cmake --build target/occt-build --config Release --parallel
 CMake verifies the upstream archive's SHA-256 digest before compiling. To
 use a modified OCCT tree, add `-DOCCT_SOURCE_DIR=/absolute/path/to/OCCT` to
 the configure command in a fresh build directory. The Meshers release source
-distribution supplies this tree in `vendor/occt-7.9.2-source.tar.gz`.
+distribution supplies this tree in `vendor/occt-8.0.2-source.tar.gz`.
 
 Set your runtime library path as above and rebuild the Rust client. To rebuild
 the Python extension, run `python -m pip install .` from the directory
