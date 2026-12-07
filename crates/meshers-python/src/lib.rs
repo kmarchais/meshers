@@ -104,7 +104,7 @@ impl Field {
             && SIGNAL_CHECKS.with(|checks| {
                 let value = checks.get();
                 checks.set(value.wrapping_add(1));
-                value.is_multiple_of(256)
+                value.is_multiple_of(8192)
             })
         {
             self.check_signals()?;
@@ -202,8 +202,25 @@ impl ScalarField for Field {
         self.evaluate(&[p])[0]
     }
     fn values(&self, p: &[Point]) -> Vec<f64> {
-        if self.compiled.is_some() {
-            return p.iter().map(|&p| self.value(p)).collect();
+        if let Some((_, kernel, _)) = self.compiled {
+            let mut out = Vec::with_capacity(p.len());
+            for chunk in p.chunks(4096) {
+                if self.check_fast().is_err() {
+                    out.resize(p.len(), f64::NAN);
+                    return out;
+                }
+                for &pt in chunk {
+                    match compiled::evaluate(kernel, pt) {
+                        Ok(res) => out.push(res[0]),
+                        Err(()) => {
+                            self.save(PyValueError::new_err("compiled field evaluation failed"));
+                            out.resize(p.len(), f64::NAN);
+                            return out;
+                        }
+                    }
+                }
+            }
+            return out;
         }
         self.evaluate(p)
     }

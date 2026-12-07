@@ -149,6 +149,12 @@ macro_rules! unary_math {
     ($($name:ident => $method:ident),*) => {$(extern "C" fn $name(x:f64)->f64{x.$method()})*};
 }
 unary_math!(asin=>asin,acos=>acos,atan=>atan,sin=>sin,cos=>cos,tan=>tan,exp=>exp,ln=>ln,sinh=>sinh,cosh=>cosh,tanh=>tanh);
+extern "C" fn sincos_pair(x: f64, cos_out: *mut f64) -> f64 {
+    let (s, c) = x.sin_cos();
+    // SAFETY: emit_kernel passes a valid 8-byte stack slot pointer for cos_out.
+    unsafe { *cos_out = c };
+    s
+}
 extern "C" fn atan2(a: f64, b: f64) -> f64 {
     a.atan2(b)
 }
@@ -193,17 +199,32 @@ fn emit_kernel(
             }
         }
     }
+    // Prune unreachable nodes and deduplicate identical pure subexpressions (CSE).
     let mut indices = vec![usize::MAX; nodes.len()];
-    let mut pruned = Vec::new();
+    let mut pruned: Vec<Node> = Vec::new();
+    let mut cse: HashMap<(String, Vec<usize>, u64), usize> = HashMap::new();
     for (i, (op, args, constant)) in nodes.iter().enumerate() {
         if required[i] {
-            indices[i] = pruned.len();
-            let arguments = if op == "input" {
+            let mut arguments = if op == "input" {
                 args.clone()
             } else {
                 args.iter().map(|&arg| indices[arg]).collect()
             };
-            pruned.push((op.clone(), arguments, *constant));
+            if matches!(op.as_str(), "add" | "mul" | "minimum" | "maximum")
+                && arguments.len() == 2
+                && arguments[0] > arguments[1]
+            {
+                arguments.swap(0, 1);
+            }
+            let key = (op.clone(), arguments.clone(), constant.to_bits());
+            if let Some(&existing) = cse.get(&key) {
+                indices[i] = existing;
+            } else {
+                let idx = pruned.len();
+                indices[i] = idx;
+                cse.insert(key, idx);
+                pruned.push((op.clone(), arguments, *constant));
+            }
         }
     }
     let outputs: Vec<_> = outputs.iter().map(|&output| indices[output]).collect();
@@ -229,8 +250,43 @@ fn emit_kernel(
         b.switch_to_block(block);
         let params = b.block_params(block).to_vec();
         let mut values: Vec<Value> = Vec::with_capacity(nodes.len());
+        // Detect arguments that have both sin(arg) and cos(arg) to fuse into sincos_pair.
+        let mut has_sin = vec![false; nodes.len()];
+        let mut has_cos = vec![false; nodes.len()];
+        for (op, args, _) in &nodes {
+            if op == "sin" {
+                has_sin[args[0]] = true;
+            } else if op == "cos" {
+                has_cos[args[0]] = true;
+            }
+        }
+        let mut sincos_cache: HashMap<usize, (Value, Value)> = HashMap::new();
+        let mut cos_slot = None;
         for (op, args, c) in &nodes {
             let v = match op.as_str() {
+                "sin" | "cos" if has_sin[args[0]] && has_cos[args[0]] => {
+                    let arg_idx = args[0];
+                    let (sv, cv) = if let Some(&pair) = sincos_cache.get(&arg_idx) {
+                        pair
+                    } else {
+                        let slot = *cos_slot.get_or_insert_with(|| {
+                            b.create_sized_stack_slot(cranelift_codegen::ir::StackSlotData::new(
+                                cranelift_codegen::ir::StackSlotKind::ExplicitSlot,
+                                8,
+                                3,
+                            ))
+                        });
+                        let ptr_ty = module.target_config().pointer_type();
+                        let cos_ptr = b.ins().stack_addr(ptr_ty, slot, 0);
+                        let callee = module.declare_func_in_func(imports["sincos_pair"], b.func);
+                        let call = b.ins().call(callee, &[values[arg_idx], cos_ptr]);
+                        let sv = b.inst_results(call)[0];
+                        let cv = b.ins().load(types::F64, MemFlagsData::new(), cos_ptr, 0);
+                        sincos_cache.insert(arg_idx, (sv, cv));
+                        (sv, cv)
+                    };
+                    if op == "sin" { sv } else { cv }
+                }
                 "input" => params[args[0]],
                 "constant" => b.ins().f64const(*c),
                 "add" => b.ins().fadd(values[args[0]], values[args[1]]),
@@ -520,6 +576,7 @@ pub(crate) fn compile_graph(
     for &(name, address, _) in &math {
         builder.symbol(name, address);
     }
+    builder.symbol("sincos_pair", sincos_pair as *const u8);
     let mut memory = CodeMemory(Some(JITModule::new(builder)));
     let module = memory.0.as_mut().expect("module initialized");
     let mut imports = HashMap::new();
@@ -532,6 +589,17 @@ pub(crate) fn compile_graph(
             .declare_function(name, Linkage::Import, &sig)
             .map_err(|e| err(&e))?;
         imports.insert(name, id);
+    }
+    {
+        let mut sig = module.make_signature();
+        sig.params.push(AbiParam::new(types::F64));
+        sig.params
+            .push(AbiParam::new(module.target_config().pointer_type()));
+        sig.returns.push(AbiParam::new(types::F64));
+        let id = module
+            .declare_function("sincos_pair", Linkage::Import, &sig)
+            .map_err(|e| err(&e))?;
+        imports.insert("sincos_pair", id);
     }
     let id = emit_kernel(module, &imports, &nodes, &outputs, "field")?;
     let value_id = if outputs.len() == 4 {
