@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/meshers-core", "crates/meshers-cad"]
+members = ["crates/meshers-core", "crates/meshers-cad", "docs/playground"]
 default-members = ["crates/meshers-core"]
 exclude = ["crates/meshers-python"]
 
