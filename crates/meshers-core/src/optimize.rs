@@ -604,8 +604,12 @@ pub(super) fn improve_worst(
     geometry: &impl crate::geometry::Geometry,
 ) -> Point {
     let original = mesh.points[group.0[0]];
-    let (value, origin_grad) = geometry.value_and_gradient(original);
-    let level = projection_level(value, !group.2.is_empty(), threshold, geometry);
+    let level = projection_level(
+        geometry.value(original),
+        !group.2.is_empty(),
+        threshold,
+        geometry,
+    );
     let det_min = h * h * h * 1e-8;
     let quality = |candidate| {
         let delta = sub(candidate, original);
@@ -625,54 +629,15 @@ pub(super) fn improve_worst(
             worst.min(432. * det * det / (l2 * l2 * l2))
         })
     };
-    let mut old = 1_f64;
-    let mut worst_grad = [0.; 3];
-    // First find the worst quality, then accumulate a sharp soft-min gradient (1/q^6)
-    // over tets near the worst quality so tied worst tets ascend together.
-    struct TetEntry {
-        tet: [usize; 4],
-        p: [Point; 4],
-        det: f64,
-        l2: f64,
-        q: f64,
-    }
-    let mut tet_data: Vec<TetEntry> = Vec::with_capacity(group.1.len());
-    for &ci in &group.1 {
-        let tet = mesh.tets[ci];
-        let p = tet.map(|i| mesh.points[i]);
-        let det = determinant(p);
-        if det <= det_min {
-            old = 0.;
-            tet_data.clear();
-            break;
-        }
-        let l2 = tet_edge_l2(p);
-        let q = 432. * det * det / (l2 * l2 * l2);
-        old = old.min(q);
-        tet_data.push(TetEntry { tet, p, det, l2, q });
-    }
-    let cutoff = old * 1.5;
-    for TetEntry { tet, p, det, l2, q } in tet_data {
-        if q <= cutoff {
-            let w = (old / q).powi(6);
-            for (k, &vi) in tet.iter().enumerate() {
-                if group_contains(&group.0, vi) {
-                    let gd = tet_det_grad(p, k);
-                    let gl = tet_l2_grad(p, k);
-                    let cd = 2. * w * q / det;
-                    let cl = 3. * w * q / l2;
-                    for a in 0..3 {
-                        worst_grad[a] += cd * gd[a] - cl * gl[a];
-                    }
-                }
-            }
-        }
-    }
-    let direction = project_direction(
-        worst_grad,
-        geometry.locked(original),
-        level.map(|_| origin_grad),
-    );
+    let old = quality(original);
+    let direction: Point = std::array::from_fn(|a| {
+        let mut lo = original;
+        let mut hi = original;
+        lo[a] -= h * 0.002;
+        hi[a] += h * 0.002;
+        project(hi, original, level, geometry).map_or(old, quality)
+            - project(lo, original, level, geometry).map_or(old, quality)
+    });
     let length = norm(direction);
     let mut best = original;
     let mut best_quality = old;
@@ -798,10 +763,12 @@ fn evaluate_with_grad(
             ];
             let mut unmoved_residual = 0.;
             for (sample, cached_v, alpha, is_unmoved) in samples {
-                let v = if cached_v.is_nan() {
-                    geometry.value(sample)
+                let (v, g_sample) = if !cached_v.is_nan() {
+                    (cached_v, gc)
+                } else if alpha > 0. {
+                    geometry.value_and_gradient(sample)
                 } else {
-                    cached_v
+                    (geometry.value(sample), [0.; 3])
                 };
                 let (residual, sgn) = if band {
                     (v.abs() - threshold, if v < 0. { -1. } else { 1. })
@@ -816,7 +783,7 @@ fn evaluate_with_grad(
                 if alpha > 0. {
                     let factor = 2. * surface_weight * residual * inv_denom2 * alpha * sgn;
                     for a in 0..3 {
-                        grad[a] += factor * gc[a];
+                        grad[a] += factor * g_sample[a];
                     }
                 }
             }

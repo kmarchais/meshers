@@ -264,18 +264,20 @@ pub(super) fn proposals(
     }
     if !centers.is_empty() {
         let (center_vals, center_grads) = g.values_and_gradients(&centers);
-        let mid_vals = g.values(&mid_samples);
-        for (((gi, alphas, unmoved_edge), (vc, gc)), mids) in face_meta
+        let (mid_vals, mid_grads) = g.values_and_gradients(&mid_samples);
+        for ((((gi, alphas, unmoved_edge), (vc, gc)), mids), mgrads) in face_meta
             .into_iter()
             .zip(center_vals.into_iter().zip(center_grads))
             .zip(mid_vals.as_chunks::<3>().0)
+            .zip(mid_grads.as_chunks::<3>().0)
         {
             let inv_denom = 1. / (norm(gc) * denom_scale);
             let inv_denom2 = inv_denom * inv_denom;
             let vals = [vc, mids[0], mids[1], mids[2]];
+            let sgrads = [gc, mgrads[0], mgrads[1], mgrads[2]];
             let slot_tags = [3u8, 2u8, 0u8, 1u8];
             let mut unmoved_residual = 0.;
-            for (slot, (v, alpha)) in vals.into_iter().zip(alphas).enumerate() {
+            for (slot, ((v, sg), alpha)) in vals.into_iter().zip(sgrads).zip(alphas).enumerate() {
                 let (residual, sgn) = if band {
                     (v.abs() - threshold, if v < 0. { -1. } else { 1. })
                 } else {
@@ -289,7 +291,7 @@ pub(super) fn proposals(
                 if alpha > 0. {
                     let factor = 2. * weight * residual * inv_denom2 * alpha * sgn;
                     for a in 0..3 {
-                        grads[gi][a] += factor * gc[a];
+                        grads[gi][a] += factor * sg[a];
                     }
                 }
             }
@@ -431,8 +433,7 @@ pub(super) fn surface_moves(
     let band = g.band();
     for (chunk_index, chunk) in queries.chunks(128).enumerate() {
         g.check()?;
-        let mut centers = Vec::new();
-        let mut mids = Vec::new();
+        let mut new_samples = Vec::new();
         let mut face_records = Vec::new();
         for (qi, &(group, candidate)) in chunk.iter().enumerate() {
             let delta = sub(candidate, mesh.points[group.0[0]]);
@@ -441,156 +442,76 @@ pub(super) fn surface_moves(
             }
             for f in &group.2 {
                 let old = f.map(|i| mesh.points[i]);
-                let m0 = super::group_contains(&group.0, f[0]);
-                let m1 = super::group_contains(&group.0, f[1]);
-                let m2 = super::group_contains(&group.0, f[2]);
-                let new = [
-                    if m0 {
-                        std::array::from_fn(|a| old[0][a] + delta[a])
+                let new = f.map(|i| {
+                    if super::group_contains(&group.0, i) {
+                        std::array::from_fn(|a| mesh.points[i][a] + delta[a])
                     } else {
-                        old[0]
-                    },
-                    if m1 {
-                        std::array::from_fn(|a| old[1][a] + delta[a])
-                    } else {
-                        old[1]
-                    },
-                    if m2 {
-                        std::array::from_fn(|a| old[2][a] + delta[a])
-                    } else {
-                        old[2]
-                    },
-                ];
+                        mesh.points[i]
+                    }
+                });
                 let normals = guard_orientation
                     .then(|| [old, new].map(|[a, b, c]| crate::cross(sub(b, a), sub(c, a))));
-                let center = std::array::from_fn(|a| (new[0][a] + new[1][a] + new[2][a]) / 3.);
-                let mid_start = mids.len();
-                if m0 || m1 {
-                    mids.push(std::array::from_fn(|a| (new[0][a] + new[1][a]) * 0.5));
-                }
-                if m1 || m2 {
-                    mids.push(std::array::from_fn(|a| (new[1][a] + new[2][a]) * 0.5));
-                }
-                if m2 || m0 {
-                    mids.push(std::array::from_fn(|a| (new[2][a] + new[0][a]) * 0.5));
-                }
-                let mid_count = mids.len() - mid_start;
-                centers.push(center);
-                face_records.push((
-                    chunk_index * 128 + qi,
-                    old,
-                    new,
-                    normals,
-                    mid_start,
-                    mid_count,
-                ));
+                new_samples.extend([
+                    std::array::from_fn(|a| (new[0][a] + new[1][a] + new[2][a]) / 3.),
+                    std::array::from_fn(|a| (new[0][a] + new[1][a]) * 0.5),
+                    std::array::from_fn(|a| (new[1][a] + new[2][a]) * 0.5),
+                    std::array::from_fn(|a| (new[2][a] + new[0][a]) * 0.5),
+                ]);
+                face_records.push((chunk_index * 128 + qi, old, normals));
             }
         }
-        if centers.is_empty() {
+        if new_samples.is_empty() {
             continue;
         }
-        let (center_vals, center_grads) = if g.batched() {
-            g.values_and_gradients(&centers)
+        let (new_vals, new_grads) = if g.batched() {
+            g.values_and_gradients(&new_samples)
         } else {
-            let mut vals = Vec::with_capacity(centers.len());
-            let mut grads = Vec::with_capacity(centers.len());
-            for &p in &centers {
+            let mut vals = Vec::with_capacity(new_samples.len());
+            let mut grads = Vec::with_capacity(new_samples.len());
+            for &p in &new_samples {
                 let (v, gr) = g.value_and_gradient(p);
                 vals.push(v);
                 grads.push(gr);
             }
             (vals, grads)
         };
-        let mid_vals = if mids.is_empty() {
-            Vec::new()
-        } else if g.batched() {
-            g.values(&mids)
-        } else {
-            mids.iter().map(|&p| g.value(p)).collect()
-        };
-        let mut need_exact_mids = Vec::new();
         let mut need_old_error = Vec::new();
         let mut need_old_orient = Vec::new();
-        for (idx, ((owner, old, new, normals, mid_start, mid_count), (vc, gc))) in face_records
-            .iter()
-            .zip(
-                center_vals
-                    .iter()
-                    .copied()
-                    .zip(center_grads.iter().copied()),
-            )
-            .enumerate()
-        {
-            if !accepted[*owner] {
+        for ((owner, old, normals), (vals, grads)) in face_records.into_iter().zip(
+            new_vals
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(new_grads.as_chunks::<4>().0),
+        ) {
+            if !accepted[owner] {
                 continue;
             }
-            let gc_norm = norm(gc);
-            let res_c = if band { vc.abs() - threshold } else { vc };
-            let dist_c = if res_c == 0. {
-                0.
-            } else {
-                res_c.abs() / gc_norm
-            };
-            if !dist_c.is_finite() {
-                accepted[*owner] = false;
-                continue;
-            }
-            if let Some([old_n, new_n]) = *normals {
-                let new_outward = crate::geometry::faces_outward(new_n, gc, band && vc < 0.);
+            if let Some([old_n, new_n]) = normals {
+                let new_outward =
+                    crate::geometry::faces_outward(new_n, grads[0], band && vals[0] < 0.);
                 if !new_outward {
-                    need_old_orient.push((*owner, old_n, *old));
+                    need_old_orient.push((owner, old_n, old));
                 }
             }
-            // Fast conservative bound using centroid gradient norm: only compute
-            // exact midpoint gradients when a midpoint's estimate is within 2x of tolerance.
-            let mut mid_suspect = false;
-            for &mv in &mid_vals[*mid_start..*mid_start + *mid_count] {
-                let res_m = if band { mv.abs() - threshold } else { mv };
-                let est = if res_m == 0. {
+            let mut new_err = 0_f64;
+            for i in 0..4 {
+                let residual = if band {
+                    vals[i].abs() - threshold
+                } else {
+                    vals[i]
+                };
+                let distance = if residual == 0. {
                     0.
                 } else {
-                    res_m.abs() / gc_norm
+                    residual.abs() / norm(grads[i])
                 };
-                if !est.is_finite() || est > 0.5 * tolerance {
-                    mid_suspect = true;
-                    break;
-                }
+                new_err = new_err.max(distance);
             }
-            if mid_suspect {
-                need_exact_mids.push((*owner, dist_c, *old, *new, *mid_start, *mid_count, idx));
-            } else if dist_c > tolerance {
-                need_old_error.push((*owner, dist_c, *old));
-            }
-        }
-        if !need_exact_mids.is_empty() {
-            let mut exact_pts = Vec::new();
-            for &(_, _, _, _, mid_start, mid_count, _) in &need_exact_mids {
-                exact_pts.extend_from_slice(&mids[mid_start..mid_start + mid_count]);
-            }
-            let exact_grads = if g.batched() {
-                g.gradients(&exact_pts)
-            } else {
-                exact_pts.iter().map(|&p| g.gradient(p)).collect()
-            };
-            let mut cursor = 0usize;
-            for (owner, dist_c, old, _, mid_start, mid_count, _) in need_exact_mids {
-                let mut new_err = dist_c;
-                for k in 0..mid_count {
-                    let mv = mid_vals[mid_start + k];
-                    let res_m = if band { mv.abs() - threshold } else { mv };
-                    let d = if res_m == 0. {
-                        0.
-                    } else {
-                        res_m.abs() / norm(exact_grads[cursor + k])
-                    };
-                    new_err = new_err.max(d);
-                }
-                cursor += mid_count;
-                if !new_err.is_finite() {
-                    accepted[owner] = false;
-                } else if new_err > tolerance {
-                    need_old_error.push((owner, new_err, old));
-                }
+            if !new_err.is_finite() {
+                accepted[owner] = false;
+            } else if new_err > tolerance {
+                need_old_error.push((owner, new_err, old));
             }
         }
         if !need_old_orient.is_empty() {
@@ -600,7 +521,18 @@ pub(super) fn surface_moves(
                     std::array::from_fn(|a| (old[0][a] + old[1][a] + old[2][a]) / 3.)
                 })
                 .collect();
-            let (ovals, ograds) = g.values_and_gradients(&ocenters);
+            let (ovals, ograds) = if g.batched() {
+                g.values_and_gradients(&ocenters)
+            } else {
+                let mut vals = Vec::with_capacity(ocenters.len());
+                let mut grads = Vec::with_capacity(ocenters.len());
+                for &p in &ocenters {
+                    let (v, gr) = g.value_and_gradient(p);
+                    vals.push(v);
+                    grads.push(gr);
+                }
+                (vals, grads)
+            };
             for ((owner, old_n, _), (v, gr)) in need_old_orient
                 .into_iter()
                 .zip(ovals.into_iter().zip(ograds))
@@ -620,7 +552,18 @@ pub(super) fn surface_moves(
                     std::array::from_fn(|a| (old[2][a] + old[0][a]) * 0.5),
                 ]);
             }
-            let (ovals, ograds) = g.values_and_gradients(&old_samples);
+            let (ovals, ograds) = if g.batched() {
+                g.values_and_gradients(&old_samples)
+            } else {
+                let mut vals = Vec::with_capacity(old_samples.len());
+                let mut grads = Vec::with_capacity(old_samples.len());
+                for &p in &old_samples {
+                    let (v, gr) = g.value_and_gradient(p);
+                    vals.push(v);
+                    grads.push(gr);
+                }
+                (vals, grads)
+            };
             for ((owner, new_err, _), (grads, vals)) in need_old_error.into_iter().zip(
                 ograds
                     .as_chunks::<4>()
@@ -648,4 +591,66 @@ pub(super) fn surface_moves(
     }
     g.check()?;
     Ok(accepted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::Geometry;
+
+    struct LocalizedGradientField;
+
+    impl Geometry for LocalizedGradientField {
+        fn value(&self, p: Point) -> f64 {
+            // Smooth field: z * (10 - 9.9 * exp(-50 * ((x - 0.5)^2 + y^2))) + 0.0002 * exp(-50 * ((x - 0.5)^2 + y^2))
+            // At midpoint (0.5, 0, 0): value = 0.0002, grad = (0, 0, 0.1) => |v| / |grad| = 0.002 > 0.001.
+            // At centroid (1/3, 1/3, 0): grad_z ~ 10.0 => |v_mid| / |grad_c| ~ 0.00002 << 0.001.
+            let r2 = (p[0] - 0.5).powi(2) + p[1].powi(2);
+            let bump = (-50.0 * r2).exp();
+            p[2] * (10.0 - 9.9 * bump) + 0.0002 * bump
+        }
+        fn gradient(&self, p: Point) -> Point {
+            let r2 = (p[0] - 0.5).powi(2) + p[1].powi(2);
+            let bump = (-50.0 * r2).exp();
+            let db_dx = -100.0 * (p[0] - 0.5) * bump;
+            let db_dy = -100.0 * p[1] * bump;
+            let scale = -9.9 * p[2] + 0.0002;
+            [scale * db_dx, scale * db_dy, 10.0 - 9.9 * bump]
+        }
+        fn bounds(&self) -> [Point; 2] {
+            [[-1.0, -1.0, -1.0], [2.0, 2.0, 2.0]]
+        }
+        fn contains(&self, _p: Point) -> bool {
+            true
+        }
+        fn locked(&self, _p: Point) -> [bool; 3] {
+            [false; 3]
+        }
+        fn rank(&self, _p: Point) -> [i64; 3] {
+            [0; 3]
+        }
+        fn geometry_tolerance(&self) -> Option<f64> {
+            Some(0.001)
+        }
+        fn band(&self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn surface_moves_rejects_midpoint_error_even_when_centroid_gradient_is_large() {
+        let mesh = Mesh {
+            points: vec![[-0.4, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            tets: Vec::new(),
+            surface: vec![[0, 1, 2]],
+        };
+        let group: super::super::Group = (vec![0], Vec::new(), vec![[0, 1, 2]]);
+        let candidate = [0.0, 0.0, 0.0];
+        let accepted =
+            surface_moves(&mesh, &[(&group, candidate)], 0.0, &LocalizedGradientField).unwrap();
+        assert!(
+            !accepted[0],
+            "surface_moves must reject midpoint error 0.002 at tolerance 0.001"
+        );
+    }
 }
