@@ -502,8 +502,26 @@ impl<'g, G: Geometry> Tets<'g, G> {
             return self.g.contains(p).then_some(p);
         }
         let scale = (0..3).map(|a| hi[a] - lo[a]).fold(0., f64::max);
-        let p = crate::projection::onto_level(self.g, p, level, locked, 0.05 * scale)?;
-        self.g.contains(p).then_some(p)
+        let q = crate::projection::onto_level(self.g, p, level, locked, 0.05 * scale)?;
+        if self.g.contains(q) {
+            return Some(q);
+        }
+        // Unconstrained Newton projection near a grazing box cap can step
+        // outside the domain; hold any violated axis at `p` so the projected
+        // vertex stays strictly inside the box on the exact level set.
+        let mut held = locked;
+        for a in 0..3 {
+            if q[a] < lo[a] || q[a] > hi[a] {
+                held[a] = true;
+            }
+        }
+        if held != locked && held.iter().any(|&l| !l) {
+            let q2 = crate::projection::onto_level(self.g, p, level, held, 0.05 * scale)?;
+            if self.g.contains(q2) {
+                return Some(q2);
+            }
+        }
+        None
     }
 
     fn tet_points(&self, t: [usize; 4], moved: Option<(usize, Point)>) -> [Point; 4] {

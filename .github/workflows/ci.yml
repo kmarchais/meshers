@@ -106,7 +106,7 @@ jobs:
           path: .local-work/coverage-reference
           sparse-checkout: benchmarks/microgen/microgen_benchmark
           persist-credentials: false
-      - name: Check eight-cell sheet and lattice recipes against the historical limits
+      - name: Check eight-cell sheet, lattice and spinodoid recipes against the historical limits
         if: matrix.python == '3.11'
         working-directory: .
         run: |
@@ -124,6 +124,13 @@ jobs:
               python demos/solver/implicit_coverage.py --reference "$reference" --case "$specimen" --passes "$passes" "${options[@]}" --require-admitted --output "coverage-results/$specimen-$passes.json" || status=1
             done
           done
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update && sudo apt-get install -y libglu1-mesa libxft2 libxcursor1 libxinerama1
+            uv pip install --system microgen==2.0.0b1
+            for passes in 4 12; do
+              python demos/solver/implicit_coverage.py --reference "$reference" --case spinodoid --cells 8 --passes "$passes" --adapt --require-admitted --output "coverage-results/spinodoid-$passes.json" || status=1
+            done
+          fi
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always() && matrix.python == '3.11'
