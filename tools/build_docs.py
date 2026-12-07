@@ -53,6 +53,8 @@ def main() -> None:
     run_command(
         "cargo",
         "doc",
+        "--workspace",
+        "--locked",
         "--no-deps",
         cwd=ROOT,
         env={**os.environ, "RUSTDOCFLAGS": "-D warnings"},

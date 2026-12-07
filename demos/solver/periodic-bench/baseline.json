@@ -1,0 +1,2670 @@
+[
+  {
+    "case": "sphere",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 11424,
+    "wall_facets": 2592,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.5244714297384082,
+      "first_percentile": 0.5437484499918308,
+      "median": 0.909329637594713
+    },
+    "dihedral_degrees": [
+      29.606755828677603,
+      132.20380645041004
+    ],
+    "mesh_to_wall": 0.0011885136141888243,
+    "mesh_to_wall_spread": 1.7256524442261172,
+    "wall_to_mesh": 0.0008522745374358398,
+    "relative_volume_error": -0.0005128396931091128,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.5244714297384088,
+      "sampled_surface_error": 0.001188513614427822,
+      "sampled_coverage_error": 0.0009240369023839242,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1274,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.9107431670418009,
+    "field_points": 11883350
+  },
+  {
+    "case": "sphere",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 549,
+    "wall_facets": 232,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.5189020433357634,
+      "first_percentile": 0.5236084904174959,
+      "median": 0.7617901309825018
+    },
+    "dihedral_degrees": [
+      27.50659885382544,
+      135.25860884240498
+    ],
+    "mesh_to_wall": 0.00763740419434407,
+    "mesh_to_wall_spread": 1.2923955220793018,
+    "wall_to_mesh": 0.0078260463377976,
+    "relative_volume_error": -0.004093277546056262,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.5189020433357636,
+      "sampled_surface_error": 0.007637404196548919,
+      "sampled_coverage_error": 0.007800777890267479,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 111,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.9562947499798611,
+    "field_points": 1030635
+  },
+  {
+    "case": "sphere-corner",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 11664,
+    "wall_facets": 2760,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.5031360474812527,
+      "first_percentile": 0.5312340849983367,
+      "median": 0.8423504577778853
+    },
+    "dihedral_degrees": [
+      26.984495656901075,
+      132.99526865248228
+    ],
+    "mesh_to_wall": 0.0012305481242884347,
+    "mesh_to_wall_spread": 1.7834266456117462,
+    "wall_to_mesh": 0.0010591119254150035,
+    "relative_volume_error": -0.0004542469988455533,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.5031360474812532,
+      "sampled_surface_error": 0.001230548124535315,
+      "sampled_coverage_error": 0.0009070588943138043,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1583,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.0175760419806466,
+    "field_points": 12660053
+  },
+  {
+    "case": "sphere-corner",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 698,
+    "wall_facets": 244,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.4743544469010893,
+      "first_percentile": 0.48647707426573983,
+      "median": 0.6926726196880322
+    },
+    "dihedral_degrees": [
+      23.742037202344928,
+      139.75985783213366
+    ],
+    "mesh_to_wall": 0.008366634756622455,
+    "mesh_to_wall_spread": 1.3774544819799723,
+    "wall_to_mesh": 0.007953450030382942,
+    "relative_volume_error": -0.002692413970443841,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.4743544469010893,
+      "sampled_surface_error": 0.00836663475873338,
+      "sampled_coverage_error": 0.00788569625082126,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 183,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.263544625020586,
+    "field_points": 1147796
+  },
+  {
+    "case": "sphere-tangent-face",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 28344,
+    "wall_facets": 4680,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.504118573268321,
+      "first_percentile": 0.5559459817758884,
+      "median": 0.9295160030897806
+    },
+    "dihedral_degrees": [
+      25.590926583676527,
+      132.5543198104308
+    ],
+    "mesh_to_wall": 0.000877221451507496,
+    "mesh_to_wall_spread": 1.6906067954568942,
+    "wall_to_mesh": 0.0005673023768869363,
+    "relative_volume_error": 0.00020378518329589035,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.5041185732683219,
+      "sampled_surface_error": 0.0008772214515987026,
+      "sampled_coverage_error": 0.0005516465129465529,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2338,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.5742863749619573,
+    "field_points": 21449340
+  },
+  {
+    "case": "sphere-tangent-face",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 1119,
+    "wall_facets": 338,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.5212258996410404,
+      "first_percentile": 0.5253822960946808,
+      "median": 0.7441089388436014
+    },
+    "dihedral_degrees": [
+      25.37938313370949,
+      134.75454160444392
+    ],
+    "mesh_to_wall": 0.008769323828092916,
+    "mesh_to_wall_spread": 1.2442576915172405,
+    "wall_to_mesh": 0.008753507806089675,
+    "relative_volume_error": -0.003578242177096125,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.5212258996410407,
+      "sampled_surface_error": 0.008769323830030878,
+      "sampled_coverage_error": 0.00871807750435098,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 155,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.5869779589120299,
+    "field_points": 1511911
+  },
+  {
+    "case": "spheres-random",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 10794,
+    "wall_facets": 3762,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2162294373163386,
+      "first_percentile": 0.4036002366424774,
+      "median": 0.8158743721048738
+    },
+    "dihedral_degrees": [
+      13.697092302462229,
+      158.16584325276114
+    ],
+    "mesh_to_wall": 0.012086274123993839,
+    "mesh_to_wall_spread": 2.023968862892581,
+    "wall_to_mesh": 0.017385918960460534,
+    "relative_volume_error": 6.478218501748678e-05,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.21622943731633898,
+      "sampled_surface_error": 0.012086274146606775,
+      "sampled_coverage_error": 0.016983903799059744,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1995,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 15,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 14
+    },
+    "missed_limits": [],
+    "seconds": 7.896552832913585,
+    "field_points": 18368172
+  },
+  {
+    "case": "spheres-random",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 5050,
+    "wall_facets": 1238,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.29703232940124574,
+      "first_percentile": 0.5027082092620437,
+      "median": 0.7687435947540464
+    },
+    "dihedral_degrees": [
+      13.951601981327679,
+      139.8714385297578
+    ],
+    "mesh_to_wall": 0.013583180835842697,
+    "mesh_to_wall_spread": 3.1161903466786507,
+    "wall_to_mesh": 0.022422914864145497,
+    "relative_volume_error": -0.0026304714743279334,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2970323294012458,
+      "sampled_surface_error": 0.01358318084802837,
+      "sampled_coverage_error": 0.019753904787528323,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 688,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 15,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 14
+    },
+    "missed_limits": [
+      "wall_to_mesh"
+    ],
+    "seconds": 9.492051749955863,
+    "field_points": 4101585
+  },
+  {
+    "case": "spheres-random-matrix",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 45473,
+    "wall_facets": 3766,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.32125940024572686,
+      "first_percentile": 0.49296340990455567,
+      "median": 0.9295160030897806
+    },
+    "dihedral_degrees": [
+      16.317298960765438,
+      149.3718897195869
+    ],
+    "mesh_to_wall": 0.014331893562699564,
+    "mesh_to_wall_spread": 2.1452939708614895,
+    "wall_to_mesh": 0.01992356835844581,
+    "relative_volume_error": -3.398198403337105e-06,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.32125940024572697,
+      "sampled_surface_error": 0.014331893575220044,
+      "sampled_coverage_error": 0.013108539856880867,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2000,
+      "improved_elements": 12,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 15,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 12
+    },
+    "missed_limits": [],
+    "seconds": 10.72463150008116,
+    "field_points": 25494845
+  },
+  {
+    "case": "spheres-random-matrix",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 8841,
+    "wall_facets": 1164,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.40592502190958396,
+      "first_percentile": 0.5051174152952469,
+      "median": 0.7593233646069172
+    },
+    "dihedral_degrees": [
+      19.91083879924008,
+      143.69512978515155
+    ],
+    "mesh_to_wall": 0.011120831354243002,
+    "mesh_to_wall_spread": 2.7461276271362327,
+    "wall_to_mesh": 0.024003438083731697,
+    "relative_volume_error": 0.00047092152951111466,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.4059250219095843,
+      "sampled_surface_error": 0.01112083136693811,
+      "sampled_coverage_error": 0.02232635892012316,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 650,
+      "improved_elements": 1,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 15,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 12
+    },
+    "missed_limits": [
+      "wall_to_mesh"
+    ],
+    "seconds": 10.886249125003815,
+    "field_points": 6568036
+  },
+  {
+    "case": "fibre",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 8295,
+    "wall_facets": 2132,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.5054294235941983,
+      "first_percentile": 0.5506069727201284,
+      "median": 0.8900361325327338
+    },
+    "dihedral_degrees": [
+      25.667691434067883,
+      129.92530865727733
+    ],
+    "mesh_to_wall": 0.0027395608985995297,
+    "mesh_to_wall_spread": 2.9319854074868332,
+    "wall_to_mesh": 0.0019074878144369133,
+    "relative_volume_error": -0.0034439765116373033,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.5054294235941988,
+      "sampled_surface_error": 0.002739560900286496,
+      "sampled_coverage_error": 0.001012310670665252,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1094,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.689823416993022,
+    "field_points": 10082515
+  },
+  {
+    "case": "fibre",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 611,
+    "wall_facets": 238,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.5041408316347343,
+      "first_percentile": 0.5382700336851529,
+      "median": 0.7765340945800269
+    },
+    "dihedral_degrees": [
+      26.32790809262838,
+      134.97370427957858
+    ],
+    "mesh_to_wall": 0.0072251765606109256,
+    "mesh_to_wall_spread": 1.4198124626438589,
+    "wall_to_mesh": 0.006938101814563432,
+    "relative_volume_error": -0.004408961825405844,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.5041408316347347,
+      "sampled_surface_error": 0.007225176566253476,
+      "sampled_coverage_error": 0.006819648068916816,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 131,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.7375584580004215,
+    "field_points": 1014294
+  },
+  {
+    "case": "fibre-through-edge",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 8128,
+    "wall_facets": 2008,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.4262779035353366,
+      "first_percentile": 0.5285834452319398,
+      "median": 0.8520975963293309
+    },
+    "dihedral_degrees": [
+      24.157021558273843,
+      139.98908021811962
+    ],
+    "mesh_to_wall": 0.004460908147775305,
+    "mesh_to_wall_spread": 3.0209215881296236,
+    "wall_to_mesh": 0.0031740125343771766,
+    "relative_volume_error": -0.0022671674221539373,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.42627790353533673,
+      "sampled_surface_error": 0.00446090815065861,
+      "sampled_coverage_error": 0.0014880969921269027,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1129,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.6523352910298854,
+    "field_points": 9519294
+  },
+  {
+    "case": "fibre-through-edge",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 755,
+    "wall_facets": 250,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.44477997813029674,
+      "first_percentile": 0.4622060073342791,
+      "median": 0.7003807770538867
+    },
+    "dihedral_degrees": [
+      21.391852605525123,
+      141.47949771306162
+    ],
+    "mesh_to_wall": 0.00955624768863108,
+    "mesh_to_wall_spread": 1.5240759144272251,
+    "wall_to_mesh": 0.008338058904840562,
+    "relative_volume_error": -0.004490393986619767,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.4447799781302967,
+      "sampled_surface_error": 0.009556247689045524,
+      "sampled_coverage_error": 0.00880985441384067,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 172,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.8578794579952955,
+    "field_points": 1053349
+  },
+  {
+    "case": "fibre-grazing-edge",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 8222,
+    "wall_facets": 2028,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.25936008971559477,
+      "first_percentile": 0.40957451784160503,
+      "median": 0.8386716669905478
+    },
+    "dihedral_degrees": [
+      12.03897312509677,
+      149.41844503355992
+    ],
+    "mesh_to_wall": 0.013436656695203239,
+    "mesh_to_wall_spread": 8.489957733874936,
+    "wall_to_mesh": 0.01211567779149266,
+    "relative_volume_error": -0.0016582817387140736,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2593600897155945,
+      "sampled_surface_error": 0.013436656709627261,
+      "sampled_coverage_error": 0.006946363410750816,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1106,
+      "improved_elements": 0,
+      "defeaturing_moves": 93,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.7647727499715984,
+    "field_points": 26155767
+  },
+  {
+    "case": "fibre-grazing-edge",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 1082,
+    "wall_facets": 330,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.34262666050989865,
+      "first_percentile": 0.3825886269348693,
+      "median": 0.6646667547089937
+    },
+    "dihedral_degrees": [
+      17.988135439672508,
+      143.53440529482037
+    ],
+    "mesh_to_wall": 0.013436656695224718,
+    "mesh_to_wall_spread": 4.791675144618476,
+    "wall_to_mesh": 0.013350104992259675,
+    "relative_volume_error": -0.0016306260394155503,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.3426266605098989,
+      "sampled_surface_error": 0.013436656709664157,
+      "sampled_coverage_error": 0.012615884718665838,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 188,
+      "improved_elements": 0,
+      "defeaturing_moves": 39,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.1298847920261323,
+    "field_points": 4637230
+  },
+  {
+    "case": "fibre-inside-face",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 7524,
+    "wall_facets": 1810,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.5127092658097209,
+      "first_percentile": 0.5628978072340917,
+      "median": 0.9016181196670902
+    },
+    "dihedral_degrees": [
+      28.383642722474114,
+      129.39558459793696
+    ],
+    "mesh_to_wall": 0.0020323479273413477,
+    "mesh_to_wall_spread": 2.2549223384219723,
+    "wall_to_mesh": 0.0015428813743009844,
+    "relative_volume_error": 0.0021200251534656545,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.5127092658097216,
+      "sampled_surface_error": 0.0020323479274075122,
+      "sampled_coverage_error": 0.0006829706628607145,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 928,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.5817259999457747,
+    "field_points": 8581272
+  },
+  {
+    "case": "fibre-inside-face",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 603,
+    "wall_facets": 226,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.5248083085652825,
+      "first_percentile": 0.5316311952989392,
+      "median": 0.774780007599579
+    },
+    "dihedral_degrees": [
+      26.655554906298683,
+      135.56334472718805
+    ],
+    "mesh_to_wall": 0.009403687401321605,
+    "mesh_to_wall_spread": 1.3795706875535998,
+    "wall_to_mesh": 0.008873757145065728,
+    "relative_volume_error": -0.0007570637426281834,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.5248083085652829,
+      "sampled_surface_error": 0.009403687412056673,
+      "sampled_coverage_error": 0.008553330821543055,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 116,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.6670675420900807,
+    "field_points": 962435
+  },
+  {
+    "case": "fibre-across-face",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 8342,
+    "wall_facets": 2256,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.25205340981030144,
+      "first_percentile": 0.33068655750626336,
+      "median": 0.852172403111149
+    },
+    "dihedral_degrees": [
+      12.66943550293741,
+      154.35549916760172
+    ],
+    "mesh_to_wall": 0.017997076604281625,
+    "mesh_to_wall_spread": 22.10011617572909,
+    "wall_to_mesh": 0.012374922461331912,
+    "relative_volume_error": 0.0042947683252128055,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.25205340981030205,
+      "sampled_surface_error": 0.017997076604463133,
+      "sampled_coverage_error": 0.008216949304942683,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1161,
+      "improved_elements": 0,
+      "defeaturing_moves": 154,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 2.1062064999714494,
+    "field_points": 42568233
+  },
+  {
+    "case": "fibre-across-face",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 840,
+    "wall_facets": 292,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.44725339643992656,
+      "first_percentile": 0.46356892602837085,
+      "median": 0.7137459163383542
+    },
+    "dihedral_degrees": [
+      24.059127624287537,
+      137.9906102763142
+    ],
+    "mesh_to_wall": 0.017999999997380306,
+    "mesh_to_wall_spread": 5.240961750393775,
+    "wall_to_mesh": 0.007455879995191953,
+    "relative_volume_error": 0.0036644771753000516,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.4472533964399269,
+      "sampled_surface_error": 0.017999999997383748,
+      "sampled_coverage_error": 0.006747813284142411,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 163,
+      "improved_elements": 0,
+      "defeaturing_moves": 35,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.9010528340004385,
+    "field_points": 1864260
+  },
+  {
+    "case": "fibres-xyz",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 8692,
+    "wall_facets": 3210,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.5059965558133037,
+      "first_percentile": 0.5308966365036227,
+      "median": 0.8387392817080288
+    },
+    "dihedral_degrees": [
+      25.500381240351416,
+      130.53494319865757
+    ],
+    "mesh_to_wall": 0.0034435138619282684,
+    "mesh_to_wall_spread": 2.3305287349435835,
+    "wall_to_mesh": 0.0029881272668696337,
+    "relative_volume_error": -0.001872828564916884,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.505996555813304,
+      "sampled_surface_error": 0.0034435138620381293,
+      "sampled_coverage_error": 0.0013593699737410971,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1657,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 2,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 2.1149048330262303,
+    "field_points": 14828612
+  },
+  {
+    "case": "fibres-xyz",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 1381,
+    "wall_facets": 644,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.4371709926166642,
+      "first_percentile": 0.514411892303077,
+      "median": 0.7701026773739004
+    },
+    "dihedral_degrees": [
+      25.45290899641548,
+      143.16155923292885
+    ],
+    "mesh_to_wall": 0.00659542831526978,
+    "mesh_to_wall_spread": 1.3556337189391559,
+    "wall_to_mesh": 0.006382714782304434,
+    "relative_volume_error": -0.004110682768628915,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.43717099261666387,
+      "sampled_surface_error": 0.006595428339491297,
+      "sampled_coverage_error": 0.005922674773646497,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 349,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 2,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 2.5102348749060184,
+    "field_points": 2283328
+  },
+  {
+    "case": "gyroid-skeleton",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 33042,
+    "wall_facets": 4426,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.3518838279329498,
+      "first_percentile": 0.5185827129049441,
+      "median": 0.9222373882488181
+    },
+    "dihedral_degrees": [
+      18.268349911141712,
+      146.8349540080709
+    ],
+    "mesh_to_wall": 0.0021699954174571362,
+    "mesh_to_wall_spread": 3.704653695228573,
+    "wall_to_mesh": 0.0018717251379662798,
+    "relative_volume_error": -0.0002568950368596612,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.3518838279329502,
+      "sampled_surface_error": 0.0021736335085711356,
+      "sampled_coverage_error": 0.0018695612965526466,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2375,
+      "improved_elements": 8,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 2.7576372500043362,
+    "field_points": 31112706
+  },
+  {
+    "case": "gyroid-skeleton",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 2875,
+    "wall_facets": 666,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.28241000786537346,
+      "first_percentile": 0.49071771704640144,
+      "median": 0.7226552239488583
+    },
+    "dihedral_degrees": [
+      18.47605492264522,
+      145.66563584505414
+    ],
+    "mesh_to_wall": 0.00936603587031232,
+    "mesh_to_wall_spread": 1.900855878753717,
+    "wall_to_mesh": 0.008956327941486717,
+    "relative_volume_error": -0.00012073839214987725,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2824100078653736,
+      "sampled_surface_error": 0.009366035870314425,
+      "sampled_coverage_error": 0.00865383771840268,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 398,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 2.1728565000230446,
+    "field_points": 2560680
+  },
+  {
+    "case": "gyroid-sheet",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 22104,
+    "wall_facets": 9378,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.3602105013016447,
+      "first_percentile": 0.452545365109227,
+      "median": 0.7150487924803357
+    },
+    "dihedral_degrees": [
+      18.397546080831834,
+      144.45547525192518
+    ],
+    "mesh_to_wall": 0.0029185824815262445,
+    "mesh_to_wall_spread": 4.129979176740804,
+    "wall_to_mesh": 0.0021437637539170017,
+    "relative_volume_error": 0.00048747118490521935,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.36021050130164534,
+      "sampled_surface_error": 0.0029268416291752517,
+      "sampled_coverage_error": 0.0020715983452633,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 5004,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 5.757502708001994,
+    "field_points": 45537100
+  },
+  {
+    "case": "gyroid-sheet",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 2778,
+    "wall_facets": 1460,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.39826081644312333,
+      "first_percentile": 0.4558275881825497,
+      "median": 0.7199650602889966
+    },
+    "dihedral_degrees": [
+      18.767846324362562,
+      143.06728652822986
+    ],
+    "mesh_to_wall": 0.008814475945277803,
+    "mesh_to_wall_spread": 2.404399231509488,
+    "wall_to_mesh": 0.007953221895059958,
+    "relative_volume_error": 0.0011526233319671952,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.3982608164431236,
+      "sampled_surface_error": 0.008814475945278167,
+      "sampled_coverage_error": 0.007739012839926739,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 885,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 4.247950708959252,
+    "field_points": 5234781
+  },
+  {
+    "case": "gyroid-thin-sheet",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 28416,
+    "wall_facets": 13390,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.28722011256623525,
+      "first_percentile": 0.3512299905165171,
+      "median": 0.498334936151167
+    },
+    "dihedral_degrees": [
+      13.956483683232968,
+      151.1729553744944
+    ],
+    "mesh_to_wall": 0.0024408936518675126,
+    "mesh_to_wall_spread": 4.04858274683581,
+    "wall_to_mesh": 0.0022126773223046423,
+    "relative_volume_error": -0.003233852866760034,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2872201125662352,
+      "sampled_surface_error": 0.002444252589314803,
+      "sampled_coverage_error": 0.001721829623450396,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 7121,
+      "improved_elements": 31,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 1020,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 672
+    },
+    "missed_limits": [],
+    "seconds": 12.6914916660171,
+    "field_points": 95551343
+  },
+  {
+    "case": "gyroid-thin-sheet",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 7538,
+    "wall_facets": 4358,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.35345001026548917,
+      "first_percentile": 0.422503278663283,
+      "median": 0.6632953505346579
+    },
+    "dihedral_degrees": [
+      16.74675515434907,
+      146.6456008440646
+    ],
+    "mesh_to_wall": 0.007845830688432573,
+    "mesh_to_wall_spread": 8.134056644337296,
+    "wall_to_mesh": 0.006639653276426647,
+    "relative_volume_error": -0.0030756951364345753,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.35345001026548895,
+      "sampled_surface_error": 0.007845831151706839,
+      "sampled_coverage_error": 0.006018901285349999,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2575,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 1020,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 672
+    },
+    "missed_limits": [],
+    "seconds": 8.915568917058408,
+    "field_points": 13174646
+  },
+  {
+    "case": "spinodoid-50",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 31369,
+    "wall_facets": 7276,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.10275739706128026,
+      "first_percentile": 0.43108935465400566,
+      "median": 0.8406302953419694
+    },
+    "dihedral_degrees": [
+      6.45805591673993,
+      170.12056865065352
+    ],
+    "mesh_to_wall": 0.014548556318761485,
+    "mesh_to_wall_spread": 5.244429307513064,
+    "wall_to_mesh": 0.0076735054744976085,
+    "relative_volume_error": 0.00010781629476808163,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.10275739706128043,
+      "sampled_surface_error": 0.01454855631879493,
+      "sampled_coverage_error": 0.005464576361702127,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 3893,
+      "improved_elements": 2,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 2,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 5
+    },
+    "missed_limits": [
+      "dihedral"
+    ],
+    "seconds": 65.00657141697593,
+    "field_points": 141934888
+  },
+  {
+    "case": "spinodoid-50",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 6539,
+    "wall_facets": 1700,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.10088833668259654,
+      "first_percentile": 0.40305510965022084,
+      "median": 0.708143807844725
+    },
+    "dihedral_degrees": [
+      6.49187115164544,
+      162.41021679655432
+    ],
+    "mesh_to_wall": 0.012602186239852873,
+    "mesh_to_wall_spread": 2.7876159232905824,
+    "wall_to_mesh": 0.011381942904585642,
+    "relative_volume_error": 0.00016944204168511945,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.10088833668259663,
+      "sampled_surface_error": 0.012602186239879182,
+      "sampled_coverage_error": 0.009052358795880715,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 980,
+      "improved_elements": 6,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 2,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 5
+    },
+    "missed_limits": [
+      "dihedral"
+    ],
+    "seconds": 15.816236749989912,
+    "field_points": 24115966
+  },
+  {
+    "case": "spinodoid-30",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 20968,
+    "wall_facets": 6814,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2875076110053544,
+      "first_percentile": 0.4812425408183194,
+      "median": 0.803226583339889
+    },
+    "dihedral_degrees": [
+      14.123085109430058,
+      147.40854146379283
+    ],
+    "mesh_to_wall": 0.014773652990412705,
+    "mesh_to_wall_spread": 4.699266834907736,
+    "wall_to_mesh": 0.011887369737171522,
+    "relative_volume_error": -0.00027627570628407927,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.28750761100535455,
+      "sampled_surface_error": 0.01477365354198641,
+      "sampled_coverage_error": 0.008276121369017862,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 3656,
+      "improved_elements": 25,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 14,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 24.488814459065907,
+    "field_points": 49843886
+  },
+  {
+    "case": "spinodoid-30",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 5275,
+    "wall_facets": 1820,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.36884120172825147,
+      "first_percentile": 0.4791137583277482,
+      "median": 0.7123425730691655
+    },
+    "dihedral_degrees": [
+      19.0081362737576,
+      147.43107163019812
+    ],
+    "mesh_to_wall": 0.009864056522540455,
+    "mesh_to_wall_spread": 2.696390680804103,
+    "wall_to_mesh": 0.00862253834156901,
+    "relative_volume_error": -0.0017951745957351939,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.36884120172825163,
+      "sampled_surface_error": 0.009864056522886432,
+      "sampled_coverage_error": 0.009149671013744913,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1041,
+      "improved_elements": 1,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 14,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 9.402557791909203,
+    "field_points": 10828304
+  },
+  {
+    "case": "spinodoid-70",
+    "cells": 16,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 41056,
+    "wall_facets": 6616,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.18750715461920334,
+      "first_percentile": 0.4569848832148777,
+      "median": 0.8813202007273955
+    },
+    "dihedral_degrees": [
+      10.241095297380074,
+      158.71015728061766
+    ],
+    "mesh_to_wall": 0.013453688393728897,
+    "mesh_to_wall_spread": 4.9978963884471534,
+    "wall_to_mesh": 0.008445764846859135,
+    "relative_volume_error": 0.00015224738697905416,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.18750715461920336,
+      "sampled_surface_error": 0.013453688411884988,
+      "sampled_coverage_error": 0.009055023603366213,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 3556,
+      "improved_elements": 85,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 2,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 50.69226624991279,
+    "field_points": 115604299
+  },
+  {
+    "case": "spinodoid-70",
+    "cells": 16,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 9635,
+    "wall_facets": 1724,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.19126977705389353,
+      "first_percentile": 0.3741652035692695,
+      "median": 0.730422536481233
+    },
+    "dihedral_degrees": [
+      9.477949994462472,
+      159.03043928127033
+    ],
+    "mesh_to_wall": 0.011413097757293168,
+    "mesh_to_wall_spread": 2.4554307331911116,
+    "wall_to_mesh": 0.008964108419706776,
+    "relative_volume_error": 0.0006817349557974861,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.19126977705389356,
+      "sampled_surface_error": 0.011413097757755578,
+      "sampled_coverage_error": 0.00886410582094653,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 983,
+      "improved_elements": 5,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 2,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [
+      "dihedral"
+    ],
+    "seconds": 10.845235750079155,
+    "field_points": 13932547
+  },
+  {
+    "case": "sphere-corner",
+    "cells": 12,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 4656,
+    "wall_facets": 1200,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.4902982037652203,
+      "first_percentile": 0.5159849762116359,
+      "median": 0.8331287438558658
+    },
+    "dihedral_degrees": [
+      27.762406920333184,
+      134.56416504628578
+    ],
+    "mesh_to_wall": 0.0025578257505091935,
+    "mesh_to_wall_spread": 1.5924667303779834,
+    "wall_to_mesh": 0.0022715237439714635,
+    "relative_volume_error": -0.0006698232309282348,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.4902982037652206,
+      "sampled_surface_error": 0.002557825750751476,
+      "sampled_coverage_error": 0.0020557435129443047,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 699,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.6359212909592316,
+    "field_points": 5549560
+  },
+  {
+    "case": "sphere-corner",
+    "cells": 12,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 582,
+    "wall_facets": 228,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.46818476193252473,
+      "first_percentile": 0.4934516282905513,
+      "median": 0.7092384855702678
+    },
+    "dihedral_degrees": [
+      24.487248588209386,
+      135.45328927453332
+    ],
+    "mesh_to_wall": 0.007690889235490301,
+    "mesh_to_wall_spread": 1.298584099717636,
+    "wall_to_mesh": 0.007546868992503751,
+    "relative_volume_error": -0.0035996019916203492,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.4681847619325248,
+      "sampled_surface_error": 0.0076908892391414655,
+      "sampled_coverage_error": 0.007511935094649818,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 169,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.7296892079757527,
+    "field_points": 839841
+  },
+  {
+    "case": "sphere-corner",
+    "cells": 24,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 35760,
+    "wall_facets": 6120,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.4804843779117146,
+      "first_percentile": 0.5281877028143445,
+      "median": 0.90529113089859
+    },
+    "dihedral_degrees": [
+      26.172681254571117,
+      134.17430612866696
+    ],
+    "mesh_to_wall": 0.0005764340089255035,
+    "mesh_to_wall_spread": 1.873954155453,
+    "wall_to_mesh": 0.0003716893146563511,
+    "relative_volume_error": -0.0003954323714023822,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.4804843779117153,
+      "sampled_surface_error": 0.0005764340089631631,
+      "sampled_coverage_error": 0.00037629951736194037,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 3312,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.9928355000447482,
+    "field_points": 28181308
+  },
+  {
+    "case": "sphere-corner",
+    "cells": 24,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 1191,
+    "wall_facets": 248,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.426016396827041,
+      "first_percentile": 0.47165378709830896,
+      "median": 0.6938790972562088
+    },
+    "dihedral_degrees": [
+      20.166100095815985,
+      140.71178855341788
+    ],
+    "mesh_to_wall": 0.007533792397143818,
+    "mesh_to_wall_spread": 1.4487184433257387,
+    "wall_to_mesh": 0.0066488386183825715,
+    "relative_volume_error": -0.0021230466338237886,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.4260163968270411,
+      "sampled_surface_error": 0.0075337924008395075,
+      "sampled_coverage_error": 0.006770333357325385,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 187,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 2.2964078339282423,
+    "field_points": 1921176
+  },
+  {
+    "case": "spheres-random",
+    "cells": 12,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 5077,
+    "wall_facets": 2206,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.30079312524377094,
+      "first_percentile": 0.4667505016523146,
+      "median": 0.7803003884738485
+    },
+    "dihedral_degrees": [
+      16.439813914593493,
+      143.84081709744433
+    ],
+    "mesh_to_wall": 0.0150098966760716,
+    "mesh_to_wall_spread": 1.9118327383311287,
+    "wall_to_mesh": 0.019046107453741985,
+    "relative_volume_error": -0.0008715919765319713,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.3007931252437715,
+      "sampled_surface_error": 0.015009896689947292,
+      "sampled_coverage_error": 0.021932652014890384,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1191,
+      "improved_elements": 2,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 22,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 15
+    },
+    "missed_limits": [],
+    "seconds": 6.021805917029269,
+    "field_points": 15509682
+  },
+  {
+    "case": "spheres-random",
+    "cells": 12,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 4925,
+    "wall_facets": 1242,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.3255417992565802,
+      "first_percentile": 0.519185903781417,
+      "median": 0.7550850364992099
+    },
+    "dihedral_degrees": [
+      14.824275920902306,
+      136.49749738869195
+    ],
+    "mesh_to_wall": 0.015428995158156909,
+    "mesh_to_wall_spread": 3.13333399352954,
+    "wall_to_mesh": 0.022911909938914104,
+    "relative_volume_error": -0.0026468300344667517,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.3255417992565804,
+      "sampled_surface_error": 0.015428995170886339,
+      "sampled_coverage_error": 0.0231415946807626,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 688,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 22,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 15
+    },
+    "missed_limits": [
+      "wall_to_mesh"
+    ],
+    "seconds": 8.47484625002835,
+    "field_points": 6680423
+  },
+  {
+    "case": "spheres-random",
+    "cells": 24,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 32940,
+    "wall_facets": 8312,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.30071105865491804,
+      "first_percentile": 0.509362196244017,
+      "median": 0.8694171788970109
+    },
+    "dihedral_degrees": [
+      15.405062611751417,
+      147.38180985434732
+    ],
+    "mesh_to_wall": 0.010457167911846576,
+    "mesh_to_wall_spread": 1.8963179083422639,
+    "wall_to_mesh": 0.01625139629998779,
+    "relative_volume_error": 0.0003196358977541891,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.300711058654918,
+      "sampled_surface_error": 0.010457167921879763,
+      "sampled_coverage_error": 0.01355529841655782,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 4315,
+      "improved_elements": 3,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 15,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 5
+    },
+    "missed_limits": [],
+    "seconds": 21.313794250017963,
+    "field_points": 57494392
+  },
+  {
+    "case": "spheres-random",
+    "cells": 24,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 6273,
+    "wall_facets": 1420,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.34229024561216703,
+      "first_percentile": 0.509250964420813,
+      "median": 0.7721031757128471
+    },
+    "dihedral_degrees": [
+      15.821047370123468,
+      142.84720089060548
+    ],
+    "mesh_to_wall": 0.0149673360466841,
+    "mesh_to_wall_spread": 3.826534358312293,
+    "wall_to_mesh": 0.0151281239123807,
+    "relative_volume_error": -0.002614752818211441,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.3422902456121677,
+      "sampled_surface_error": 0.014967336062103534,
+      "sampled_coverage_error": 0.018989461260349214,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 782,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 15,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 5
+    },
+    "missed_limits": [],
+    "seconds": 15.863652124884538,
+    "field_points": 5705375
+  },
+  {
+    "case": "fibre-grazing-edge",
+    "cells": 12,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 4064,
+    "wall_facets": 1358,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2979610555535714,
+      "first_percentile": 0.38467748930158013,
+      "median": 0.7673545902768308
+    },
+    "dihedral_degrees": [
+      14.46639133430566,
+      147.2126289950262
+    ],
+    "mesh_to_wall": 0.016899188625821945,
+    "mesh_to_wall_spread": 6.106927540677654,
+    "wall_to_mesh": 0.016713086992301864,
+    "relative_volume_error": 0.0004970828752837164,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2979610555535713,
+      "sampled_surface_error": 0.01689918864325843,
+      "sampled_coverage_error": 0.009179228628528144,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 730,
+      "improved_elements": 0,
+      "defeaturing_moves": 85,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.9899795410456136,
+    "field_points": 17788192
+  },
+  {
+    "case": "fibre-grazing-edge",
+    "cells": 12,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 862,
+    "wall_facets": 284,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2564341194106284,
+      "first_percentile": 0.2725271032496863,
+      "median": 0.6622143794406616
+    },
+    "dihedral_degrees": [
+      15.034522692068288,
+      155.65365348852816
+    ],
+    "mesh_to_wall": 0.01689918862579504,
+    "mesh_to_wall_spread": 4.149039299851033,
+    "wall_to_mesh": 0.016704651184304066,
+    "relative_volume_error": -0.0016429359139402688,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2564341194106284,
+      "sampled_surface_error": 0.016899188643243385,
+      "sampled_coverage_error": 0.013436437291945054,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 154,
+      "improved_elements": 0,
+      "defeaturing_moves": 43,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.8711371659301221,
+    "field_points": 4475044
+  },
+  {
+    "case": "fibre-grazing-edge",
+    "cells": 24,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 25325,
+    "wall_facets": 4674,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.20029289670067799,
+      "first_percentile": 0.40554083823034304,
+      "median": 0.8908839579957525
+    },
+    "dihedral_degrees": [
+      12.71654736187909,
+      150.99705098857615
+    ],
+    "mesh_to_wall": 0.0013314083933347158,
+    "mesh_to_wall_spread": 3.6541155699506147,
+    "wall_to_mesh": 0.001319245801200666,
+    "relative_volume_error": -0.003446725031700404,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2002928967006778,
+      "sampled_surface_error": 0.001331408393917377,
+      "sampled_coverage_error": 0.0010576278899147242,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2580,
+      "improved_elements": 3,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 4.957988957990892,
+    "field_points": 69373833
+  },
+  {
+    "case": "fibre-grazing-edge",
+    "cells": 24,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 1663,
+    "wall_facets": 420,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.17673507170407157,
+      "first_percentile": 0.20952205931734114,
+      "median": 0.643359608612754
+    },
+    "dihedral_degrees": [
+      11.295392411305485,
+      158.47917388753692
+    ],
+    "mesh_to_wall": 0.008986036048587864,
+    "mesh_to_wall_spread": 5.057951650358669,
+    "wall_to_mesh": 0.007603401740971817,
+    "relative_volume_error": -0.0051524349784366485,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.1767350717040717,
+      "sampled_surface_error": 0.00898603605668536,
+      "sampled_coverage_error": 0.007958419092949183,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 297,
+      "improved_elements": 3,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [
+      "volume"
+    ],
+    "seconds": 1.8655124159995466,
+    "field_points": 6139536
+  },
+  {
+    "case": "fibre-across-face",
+    "cells": 12,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 4158,
+    "wall_facets": 1372,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2440402605674855,
+      "first_percentile": 0.34046706219622286,
+      "median": 0.807032648834088
+    },
+    "dihedral_degrees": [
+      10.877820285283708,
+      153.48436227153107
+    ],
+    "mesh_to_wall": 0.017998330181175644,
+    "mesh_to_wall_spread": 13.36737212363651,
+    "wall_to_mesh": 0.011665248109295473,
+    "relative_volume_error": 0.005447667464383077,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2440402605674856,
+      "sampled_surface_error": 0.017998330181175658,
+      "sampled_coverage_error": 0.009769181375436012,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 712,
+      "improved_elements": 0,
+      "defeaturing_moves": 103,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [
+      "volume"
+    ],
+    "seconds": 1.578102125087753,
+    "field_points": 23154009
+  },
+  {
+    "case": "fibre-across-face",
+    "cells": 12,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 682,
+    "wall_facets": 274,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.41355548232134004,
+      "first_percentile": 0.45307745906120017,
+      "median": 0.7431820638123268
+    },
+    "dihedral_degrees": [
+      22.63536514341491,
+      141.71265092447348
+    ],
+    "mesh_to_wall": 0.01799999999554159,
+    "mesh_to_wall_spread": 5.433752009536762,
+    "wall_to_mesh": 0.005672081220800414,
+    "relative_volume_error": 0.00324677067837853,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.41355548232134054,
+      "sampled_surface_error": 0.017999999995719197,
+      "sampled_coverage_error": 0.004809355732523292,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 156,
+      "improved_elements": 0,
+      "defeaturing_moves": 21,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 0.6695724169258028,
+    "field_points": 1576111
+  },
+  {
+    "case": "fibre-across-face",
+    "cells": 24,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 25466,
+    "wall_facets": 4726,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.1172330977246817,
+      "first_percentile": 0.21345329354865702,
+      "median": 0.9227350888819128
+    },
+    "dihedral_degrees": [
+      6.080398103433075,
+      168.75072737126763
+    ],
+    "mesh_to_wall": 0.0010603251164804461,
+    "mesh_to_wall_spread": 2.7632388937158883,
+    "wall_to_mesh": 0.0006640216354379581,
+    "relative_volume_error": 0.0020369309501206967,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.11723309772468185,
+      "sampled_surface_error": 0.0010603251166803758,
+      "sampled_coverage_error": 0.0007075317254156645,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2364,
+      "improved_elements": 11,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [
+      "dihedral"
+    ],
+    "seconds": 2.2378120420034975,
+    "field_points": 40042811
+  },
+  {
+    "case": "fibre-across-face",
+    "cells": 24,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 1379,
+    "wall_facets": 378,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.32261127137767165,
+      "first_percentile": 0.33860084034610144,
+      "median": 0.6699160044266286
+    },
+    "dihedral_degrees": [
+      14.687049212599353,
+      151.47230284378
+    ],
+    "mesh_to_wall": 0.017999945813886063,
+    "mesh_to_wall_spread": 3.34964485827603,
+    "wall_to_mesh": 0.00808505830037486,
+    "relative_volume_error": 0.002295508790547851,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.3226112713776719,
+      "sampled_surface_error": 0.017999945813895853,
+      "sampled_coverage_error": 0.008141910987284342,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 248,
+      "improved_elements": 0,
+      "defeaturing_moves": 52,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.6371147909667343,
+    "field_points": 3695858
+  },
+  {
+    "case": "gyroid-thin-sheet",
+    "cells": 12,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 24246,
+    "wall_facets": 12102,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.20056514280622476,
+      "first_percentile": 0.2821147434346059,
+      "median": 0.5358262779163032
+    },
+    "dihedral_degrees": [
+      9.937906667681208,
+      160.34861598525126
+    ],
+    "mesh_to_wall": 0.01679687722021373,
+    "mesh_to_wall_spread": 5.5020030890732965,
+    "wall_to_mesh": 0.020737013876305582,
+    "relative_volume_error": -0.005066639509803905,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.20056514280622484,
+      "sampled_surface_error": 0.016796877220219626,
+      "sampled_coverage_error": 0.008315174705359632,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 6308,
+      "improved_elements": 602,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 792,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 1236
+    },
+    "missed_limits": [
+      "dihedral",
+      "wall_to_mesh",
+      "volume"
+    ],
+    "seconds": 13.982720999978483,
+    "field_points": 115202628
+  },
+  {
+    "case": "gyroid-thin-sheet",
+    "cells": 12,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 9419,
+    "wall_facets": 4868,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.1392945309729302,
+      "first_percentile": 0.3718474550184144,
+      "median": 0.6207259446262348
+    },
+    "dihedral_degrees": [
+      10.27495498045053,
+      158.88666871734736
+    ],
+    "mesh_to_wall": 0.016672377579487984,
+    "mesh_to_wall_spread": 8.034767652570917,
+    "wall_to_mesh": 0.02258354105890771,
+    "relative_volume_error": -0.004920866397026269,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.1392945309729304,
+      "sampled_surface_error": 0.016672377579493462,
+      "sampled_coverage_error": 0.01706142354638369,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2742,
+      "improved_elements": 1,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 792,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 1236
+    },
+    "missed_limits": [
+      "wall_to_mesh"
+    ],
+    "seconds": 12.564789291005582,
+    "field_points": 53482621
+  },
+  {
+    "case": "gyroid-thin-sheet",
+    "cells": 24,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 50240,
+    "wall_facets": 26932,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2710086377241499,
+      "first_percentile": 0.41558353647304225,
+      "median": 0.5862698280780541
+    },
+    "dihedral_degrees": [
+      15.580892693655072,
+      152.91536887292992
+    ],
+    "mesh_to_wall": 0.015325849860883313,
+    "mesh_to_wall_spread": 10.366708175377655,
+    "wall_to_mesh": 0.009025032225470188,
+    "relative_volume_error": -0.002684299571760307,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2710086377241502,
+      "sampled_surface_error": 0.015483840256625777,
+      "sampled_coverage_error": 0.004174488517661821,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 14039,
+      "improved_elements": 21,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 348,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 792
+    },
+    "missed_limits": [],
+    "seconds": 20.11674633307848,
+    "field_points": 186233786
+  },
+  {
+    "case": "gyroid-thin-sheet",
+    "cells": 24,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 7609,
+    "wall_facets": 4568,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.21813121844034192,
+      "first_percentile": 0.3902041117973823,
+      "median": 0.6773586158675566
+    },
+    "dihedral_degrees": [
+      15.847624368590552,
+      151.28553939596486
+    ],
+    "mesh_to_wall": 0.015594272441953574,
+    "mesh_to_wall_spread": 8.45643697394958,
+    "wall_to_mesh": 0.009948375893364609,
+    "relative_volume_error": -0.002410422527090894,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2181312184403419,
+      "sampled_surface_error": 0.015601794490858746,
+      "sampled_coverage_error": 0.01309121758438667,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2666,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 348,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 792
+    },
+    "missed_limits": [],
+    "seconds": 14.217627999954857,
+    "field_points": 34655705
+  },
+  {
+    "case": "spinodoid-50",
+    "cells": 12,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 14239,
+    "wall_facets": 4132,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2439736102259043,
+      "first_percentile": 0.38514911288483744,
+      "median": 0.7997551167257796
+    },
+    "dihedral_degrees": [
+      11.708232923559784,
+      154.611411887398
+    ],
+    "mesh_to_wall": 0.016070394055865477,
+    "mesh_to_wall_spread": 5.412415267486807,
+    "wall_to_mesh": 0.019324063206546203,
+    "relative_volume_error": 0.0003940620604476752,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.24397361022590466,
+      "sampled_surface_error": 0.016070394056011624,
+      "sampled_coverage_error": 0.008824500394896953,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2241,
+      "improved_elements": 0,
+      "defeaturing_moves": 62,
+      "refined_lattice_edges": 5,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 4
+    },
+    "missed_limits": [],
+    "seconds": 35.319808124913834,
+    "field_points": 73204858
+  },
+  {
+    "case": "spinodoid-50",
+    "cells": 12,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 6210,
+    "wall_facets": 1670,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2261260010503314,
+      "first_percentile": 0.4017614978219719,
+      "median": 0.7288933127643411
+    },
+    "dihedral_degrees": [
+      12.373561977213422,
+      149.9107302614663
+    ],
+    "mesh_to_wall": 0.0175754071801539,
+    "mesh_to_wall_spread": 2.8434710186067473,
+    "wall_to_mesh": 0.016369856845883154,
+    "relative_volume_error": 0.00020524445031400163,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.22612600105033173,
+      "sampled_surface_error": 0.017575407180355447,
+      "sampled_coverage_error": 0.009228970773101084,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 956,
+      "improved_elements": 0,
+      "defeaturing_moves": 19,
+      "refined_lattice_edges": 5,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 4
+    },
+    "missed_limits": [],
+    "seconds": 16.72454258403741,
+    "field_points": 24394900
+  },
+  {
+    "case": "spinodoid-50",
+    "cells": 24,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 99283,
+    "wall_facets": 16878,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.1138119249080492,
+      "first_percentile": 0.5004192526000394,
+      "median": 0.9070090885261484
+    },
+    "dihedral_degrees": [
+      9.590233214855873,
+      163.21904183421998
+    ],
+    "mesh_to_wall": 0.012807495783948374,
+    "mesh_to_wall_spread": 5.098222711791826,
+    "wall_to_mesh": 0.005540932729468526,
+    "relative_volume_error": 6.452742652163224e-05,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.11381192490804926,
+      "sampled_surface_error": 0.012807495784003047,
+      "sampled_coverage_error": 0.0036647089417635443,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 8869,
+      "improved_elements": 1,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [
+      "dihedral"
+    ],
+    "seconds": 170.7206375419628,
+    "field_points": 396794368
+  },
+  {
+    "case": "spinodoid-50",
+    "cells": 24,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 8045,
+    "wall_facets": 1822,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.23675705642835054,
+      "first_percentile": 0.43026895068484866,
+      "median": 0.7090216367866928
+    },
+    "dihedral_degrees": [
+      11.907330672790495,
+      152.49604161444717
+    ],
+    "mesh_to_wall": 0.016398210654157426,
+    "mesh_to_wall_spread": 2.918701436339253,
+    "wall_to_mesh": 0.010949124766355244,
+    "relative_volume_error": 0.00010264337789012146,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.23675705642835077,
+      "sampled_surface_error": 0.016398210654350435,
+      "sampled_coverage_error": 0.012806946492953882,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1048,
+      "improved_elements": 0,
+      "defeaturing_moves": 6,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 16.014744209009223,
+    "field_points": 20130558
+  },
+  {
+    "case": "spinodoid-30",
+    "cells": 12,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 9601,
+    "wall_facets": 3832,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.3350275339332721,
+      "first_percentile": 0.44312913211641625,
+      "median": 0.7576194649346553
+    },
+    "dihedral_degrees": [
+      16.1489187036865,
+      145.89896798787018
+    ],
+    "mesh_to_wall": 0.016849972104684054,
+    "mesh_to_wall_spread": 4.437154508999644,
+    "wall_to_mesh": 0.02850116028167181,
+    "relative_volume_error": -0.0008755475462765006,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.33502753393327245,
+      "sampled_surface_error": 0.016849972105289584,
+      "sampled_coverage_error": 0.009171701642009845,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2088,
+      "improved_elements": 11,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 17,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 5
+    },
+    "missed_limits": [
+      "wall_to_mesh"
+    ],
+    "seconds": 15.796728375018574,
+    "field_points": 27656702
+  },
+  {
+    "case": "spinodoid-30",
+    "cells": 12,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 4789,
+    "wall_facets": 1732,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.3110275225474322,
+      "first_percentile": 0.5044413983183195,
+      "median": 0.7480223268029652
+    },
+    "dihedral_degrees": [
+      13.695020442089271,
+      145.26329443145082
+    ],
+    "mesh_to_wall": 0.014583070850423653,
+    "mesh_to_wall_spread": 2.623984793502954,
+    "wall_to_mesh": 0.008891761003944586,
+    "relative_volume_error": -0.0019230230166017437,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.3110275225474321,
+      "sampled_surface_error": 0.01458307084257358,
+      "sampled_coverage_error": 0.007966233528798376,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 976,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 17,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 5
+    },
+    "missed_limits": [],
+    "seconds": 8.912538999924436,
+    "field_points": 6366555
+  },
+  {
+    "case": "spinodoid-30",
+    "cells": 24,
+    "adapt": false,
+    "tolerance": 0.02,
+    "tetrahedra": 62997,
+    "wall_facets": 14724,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.20260402244156767,
+      "first_percentile": 0.5134693766675628,
+      "median": 0.8670589680446816
+    },
+    "dihedral_degrees": [
+      13.95193341363677,
+      158.16771104317516
+    ],
+    "mesh_to_wall": 0.005578562068523921,
+    "mesh_to_wall_spread": 4.553825100429921,
+    "wall_to_mesh": 0.0035189197432915886,
+    "relative_volume_error": -8.717530575841348e-05,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.20260402244156758,
+      "sampled_surface_error": 0.005578562200906314,
+      "sampled_coverage_error": 0.0026554743050218924,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 7731,
+      "improved_elements": 25,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 2,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 3
+    },
+    "missed_limits": [],
+    "seconds": 65.45271866593976,
+    "field_points": 139312936
+  },
+  {
+    "case": "spinodoid-30",
+    "cells": 24,
+    "adapt": true,
+    "tolerance": 0.02,
+    "tetrahedra": 5892,
+    "wall_facets": 1912,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2162777902763006,
+      "first_percentile": 0.4400466909529998,
+      "median": 0.704541822587947
+    },
+    "dihedral_degrees": [
+      10.938906060411854,
+      149.49116118694363
+    ],
+    "mesh_to_wall": 0.009058624642758216,
+    "mesh_to_wall_spread": 2.796164444586019,
+    "wall_to_mesh": 0.007905702911337872,
+    "relative_volume_error": -0.0015559444368870023,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.21627779027630042,
+      "sampled_surface_error": 0.009058624642881721,
+      "sampled_coverage_error": 0.007810837408883838,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1092,
+      "improved_elements": 2,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 2,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 3
+    },
+    "missed_limits": [],
+    "seconds": 22.765309000038542,
+    "field_points": 30142989
+  },
+  {
+    "case": "sphere",
+    "cells": 24,
+    "adapt": false,
+    "tolerance": 0.01,
+    "tetrahedra": 35520,
+    "wall_facets": 5952,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.48213750906708785,
+      "first_percentile": 0.5332766993870615,
+      "median": 0.9295160030897783
+    },
+    "dihedral_degrees": [
+      26.65224679216929,
+      133.60535425501993
+    ],
+    "mesh_to_wall": 0.0005117944825168634,
+    "mesh_to_wall_spread": 1.876916913543222,
+    "wall_to_mesh": 0.0003716583679726536,
+    "relative_volume_error": -0.00039750509506220055,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.4821375090670879,
+      "sampled_surface_error": 0.0005117944826194197,
+      "sampled_coverage_error": 0.0003682238960533183,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 2970,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.8816981250420213,
+    "field_points": 27108936
+  },
+  {
+    "case": "sphere",
+    "cells": 24,
+    "adapt": true,
+    "tolerance": 0.01,
+    "tetrahedra": 1466,
+    "wall_facets": 460,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.4322092802031454,
+      "first_percentile": 0.5070146273983008,
+      "median": 0.7297542411519358
+    },
+    "dihedral_degrees": [
+      25.62358983212096,
+      143.01340653035203
+    ],
+    "mesh_to_wall": 0.0038632402473545648,
+    "mesh_to_wall_spread": 1.2935185923780297,
+    "wall_to_mesh": 0.003752340047887523,
+    "relative_volume_error": -0.0009146858861516227,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.43220928020314564,
+      "sampled_surface_error": 0.0038632402490076986,
+      "sampled_coverage_error": 0.003806168813813688,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 230,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 1.953738791984506,
+    "field_points": 2326850
+  },
+  {
+    "case": "gyroid-sheet",
+    "cells": 24,
+    "adapt": false,
+    "tolerance": 0.01,
+    "tetrahedra": 65289,
+    "wall_facets": 22066,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2818037389359584,
+      "first_percentile": 0.5004114662937282,
+      "median": 0.7931564368815346
+    },
+    "dihedral_degrees": [
+      15.917119177698297,
+      149.58067322451956
+    ],
+    "mesh_to_wall": 0.0009457197900391755,
+    "mesh_to_wall_spread": 3.9701009733199792,
+    "wall_to_mesh": 0.0008444580900244536,
+    "relative_volume_error": 0.0004634279140849351,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.2818037389359587,
+      "sampled_surface_error": 0.0009465602400133601,
+      "sampled_coverage_error": 0.0008003601521205309,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 11488,
+      "improved_elements": 16,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 15.425785416038707,
+    "field_points": 154361749
+  },
+  {
+    "case": "gyroid-sheet",
+    "cells": 24,
+    "adapt": true,
+    "tolerance": 0.01,
+    "tetrahedra": 6318,
+    "wall_facets": 2758,
+    "inverted": 0,
+    "quality": {
+      "minimum": 0.2909663043975961,
+      "first_percentile": 0.47263956260083223,
+      "median": 0.7028513400868244
+    },
+    "dihedral_degrees": [
+      16.28455713956078,
+      145.72308295101618
+    ],
+    "mesh_to_wall": 0.005004927118371374,
+    "mesh_to_wall_spread": 2.0553602705214673,
+    "wall_to_mesh": 0.004346035062553819,
+    "relative_volume_error": 0.0006935549192774726,
+    "unmatched_cap_nodes": 0,
+    "inexact_cap_nodes": 0,
+    "cap_node_offset": 0.0,
+    "mesher": {
+      "minimum_mmg_quality": 0.29096630439759585,
+      "sampled_surface_error": 0.005004928382509872,
+      "sampled_coverage_error": 0.004427496771975918,
+      "adaptation_abandoned": false,
+      "balanced_wall_vertices": 1573,
+      "improved_elements": 0,
+      "defeaturing_moves": 0,
+      "refined_lattice_edges": 0,
+      "removed_bridging_elements": 0,
+      "reverted_snap_vertices": 0
+    },
+    "missed_limits": [],
+    "seconds": 8.485048625036143,
+    "field_points": 10404559
+  }
+]

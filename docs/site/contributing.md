@@ -10,7 +10,7 @@ icon: lucide/git-pull-request
   <li><strong>Documentation</strong>Compile the browser demo and both API references.</li>
 </ol>
 
-Install Python 3.11+, Rust stable and uv.
+Install Python 3.11+, Rust 1.95+, uv and a C++17 compiler. Set up the Open CASCADE 8.0.x (or 7.9.x) SDK before building the Python extension or running the CAD crate tests. [Native SDK instructions](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/README.md)
 
 ```sh
 uv sync --locked --all-packages --group docs
@@ -29,9 +29,9 @@ uv run pytest crates/meshers-python/tests tools/tests
 
 ```sh
 cargo fmt --all -- --check
-cargo check --all-targets
-cargo clippy --all-targets -- -D warnings
-cargo test --release
+cargo check --workspace --locked --all-targets
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked --release
 cargo fmt --manifest-path crates/meshers-python/Cargo.toml -- --check
 cargo clippy --manifest-path crates/meshers-python/Cargo.toml --all-targets -- -D warnings
 uv build --package meshers --wheel

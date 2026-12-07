@@ -1,0 +1,32 @@
+name: Install the OCCT development SDK
+description: Use conda-forge's shared OCCT libraries for source-build tests
+runs:
+  using: composite
+  steps:
+    - uses: mamba-org/setup-micromamba@v2
+      id: sdk
+      with:
+        environment-name: meshers-occt
+        create-args: -c conda-forge occt=8.0.2=novtk_*
+        init-shell: none
+        cache-environment: true
+    - shell: bash
+      env:
+        PREFIX: ${{ steps.sdk.outputs.environment-path }}
+      run: |
+        case "$RUNNER_OS" in
+          Windows)
+            prefix="$(cygpath -m "$PREFIX")/Library"
+            echo "$prefix/bin" >> "$GITHUB_PATH"
+            ;;
+          macOS)
+            prefix="$PREFIX"
+            echo "DYLD_LIBRARY_PATH=$prefix/lib" >> "$GITHUB_ENV"
+            ;;
+          Linux)
+            prefix="$PREFIX"
+            echo "LD_LIBRARY_PATH=$prefix/lib" >> "$GITHUB_ENV"
+            ;;
+        esac
+        echo "OCCT_ROOT=$prefix" >> "$GITHUB_ENV"
+        echo "MATURIN_PEP517_ARGS=--auditwheel skip" >> "$GITHUB_ENV"

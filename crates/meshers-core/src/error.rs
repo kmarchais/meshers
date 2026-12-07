@@ -12,3 +12,24 @@ impl std::fmt::Display for MeshingError {
     }
 }
 impl std::error::Error for MeshingError {}
+
+/// A mesh may fail a geometry gate while the generation itself can continue.
+#[derive(Debug)]
+pub(crate) enum TrialError {
+    Rejected(String),
+    Failed(String),
+}
+
+impl From<String> for TrialError {
+    fn from(error: String) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl From<TrialError> for String {
+    fn from(error: TrialError) -> Self {
+        match error {
+            TrialError::Rejected(message) | TrialError::Failed(message) => message,
+        }
+    }
+}

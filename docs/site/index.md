@@ -54,11 +54,11 @@ mesh = <span class="mesh-module">mrs</span>.<span class="nf">generate</span>(
 
 ## Project scope
 
-Meshers starts from a scalar field sampled in a bounding box. Choose a solid (`f ≤ 0`), a band between two levels, or the intersection of named fields. Custom fields are welcome; coverage is established for specific geometries, resolutions and tolerances. [Seven tested implicit solids](benchmark-index.md#geometry-and-solver-studies)
+Meshers starts from a scalar field sampled in a bounding box or a watertight STEP/IGES CAD solid. Choose a solid (`f ≤ 0`), a band between two levels, the intersection of named fields, or a [STEP or IGES solid](cad.md). Custom fields are welcome; coverage is established for specific geometries, resolutions and tolerances. [Seven tested implicit solids](benchmark-index.md#geometry-and-solver-studies)
 
 | Status | What you can mesh |
 | --- | --- |
-| Volume meshing today | Tet4 and curved Tet10 for implicit solids, including periodic and graded fields. Named intersections retain boundary labels. A supplied Tet4 seed can also be adapted with matching fields and constraint masks. [Fields](fields.md) · [Seed requirements](intersections.md#adapt-in-physical-coordinates) |
+| Volume meshing today | Tet4 and curved Tet10 for implicit solids, including periodic and graded fields, plus STEP and IGES solids with preserved CAD face tags. Named intersections retain boundary labels. A supplied Tet4 seed can also be adapted with matching fields and constraint masks. [Fields](fields.md) · [STEP and IGES](cad.md) · [Seed requirements](intersections.md#adapt-in-physical-coordinates) |
 | Adaptation today | Refine and coarsen tetrahedra to local size and boundary-curvature targets. Thin walls, gaps and enclosed cavities can fall between field samples. A returned mesh can miss a feature. [Adaptation](course-adaptation.md) · [Lost-cavity replay](benchmark-gaps.md#reproduce-the-lost-cavity) |
 | Experimental surfaces | Extract triangles directly in a surface-enabled build. Uniform quad extraction is a Rust research feature. [Surface methods](course-surfaces.md) |
 
@@ -78,6 +78,6 @@ See the [roadmap](roadmap.md) for open FRep targets, planned FEA capabilities an
 
 </div>
 
-Explore the [meshing algorithms](course-fields.md) from field samples to a verified finite element solution. For the code behind this explorer, see the [WebAssembly reference](api/wasm.md).
+Explore the [meshing algorithms](course-fields.md) from field samples to a verified finite element solution, or [mesh a STEP or IGES solid](cad.md). For the code behind this explorer, see the [WebAssembly reference](api/wasm.md).
 
 <script type="module" src="assets/explorer.js"></script>

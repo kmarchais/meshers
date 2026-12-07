@@ -1,3 +1,4 @@
+mod cad;
 mod compiled;
 mod intersection;
 #[cfg(feature = "experimental-surfaces")]
@@ -87,6 +88,27 @@ fn native_gradient(name: &str, p: Point) -> Point {
     }
     .map(|v| TAU * v)
 }
+fn native_value_and_gradient(name: &str, p: Point) -> (f64, Point) {
+    let [x, y, z] = p.map(|v| TAU * v);
+    let [sx, sy, sz] = [x.sin(), y.sin(), z.sin()];
+    let [cx, cy, cz] = [x.cos(), y.cos(), z.cos()];
+    match name {
+        "gyroid" => (
+            sx * cy + sy * cz + sz * cx,
+            [cx * cy - sz * sx, cy * cz - sx * sy, cz * cx - sy * sz].map(|v| TAU * v),
+        ),
+        "schwarz_p" => (cx + cy + cz, [-sx, -sy, -sz].map(|v| TAU * v)),
+        _ => (
+            sx * sy * sz + sx * cy * cz + cx * sy * cz + cx * cy * sz,
+            [
+                cx * sy * sz + cx * cy * cz - sx * sy * cz - sx * cy * sz,
+                sx * cy * sz - sx * sy * cz + cx * cy * cz - cx * sy * sz,
+                sx * sy * cz - sx * cy * sz - cx * sy * sz + cx * cy * cz,
+            ]
+            .map(|v| TAU * v),
+        ),
+    }
+}
 impl Field {
     fn check_fast(&self) -> Result<(), String> {
         if self.cancellation.load(Ordering::Relaxed) {
@@ -104,7 +126,7 @@ impl Field {
             && SIGNAL_CHECKS.with(|checks| {
                 let value = checks.get();
                 checks.set(value.wrapping_add(1));
-                value.is_multiple_of(256)
+                value.is_multiple_of(8192)
             })
         {
             self.check_signals()?;
@@ -202,8 +224,25 @@ impl ScalarField for Field {
         self.evaluate(&[p])[0]
     }
     fn values(&self, p: &[Point]) -> Vec<f64> {
-        if self.compiled.is_some() {
-            return p.iter().map(|&p| self.value(p)).collect();
+        if let Some((_, kernel, _)) = self.compiled {
+            let mut out = Vec::with_capacity(p.len());
+            for chunk in p.chunks(4096) {
+                if self.check().is_err() {
+                    out.resize(p.len(), f64::NAN);
+                    return out;
+                }
+                for &pt in chunk {
+                    match compiled::evaluate(kernel, pt) {
+                        Ok(res) => out.push(res[0]),
+                        Err(()) => {
+                            self.save(PyValueError::new_err("compiled field evaluation failed"));
+                            out.resize(p.len(), f64::NAN);
+                            return out;
+                        }
+                    }
+                }
+            }
+            return out;
         }
         self.evaluate(p)
     }
@@ -303,6 +342,103 @@ impl ScalarField for Field {
             }
         }
         output
+    }
+    fn value_and_gradient(&self, p: Point) -> (f64, Option<Point>) {
+        if let Some((kernel, value_kernel, has_gradient)) = self.compiled {
+            if self.check_fast().is_err() {
+                return (f64::NAN, has_gradient.then_some([f64::NAN; 3]));
+            }
+            if has_gradient {
+                return match compiled::evaluate(kernel, p) {
+                    Ok(out) => (out[0], Some([out[1], out[2], out[3]])),
+                    Err(()) => {
+                        self.save(PyValueError::new_err("compiled field evaluation failed"));
+                        (f64::NAN, Some([f64::NAN; 3]))
+                    }
+                };
+            }
+            return match compiled::evaluate(value_kernel, p) {
+                Ok(out) => (out[0], None),
+                Err(()) => {
+                    self.save(PyValueError::new_err("compiled field evaluation failed"));
+                    (f64::NAN, None)
+                }
+            };
+        }
+        if let Some(name) = self.native.as_ref().filter(|_| self.derivative.is_none()) {
+            if self.check_fast().is_err() {
+                return (f64::NAN, Some([f64::NAN; 3]));
+            }
+            let (v, g) = native_value_and_gradient(name, p);
+            return (v, Some(g));
+        }
+        (self.value(p), self.gradient(p))
+    }
+    fn values_and_gradients(&self, points: &[Point]) -> (Vec<f64>, Vec<Option<Point>>) {
+        if let Some((kernel, value_kernel, has_gradient)) = self.compiled {
+            let mut vals = Vec::with_capacity(points.len());
+            let mut grads = Vec::with_capacity(points.len());
+            for chunk in points.chunks(4096) {
+                if self.check_fast().is_err() {
+                    vals.resize(points.len(), f64::NAN);
+                    grads.resize(points.len(), has_gradient.then_some([f64::NAN; 3]));
+                    return (vals, grads);
+                }
+                if has_gradient {
+                    for &pt in chunk {
+                        match compiled::evaluate(kernel, pt) {
+                            Ok(out) => {
+                                vals.push(out[0]);
+                                grads.push(Some([out[1], out[2], out[3]]));
+                            }
+                            Err(()) => {
+                                self.save(PyValueError::new_err(
+                                    "compiled field evaluation failed",
+                                ));
+                                vals.resize(points.len(), f64::NAN);
+                                grads.resize(points.len(), Some([f64::NAN; 3]));
+                                return (vals, grads);
+                            }
+                        }
+                    }
+                } else {
+                    for &pt in chunk {
+                        match compiled::evaluate(value_kernel, pt) {
+                            Ok(out) => {
+                                vals.push(out[0]);
+                                grads.push(None);
+                            }
+                            Err(()) => {
+                                self.save(PyValueError::new_err(
+                                    "compiled field evaluation failed",
+                                ));
+                                vals.resize(points.len(), f64::NAN);
+                                grads.resize(points.len(), None);
+                                return (vals, grads);
+                            }
+                        }
+                    }
+                }
+            }
+            return (vals, grads);
+        }
+        if let Some(name) = self.native.as_ref().filter(|_| self.derivative.is_none()) {
+            if self.check_fast().is_err() {
+                return (
+                    vec![f64::NAN; points.len()],
+                    vec![Some([f64::NAN; 3]); points.len()],
+                );
+            }
+            let mut vals = Vec::with_capacity(points.len());
+            let mut grads = Vec::with_capacity(points.len());
+            for &pt in points {
+                let (v, g) = native_value_and_gradient(name, pt);
+                vals.push(v);
+                grads.push(Some(g));
+            }
+            return (vals, grads);
+        }
+        (self.values(points), self.gradients(points))
     }
     fn check(&self) -> Result<(), String> {
         self.check_fast()?;
@@ -741,12 +877,34 @@ fn mesh_dict<'py>(
         result.diagnostics.maximum_sampled_surface_error,
     )?;
     diagnostics.set_item(
+        "balanced_wall_vertices",
+        result.diagnostics.balanced_wall_vertices,
+    )?;
+    diagnostics.set_item(
+        "sampled_coverage_error",
+        result.diagnostics.maximum_sampled_coverage_error,
+    )?;
+    diagnostics.set_item(
         "elements_below_quality_01",
         result.diagnostics.elements_below_quality_01,
     )?;
     diagnostics.set_item(
         "reverted_snap_vertices",
         result.diagnostics.reverted_snap_vertices,
+    )?;
+    diagnostics.set_item("defeaturing_moves", result.diagnostics.defeaturing_moves)?;
+    diagnostics.set_item(
+        "removed_bridging_elements",
+        result.diagnostics.removed_bridging_elements,
+    )?;
+    diagnostics.set_item("improved_elements", result.diagnostics.improved_elements)?;
+    diagnostics.set_item(
+        "adaptation_abandoned",
+        result.diagnostics.adaptation_abandoned,
+    )?;
+    diagnostics.set_item(
+        "refined_lattice_edges",
+        result.diagnostics.refined_lattice_edges,
     )?;
     diagnostics.set_item("callback_calls", callback_calls)?;
     diagnostics.set_item(
@@ -821,6 +979,50 @@ fn face_components(tetrahedra: PyReadonlyArray2<'_, i64>) -> PyResult<usize> {
     Ok(components)
 }
 
+/// Number the unique edges of a linear mesh in VTK Tet10/Tri6 order.
+#[pyfunction]
+fn edge_nodes<'py>(
+    py: Python<'py>,
+    nodes: usize,
+    cells: PyReadonlyArray2<'py, i64>,
+    faces: PyReadonlyArray2<'py, i64>,
+) -> PyResult<Bound<'py, PyDict>> {
+    fn indices<const N: usize>(
+        array: PyReadonlyArray2<'_, i64>,
+        nodes: usize,
+    ) -> PyResult<Vec<[usize; N]>> {
+        let view = array.as_array();
+        if view.ncols() != N || view.iter().any(|&v| v < 0 || v as usize >= nodes) {
+            return Err(PyValueError::new_err("invalid linear connectivity"));
+        }
+        Ok(view
+            .rows()
+            .into_iter()
+            .map(|row| std::array::from_fn(|i| row[i] as usize))
+            .collect())
+    }
+    fn array<const N: usize>(rows: Vec<[usize; N]>) -> Array2<i64> {
+        Array2::from_shape_vec(
+            (rows.len(), N),
+            rows.into_flattened()
+                .into_iter()
+                .map(|v| v as i64)
+                .collect(),
+        )
+        .unwrap()
+    }
+    let cells = indices(cells, nodes)?;
+    let faces = indices(faces, nodes)?;
+    let (ends, tets, surface) = py
+        .detach(|| meshers_core::quadratic::edge_nodes(nodes, &cells, &faces))
+        .map_err(PyValueError::new_err)?;
+    let result = PyDict::new(py);
+    result.set_item("edges", array(ends).into_pyarray(py))?;
+    result.set_item("tetrahedra", array(tets).into_pyarray(py))?;
+    result.set_item("surface", array(surface).into_pyarray(py))?;
+    Ok(result)
+}
+
 /// Integrate current quadratic coordinates, including edits after generation.
 #[pyfunction]
 fn quadratic_volumes<'py>(
@@ -876,7 +1078,12 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
         meshers_core::implicit::intersection::MAX_CONSTRAINTS,
     )?;
     m.add_function(wrap_pyfunction!(available_threads, m)?)?;
+    m.add_function(wrap_pyfunction!(cad::mesh_cad_prism, m)?)?;
+    m.add_function(wrap_pyfunction!(cad::generate_cad, m)?)?;
+    m.add_function(wrap_pyfunction!(cad::gmsh_reference, m)?)?;
+    m.add_function(wrap_pyfunction!(cad::mesh_cad_revolution, m)?)?;
     m.add_function(wrap_pyfunction!(face_components, m)?)?;
+    m.add_function(wrap_pyfunction!(edge_nodes, m)?)?;
     m.add_function(wrap_pyfunction!(quadratic_volumes, m)?)?;
     m.add_function(wrap_pyfunction!(_periodic_affine_traces, m)?)?;
     m.add_class::<compiled::CompiledField>()?;

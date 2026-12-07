@@ -18,7 +18,7 @@ nav = [
     { "Extract surface meshes" = "course-surfaces.md" },
     { "Verify the FEA result" = "course-verification.md" },
   ] },
-  { "User guide" = [{ "Fields and grading" = "fields.md" }, { "Periodicity and quality" = "quality.md" }, { "Intersections and curved domains" = "intersections.md" }, { "Solver verification" = "solver-verification.md" }, { "Periodic homogenization" = "periodic-homogenization.md" }] },
+  { "User guide" = [{ "STEP and IGES meshing" = "cad.md" }, { "Fields and grading" = "fields.md" }, { "Periodicity and quality" = "quality.md" }, { "Intersections and curved domains" = "intersections.md" }, { "Solver verification" = "solver-verification.md" }, { "Periodic homogenization" = "periodic-homogenization.md" }] },
   { "Benchmarks" = [{ "Benchmark index" = "benchmark-index.md" }, { "Open targets" = "benchmark-gaps.md" }, { "Regression checks" = "performance.md" }, { "Benchmark history" = "benchmark-history.md" }] },
   { "API reference" = [{ "Python" = "api/python.md" }, { "Rust" = "api/rust.md" }, { "WebAssembly (explorer)" = "api/wasm.md" }] },
   { "Development" = [{ "Contributing" = "contributing.md" }, { "Testing and coverage" = "testing.md" }, { "Release preparation" = "release.md" }] },

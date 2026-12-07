@@ -8,10 +8,12 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+foldhash = "0.2"
 rayon = "1.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 slsqp-rssl = "=0.1.0"
+spade = "2.15.1"
 
 [lints.rust]
 unsafe_code = "forbid"

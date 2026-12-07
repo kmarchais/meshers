@@ -1,0 +1,18 @@
+Meshers uses facilities provided by Open CASCADE Technology (OCCT).
+Copyright (c) Open CASCADE SAS and its contributors.
+OCCT 8.0.2 is licensed under GNU LGPL version 2.1 with the Open CASCADE
+exception. The license and exception accompany this notice.
+
+Release wheels dynamically link the OCCT shared libraries. You may modify
+those libraries, replace them with compatible builds and reverse engineer
+the combined work to debug your modifications. OCCT comes without warranty.
+
+The corresponding OCCT source, including the build scripts and original
+copyright notices, is in vendor/occt-8.0.2-source.tar.gz in the Meshers
+source distribution for the same version on PyPI. The meshers-cad crate
+in that distribution contains the SDK build settings in occt/CMakeLists.txt.
+Its README describes how to link Meshers against a replacement OCCT build.
+
+Upstream archive:
+https://codeload.github.com/Open-Cascade-SAS/OCCT/tar.gz/refs/tags/V8_0_2
+SHA-256: 4b3ecaa559cd4f772a8a763668ca692bf79a36b05c41e8871139eb8d4625de9c

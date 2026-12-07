@@ -2,11 +2,43 @@
 
 """Exercise VTKHDF export with independent PyVista and HDF readers."""
 
+import sys
+
 import meshers
 import numpy as np
 import pyfive
 import pytest
 import pyvista as pv
+
+
+def test_hex8_volume_export_without_cad(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "OCP", None)
+    points = 2.0 * np.array([
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 1, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+        [1, 0, 1],
+        [1, 1, 1],
+        [0, 1, 1],
+    ])
+    cells = np.arange(8).reshape(1, 8)
+    mesh = meshers.HexMesh(
+        points,
+        cells,
+        np.empty((0, 4), dtype=np.int64),
+        np.empty(0, dtype=np.uint32),
+        (),
+        {},
+        np.zeros(8, dtype=np.uint32),
+        (),
+    )
+    path = tmp_path / "cube.vtkhdf"
+    mesh.write_vtkhdf(path)
+    restored = pv.read(path)
+    np.testing.assert_array_equal(restored.cell_connectivity, cells.ravel())
+    np.testing.assert_allclose(restored.cell_data["Volume"], [8])
 
 
 def test_vtkhdf_unwritable_path_raises(tmp_path):
