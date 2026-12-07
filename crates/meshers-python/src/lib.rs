@@ -205,7 +205,7 @@ impl ScalarField for Field {
         if let Some((_, kernel, _)) = self.compiled {
             let mut out = Vec::with_capacity(p.len());
             for chunk in p.chunks(4096) {
-                if self.check_fast().is_err() {
+                if self.check().is_err() {
                     out.resize(p.len(), f64::NAN);
                     return out;
                 }
