@@ -1308,3 +1308,106 @@ fn a_refused_adaptation_falls_back_to_the_lattice_mesh() {
     assert!(adapted.diagnostics.minimum_mmg_quality >= 0.1);
     assert!(adapted.diagnostics.maximum_sampled_surface_error <= tolerance);
 }
+
+#[test]
+fn seeded_spinodoid_at_eight_cells_admits_within_historical_limits() {
+    struct Mode {
+        m: [f64; 3],
+        amp: f64,
+        phase: f64,
+    }
+    struct SeededSpinodoid(Vec<Mode>);
+    impl ScalarField for SeededSpinodoid {
+        fn value(&self, p: Point) -> f64 {
+            let [x, y, z] = [p[0] + 0.5, p[1] + 0.5, p[2] + 0.5];
+            let mut sum = 0.0;
+            for mode in &self.0 {
+                let angle = TAU * (mode.m[0] * x + mode.m[1] * y + mode.m[2] * z) + mode.phase;
+                sum -= mode.amp * angle.cos();
+            }
+            sum.tanh()
+        }
+        fn gradient(&self, p: Point) -> Option<Point> {
+            let [x, y, z] = [p[0] + 0.5, p[1] + 0.5, p[2] + 0.5];
+            let mut sum = 0.0;
+            let mut g = [0.0; 3];
+            for mode in &self.0 {
+                let angle = TAU * (mode.m[0] * x + mode.m[1] * y + mode.m[2] * z) + mode.phase;
+                sum -= mode.amp * angle.cos();
+                let factor = mode.amp * TAU * angle.sin();
+                g[0] += factor * mode.m[0];
+                g[1] += factor * mode.m[1];
+                g[2] += factor * mode.m[2];
+            }
+            let t = sum.tanh();
+            let sech2 = 1.0 - t * t;
+            Some([g[0] * sech2, g[1] * sech2, g[2] * sech2])
+        }
+    }
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../demos/solver/implicit-coverage/spinodoid-spectrum.csv");
+    let text = std::fs::read_to_string(&path).expect("read spinodoid-spectrum.csv");
+    let modes = text
+        .lines()
+        .skip(1)
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let parts: Vec<f64> = line
+                .split(',')
+                .map(|s| s.trim().parse::<f64>().unwrap())
+                .collect();
+            Mode {
+                m: [parts[0], parts[1], parts[2]],
+                amp: parts[3],
+                phase: parts[4],
+            }
+        })
+        .collect();
+    let field = SeededSpinodoid(modes);
+
+    for passes in [4, 12] {
+        let output = generate(
+            &field,
+            Options {
+                bounds: [[-0.5; 3], [0.5; 3]],
+                cells: [8; 3],
+                region: Region::Band {
+                    lower: -1.0,
+                    upper: 0.0,
+                },
+                minimum_quality: 0.1,
+                geometry_tolerance: 0.01,
+                max_tetrahedra: 250_000,
+                optimize_passes: passes,
+                adapt: Some(meshers_core::tet_adapt::Options {
+                    tolerance: 0.01,
+                    ..meshers_core::tet_adapt::Options::default()
+                }),
+                threads: 1,
+                ..Options::default()
+            },
+        )
+        .unwrap_or_else(|e| panic!("8-cell spinodoid failed at passes={passes}: {e}"));
+
+        assert!(!output.diagnostics.adaptation_abandoned, "passes={passes}");
+        assert!(output.mesh.tets.len() <= 250_000, "passes={passes}");
+        assert!(
+            output.diagnostics.minimum_mmg_quality >= 0.1,
+            "passes={passes} min_q={}",
+            output.diagnostics.minimum_mmg_quality
+        );
+        assert!(
+            output.diagnostics.maximum_sampled_surface_error <= 0.01,
+            "passes={passes} surf_err={}",
+            output.diagnostics.maximum_sampled_surface_error
+        );
+        assert!(
+            output.diagnostics.maximum_sampled_coverage_error <= 0.01,
+            "passes={passes} cov_err={}",
+            output.diagnostics.maximum_sampled_coverage_error
+        );
+        let rel_vol = (output.diagnostics.volume / 0.502_223_014_831_543 - 1.0).abs();
+        assert!(rel_vol <= 0.01, "passes={passes} rel_vol={rel_vol}");
+    }
+}
