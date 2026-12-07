@@ -9,7 +9,6 @@
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 #include <gp_Pln.hxx>
 
@@ -31,8 +30,8 @@ struct Plane {
     std::vector<int> vertices;
 };
 
-TopTools_IndexedMapOfShape subshapes(const TopoDS_Shape& shape, TopAbs_ShapeEnum kind) {
-    TopTools_IndexedMapOfShape map;
+ShapeMap subshapes(const TopoDS_Shape& shape, TopAbs_ShapeEnum kind) {
+    ShapeMap map;
     TopExp::MapShapes(shape, kind, map);
     return map;
 }

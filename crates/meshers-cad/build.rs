@@ -36,7 +36,7 @@ fn main() {
         include
             .join("ShapeAnalysis_CanonicalRecognition.hxx")
             .is_file(),
-        "Open CASCADE 7.9.x headers missing from {}. Set OCCT_ROOT or OCCT_INCLUDE_DIR and OCCT_LIB_DIR (see meshers-cad/README.md).",
+        "Open CASCADE 7.9+ / 8.0.x headers missing from {}. Set OCCT_ROOT or OCCT_INCLUDE_DIR and OCCT_LIB_DIR (see meshers-cad/README.md).",
         include.display()
     );
     println!(

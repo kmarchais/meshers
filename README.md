@@ -40,7 +40,7 @@ For a rectilinear part with steps or an enclosed cavity, use `method="orthogonal
 
 ## Develop
 
-Use uv, Python 3.11+, Rust 1.95+, a C++17 compiler and the Open CASCADE 7.9.x development libraries.
+Use uv, Python 3.11+, Rust 1.95+, a C++17 compiler and the Open CASCADE 8.0.x (or 7.9.x) development libraries.
 
 ```sh
 uv sync --locked --all-packages --group docs

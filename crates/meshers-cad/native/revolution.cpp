@@ -13,7 +13,6 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Circ2d.hxx>
@@ -58,11 +57,11 @@ std::optional<gp_Ax1> rotation_axis(const BRepAdaptor_Surface& surface) {
 }
 
 Generator annular_face(const TopoDS_Face& face, const BRepAdaptor_Surface& surface,
-                       const gp_Ax2& frame, const TopTools_IndexedMapOfShape& edges) {
+                       const gp_Ax2& frame, const ShapeMap& edges) {
     if (!surface.Plane().Axis().Direction().IsParallel(frame.Direction(), angle_tolerance))
         throw std::runtime_error("Each planar face must be perpendicular to the rotation axis");
 
-    TopTools_IndexedMapOfShape rings;
+    ShapeMap rings;
     TopExp::MapShapes(face, TopAbs_EDGE, rings);
     std::vector<std::pair<gp_Pnt, int>> rims;
     for (int i = 1; i <= rings.Extent(); ++i) {
@@ -86,7 +85,7 @@ Generator annular_face(const TopoDS_Face& face, const BRepAdaptor_Surface& surfa
             {rims[0].second, rims[1].second}};
 }
 
-Generator revolved_face(const TopoDS_Face& face, const TopTools_IndexedMapOfShape& edges) {
+Generator revolved_face(const TopoDS_Face& face, const ShapeMap& edges) {
     // Count occurrences, including the second pcurve of each periodic seam.
     std::vector<std::pair<double, int>> rims, seams;
     for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
@@ -167,7 +166,7 @@ Profile profile(const Solid& solid) {
     if (!axis)
         throw std::runtime_error("Expected a curved face defining an unambiguous rotation axis");
 
-    TopTools_IndexedMapOfShape edges;
+    ShapeMap edges;
     TopExp::MapShapes(solid.shape, TopAbs_EDGE, edges);
     Profile result{gp_Ax2(axis->Location(), axis->Direction()), {}, {0.0}};
     std::vector<double> angles;
@@ -298,7 +297,7 @@ bool original_wall_points(const TopoDS_Face& face, const gp_Ax2& frame, const Sa
         targets[i] = frame.Location().Translated(gp_Vec(frame.XDirection()) * rz[0] +
                                                   gp_Vec(frame.Direction()) * rz[1]);
     }
-    TopTools_IndexedMapOfShape edges;
+    ShapeMap edges;
     TopExp::MapShapes(face, TopAbs_EDGE, edges);
     bool has_trim = false;
     for (int e = 1; e <= edges.Extent(); ++e) {
@@ -331,7 +330,7 @@ std::vector<double> sleeve_phases(const Solid& solid, const Profile& profile, co
         if (std::abs(std::remainder(angle, tau)) > limit) return {};
 
     const gp_Ax2 frame(profile.frame.Location(), profile.frame.Direction(), profile.frame.XDirection());
-    TopTools_IndexedMapOfShape faces;
+    ShapeMap faces;
     TopExp::MapShapes(solid.original, TopAbs_FACE, faces);
     std::map<std::size_t, gp_Pnt> endpoints;
     std::vector<Segment> rims;

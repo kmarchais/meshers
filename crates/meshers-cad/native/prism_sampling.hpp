@@ -183,14 +183,14 @@ inline std::vector<TopoDS_Vertex> reentrant_vertices(const TopoDS_Face& cap, con
     for (const auto& wall : walls)
         if (wall.radius) throw std::runtime_error("Reentrant sizing requires a polygonal prism cap");
     TopoDS_Wire outer = BRepTools::OuterWire(cap);
-    TopTools_IndexedMapOfShape wires;
+    ShapeMap wires;
     TopExp::MapShapes(cap, TopAbs_WIRE, wires);
     std::vector<TopoDS_Vertex> tips;
     for (int w = 1; w <= wires.Extent(); ++w) {
         const auto& wire = TopoDS::Wire(wires(w));
         std::vector<TopoDS_Vertex> loop;
         for (BRepTools_WireExplorer it(wire, cap); it.More(); it.Next()) loop.push_back(it.CurrentVertex());
-        TopTools_IndexedMapOfShape edges;
+        ShapeMap edges;
         TopExp::MapShapes(wire, TopAbs_EDGE, edges);
         if (loop.empty() || loop.size() != static_cast<std::size_t>(edges.Extent()))
             throw std::runtime_error("Corner sizing requires a closed polygonal CAD wire");
@@ -222,7 +222,7 @@ struct Samples {
 inline Samples sample(const gp_Ax2& frame, const std::vector<Wall>& walls, const TopoDS_Face& cap,
                       const Options& o, std::size_t budget, bool graded) {
     Samples result;
-    TopTools_IndexedMapOfShape vertices;
+    ShapeMap vertices;
     std::map<int, double> end_sizes;
     std::map<int, std::size_t> ids;
     auto add_point = [&](const gp_Pnt& p) {
