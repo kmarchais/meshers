@@ -493,15 +493,8 @@ fn proposal(
 ) -> Point {
     let (members, _, faces) = group;
     let original = mesh.points[members[0]];
-    let (value, origin_grad) = if faces.is_empty() {
-        let v = geometry.value(original);
-        (v, None)
-    } else {
-        let (v, g) = geometry.value_and_gradient(original);
-        (v, Some(g))
-    };
+    let value = geometry.value(original);
     let level = projection_level(value, !faces.is_empty(), threshold, geometry);
-    let wall_normal = level.map(|_| origin_grad.unwrap_or_else(|| geometry.gradient(original)));
     let (old_min, old_cost, grad, face_cache) =
         evaluate_with_grad(mesh, group, threshold, h, surface_weight, geometry);
     if faces.is_empty() && old_min > 0.8_f64.powi(3) {
@@ -509,7 +502,6 @@ fn proposal(
     }
     let mut best = original;
     let mut best_cost = old_cost;
-    let mut best_worst = old_min;
     let floor = old_min.min(0.65_f64.powi(3));
     let mut try_candidate = |candidate: Point| -> bool {
         if let Some(p) = project(candidate, original, level, geometry) {
@@ -528,7 +520,6 @@ fn proposal(
             if worst >= floor - 1e-12 && cost < best_cost {
                 best = p;
                 best_cost = cost;
-                best_worst = worst;
                 return true;
             }
         }
@@ -559,10 +550,45 @@ fn proposal(
             }));
         }
     }
-    // Exact analytic gradient of the smooth penalty, projected onto the feasible subspace.
-    let locked = geometry.locked(original);
-    let projected_grad = project_direction(grad, locked, wall_normal);
-    let direction = [-projected_grad[0], -projected_grad[1], -projected_grad[2]];
+    let direction = if faces.is_empty() {
+        // Interior vertices have zero surface penalty and no wall curvature,
+        // so the analytic tetrahedron quality gradient is exact.
+        let wall_normal = level.map(|_| geometry.gradient(original));
+        let projected_grad = project_direction(grad, geometry.locked(original), wall_normal);
+        [-projected_grad[0], -projected_grad[1], -projected_grad[2]]
+    } else {
+        // Wall vertices differentiate the exact projected cost including
+        // surface-gradient denominator variation and curved wall projection.
+        std::array::from_fn(|a| {
+            let mut lo = original;
+            let mut hi = original;
+            lo[a] -= h * 0.002;
+            hi[a] += h * 0.002;
+            let eval_probe = |pt| {
+                project(pt, original, level, geometry).map_or(old_cost, |p| {
+                    evaluate_bounded(
+                        mesh,
+                        group,
+                        threshold,
+                        h,
+                        surface_weight,
+                        p,
+                        0.,
+                        f64::INFINITY,
+                        Some(&face_cache),
+                        geometry,
+                    )
+                    .1
+                })
+            };
+            let (clo, chi) = (eval_probe(lo), eval_probe(hi));
+            if clo.is_finite() && chi.is_finite() {
+                clo - chi
+            } else {
+                0.
+            }
+        })
+    };
     let length = norm(direction);
     if length > 1e-15 {
         let scale = if pass < 3 { 0.2 } else { 0.1 };
@@ -572,14 +598,8 @@ fn proposal(
             try_candidate(std::array::from_fn(|a| original[a] + factor * direction[a]));
         }
     }
-    if faces.is_empty()
-        && old_min < 0.65_f64.powi(3)
-        && (best == original || best_worst <= old_min + 1e-12)
-    {
-        let candidate = improve_worst(mesh, group, threshold, h, geometry);
-        if candidate != original {
-            best = candidate;
-        }
+    if best == original && faces.is_empty() && old_min < 0.65_f64.powi(3) {
+        best = improve_worst(mesh, group, threshold, h, geometry);
     }
     if best == original {
         return [0.; 3];
@@ -666,11 +686,10 @@ pub(super) fn improve_worst(
 }
 
 /// Per-face cached invariant data from `original` for fast candidate evaluation:
-/// `(inv_denom, unmoved_edge_mask, cached_unmoved_residual)`.
+/// `(unmoved_edge_mask, cached_unmoved_residual)`.
 /// `unmoved_edge_mask`: 0 = edge (1,2), 1 = edge (2,0), 2 = edge (0,1), 3 = none.
 #[derive(Clone, Copy)]
 struct FaceCache {
-    inv_denom: f64,
     unmoved_edge: u8,
     unmoved_residual: f64,
 }
@@ -688,6 +707,7 @@ fn evaluate_with_grad(
     let mut worst = 1_f64;
     let mut cost = 0.;
     let mut grad = [0.; 3];
+    let need_grad = faces.is_empty();
     for &ci in cells {
         let tet = mesh.tets[ci];
         let p = tet.map(|i| mesh.points[i]);
@@ -700,14 +720,16 @@ fn evaluate_with_grad(
         worst = worst.min(q);
         let c = 1. / (q * q);
         cost += c;
-        let coeff_l = 6. * c / l2;
-        let coeff_d = 4. * c / det;
-        for (k, &vi) in tet.iter().enumerate() {
-            if group_contains(members, vi) {
-                let gd = tet_det_grad(p, k);
-                let gl = tet_l2_grad(p, k);
-                for a in 0..3 {
-                    grad[a] += coeff_l * gl[a] - coeff_d * gd[a];
+        if need_grad {
+            let coeff_l = 6. * c / l2;
+            let coeff_d = 4. * c / det;
+            for (k, &vi) in tet.iter().enumerate() {
+                if group_contains(members, vi) {
+                    let gd = tet_det_grad(p, k);
+                    let gl = tet_l2_grad(p, k);
+                    for a in 0..3 {
+                        grad[a] += coeff_l * gl[a] - coeff_d * gd[a];
+                    }
                 }
             }
         }
@@ -722,7 +744,6 @@ fn evaluate_with_grad(
             let center: Point = std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.);
             let (vc, gc) = geometry.value_and_gradient(center);
             let inv_denom = 1. / (norm(gc) * denom_scale);
-            let inv_denom2 = inv_denom * inv_denom;
             let m0 = group_contains(members, f[0]);
             let m1 = group_contains(members, f[1]);
             let m2 = group_contains(members, f[2]);
@@ -735,60 +756,21 @@ fn evaluate_with_grad(
             } else {
                 3
             };
-            let samples = [
-                (
-                    center,
-                    vc,
-                    (usize::from(m0) + usize::from(m1) + usize::from(m2)) as f64 / 3.,
-                    false,
-                ),
-                (
-                    std::array::from_fn(|a| (p[0][a] + p[1][a]) * 0.5),
-                    f64::NAN,
-                    (usize::from(m0) + usize::from(m1)) as f64 * 0.5,
-                    unmoved_edge == 2,
-                ),
-                (
-                    std::array::from_fn(|a| (p[1][a] + p[2][a]) * 0.5),
-                    f64::NAN,
-                    (usize::from(m1) + usize::from(m2)) as f64 * 0.5,
-                    unmoved_edge == 0,
-                ),
-                (
-                    std::array::from_fn(|a| (p[2][a] + p[0][a]) * 0.5),
-                    f64::NAN,
-                    (usize::from(m2) + usize::from(m0)) as f64 * 0.5,
-                    unmoved_edge == 1,
-                ),
-            ];
+            let res_c = if band { vc.abs() - threshold } else { vc };
+            let err_c = res_c * inv_denom;
+            cost += surface_weight * err_c * err_c;
             let mut unmoved_residual = 0.;
-            for (sample, cached_v, alpha, is_unmoved) in samples {
-                let (v, g_sample) = if !cached_v.is_nan() {
-                    (cached_v, gc)
-                } else if alpha > 0. {
-                    geometry.value_and_gradient(sample)
-                } else {
-                    (geometry.value(sample), [0.; 3])
-                };
-                let (residual, sgn) = if band {
-                    (v.abs() - threshold, if v < 0. { -1. } else { 1. })
-                } else {
-                    (v, 1.)
-                };
-                if is_unmoved {
+            for (a, b, tag) in [(0usize, 1usize, 2u8), (1, 2, 0), (2, 0, 1)] {
+                let mid: Point = std::array::from_fn(|k| (p[a][k] + p[b][k]) * 0.5);
+                let v = geometry.value(mid);
+                let residual = if band { v.abs() - threshold } else { v };
+                if tag == unmoved_edge {
                     unmoved_residual = residual;
                 }
-                let error = residual * inv_denom;
-                cost += surface_weight * error * error;
-                if alpha > 0. {
-                    let factor = 2. * surface_weight * residual * inv_denom2 * alpha * sgn;
-                    for a in 0..3 {
-                        grad[a] += factor * g_sample[a];
-                    }
-                }
+                let err = residual * inv_denom;
+                cost += surface_weight * err * err;
             }
             cache.push(FaceCache {
-                inv_denom,
                 unmoved_edge,
                 unmoved_residual,
             });
@@ -853,8 +835,8 @@ fn evaluate_bounded(
             });
             let center: Point = std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.);
             if let Some(fc) = face_cache.and_then(|c| c.get(fi)) {
-                let inv_denom = fc.inv_denom;
-                let vc = geometry.value(center);
+                let (vc, gc) = geometry.value_and_gradient(center);
+                let inv_denom = 1. / (norm(gc) * denom_scale);
                 let res_c = if band { vc.abs() - threshold } else { vc };
                 let err_c = res_c * inv_denom;
                 cost += surface_weight * err_c * err_c;

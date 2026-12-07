@@ -82,6 +82,7 @@ fn evaluate_cached(
     for chunk in queries.chunks(128) {
         g.check()?;
         let mut current = Vec::with_capacity(chunk.len());
+        let mut centers = Vec::new();
         let mut samples = Vec::new();
         let mut meta: Vec<(usize, super::FaceCache, usize)> = Vec::new();
         for (qi, &(group, candidate, cache)) in chunk.iter().enumerate() {
@@ -117,14 +118,13 @@ fn evaluate_cached(
                 let fc = cache[fi];
                 let p = f.map(move_point);
                 let c: Point = std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.);
-                let start = samples.len();
-                samples.push(c);
+                centers.push(c);
                 let edges = [
                     (0usize, 1usize, 2u8),
                     (1usize, 2usize, 0u8),
                     (2usize, 0usize, 1u8),
                 ];
-                let mut count = 1usize;
+                let mut count = 0usize;
                 for (a, b, tag) in edges {
                     if fc.unmoved_edge != tag {
                         samples.push(std::array::from_fn(|k| (p[a][k] + p[b][k]) * 0.5));
@@ -132,20 +132,26 @@ fn evaluate_cached(
                     }
                 }
                 meta.push((qi, fc, count));
-                let _ = start;
             }
         }
-        if !samples.is_empty() {
-            let values = g.values(&samples);
+        if !centers.is_empty() {
+            let denom_scale = h * h * 0.3 / g.optimizer_length();
+            let (cvals, cgrads) = g.values_and_gradients(&centers);
+            let values = if samples.is_empty() {
+                Vec::new()
+            } else {
+                g.values(&samples)
+            };
             let mut cursor = 0usize;
-            for (owner, fc, count) in meta {
+            for ((owner, fc, count), (vc, gc)) in
+                meta.into_iter().zip(cvals.into_iter().zip(cgrads))
+            {
                 let slice = &values[cursor..cursor + count];
-                let inv_denom = fc.inv_denom;
-                let vc = slice[0];
+                let inv_denom = 1. / (norm(gc) * denom_scale);
                 let rc = if band { vc.abs() - threshold } else { vc };
                 let ec = rc * inv_denom;
                 current[owner].1 += weight * ec * ec;
-                let mut idx = 1usize;
+                let mut idx = 0usize;
                 for tag in [2u8, 0u8, 1u8] {
                     let residual = if fc.unmoved_edge == tag {
                         fc.unmoved_residual
@@ -178,7 +184,7 @@ pub(super) fn proposals(
     g: &impl Geometry,
 ) -> Result<Vec<Point>, String> {
     let origins: Vec<_> = groups.iter().map(|g| mesh.points[g.0[0]]).collect();
-    let (values, origin_grads) = g.values_and_gradients(&origins);
+    let values = g.values(&origins);
     let levels: Vec<_> = values
         .into_iter()
         .zip(groups)
@@ -201,6 +207,7 @@ pub(super) fn proposals(
         let mut worst = 1_f64;
         let mut cost = 0.;
         let mut grad = [0.; 3];
+        let need_grad = faces.is_empty();
         for &ci in cells {
             let tet = mesh.tets[ci];
             let p = tet.map(|i| mesh.points[i]);
@@ -216,14 +223,16 @@ pub(super) fn proposals(
             worst = worst.min(q);
             let c = 1. / (q * q);
             cost += c;
-            let coeff_l = 6. * c / l2;
-            let coeff_d = 4. * c / det;
-            for (k, &vi) in tet.iter().enumerate() {
-                if super::group_contains(members, vi) {
-                    let gd = super::tet_det_grad(p, k);
-                    let gl = super::tet_l2_grad(p, k);
-                    for a in 0..3 {
-                        grad[a] += coeff_l * gl[a] - coeff_d * gd[a];
+            if need_grad {
+                let coeff_l = 6. * c / l2;
+                let coeff_d = 4. * c / det;
+                for (k, &vi) in tet.iter().enumerate() {
+                    if super::group_contains(members, vi) {
+                        let gd = super::tet_det_grad(p, k);
+                        let gl = super::tet_l2_grad(p, k);
+                        for a in 0..3 {
+                            grad[a] += coeff_l * gl[a] - coeff_d * gd[a];
+                        }
                     }
                 }
             }
@@ -246,57 +255,38 @@ pub(super) fn proposals(
                 } else {
                     3u8
                 };
-                let alphas = [
-                    (usize::from(m0) + usize::from(m1) + usize::from(m2)) as f64 / 3.,
-                    (usize::from(m0) + usize::from(m1)) as f64 * 0.5,
-                    (usize::from(m1) + usize::from(m2)) as f64 * 0.5,
-                    (usize::from(m2) + usize::from(m0)) as f64 * 0.5,
-                ];
                 centers.push(c);
                 mid_samples.extend([
                     std::array::from_fn(|a| (p[0][a] + p[1][a]) * 0.5),
                     std::array::from_fn(|a| (p[1][a] + p[2][a]) * 0.5),
                     std::array::from_fn(|a| (p[2][a] + p[0][a]) * 0.5),
                 ]);
-                face_meta.push((gi, alphas, unmoved_edge));
+                face_meta.push((gi, unmoved_edge));
             }
         }
     }
     if !centers.is_empty() {
         let (center_vals, center_grads) = g.values_and_gradients(&centers);
-        let (mid_vals, mid_grads) = g.values_and_gradients(&mid_samples);
-        for ((((gi, alphas, unmoved_edge), (vc, gc)), mids), mgrads) in face_meta
+        let mid_vals = g.values(&mid_samples);
+        for (((gi, unmoved_edge), (vc, gc)), mids) in face_meta
             .into_iter()
             .zip(center_vals.into_iter().zip(center_grads))
             .zip(mid_vals.as_chunks::<3>().0)
-            .zip(mid_grads.as_chunks::<3>().0)
         {
             let inv_denom = 1. / (norm(gc) * denom_scale);
-            let inv_denom2 = inv_denom * inv_denom;
-            let vals = [vc, mids[0], mids[1], mids[2]];
-            let sgrads = [gc, mgrads[0], mgrads[1], mgrads[2]];
-            let slot_tags = [3u8, 2u8, 0u8, 1u8];
+            let res_c = if band { vc.abs() - threshold } else { vc };
+            let err_c = res_c * inv_denom;
+            old[gi].1 += weight * err_c * err_c;
             let mut unmoved_residual = 0.;
-            for (slot, ((v, sg), alpha)) in vals.into_iter().zip(sgrads).zip(alphas).enumerate() {
-                let (residual, sgn) = if band {
-                    (v.abs() - threshold, if v < 0. { -1. } else { 1. })
-                } else {
-                    (v, 1.)
-                };
-                if slot > 0 && slot_tags[slot] == unmoved_edge {
+            for (tag, &v) in [2u8, 0u8, 1u8].into_iter().zip(mids) {
+                let residual = if band { v.abs() - threshold } else { v };
+                if tag == unmoved_edge {
                     unmoved_residual = residual;
                 }
-                let error = residual * inv_denom;
-                old[gi].1 += weight * error * error;
-                if alpha > 0. {
-                    let factor = 2. * weight * residual * inv_denom2 * alpha * sgn;
-                    for a in 0..3 {
-                        grads[gi][a] += factor * sg[a];
-                    }
-                }
+                let err = residual * inv_denom;
+                old[gi].1 += weight * err * err;
             }
             face_caches[gi].push(super::FaceCache {
-                inv_denom,
                 unmoved_edge,
                 unmoved_residual,
             });
@@ -304,9 +294,9 @@ pub(super) fn proposals(
     }
     let mut best = origins.clone();
     let mut best_cost: Vec<_> = old.iter().map(|v| v.1).collect();
-    let mut best_worst: Vec<_> = old.iter().map(|v| v.0).collect();
     let mut candidates = Vec::new();
     let mut owners = Vec::new();
+    let mut slots = Vec::new();
     for (i, group) in groups.iter().enumerate() {
         if group.2.is_empty() && old[i].0 > 0.8_f64.powi(3) {
             continue;
@@ -335,21 +325,92 @@ pub(super) fn proposals(
                     original[a] + w * (avg[a] - original[a])
                 }));
                 owners.push(i);
+                slots.push(None);
             }
         }
-        let projected_grad = super::project_direction(
-            grads[i],
-            g.locked(original),
-            levels[i].map(|_| origin_grads[i]),
-        );
-        let d = [-projected_grad[0], -projected_grad[1], -projected_grad[2]];
+        if group.2.is_empty() {
+            let wall_normal = levels[i].map(|_| g.gradient(original));
+            let projected_grad =
+                super::project_direction(grads[i], g.locked(original), wall_normal);
+            let d = [-projected_grad[0], -projected_grad[1], -projected_grad[2]];
+            let length = norm(d);
+            if length > 1e-15 {
+                let scale = if pass < 3 { 0.2 } else { 0.1 };
+                let inv_len = 1. / length;
+                for step in [scale, scale / 2., scale / 4., scale / 8.] {
+                    let factor = h * step * inv_len;
+                    candidates.push(std::array::from_fn(|a| original[a] + factor * d[a]));
+                    owners.push(i);
+                    slots.push(None);
+                }
+            }
+        } else {
+            for a in 0..3 {
+                for sign in [-1., 1.] {
+                    let mut p = original;
+                    p[a] += sign * (h * 0.002);
+                    candidates.push(p);
+                    owners.push(i);
+                    slots.push(Some(2 * a + usize::from(sign > 0.)));
+                }
+            }
+        }
+    }
+    let mut differences: Vec<_> = old.iter().map(|v| [v.1; 6]).collect();
+    if !candidates.is_empty() {
+        let projected = project(
+            &candidates,
+            &owners.iter().map(|&i| origins[i]).collect::<Vec<_>>(),
+            &owners.iter().map(|&i| levels[i]).collect::<Vec<_>>(),
+            g,
+        )?;
+        let valid: Vec<_> = projected
+            .iter()
+            .enumerate()
+            .filter_map(|(j, p)| p.map(|p| (j, p)))
+            .collect();
+        let scores = evaluate_cached(
+            mesh,
+            &valid
+                .iter()
+                .map(|&(j, p)| (groups[owners[j]], p, face_caches[owners[j]].as_slice()))
+                .collect::<Vec<_>>(),
+            threshold,
+            h,
+            weight,
+            g,
+        )?;
+        for ((j, p), (worst, cost)) in valid.into_iter().zip(scores) {
+            let i = owners[j];
+            if let Some(slot) = slots[j] {
+                differences[i][slot] = cost;
+            } else if worst >= old[i].0.min(0.65_f64.powi(3)) - 1e-12 && cost < best_cost[i] {
+                best[i] = p;
+                best_cost[i] = cost;
+            }
+        }
+    }
+    candidates.clear();
+    owners.clear();
+    for (i, group) in groups.iter().enumerate() {
+        if group.2.is_empty() {
+            continue;
+        }
+        let d: Point = std::array::from_fn(|a| {
+            let (lo, hi) = (differences[i][2 * a], differences[i][2 * a + 1]);
+            if lo.is_finite() && hi.is_finite() {
+                lo - hi
+            } else {
+                0.
+            }
+        });
         let length = norm(d);
         if length > 1e-15 {
             let scale = if pass < 3 { 0.2 } else { 0.1 };
             let inv_len = 1. / length;
             for step in [scale, scale / 2., scale / 4., scale / 8.] {
                 let factor = h * step * inv_len;
-                candidates.push(std::array::from_fn(|a| original[a] + factor * d[a]));
+                candidates.push(std::array::from_fn(|a| origins[i][a] + factor * d[a]));
                 owners.push(i);
             }
         }
@@ -382,19 +443,12 @@ pub(super) fn proposals(
             if worst >= old[i].0.min(0.65_f64.powi(3)) - 1e-12 && cost < best_cost[i] {
                 best[i] = p;
                 best_cost[i] = cost;
-                best_worst[i] = worst;
             }
         }
     }
     for (i, point) in best.iter_mut().enumerate() {
-        if groups[i].2.is_empty()
-            && old[i].0 < 0.65_f64.powi(3)
-            && (*point == origins[i] || best_worst[i] <= old[i].0 + 1e-12)
-        {
-            let candidate = super::improve_worst(mesh, groups[i], threshold, h, g);
-            if candidate != origins[i] {
-                *point = candidate;
-            }
+        if *point == origins[i] && groups[i].2.is_empty() && old[i].0 < 0.65_f64.powi(3) {
+            *point = super::improve_worst(mesh, groups[i], threshold, h, g);
         }
     }
     let accepted = surface_moves(
