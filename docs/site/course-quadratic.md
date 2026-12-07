@@ -35,7 +35,7 @@ icon: lucide/spline
 | Bounds inconclusive | Bisect and check both children. |
 | Fold detected or subdivision budget exhausted | Reduce the correction or reject the fit. |
 
-**Read the diagnostic:** `minimum_jacobian_ratio` samples the mapping. The whole-cell bound checks orientation. Measure boundary fit separately. [Wall fitting](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/quadratic/fit.rs) · [Subdivision and bound](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/quadratic/positivity.rs#L23)
+**Read the diagnostic:** `minimum_jacobian_ratio` samples the mapping. The whole-cell bound checks orientation. Measure boundary fit separately. [Wall fitting](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/quadratic/fit.rs) · [Subdivision and bound](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/quadratic/positivity.rs)
 
 **Next:** [Extract a surface mesh](course-surfaces.md).
 

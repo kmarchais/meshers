@@ -37,7 +37,7 @@ icon: lucide/activity
 - **Compiled field:** reuse the traced operations and derivatives at each query point.
 - **NumPy callback:** supply a gradient or use finite differences. A near-zero gradient makes wall projection unreliable.
 
-[Trace the field](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-python/python/meshers/expression.py#L587) · [Differentiate the graph](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-python/python/meshers/expression.py#L406) · [Field options](fields.md)
+[Trace and differentiate the field](https://github.com/kmarchais/meshers/blob/main/crates/meshers-python/python/meshers/expression.py) · [Field options](fields.md)
 
 ## Explore the algorithms
 

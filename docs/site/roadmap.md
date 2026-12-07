@@ -4,14 +4,21 @@ icon: lucide/route
 
 # Meshers roadmap
 
-Last reviewed **22 November 2026**. [Available and experimental features](index.md#project-scope) · [Benchmark index](benchmark-index.md)
+Last reviewed **7 December 2026**. [Available and experimental features](index.md#project-scope) · [Benchmark index](benchmark-index.md)
+
+## Recently shipped
+
+| Capability | Delivered | Evidence |
+| --- | --- | --- |
+| **STEP and IGES CAD meshing** | 10 native Rust/OCCT methods (`prism`, `graded-prism`, `lattice-prism`, `annular`, `annular-hex8`, `revolution`, `polyhedral`, `orthogonal`, `mapped`, `mapped-hex8`, plus `method="auto"` and optional `gmsh`), bundled with Open CASCADE 8.0.2 in cross-platform wheels. | [PR #33](https://github.com/kmarchais/meshers/pull/33) · [PR #41](https://github.com/kmarchais/meshers/pull/41) · [CAD guide](cad.md) |
+| **8-cell seeded spinodoid coverage** | Grazing-cap projection fallback unblocks cap-adjacent wall refinement; all seven historical Microgen implicit solids now pass the original smoke limits from an 8-cell starting grid. | [PR #42](https://github.com/kmarchais/meshers/pull/42) · [Issue #4](https://github.com/kmarchais/meshers/issues/4) |
+| **Performance and adaptation speed** | Cranelift JIT CSE/sincos, batched clipping, analytic optimizer, and faster tet adaptation. | [PR #37](https://github.com/kmarchais/meshers/pull/37) · [PR #38](https://github.com/kmarchais/meshers/pull/38) · [PR #39](https://github.com/kmarchais/meshers/pull/39) · [PR #40](https://github.com/kmarchais/meshers/pull/40) |
 
 ## Current work on implicit solids
 
 | Open target | What would count as progress |
 | --- | --- |
 | Preserve thin walls, gaps and cavities | Recover the feature or reject the unresolved mesh. Check material **and void** at known points, then measure volume and wall distance in both directions. [Lost-cavity replay](benchmark-gaps.md#reproduce-the-lost-cavity) |
-| Resolve harder spinodoids | Pass the eight-cell geometry target on the requested route. Then repeat on held-out phases and report nodes, tetrahedra and time. [Measured limits](benchmark-gaps.md#where-to-work-next) |
 | Improve Tet4 elasticity convergence | Reach the 2% worst energy-error target on the gyroid and BCC lattice after geometry admission. [Refinement results](benchmark-index.md#geometry-and-solver-studies) |
 
 ## Next FEA capabilities
@@ -26,8 +33,8 @@ These three priorities are **planned**. Each starts with a small problem whose r
 
 ## Longer-term geometry and element support
 
-- **CAD/BRep input.** Start with a plate with a cylindrical bore. Preserve its named face and applied load; check bore radius and solid volume after export.
+- **General CAD/BRep meshing.** Extend beyond the ten structured/swept native routes to arbitrary curved STEP/IGES solids without falling back to external meshers.
 - **Production triangle and quad surfaces.** Compare direct extraction on the same wall and crease. Measure face count and time at matched boundary distance after topology checks.
-- **Hex volume meshing.** Extend beyond swept layers to more general solids. Compare curved-boundary fit and solver error with Tet4 and Tet10 on the same geometry.
+- **General hex volume meshing.** Extend beyond `annular-hex8` and `mapped-hex8` to more general solids. Compare curved-boundary fit and solver error with Tet4 and Tet10 on the same geometry.
 
 [Proposed benchmark designs](benchmark-index.md#benchmarks-to-add)

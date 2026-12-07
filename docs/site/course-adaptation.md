@@ -51,7 +51,7 @@ icon: lucide/scaling
 2. Reject an inversion. Move periodic copies together.
 3. If interior optimization stalls, search for a move that improves the worst incident shape.
 
-[2–3 swap](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/tet_adapt.rs#L1220) · [Recovery search](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/optimize.rs#L464)
+[2–3 swap](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/tet_adapt.rs) · [Recovery search](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/optimize.rs)
 
 **Test shape independently:** filter the [gyroid cutaway](quality.md) to its lowest scores. A sliver encloses little volume for its edge lengths.
 
@@ -63,7 +63,7 @@ icon: lucide/scaling
 | Boundary triangles | Add interior nodes up to the node budget. |
 | Neighbour coordinates during scoring | Evaluate vertex moves with disjoint incident cells in parallel. |
 
-[Surface and interior refinement](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/adaptive.rs)
+[Surface and interior refinement](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/adaptive.rs)
 
 **Next:** [Constrain and pair the boundaries](course-constraints.md).
 

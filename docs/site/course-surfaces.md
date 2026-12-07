@@ -51,9 +51,9 @@ icon: lucide/grid-2x2
 
 | Triangle extraction | Uniform dual contouring |
 | --- | --- |
-| [Split a cube into six tetrahedra](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/triangles.rs#L381-L420) | [Group a cell’s crossings into connected loops](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/quads.rs#L423-L465) |
-| [Reuse each edge crossing](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/triangles.rs#L171-L239) | [Average the roots of each loop](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/quads.rs#L466-L481) |
-| [Choose the triangle fan with the best worst score](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/triangles.rs#L310-L339) | [Join the four vertices around a crossed edge](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/quads.rs#L488-L525) |
+| [Split a cube into six tetrahedra](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/triangles.rs) | [Group a cell’s crossings into connected loops](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/quads.rs) |
+| [Reuse each edge crossing](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/triangles.rs) | [Average the roots of each loop](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/quads.rs) |
+| [Choose the triangle fan with the best worst score](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/triangles.rs) | [Join the four vertices around a crossed edge](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/quads.rs) |
 
 ## Remesh a curved patch
 
@@ -72,7 +72,7 @@ icon: lucide/grid-2x2
 <ul><li>Project onto the active wall, cap or feature curve.</li><li>Recheck distances at edge midpoints and triangle centroids.</li></ul>
 </details>
 
-[Split](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/remesh.rs#L351) · [Collapse](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/remesh.rs#L387) · [Flip](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/remesh.rs#L457) · [Relax](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/remesh.rs#L496)
+[Surface remeshing (split, collapse, flip, relax)](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/remesh.rs)
 
 - **Python triangles:** check `meshers.SURFACE_MESHING_AVAILABLE`.
 - **Rust quads:** experimental uniform extraction. Feature-aligned layouts and subcell topology remain open.

@@ -38,8 +38,8 @@ function generate(field, cells, width) {
   return JSON.parse(new TextDecoder().decode(buffer));
 }
 
-test("the published module meshes both fields and returns wall and cap triangles", () => {
-  for (const field of [0, 1]) {
+test("the published module meshes all four fields and returns wall and cap triangles", () => {
+  for (const field of [0, 1, 2, 3]) {
     const coarse = generate(field, 6, 0.3);
     const fine = generate(field, 16, 0.8);
     assert.ok(fine.tets > coarse.tets && coarse.tets > 0);
@@ -51,6 +51,7 @@ test("the published module meshes both fields and returns wall and cap triangles
     }
   }
   assert.ok(generate(0, 1000, 0.5).error);
+  assert.ok(generate(4, 10, 0.5).error);
 });
 
 test("the browser mesher cannot grow its linear memory beyond 32 MiB", () => {

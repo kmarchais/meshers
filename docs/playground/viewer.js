@@ -9,6 +9,8 @@ export function createViewer(stage) {
   });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.22;
+  renderer.localClippingEnabled = true;
+  const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.55);
   const scene = new THREE.Scene();
   const studio = new RoomEnvironment();
   const generator = new THREE.PMREMGenerator(renderer);
@@ -64,10 +66,16 @@ export function createViewer(stage) {
     orbit.update();
   });
   const materials = [
-    new THREE.MeshStandardMaterial({color: 0x389d90, roughness: 0.33, metalness: 0.48, side: THREE.DoubleSide}),
-    new THREE.MeshStandardMaterial({color: 0xd38b4c, roughness: 0.41, metalness: 0.55, side: THREE.DoubleSide}),
+    new THREE.MeshStandardMaterial({
+      color: 0x389d90, roughness: 0.33, metalness: 0.48, side: THREE.DoubleSide, clippingPlanes: [clipPlane],
+    }),
+    new THREE.MeshStandardMaterial({
+      color: 0xd38b4c, roughness: 0.41, metalness: 0.55, side: THREE.DoubleSide, clippingPlanes: [clipPlane],
+    }),
   ];
-  const ink = new THREE.LineBasicMaterial({color: 0x12292a, transparent: true, opacity: 0.23});
+  const ink = new THREE.LineBasicMaterial({
+    color: 0x12292a, transparent: true, opacity: 0.23, clippingPlanes: [clipPlane],
+  });
   const solid = new THREE.Mesh(new THREE.BufferGeometry(), materials);
   const edges = new THREE.LineSegments(new THREE.BufferGeometry(), ink);
   solid.position.setScalar(-0.5);
@@ -93,6 +101,10 @@ export function createViewer(stage) {
     showMesh,
     reset() { orbit.reset(); },
     setEdges(visible) { edges.visible = visible; render(); },
+    setSlice(fraction) {
+      clipPlane.constant = fraction >= 1 ? 0.55 : fraction - 0.5;
+      render();
+    },
     dispose() {
       cancelAnimationFrame(frame);
       resize.disconnect();

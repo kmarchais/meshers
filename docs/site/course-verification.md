@@ -17,7 +17,7 @@ icon: lucide/chart-no-axes-combined
 <ul><li>Displacement error scales approximately as h². Expect about one quarter of the error.</li><li>Energy-norm error scales approximately as h. Expect about one half.</li></ul>
 </details>
 
-[Compute the observed order](https://github.com/kmarchais/meshers/blob/fc54032b/demos/solver/convergence.py#L318-L325) · [Specimens and independent assemblies](solver-verification.md)
+[Compute the observed order](https://github.com/kmarchais/meshers/blob/main/demos/solver/convergence.py) · [Specimens and independent assemblies](solver-verification.md)
 
 ## Check geometry before timing the solve
 

@@ -46,7 +46,7 @@ icon: lucide/pyramid
 2. Bracket the root on each crossing edge. Use a secant step or bisect. Share the root with neighbouring tetrahedra.
 3. Split each clipped cell using matching face diagonals. If snapping pinches the boundary, roll back the affected snaps and retry.
 
-**Failure to try:** place a small void between lattice samples. Check the void centre as well as the mesh connectivity. [Cavity replay](benchmark-gaps.md#reproduce-the-lost-cavity) · [Build the background](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/implicit.rs#L1579) · [Clip a tetrahedron](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/implicit.rs#L1737)
+**Failure to try:** place a small void between lattice samples. Check the void centre as well as the mesh connectivity. [Cavity replay](benchmark-gaps.md#reproduce-the-lost-cavity) · [Implicit lattice and clipping](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/implicit.rs)
 
 **Next:** [Size and improve the elements](course-adaptation.md).
 

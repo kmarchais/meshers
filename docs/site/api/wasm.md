@@ -22,11 +22,11 @@ function generateGyroid(core) {
 
 | Argument | Accepted values |
 | --- | --- |
-| `field` | `0` for gyroid, `1` for Schwarz P |
+| `field` | `0` gyroid, `1` Schwarz P, `2` Diamond (Schwarz D), `3` graded gyroid |
 | `cells` | Integer from 6 to 16 on each axis |
 | `width` | Band half-width from 0.3 to 0.8 in field units |
 
-All axes are periodic. The explorer uses a geometry tolerance of 0.05 and two optimization passes.
+Presets `0`–`2` are periodic on all three axes; `3` (graded gyroid) grades thickness along `x` and is periodic on `y` and `z`. The explorer uses a geometry tolerance of 0.05 and two optimization passes.
 
 ## Read the result
 

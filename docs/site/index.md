@@ -6,7 +6,7 @@ hide:
 
 # Tetrahedral mesh explorer
 
-Meshers turns implicit solids into tetrahedral meshes for finite element analysis. Try a periodic sheet below. Drag to orbit, scroll to zoom.
+Meshers builds verified tetrahedral and hexahedral meshes directly on the CPU from **implicit scalar fields (F-rep)** or **STEP / IGES CAD solids**. Try a live WebAssembly mesh below—drag to orbit, scroll to zoom, and use the cutaway slider to inspect interior walls.
 
 <div class="explorer-example">
 <div>
@@ -23,6 +23,8 @@ Meshers turns implicit solids into tetrahedral meshes for finite element analysi
       <div class="mesh-segments">
         <label><input type="radio" name="field" value="0" checked><span>Gyroid</span></label>
         <label><input type="radio" name="field" value="1"><span>Schwarz P</span></label>
+        <label><input type="radio" name="field" value="2"><span>Diamond</span></label>
+        <label><input type="radio" name="field" value="3"><span>Graded</span></label>
       </div>
     </fieldset>
     <div class="mesh-slider">
@@ -32,6 +34,10 @@ Meshers turns implicit solids into tetrahedral meshes for finite element analysi
     <div class="mesh-slider">
       <label for="mesh-width">Band half-width</label><output for="mesh-width">0.50</output>
       <input id="mesh-width" type="range" min="0.30" max="0.80" step="0.05" value="0.50">
+    </div>
+    <div class="mesh-slider">
+      <label for="mesh-slice">Cutaway slice</label><output for="mesh-slice">Full</output>
+      <input id="mesh-slice" type="range" min="15" max="100" step="1" value="100">
     </div>
     <div class="mesh-display">
       <label class="mesh-switch"><input id="mesh-lines" type="checkbox" checked><span>Triangle edges</span></label>
@@ -46,23 +52,44 @@ Meshers turns implicit solids into tetrahedral meshes for finite element analysi
 <div class="language-python highlight"><pre><code id="mesh-code"><span class="kn">import</span> <span class="mesh-module">meshers</span> <span class="k">as</span> <span class="mesh-module">mrs</span>
 
 mesh = <span class="mesh-module">mrs</span>.<span class="nf">generate</span>(
-    <span class="s2" data-param="field">"gyroid"</span>, cells=<span class="mi" data-param="cells">10</span>, band=(-<span class="mf" data-param="width">0.5</span>, <span class="mf" data-param="width">0.5</span>),
-    periodic=(<span class="kc">True</span>,) * <span class="mi">3</span>, geometry_tolerance=<span class="mf">0.05</span>,
-    optimize_passes=<span class="mi">2</span>, threads=<span class="mi">0</span>,
+    <span class="s2" data-param="field">"gyroid"</span>,
+    cells=<span class="mi" data-param="cells">10</span>,
+    band=(-<span class="mf" data-param="width">0.5</span>, <span class="mf" data-param="width">0.5</span>),
+    periodic=<span data-param="periodic">(True, True, True)</span>,
+    geometry_tolerance=<span class="mf">0.05</span>,
+    optimize_passes=<span class="mi">2</span>,
+    threads=<span class="mi">0</span>,
 )</code></pre></div>
 </div>
 
+## How Meshers works
+
+<ol class="mesh-pipeline">
+  <li><strong>1. Define geometry</strong>Write a scalar field (JIT-compiled with Cranelift) or load a STEP / IGES solid via bundled OCCT 8.0.2.<br><a href="course-fields/">Fields</a> · <a href="cad/">CAD</a></li>
+  <li><strong>2. Cut or sweep</strong>Clip a body-centred cubic tetrahedron lattice on the zero set, or sweep a recognized CAD profile.<br><a href="course-cutting/">BCC cutting</a> · <a href="cad/">CAD routes</a></li>
+  <li><strong>3. Adapt &amp; polish</strong>Refine curved walls to chord-sag tolerance, coarsen flat regions, and lift poor tetrahedra with MMG-style swaps.<br><a href="course-adaptation/">Adaptation</a> · <a href="quality/">Quality</a></li>
+  <li><strong>4. Constrain &amp; curve</strong>Preserve named intersections, pair periodic faces node-for-node, or elevate to curved Tet10.<br><a href="course-constraints/">Constraints</a> · <a href="course-quadratic/">Tet10</a></li>
+  <li><strong>5. Export &amp; solve</strong>Read NumPy arrays directly or write VTKHDF for finite element solvers and check convergence.<br><a href="solver-verification/">FEA checks</a></li>
+</ol>
+
+## Choose your entry point
+
+| Goal | Call | Guide |
+| --- | --- | --- |
+| TPMS sheet, graded lattice, or custom F-rep | `meshers.generate("gyroid", band=(-0.5, 0.5), cells=12, periodic=(True,)*3)` | [Quickstart](getting-started.md) · [Fields](fields.md) |
+| STEP or IGES solid with preserved CAD face tags | `meshers.generate_cad("part.step", size=0.5, method="auto")` | [STEP & IGES CAD](cad.md) |
+| Intersecting implicit solids with named cut faces | `meshers.generate_intersection(fields, cells=12)` | [Intersections](intersections.md) |
+| Curved quadratic elements for higher FEA accuracy | `meshers.generate(..., order=2, curved_fit=True)` | [Curved Tet10](course-quadratic.md) |
+
 ## Project scope
 
-Meshers starts from a scalar field sampled in a bounding box or a watertight STEP/IGES CAD solid. Choose a solid (`f ≤ 0`), a band between two levels, the intersection of named fields, or a [STEP or IGES solid](cad.md). Custom fields are welcome; coverage is established for specific geometries, resolutions and tolerances. [Seven tested implicit solids](benchmark-index.md#geometry-and-solver-studies)
-
-| Status | What you can mesh |
+| Status | What you can mesh today |
 | --- | --- |
-| Volume meshing today | Tet4 and curved Tet10 for implicit solids, including periodic and graded fields, plus STEP and IGES solids with preserved CAD face tags. Named intersections retain boundary labels. A supplied Tet4 seed can also be adapted with matching fields and constraint masks. [Fields](fields.md) · [STEP and IGES](cad.md) · [Seed requirements](intersections.md#adapt-in-physical-coordinates) |
-| Adaptation today | Refine and coarsen tetrahedra to local size and boundary-curvature targets. Thin walls, gaps and enclosed cavities can fall between field samples. A returned mesh can miss a feature. [Adaptation](course-adaptation.md) · [Lost-cavity replay](benchmark-gaps.md#reproduce-the-lost-cavity) |
-| Experimental surfaces | Extract triangles directly in a surface-enabled build. Uniform quad extraction is a Rust research feature. [Surface methods](course-surfaces.md) |
+| **Implicit volume meshing** | Tet4 and curved Tet10 for scalar fields, bands, graded sheets, periodic unit cells, and named intersections. Optional curvature-driven adaptation and Tet4 seed re-adaptation. [Fields](fields.md) · [Adaptation](course-adaptation.md) |
+| **STEP & IGES CAD meshing** | Ten native Rust/OCCT 8.0.2 methods (`prism`, `graded-prism`, `lattice-prism`, `annular`, `annular-hex8`, `revolution`, `polyhedral`, `orthogonal`, `mapped`, `mapped-hex8`), `method="auto"` routing, and optional `gmsh`. [CAD guide](cad.md) |
+| **Experimental surfaces** | Direct triangle extraction in surface-enabled builds; uniform quad extraction in Rust. [Surface methods](course-surfaces.md) |
 
-See the [roadmap](roadmap.md) for open FRep targets, planned FEA capabilities and longer-term CAD and element support.
+See the [roadmap](roadmap.md) for planned FEA capabilities and [open benchmark targets](benchmark-gaps.md).
 
 ## Explore the guides
 
@@ -77,7 +104,5 @@ See the [roadmap](roadmap.md) for open FRep targets, planned FEA capabilities an
 [![Gyroid cutaway colored by tetrahedron quality](assets/gyroid-quality-section.webp) **Inspect boundary quality**](quality.md)
 
 </div>
-
-Explore the [meshing algorithms](course-fields.md) from field samples to a verified finite element solution, or [mesh a STEP or IGES solid](cad.md). For the code behind this explorer, see the [WebAssembly reference](api/wasm.md).
 
 <script type="module" src="assets/explorer.js"></script>

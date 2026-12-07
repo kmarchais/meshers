@@ -8,16 +8,34 @@ const reset = form.querySelector("#mesh-reset");
 const lines = form.querySelector("#mesh-lines");
 const cells = form.querySelector("#mesh-cells");
 const width = form.querySelector("#mesh-width");
+const slice = form.querySelector("#mesh-slice");
 const field = form.elements.namedItem("field");
 const code = document.querySelector("#mesh-code");
 
+const FIELD_CODE = [
+  '"gyroid"',
+  '"schwarz_p"',
+  '"diamond"',
+  'lambda x, y, z: mrs.gyroid(x, y, z) / (0.55 + 0.9 * x)',
+];
+
 function updateParameters() {
-  for (const slider of [cells, width]) fillSlider(slider);
+  for (const slider of [cells, width, slice].filter(Boolean)) fillSlider(slider);
   form.querySelector('output[for="mesh-cells"]').value = cells.value;
   form.querySelector('output[for="mesh-width"]').value = width.valueAsNumber.toFixed(2);
-  code.querySelector('[data-param="field"]').textContent = field.value === "0" ? '"gyroid"' : '"schwarz_p"';
+  if (slice) {
+    const pct = slice.valueAsNumber;
+    form.querySelector('output[for="mesh-slice"]').value = pct >= 100 ? "Full" : pct + "%";
+    viewer?.setSlice(pct / 100);
+  }
+  const idx = Number(field.value);
+  code.querySelector('[data-param="field"]').textContent = FIELD_CODE[idx] ?? '"gyroid"';
   code.querySelector('[data-param="cells"]').textContent = cells.value;
   for (const span of code.querySelectorAll('[data-param="width"]')) span.textContent = width.value;
+  const periodicSpan = code.querySelector('[data-param="periodic"]');
+  if (periodicSpan) {
+    periodicSpan.textContent = idx === 3 ? "(False, True, True)" : "(True, True, True)";
+  }
 }
 
 let viewer;
@@ -40,6 +58,7 @@ function cancelJob() {
 
 function show(data) {
   viewer.showMesh(data, lines.checked);
+  if (slice) viewer.setSlice(slice.valueAsNumber / 100);
   reset.disabled = false;
   status.textContent = [
     data.tets.toLocaleString() + " tetrahedra", data.nodes.toLocaleString() + " nodes",
@@ -123,11 +142,15 @@ function updateVisibility() {
 form.addEventListener("input", updateParameters);
 form.addEventListener("change", ({ target }) => {
   if (target === lines) { viewer?.setEdges(lines.checked); return; }
+  if (target === slice) { viewer?.setSlice(slice.valueAsNumber / 100); return; }
   dirty = true;
   cancelJob();
   if (inView && !document.hidden) pending = setTimeout(prepare, 200);
 });
-reset.onclick = () => viewer?.reset();
+reset.onclick = () => {
+  if (slice) { slice.value = "100"; updateParameters(); }
+  viewer?.reset();
+};
 new IntersectionObserver(([entry]) => {
   inView = entry.isIntersecting;
   updateVisibility();

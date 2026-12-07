@@ -1,10 +1,16 @@
 # Mesh a STEP or IGES solid
 
-Choose a method from the shape of the solid and the elements your solver accepts. Meshers reads one watertight solid from a STEP (`.step`, `.stp`) or IGES (`.iges`, `.igs`) file. Coordinates and length options are in millimetres. Each boundary facet carries the original CAD face number, so you can apply a pressure or restraint to a trimmed face.
+<ol class="mesh-flow">
+  <li><strong>1. Read B-rep</strong>Import a watertight STEP or IGES solid via bundled Open CASCADE 8.0.2.</li>
+  <li><strong>2. Route &amp; sweep</strong>Match a native profile (or use <code>method="auto"</code>) to generate Tet4, curved Tet10, or Hex8.</li>
+  <li><strong>3. Preserve tags</strong>Every boundary facet carries its one-based CAD face number for FEA loads and restraints.</li>
+</ol>
+
+Meshers reads one watertight solid from a STEP (`.step`, `.stp`) or IGES (`.iges`, `.igs`) file in millimetres. Pass `method="auto"` to automatically select the first matching native method (`annular`, `revolution`, `orthogonal`, `prism`, `polyhedral`, or `gmsh` fallback if installed), or pick a method explicitly below.
 
 ## Run the same mesher from Python or Rust
 
-Use a wheel built from this checkout for Python 3.11 or later. The wheel loads its bundled Open CASCADE Technology (OCCT) libraries on the first CAD import. Implicit meshing can run without loading them. A Rust application links `meshers-cad` to an OCCT 8.0.x (or 7.9.x) SDK and runs without a Python interpreter. Python calls that same crate for all ten native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/7f16db02/crates/meshers-cad/README.md)
+Use a wheel built from this checkout for Python 3.11 or later. The wheel loads its bundled Open CASCADE Technology (OCCT 8.0.2) libraries on the first CAD import. Implicit meshing can run without loading them. A Rust application links `meshers-cad` to an OCCT 8.0.x (or 7.9.x) SDK and runs without a Python interpreter. Python calls that same crate for all ten native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/README.md)
 
 From the repository root, mesh the supplied tube with curved ten-node tetrahedra. Select the bore using its tag in **this** STEP fixture.
 

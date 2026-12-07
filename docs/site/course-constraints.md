@@ -39,7 +39,7 @@ icon: lucide/combine
 2. Linearize them at the proposed point. Solve their planes together with locked coordinates fixed.
 3. Repeat for curved walls. For affine planes the first projection is exact.
 
-[Joint Newton step](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/projection.rs#L6) · [Affine plane solver](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/polyhedral.rs#L111)
+[Joint Newton step](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/projection.rs) · [Affine plane solver](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/polyhedral.rs)
 
 **Mapped seed:** the inverse map takes a physical point back to the chart for field evaluation. [Seed requirements](intersections.md#adapt-in-physical-coordinates)
 
@@ -61,7 +61,7 @@ icon: lucide/combine
 | Curved sector | Pairs and a rigid transform. Rotate vector DOFs. |
 | Welded full turn | An interior seam with no external pairs on that axis |
 
-[Map the background before cutting](https://github.com/kmarchais/meshers/blob/fc54032b/crates/meshers-core/src/implicit/intersection.rs) · [Exported metadata](intersections.md#map-and-pair-the-ends)
+[Map the background before cutting](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/implicit/intersection.rs) · [Exported metadata](intersections.md#map-and-pair-the-ends)
 
 </div>
 </div>
