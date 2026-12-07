@@ -89,12 +89,7 @@ TopoDS_Solid sew_solid(Solid& solid, bool cavities, double& seconds) {
 
 Solid read_solid(const char* path, bool iges, bool cavities, double& sew_seconds) {
     Solid solid;
-    // The STEP/IGES translators initialize process-wide exchange parameters.
-    static std::mutex transfer_mutex;
-    {
-        std::lock_guard<std::mutex> guard(transfer_mutex);
-        solid.original = iges ? read<IGESControl_Reader>(path) : read<STEPControl_Reader>(path);
-    }
+    solid.original = iges ? read<IGESControl_Reader>(path) : read<STEPControl_Reader>(path);
     if (solid.original.IsNull())
         throw std::runtime_error("Expected one solid");
     TopTools_IndexedMapOfShape faces, oriented, shells;
@@ -179,6 +174,10 @@ struct Controls {
 MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* method,
     const Controls* c, const char* brep_path, char** result) noexcept {
     try {
+        // Serialize OCCT exchange, sewing, and BRep inspection across threads
+        // because OCCT translators mutate process-wide global parameters.
+        static std::mutex occt_mutex;
+        std::lock_guard<std::mutex> guard(occt_mutex);
         const Options o{method,c->size,c->chord_tolerance,c->rim_growth,c->tip_spacing,
                         c->tip_growth,c->budget,c->axial_layers,c->order};
         double seconds = -1.;

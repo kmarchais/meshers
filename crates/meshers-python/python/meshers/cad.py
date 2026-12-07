@@ -19,6 +19,7 @@ _BRIDGE_PATH = Path(__file__).with_name(f"meshers_cad_bridge{_BRIDGE_SUFFIX}")
 
 QUADRATIC_ORDER = 2
 CadMethod = Literal[
+    "auto",
     "prism",
     "graded-prism",
     "lattice-prism",
@@ -31,6 +32,8 @@ CadMethod = Literal[
     "gmsh",
     "orthogonal",
 ]
+_AUTO_ROUTES_ORDER1 = ("annular", "prism", "revolution", "orthogonal", "mapped", "polyhedral")
+_AUTO_ROUTES_ORDER2 = ("annular", "prism", "revolution", "mapped", "polyhedral")
 
 
 def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-many-statements, complex-structure] - public CAD controls.
@@ -189,6 +192,27 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         from ._cad_gmsh import mesh_gmsh  # ruff: ignore[import-outside-top-level] - optional Gmsh.
 
         return mesh_gmsh(path, size, max_tetrahedra, curvature_segments=curvature_segments)
+    if method == "auto":
+        routes = _AUTO_ROUTES_ORDER2 if order == QUADRATIC_ORDER else _AUTO_ROUTES_ORDER1
+        last_error: ValueError | None = None
+        for route in routes:
+            try:
+                mesh = generate_cad(
+                    path,
+                    size=size,
+                    max_tetrahedra=max_tetrahedra,
+                    chord_tolerance=None if route == "orthogonal" else chord_tolerance,
+                    order=order,
+                    method=route,
+                )
+            except ValueError as error:
+                last_error = error
+                continue
+            else:
+                mesh.diagnostics["auto_method"] = route
+                return mesh
+        msg = f"No built-in CAD route supports {path.name}; try method='gmsh'"
+        raise ValueError(msg) from last_error
     result = _meshers.generate_cad(
         path,
         method,

@@ -5,17 +5,25 @@
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
 
 
 class _BoundaryMethods:
-    surface: npt.NDArray[np.int64]
-    boundary_tags: npt.NDArray[np.uint8] | npt.NDArray[np.uint32]
-    constraint_masks: npt.NDArray[np.uint8] | npt.NDArray[np.uint32] | None
-    constraint_names: tuple[str, ...]
-    constraint_face_tags: tuple[int, ...]
+    if TYPE_CHECKING:
+
+        @property
+        def surface(self) -> npt.NDArray[np.int64]: ...
+        @property
+        def boundary_tags(self) -> npt.NDArray[np.uint8] | npt.NDArray[np.uint32]: ...
+        @property
+        def constraint_masks(self) -> npt.NDArray[np.uint8] | npt.NDArray[np.uint32] | None: ...
+        @property
+        def constraint_names(self) -> tuple[str, ...]: ...
+        @property
+        def constraint_face_tags(self) -> tuple[int, ...]: ...
 
     def surface_for(self, name: str) -> npt.NDArray[np.int64]:
         """Return boundary faces assigned to a named constraint or CAD face.

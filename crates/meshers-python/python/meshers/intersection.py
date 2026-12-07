@@ -459,7 +459,7 @@ class _SurfaceAudit:
                 y: Points,
                 z: Points,
                 axis: int = axis,
-                bound: float = bound,
+                bound: float = float(bound),
             ) -> Points:
                 return (x, y, z)[axis] - bound
 
@@ -506,7 +506,7 @@ def _refresh_linear_metrics(result: _meshers._IntersectionResult, *, fitted: boo
 
 def _incident_cells(connectivity: Indices, node_count: int) -> list[list[int]]:
     incident: list[list[int]] = [[] for _ in range(node_count)]
-    for index, cell in enumerate(connectivity):
+    for index, cell in enumerate(connectivity.tolist()):
         for node in cell:
             incident[node].append(index)
     return incident

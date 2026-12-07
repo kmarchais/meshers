@@ -12,7 +12,7 @@ members = ["crates/meshers-python"]
 
 [dependency-groups]
 dev = [
-    "ruff>=0.17.5,<0.18",
+    "ruff",
     "ty",
     "pytest>=8",
     "pyfive>=1.2.1",

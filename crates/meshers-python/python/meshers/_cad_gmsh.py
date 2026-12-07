@@ -63,13 +63,17 @@ def _face_tags(
         raise MeshingError(msg)
     tags = {}
     occ = gmsh.model.occ
-    # ponytail: scan every face signature for a unique match. Index signatures if face counts grow.
+    extent = float(np.linalg.norm(signatures[:, 7:10].max(axis=0) - signatures[:, 4:7].min(axis=0)))
+    location_atol = max(_LINEAR_MM, 1e-7 * extent)
     for dim, tag in boundary:
         area = occ.getMass(dim, tag)
         location = (*occ.getCenterOfMass(dim, tag), *occ.getBoundingBox(dim, tag))
         matches = np.flatnonzero(
             np.isclose(signatures[:, 0], area, rtol=1e-7, atol=0)
-            & np.all(np.isclose(signatures[:, 1:], location, rtol=1e-12, atol=_LINEAR_MM), axis=1),
+            & np.all(
+                np.isclose(signatures[:, 1:], location, rtol=1e-12, atol=location_atol),
+                axis=1,
+            ),
         )
         if len(matches) != 1:
             msg = f"Gmsh face {tag} has no unique original CAD face match"

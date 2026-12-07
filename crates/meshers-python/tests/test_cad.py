@@ -246,3 +246,14 @@ def test_reentrant_sizing_admission_and_budget():
     assert convex.diagnostics["reentrant_corners"] == 0
     np.testing.assert_array_equal(ordinary.points, convex.points)
     np.testing.assert_array_equal(ordinary.tetrahedra, convex.tetrahedra)
+
+
+@pytest.mark.parametrize(
+    ("case", "expected_route"),
+    [("tube", "annular"), ("plate", "prism"), ("box", "prism")],
+)
+def test_generate_cad_auto_routes(case, expected_route):
+    mesh = meshers.generate_cad(FIXTURES / f"{case}.step", size=1, method="auto")
+    assert mesh.diagnostics["auto_method"] == expected_route
+    assert mesh.diagnostics["backend"] == f"cad-{expected_route}"
+    assert mesh.diagnostics["volume"] > 0

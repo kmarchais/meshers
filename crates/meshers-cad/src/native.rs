@@ -34,7 +34,10 @@ unsafe extern "C" {
 mod wheel {
     use super::{Controls, Path, c_char, c_int};
     use libloading::Library;
-    use std::{path::PathBuf, sync::OnceLock};
+    use std::{
+        path::PathBuf,
+        sync::{Mutex, OnceLock},
+    };
 
     type Read = unsafe extern "C" fn(
         *const c_char,
@@ -55,6 +58,7 @@ mod wheel {
 
     // Keep OCCT and both C function pointers alive for the life of the process.
     static BRIDGE: OnceLock<Bridge> = OnceLock::new();
+    static BRIDGE_INIT: Mutex<()> = Mutex::new(());
 
     /// Load the wheel's OCCT bridge before using `generate` or `gmsh_reference`.
     ///
@@ -66,28 +70,33 @@ mod wheel {
             return Err("CAD I/O: expected an absolute path to the CAD bridge".into());
         }
         if BRIDGE.get().is_none() {
-            let load_error = |e| format!("CAD I/O: could not load {}: {e}", path.display());
-            #[cfg(windows)]
-            let library: Library = {
-                use libloading::os::windows::{
-                    LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, Library,
+            let _guard = BRIDGE_INIT
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if BRIDGE.get().is_none() {
+                let load_error = |e| format!("CAD I/O: could not load {}: {e}", path.display());
+                #[cfg(windows)]
+                let library: Library = {
+                    use libloading::os::windows::{
+                        LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, Library,
+                    };
+                    let flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR;
+                    unsafe { Library::load_with_flags(path, flags) }
+                        .map_err(load_error)?
+                        .into()
                 };
-                let flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR;
-                unsafe { Library::load_with_flags(path, flags) }
-                    .map_err(load_error)?
-                    .into()
-            };
-            #[cfg(not(windows))]
-            let library = unsafe { Library::new(path) }.map_err(load_error)?;
-            // SAFETY: The caller guarantees the ABI, and Bridge owns the loaded library.
-            let read = *unsafe { library.get(b"meshers_cad_read\0") }.map_err(load_error)?;
-            let free = *unsafe { library.get(b"meshers_cad_free\0") }.map_err(load_error)?;
-            let _ = BRIDGE.set(Bridge {
-                path: path.into(),
-                _library: library,
-                read,
-                free,
-            });
+                #[cfg(not(windows))]
+                let library = unsafe { Library::new(path) }.map_err(load_error)?;
+                // SAFETY: The caller guarantees the ABI, and Bridge owns the loaded library.
+                let read = *unsafe { library.get(b"meshers_cad_read\0") }.map_err(load_error)?;
+                let free = *unsafe { library.get(b"meshers_cad_free\0") }.map_err(load_error)?;
+                let _ = BRIDGE.set(Bridge {
+                    path: path.into(),
+                    _library: library,
+                    read,
+                    free,
+                });
+            }
         }
         let bridge = BRIDGE.get().expect("bridge initialized");
         if bridge.path != path {
