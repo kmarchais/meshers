@@ -99,17 +99,21 @@ def test_spinodoid_adaptation_preserves_shape_and_cost():
     record = bench.measure("spinodoid-30", 24, adapt=True, tolerance=tolerance, quality=0.1)
     assert "rejected" not in record, record.get("rejected")
     assert record["missed_limits"] == []
-    if sys.platform == "win32":
+    if sys.platform == "win32" and record["mesher"]["adaptation_abandoned"]:
         # The Windows baseline needed a lattice fallback for five low-angle
-        # tets on a clipped edge. Either route must keep its physical quality.
+        # tets on a clipped edge. Keep the fallback's physical quality and distances.
         assert record["tetrahedra"] <= 62_998 * (1 + bench.SIZE_DRIFT)
         assert record["quality"]["minimum"] >= 0.19512939275172939 - bench.QUALITY_DRIFT
         assert record["mesh_to_wall"] <= 0.005578951045875315 + bench.DISTANCE_DRIFT * tolerance
         assert record["wall_to_mesh"] <= 0.0035183675814056837 + bench.DISTANCE_DRIFT * tolerance
     else:
-        # Baseline Linux and macOS wheels qualified the adapted mesh here.
+        # Adapted route (Linux, macOS, and Windows when adaptation qualifies):
+        # match the checked-in adapted baseline in demos/solver/periodic-bench/baseline.json.
         assert not record["mesher"]["adaptation_abandoned"]
         assert record["tetrahedra"] <= 5932 * (1 + bench.SIZE_DRIFT)
+        assert record["quality"]["minimum"] >= 0.2162777902763006 - bench.QUALITY_DRIFT
+        assert record["mesh_to_wall"] <= 0.009058624642758216 + bench.DISTANCE_DRIFT * tolerance
+        assert record["wall_to_mesh"] <= 0.007905702911337872 + bench.DISTANCE_DRIFT * tolerance
 
 
 def test_reference_volume_of_a_sphere():

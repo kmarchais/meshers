@@ -160,6 +160,7 @@ struct Builder<'a, G: Geometry> {
     points: Vec<Point>,
     values: Vec<f64>,
     edges: HashMap<(usize, usize, i8), usize>,
+    presolved_edges: HashMap<(usize, usize, i8), Point>,
     threshold: f64,
 }
 impl<G: Geometry> Builder<'_, G> {
@@ -180,6 +181,11 @@ impl<G: Geometry> Builder<'_, G> {
         let (a, b) = if a < b { (a, b) } else { (b, a) };
         let key = (a, b, side);
         if let Some(&i) = self.edges.get(&key) {
+            return i;
+        }
+        if let Some(pt) = self.presolved_edges.remove(&key) {
+            let i = self.add(pt, level);
+            self.edges.insert(key, i);
             return i;
         }
         let (pa, pb) = (self.points[a], self.points[b]);
@@ -324,6 +330,7 @@ fn generate_impl(
         points: Vec::new(),
         values: Vec::new(),
         edges: HashMap::new(),
+        presolved_edges: HashMap::new(),
         threshold: o.threshold,
     };
     // Align coordinate planes with analytic gyroid intersections on cube edges.
