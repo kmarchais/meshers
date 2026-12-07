@@ -529,15 +529,10 @@ impl<'g, G: Geometry> Tets<'g, G> {
     }
 
     fn shell(&self, u: usize, v: usize) -> Vec<usize> {
-        let (small, other) = if self.vt[u].len() <= self.vt[v].len() {
-            (&self.vt[u], v)
-        } else {
-            (&self.vt[v], u)
-        };
-        small
+        self.vt[u]
             .iter()
             .copied()
-            .filter(|&t| self.tets[t].contains(&other))
+            .filter(|&t| self.tets[t].contains(&v))
             .collect()
     }
 
