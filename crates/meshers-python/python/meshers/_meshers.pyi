@@ -231,6 +231,23 @@ def generate_cad(
     reentrant_sizing: tuple[float, float] | None,
     bridge_path: Path,
 ) -> _NativeCadResult: ...
+class _NativeCadSurface(TypedDict):
+    points: NDArray[np.float64]
+    triangles: NDArray[np.int64]
+    face_tags: NDArray[np.uint32]
+    diagnostics: str
+
+def generate_cad_surface(
+    path: Path,
+    size: float,
+    tolerance: float | None,
+    min_size: float | None,
+    gradation: float,
+    iterations: int,
+    feature_angle: float,
+    max_triangles: int,
+    bridge_path: Path,
+) -> _NativeCadSurface: ...
 def gmsh_reference(
     path: Path,
     brep: Path,

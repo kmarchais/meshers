@@ -86,6 +86,10 @@ In the Gmsh route, `size` sets the target spacing. With `curvature_segments`, Gm
 
 ::: meshers.generate_cad
 
+`generate_cad_surface` returns a triangle surface of any valid solid with its edges kept sharp. [How the surface route works](../cad.md#mesh-the-surface-of-any-solid)
+
+::: meshers.generate_cad_surface
+
 ::: meshers.HexMesh
 
 ## Experimental surface build

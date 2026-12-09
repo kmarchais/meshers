@@ -10,6 +10,7 @@ const TOOLKITS: &[&str] = &[
     "TKDEIGES",
     "TKXSBase",
     "TKBO",
+    "TKMesh",
     "TKShHealing",
     "TKTopAlgo",
     "TKGeomAlgo",
@@ -49,7 +50,7 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         build.flag("/EHsc").define("NOMINMAX", None);
     }
-    for source in ["cad", "prism", "revolution", "planar"] {
+    for source in ["cad", "prism", "revolution", "planar", "surface"] {
         build.file(format!("native/{source}.cpp"));
     }
     let lib = setting("OCCT_LIB_DIR").or_else(|| root.map(|dir| dir.join("lib")));

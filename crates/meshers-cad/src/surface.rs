@@ -1,0 +1,208 @@
+//! Triangle surfaces of CAD solids, with the edges between faces kept sharp.
+use crate::{meshing_failed, native};
+use meshers_core::Point;
+use meshers_core::patch_remesh::{self, PatchSurface};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use std::{path::Path, time::Instant};
+
+/// Ratio of the tessellation chord to the tolerance. The remesher measures its
+/// error against the tessellation, so the tessellation's own error is kept well
+/// under the tolerance.
+const TESSELLATION_SHARE: f64 = 0.2;
+/// Triangles per square of the target edge on a flat face (equilateral: 4 / sqrt(3)).
+const TRIANGLES_PER_SQUARE: f64 = 2.309_401_076_758_503;
+
+/// All lengths are in millimetres.
+#[derive(Clone, Debug)]
+pub struct SurfaceOptions {
+    /// Longest target edge, used on flat faces. Must be finite and positive.
+    pub size: f64,
+    /// Largest sampled distance between the result and the tessellation of the
+    /// solid. Edges shorten on curved faces until it holds. `None`: 5 % of `size`.
+    pub tolerance: Option<f64>,
+    /// Shortest target edge. `None`: `size / 20`.
+    pub min_size: Option<f64>,
+    /// Largest growth of the target edge per unit distance. Defaults to 0.3.
+    pub gradation: f64,
+    /// Remeshing passes. Defaults to 10.
+    pub iterations: usize,
+    /// Angle in degrees between the normals of two triangles of one face above
+    /// which their edge is also kept sharp. Defaults to 0: only the edges between
+    /// faces.
+    pub feature_angle: f64,
+    /// Largest number of triangles, estimated before remeshing and checked after.
+    /// Defaults to 2,000,000.
+    pub max_triangles: usize,
+}
+
+impl SurfaceOptions {
+    /// Target edge `size` millimetres with the default controls.
+    #[must_use]
+    pub fn new(size: f64) -> Self {
+        Self {
+            size,
+            tolerance: None,
+            min_size: None,
+            gradation: 0.3,
+            iterations: 10,
+            feature_angle: 0.,
+            max_triangles: 2_000_000,
+        }
+    }
+
+    fn tolerance(&self) -> f64 {
+        self.tolerance.unwrap_or(0.05 * self.size)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        let positive = |v: f64| v.is_finite() && v > 0.;
+        if !positive(self.size) {
+            return Err("size must be finite and positive".into());
+        }
+        if !positive(self.tolerance()) {
+            return Err("tolerance must be finite and positive".into());
+        }
+        if self.min_size.is_some_and(|m| !positive(m) || m > self.size) {
+            return Err("min_size must be finite, positive and at most size".into());
+        }
+        if !(self.gradation.is_finite() && self.gradation >= 0.) {
+            return Err("gradation must be finite and non-negative".into());
+        }
+        if !(0. ..180.).contains(&self.feature_angle) {
+            return Err("feature_angle must be in [0, 180) degrees".into());
+        }
+        if self.max_triangles == 0 {
+            return Err("max_triangles must be positive".into());
+        }
+        Ok(())
+    }
+}
+
+/// A closed, outward triangle surface of a CAD solid.
+#[derive(Debug)]
+pub struct SurfaceMesh {
+    /// Coordinates in millimetres.
+    pub points: Vec<Point>,
+    /// Counter-clockwise seen from outside.
+    pub triangles: Vec<[usize; 3]>,
+    /// One-based CAD face ID of each triangle, in the file's face order.
+    pub face_tags: Vec<u32>,
+    /// Tessellation and remeshing measurements, including the sampled errors and
+    /// the signed volume in cubic millimetres.
+    pub diagnostics: Map<String, Value>,
+}
+
+#[derive(Deserialize)]
+struct Tessellation {
+    points: Vec<Point>,
+    triangles: Vec<[usize; 3]>,
+    tags: Vec<u32>,
+    faces: usize,
+    deflection_mm: f64,
+    tessellation_seconds: f64,
+}
+
+/// Mesh the boundary of a single STEP or IGES solid with triangles, keeping the
+/// edges between its faces.
+///
+/// Open CASCADE tessellates every face with a chord of a fifth of the tolerance.
+/// The faces are then remeshed together towards `size`: a vertex where three
+/// faces meet does not move, a vertex on an edge moves along it, and every vertex
+/// stays on the tessellation. The sampled distance between the result and the
+/// tessellation stays within the tolerance, so the distance to the exact solid
+/// stays within 1.2 times the tolerance at the sampled points.
+///
+/// # Errors
+/// Reports invalid options, unreadable or invalid solids, tessellation failures,
+/// a result over the triangle budget and a remeshing result outside the tolerance.
+pub fn generate_surface(path: &Path, options: &SurfaceOptions) -> Result<SurfaceMesh, String> {
+    options.validate()?;
+    let start = Instant::now();
+    let tolerance = options.tolerance();
+    let import = native::tessellate(path, TESSELLATION_SHARE * tolerance)?;
+    let input: Tessellation = serde_json::from_value(import.data)
+        .map_err(|e| format!("Invalid native CAD response: {e}"))?;
+    let imported = Instant::now();
+
+    let area: f64 = input
+        .triangles
+        .iter()
+        .map(|t| triangle_area(t.map(|i| input.points[i])))
+        .sum();
+    let estimate = TRIANGLES_PER_SQUARE * area / (options.size * options.size);
+    if estimate > options.max_triangles as f64 {
+        return Err(meshing_failed(format!(
+            "about {estimate:.0} triangles at size {} exceed max_triangles {}",
+            options.size, options.max_triangles
+        )));
+    }
+    let tessellation_triangles = input.triangles.len();
+    let surface = PatchSurface {
+        points: input.points,
+        triangles: input.triangles,
+        patches: input.tags,
+    };
+    let remesh = patch_remesh::Options {
+        max_length: options.size,
+        min_length: options.min_size.unwrap_or(options.size / 20.),
+        tolerance,
+        gradation: options.gradation,
+        iterations: options.iterations,
+        feature_angle: options.feature_angle,
+    };
+    let (result, report) = patch_remesh::remesh(&surface, &remesh).map_err(meshing_failed)?;
+    if result.triangles.len() > options.max_triangles {
+        return Err(meshing_failed(format!(
+            "{} triangles exceed max_triangles {}",
+            result.triangles.len(),
+            options.max_triangles
+        )));
+    }
+
+    let mut diagnostics = Map::new();
+    let mut put = |key: &str, value: Value| diagnostics.insert(key.into(), value);
+    put("backend", json!("cad-surface"));
+    put("faces", json!(input.faces));
+    put("deflection_mm", json!(input.deflection_mm));
+    put("tolerance_mm", json!(tolerance));
+    put("tessellation_triangles", json!(tessellation_triangles));
+    put("tessellation_seconds", json!(input.tessellation_seconds));
+    put(
+        "cad_import_seconds",
+        json!((imported - start).as_secs_f64()),
+    );
+    put(
+        "native_mesh_seconds",
+        json!(imported.elapsed().as_secs_f64()),
+    );
+    put("corners", json!(report.corners));
+    put("feature_edges", json!(report.feature_edges));
+    put("minimum_quality", json!(report.minimum_quality));
+    put("maximum_surface_error_mm", json!(report.maximum_error));
+    put(
+        "maximum_coverage_error_mm",
+        json!(report.maximum_coverage_error),
+    );
+    put("volume", json!(report.volume));
+    if let Some(repair) = import.repair {
+        put("repair", repair);
+    }
+    Ok(SurfaceMesh {
+        points: result.points,
+        triangles: result.triangles,
+        face_tags: result.patches,
+        diagnostics,
+    })
+}
+
+fn triangle_area([a, b, c]: [Point; 3]) -> f64 {
+    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+}

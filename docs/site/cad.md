@@ -35,6 +35,18 @@ fn main() -> Result<(), String> {
 }
 ```
 
+## Mesh the surface of any solid
+
+`generate_cad_surface` returns triangles for any valid solid, including the filleted and lofted parts the volume methods refuse. Open CASCADE tessellates each face with a chord of a fifth of the tolerance. Meshers then remeshes the faces together towards `size` and keeps the edges between them sharp: a vertex where three faces meet stays fixed, a vertex on an edge moves along it, and every vertex stays on the tessellation. Edges shorten on curved faces until the sampled distance to the tessellation is within the tolerance, 5 % of `size` by default, down to `size / 20`. Each triangle carries its CAD face number.
+
+```python
+mesh = meshers.generate_cad_surface("benchmarks/cad/fixtures/plate.step", size=1.0)
+bore = mesh.triangles[mesh.boundary_tags == 7]
+print(len(mesh.triangles), mesh.diagnostics["maximum_surface_error_mm"])
+```
+
+In Rust, call `meshers_cad::generate_surface` with `SurfaceOptions::new(1.0)`. The surface is closed and wound counter-clockwise seen from outside. This route returns no volume cells.
+
 If you already have a planar cap, annulus or meridian in memory, the lower-level Rust functions in `meshers_core::cad` accept those profiles directly. [Sweep functions and profile types](rust/meshers_core/cad/index.html)
 
 ## Choose a construction

@@ -184,13 +184,15 @@ MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* met
         const Options o{method,c->size,c->chord_tolerance,c->rim_growth,c->tip_spacing,
                         c->tip_growth,c->budget,c->axial_layers,c->order};
         double seconds = -1.;
-        const auto s = read_solid(path, iges != 0, brep_path || o.method == "orthogonal", seconds);
+        const bool cavities = brep_path || o.method == "orthogonal" || o.method == "surface";
+        const auto s = read_solid(path, iges != 0, cavities, seconds);
         std::ostringstream out;
         out.imbue(std::locale::classic());
         out << std::setprecision(std::numeric_limits<double>::max_digits10);
         out << "{\"data\":";
         if (brep_path) gmsh(out, s, brep_path);
         else if (o.method == "revolution") revolution(out,s,o);
+        else if (o.method == "surface") surface(out,s,o);
         else if (o.method == "polyhedral" || o.method == "orthogonal" || o.method == "mapped" || o.method == "mapped-hex8")
             planar(out,s,o);
         else prism(out,s,o);

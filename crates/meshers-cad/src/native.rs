@@ -138,18 +138,6 @@ fn c_path(path: &Path) -> Result<CString, String> {
 }
 
 pub(crate) fn read(path: &Path, o: &Options, brep: Option<&Path>) -> Result<Import, String> {
-    let ext = path
-        .extension()
-        .and_then(|v| v.to_str())
-        .unwrap_or_default();
-    let iges = match ext.to_ascii_lowercase().as_str() {
-        "step" | "stp" => false,
-        "iges" | "igs" => true,
-        _ => return Err("expected a STEP or IGES file".into()),
-    };
-    let path = c_path(path)?;
-    let method = CString::new(o.method.as_ref()).expect("static method name");
-    let brep = brep.map(c_path).transpose()?;
     let (tip_spacing, tip_growth) = o.reentrant_sizing.unwrap_or_default();
     let controls = Controls {
         size: o.size,
@@ -161,6 +149,42 @@ pub(crate) fn read(path: &Path, o: &Options, brep: Option<&Path>) -> Result<Impo
         axial_layers: o.axial_layers.unwrap_or_default(),
         order: o.order,
     };
+    call(path, o.method.as_ref(), &controls, brep)
+}
+
+/// Tessellate every face of the solid with a chord of `deflection` millimetres.
+pub(crate) fn tessellate(path: &Path, deflection: f64) -> Result<Import, String> {
+    let controls = Controls {
+        size: deflection,
+        chord_tolerance: deflection,
+        rim_growth: 0.,
+        tip_spacing: 0.,
+        tip_growth: 0.,
+        budget: 0,
+        axial_layers: 0,
+        order: 1,
+    };
+    call(path, "surface", &controls, None)
+}
+
+fn call(
+    path: &Path,
+    method: &str,
+    controls: &Controls,
+    brep: Option<&Path>,
+) -> Result<Import, String> {
+    let ext = path
+        .extension()
+        .and_then(|v| v.to_str())
+        .unwrap_or_default();
+    let iges = match ext.to_ascii_lowercase().as_str() {
+        "step" | "stp" => false,
+        "iges" | "igs" => true,
+        _ => return Err("expected a STEP or IGES file".into()),
+    };
+    let path = c_path(path)?;
+    let method = CString::new(method).expect("static method name");
+    let brep = brep.map(c_path).transpose()?;
     let mut buffer = std::ptr::null_mut();
     #[cfg(feature = "wheel-bridge")]
     let (meshers_cad_read, meshers_cad_free) = wheel::functions()?;
@@ -171,7 +195,7 @@ pub(crate) fn read(path: &Path, o: &Options, brep: Option<&Path>) -> Result<Impo
             path.as_ptr(),
             i32::from(iges),
             method.as_ptr(),
-            &controls,
+            controls,
             brep.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
             &mut buffer,
         )

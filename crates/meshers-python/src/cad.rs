@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use meshers_cad::{Cells, Options, Surface};
+use meshers_cad::{Cells, Options, Surface, SurfaceOptions};
 use meshers_core::cad::{
     CadMesh, Meridian, PrismProfile, mesh_prism_with_corner_sizing, mesh_prism_with_rim_growth,
     mesh_revolution_with_phase,
@@ -105,6 +105,44 @@ pub(crate) fn generate_cad<'py>(
         mesh.constraint_masks.map(|masks| masks.into_pyarray(py)),
     )?;
     output.set_item("constraint_names", mesh.constraint_names)?;
+    output.set_item(
+        "diagnostics",
+        serde_json::Value::Object(mesh.diagnostics).to_string(),
+    )?;
+    Ok(output)
+}
+
+#[pyfunction(signature=(path, size, tolerance, min_size, gradation, iterations, feature_angle, max_triangles, bridge_path))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn generate_cad_surface<'py>(
+    py: Python<'py>,
+    path: PathBuf,
+    size: f64,
+    tolerance: Option<f64>,
+    min_size: Option<f64>,
+    gradation: f64,
+    iterations: usize,
+    feature_angle: f64,
+    max_triangles: usize,
+    bridge_path: PathBuf,
+) -> PyResult<Bound<'py, PyDict>> {
+    let options = SurfaceOptions {
+        size,
+        tolerance,
+        min_size,
+        gradation,
+        iterations,
+        feature_angle,
+        max_triangles,
+    };
+    load_bridge(&bridge_path)?;
+    let mesh = py
+        .detach(|| meshers_cad::generate_surface(&path, &options))
+        .map_err(cad_error)?;
+    let output = PyDict::new(py);
+    output.set_item("points", matrix(py, mesh.points))?;
+    output.set_item("triangles", indices(py, mesh.triangles))?;
+    output.set_item("face_tags", mesh.face_tags.into_pyarray(py))?;
     output.set_item(
         "diagnostics",
         serde_json::Value::Object(mesh.diagnostics).to_string(),
