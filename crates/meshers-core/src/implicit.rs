@@ -4015,6 +4015,7 @@ mod topology_tests {
             values,
             edges: std::collections::HashMap::new(),
             threshold: 1.,
+            presolved_edges: std::collections::HashMap::new(),
         };
         let reverted =
             super::restore_background_snaps(&mut builder, &context, background, original_values, 3)
