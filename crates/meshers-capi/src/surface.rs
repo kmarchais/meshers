@@ -22,6 +22,7 @@ pub struct meshers_surface_options {
     pub fast: u8,
     pub threads: u32,
     pub monitor: meshers_monitor,
+    pub feature_angle: f64,
 }
 
 // SAFETY: `repr(C)`, starts with `struct_size`, and holds integers, floats and a
@@ -48,6 +49,7 @@ impl meshers_surface_options {
             fast: 0,
             threads: 0,
             monitor: meshers_monitor::NONE,
+            feature_angle: 0.,
         }
     }
 }

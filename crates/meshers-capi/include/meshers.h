@@ -237,7 +237,8 @@ MESHERS_API size_t meshers_mesh_cell_count(const meshers_mesh *mesh);
 MESHERS_API const uint32_t *meshers_mesh_cells(const meshers_mesh *mesh);
 
 /* One region id per cell, or NULL when the mesh has no regions. For a triangle
- * mesh this is the boundary tag of each triangle (MESHERS_TAG_*). For a volume
+ * mesh this is the boundary tag of each triangle (MESHERS_TAG_*), or its patch
+ * tag after meshers_remesh_patches. For a volume
  * mesh it is set by meshers_mesh_label_regions. */
 MESHERS_API const uint32_t *meshers_mesh_cell_regions(const meshers_mesh *mesh);
 
@@ -362,11 +363,15 @@ typedef struct meshers_surface_options {
     uint8_t fast;        /* collapses and error splits only */
     uint32_t threads;    /* 0: all available */
     meshers_monitor monitor;
+    /* meshers_remesh_patches only: angle in degrees between the normals of two
+     * triangles of one patch above which their edge is kept sharp too. 0: only
+     * the boundaries between patches */
+    double feature_angle;
 } meshers_surface_options;
 
 /* Defaults: bounds_min = bounds_max = 0 (set them, except for
  * meshers_remesh_surface), 32 cells, remesh 1 in 8 iterations, all processors, no
- * monitor; tolerance and lengths 0 (see above). */
+ * monitor; tolerance, lengths and feature_angle 0 (see above). */
 MESHERS_API void meshers_surface_options_init(meshers_surface_options *options);
 
 /* Closed triangle surface of the solid {field < 0} cut by the box. Triangles on
@@ -391,6 +396,35 @@ MESHERS_API meshers_status meshers_remesh_surface(const double *points, size_t p
                                                   const uint32_t *triangles,
                                                   size_t triangle_count,
                                                   const meshers_field *size,
+                                                  const meshers_surface_options *options,
+                                                  meshers_mesh **out);
+
+/* Remesh a triangle surface made of patches, such as the faces of a CAD solid
+ * tessellated one by one, keeping the boundaries between patches as sharp edges.
+ * patches holds one tag per triangle; NULL puts every triangle in patch 0, which
+ * feature_angle can then split along creases. Coincident vertices must be merged,
+ * triangles must wind consistently and share each edge at most once; the surface
+ * may be open, and its boundary is kept too.
+ *
+ * A vertex where three patches meet, or where a boundary turns by more than 60
+ * degrees, does not move; a vertex on a boundary moves along it; every vertex
+ * stays on the input triangles. Of the options, this reads:
+ * - max_length: the longest target edge, required;
+ * - min_length: the shortest, 0: max_length / 20;
+ * - tolerance: 0 keeps every edge near max_length and checks nothing. Positive:
+ *   edges shorten where the input curves, and the call fails with
+ *   MESHERS_GENERATION_FAILED when the sampled distance between the result and
+ *   the input exceeds it, either way;
+ * - gradation (0: 0.3), iterations and feature_angle.
+ * bounds, cells, remesh, balanced, fast, threads and monitor are ignored: the
+ * call runs on one thread and does not call the monitor. Each triangle of the result carries the tag of its patch as its
+ * region. In the diagnostics, maximum_surface_error is sampled from the result
+ * to the input and maximum_coverage_error from the input to the result; volume is
+ * 0 for an open surface. The result winds like the input. */
+MESHERS_API meshers_status meshers_remesh_patches(const double *points, size_t point_count,
+                                                  const uint32_t *triangles,
+                                                  size_t triangle_count,
+                                                  const uint32_t *patches,
                                                   const meshers_surface_options *options,
                                                   meshers_mesh **out);
 

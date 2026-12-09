@@ -1,4 +1,4 @@
-# Build the two examples against an installed Meshers C library:
+# Build the examples against an installed Meshers C library:
 #
 #   cmake -S crates/meshers-capi/examples -B build/capi-examples \
 #         -DCMAKE_PREFIX_PATH=<install prefix> -DCMAKE_BUILD_TYPE=Release
@@ -19,6 +19,13 @@ if(UNIX)
   target_link_libraries(sphere PRIVATE m)
 endif()
 
+add_executable(patches patches.c)
+set_target_properties(patches PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+target_link_libraries(patches PRIVATE meshers::meshers)
+if(UNIX)
+  target_link_libraries(patches PRIVATE m)
+endif()
+
 add_executable(sphere_pack sphere_pack.cpp)
 target_compile_features(sphere_pack PRIVATE cxx_std_17)
 target_link_libraries(sphere_pack PRIVATE meshers::meshers)
@@ -31,7 +38,7 @@ if(MESHERS_SHARED AND NOT WIN32)
 endif()
 
 enable_testing()
-foreach(example sphere sphere_pack)
+foreach(example sphere patches sphere_pack)
   if(WIN32 AND MESHERS_SHARED)
     # A Windows program finds its DLL next to itself.
     add_custom_command(TARGET ${example} POST_BUILD

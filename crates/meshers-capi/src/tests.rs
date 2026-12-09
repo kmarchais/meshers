@@ -260,11 +260,12 @@ fn structs_have_the_layout_of_the_header() {
     assert_eq!(offset_of!(meshers_volume_options, max_tetrahedra), 96);
     assert_eq!(offset_of!(meshers_volume_options, adapt), 112);
     assert_eq!(offset_of!(meshers_volume_options, monitor), 144);
-    assert_eq!(size_of::<meshers_surface_options>(), 128);
+    assert_eq!(size_of::<meshers_surface_options>(), 136);
     assert_eq!(offset_of!(meshers_surface_options, remesh), 60);
     assert_eq!(offset_of!(meshers_surface_options, tolerance), 64);
     assert_eq!(offset_of!(meshers_surface_options, threads), 104);
     assert_eq!(offset_of!(meshers_surface_options, monitor), 112);
+    assert_eq!(offset_of!(meshers_surface_options, feature_angle), 128);
     assert_eq!(size_of::<meshers_surface_metrics>(), 128);
     assert_eq!(offset_of!(meshers_surface_metrics, edge_min), 24);
     assert_eq!(
@@ -1233,4 +1234,105 @@ fn surface_functions_are_absent_from_this_build() {
         MESHERS_UNSUPPORTED
     );
     unsafe { meshers_field_free(field) };
+}
+
+/// The unit cube, corner x + 2 y + 4 z, two outward triangles per face and one
+/// patch tag per face.
+fn tagged_cube() -> (Vec<[f64; 3]>, Vec<[u32; 3]>, Vec<u32>) {
+    let points = (0..8)
+        .map(|corner| [corner & 1, (corner >> 1) & 1, corner >> 2].map(f64::from))
+        .collect();
+    let triangles = vec![
+        [0, 2, 3],
+        [0, 3, 1],
+        [4, 5, 7],
+        [4, 7, 6],
+        [0, 1, 5],
+        [0, 5, 4],
+        [2, 6, 7],
+        [2, 7, 3],
+        [0, 4, 6],
+        [0, 6, 2],
+        [1, 3, 7],
+        [1, 7, 5],
+    ];
+    let patches = (0..12).map(|t| 100 + t / 2).collect();
+    (points, triangles, patches)
+}
+
+#[test]
+fn patches_keep_their_edges_and_tags() {
+    let (points, triangles, patches) = tagged_cube();
+    let mut options = meshers_surface_options::defaults();
+    options.max_length = 0.1;
+    options.min_length = 0.1;
+    let remesh = |patches: *const u32, options: &meshers_surface_options| {
+        let mut mesh = null_mut();
+        let status = unsafe {
+            meshers_remesh_patches(
+                points.as_ptr().cast(),
+                points.len(),
+                triangles.as_ptr().cast(),
+                triangles.len(),
+                patches,
+                options,
+                &mut mesh,
+            )
+        };
+        (status, mesh)
+    };
+    let (status, mesh) = remesh(patches.as_ptr(), &options);
+    assert_eq!(status, MESHERS_OK, "{}", last_error());
+    let result = view(mesh);
+    // Every face of the cube keeps its area under its own tag, so no triangle
+    // crosses an edge of the cube.
+    let mut areas = std::collections::BTreeMap::new();
+    for (t, &tag) in result.cells.chunks(3).zip(result.regions) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|v| result.points[v as usize]);
+        let (u, w) = (
+            [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+            [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
+        );
+        let n = [
+            u[1] * w[2] - u[2] * w[1],
+            u[2] * w[0] - u[0] * w[2],
+            u[0] * w[1] - u[1] * w[0],
+        ];
+        *areas.entry(tag).or_insert(0.) += 0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    }
+    assert_eq!(
+        areas.keys().copied().collect::<Vec<_>>(),
+        (100..106).collect::<Vec<_>>()
+    );
+    assert!(
+        areas.values().all(|&area| close(area, 1., 1e-12)),
+        "{areas:?}"
+    );
+    let d = diagnostics(mesh);
+    assert!(close(d.volume, 1., 1e-12));
+    assert!(d.maximum_surface_error < 1e-12 && d.maximum_coverage_error < 1e-12);
+    assert!(d.minimum_quality > 0.4);
+    let m = metrics(mesh);
+    assert_eq!((m.closed, m.oriented, m.components), (1, 1, 1));
+    unsafe { meshers_mesh_free(mesh) };
+
+    // Without tags the cube is one patch; a feature angle finds its edges again.
+    options.feature_angle = 30.;
+    let (status, mesh) = remesh(null(), &options);
+    assert_eq!(status, MESHERS_OK, "{}", last_error());
+    assert!(view(mesh).regions.iter().all(|&tag| tag == 0));
+    assert!(diagnostics(mesh).maximum_coverage_error < 1e-12);
+    unsafe { meshers_mesh_free(mesh) };
+
+    options.max_length = 0.;
+    assert_eq!(
+        remesh(patches.as_ptr(), &options).0,
+        MESHERS_INVALID_ARGUMENT
+    );
+    options.max_length = 0.1;
+    options.feature_angle = -1.;
+    assert_eq!(
+        remesh(patches.as_ptr(), &options).0,
+        MESHERS_INVALID_ARGUMENT
+    );
 }

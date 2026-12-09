@@ -33,6 +33,7 @@ mod mesh;
 mod metrics;
 mod monitor;
 mod particles;
+mod patches;
 mod surface;
 mod volume;
 
@@ -48,6 +49,7 @@ pub use mesh::*;
 pub use metrics::{meshers_surface_metrics, meshers_surface_metrics_compute};
 pub use monitor::{meshers_monitor, meshers_monitor_fn};
 pub use particles::*;
+pub use patches::meshers_remesh_patches;
 pub use surface::*;
 pub use volume::*;
 
