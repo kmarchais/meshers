@@ -1157,6 +1157,58 @@ fn a_sphere_surface_is_extracted_and_remeshed() {
     }
 }
 
+#[cfg(feature = "surface")]
+#[test]
+fn an_inward_surface_is_not_remeshed() {
+    // The unit cube, corner x + 2 y + 4 z, triangles counter-clockwise seen from
+    // outside: signed volume 1.
+    let points: Vec<[f64; 3]> = (0..8)
+        .map(|corner| [corner & 1, (corner >> 1) & 1, corner >> 2].map(f64::from))
+        .collect();
+    let outward: [[u32; 3]; 12] = [
+        [0, 2, 3],
+        [0, 3, 1],
+        [4, 5, 7],
+        [4, 7, 6],
+        [0, 1, 5],
+        [0, 5, 4],
+        [2, 6, 7],
+        [2, 7, 3],
+        [0, 4, 6],
+        [0, 6, 2],
+        [1, 3, 7],
+        [1, 7, 5],
+    ];
+    let inward = outward.map(|[a, b, c]| [a, c, b]);
+    let mut options = meshers_surface_options::defaults();
+    options.cells = 16;
+    options.threads = 2;
+    options.tolerance = 0.05;
+    options.min_length = 0.1;
+    options.max_length = 0.3;
+    let remesh = |triangles: &[[u32; 3]], mesh: &mut *mut meshers_mesh| unsafe {
+        meshers_remesh_surface(
+            points.as_ptr().cast(),
+            points.len(),
+            triangles.as_ptr().cast(),
+            triangles.len(),
+            null(),
+            &options,
+            mesh,
+        )
+    };
+    let mut mesh = null_mut();
+    assert_eq!(remesh(&outward, &mut mesh), MESHERS_OK, "{}", last_error());
+    let volume = metrics(mesh).volume;
+    assert!(close(volume, 1., 0.1), "{volume}");
+    unsafe { meshers_mesh_free(mesh) };
+
+    let mut mesh = null_mut();
+    assert_eq!(remesh(&inward, &mut mesh), MESHERS_INVALID_ARGUMENT);
+    assert!(last_error().contains("face outward"), "{}", last_error());
+    assert!(mesh.is_null());
+}
+
 #[cfg(not(feature = "surface"))]
 #[test]
 fn surface_functions_are_absent_from_this_build() {

@@ -380,7 +380,10 @@ MESHERS_API meshers_status meshers_generate_surface(const meshers_field *field,
                                                     const meshers_surface_options *options,
                                                     meshers_mesh **out);
 
-/* Remesh a closed triangle surface towards the target lengths. In ABI 1 this goes
+/* Remesh a closed triangle surface towards the target lengths. The surface must
+ * face outward: its triangles are counter-clockwise seen from outside. One whose
+ * signed volume (sum of a . (b x c) / 6 over its triangles) is not positive
+ * returns MESHERS_INVALID_ARGUMENT. In ABI 1 this goes
  * through the signed distance of the input, so creases sharper than the target
  * length are rounded unless they lie on a box face. bounds_min == bounds_max in
  * options means "the bounding box of the input, enlarged by max_length" (by a

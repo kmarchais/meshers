@@ -2,9 +2,9 @@
 //! complement of another field.
 use crate::error::{Failure, MESHERS_CANCELLED, Outcome, guard, meshers_status};
 use crate::ffi::{self, Versioned};
-use meshers_core::Point;
 use meshers_core::fields::{NO_PARTICLE, ParticleSet, TriangleDistance};
 use meshers_core::implicit::ScalarField;
+use meshers_core::{Point, cross, dot, sub};
 use std::ffi::{c_int, c_void};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -273,7 +273,26 @@ pub(crate) fn triangle_distance(
         .iter()
         .map(|triangle| triangle.map(|node| node as usize))
         .collect();
-    TriangleDistance::new(points.to_vec(), &triangles).map_err(Failure::from)
+    let distance = TriangleDistance::new(points.to_vec(), &triangles).map_err(Failure::from)?;
+    // A closed surface that faces inward bounds the complement of the solid: its
+    // signed distance would give the box with a cavity. `new` has checked the
+    // indices and that at least one triangle has area.
+    let origin = points[triangles[0][0]];
+    let volume = triangles
+        .iter()
+        .map(|triangle| {
+            let [a, b, c] = triangle.map(|node| sub(points[node], origin));
+            dot(a, cross(b, c))
+        })
+        .sum::<f64>()
+        / 6.;
+    if volume.is_nan() || volume <= 0. {
+        return Err(Failure::invalid(format!(
+            "the surface encloses a signed volume of {volume}: it must be closed and \
+             face outward, its triangles counter-clockwise seen from outside"
+        )));
+    }
+    Ok(distance)
 }
 
 /// Release a field. NULL is ignored.
