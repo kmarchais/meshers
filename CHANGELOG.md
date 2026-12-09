@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add `remesh::adapt_with_size`, which caps the target edge length of the experimental surface remesher with a size field and gives a uniform mesh when the two length bounds are equal.
+
 ## 0.3.1
 
 - Guard implicit wall orientation during quality smoothing and repair, and swap flat box-cap diagonals before moving the implicit wall.
