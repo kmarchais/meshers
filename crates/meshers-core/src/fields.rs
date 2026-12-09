@@ -8,7 +8,8 @@
 //!   minimum, with a spatial index and optional periodic images. Particles that
 //!   share an id form one body.
 //! - [`label_regions`] and [`interface_faces`]: which particle each tetrahedron
-//!   belongs to, and the faces between tetrahedra of different particles.
+//!   belongs to, and the faces between tetrahedra of different particles, also
+//!   across the seams of a periodic mesh.
 //!
 //! ```
 //! use meshers_core::fields::ParticleSetBuilder;

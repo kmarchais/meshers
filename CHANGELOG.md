@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add `meshers_core::fields`: particle packings of spheres and sampled level sets with a spatial index and periodic images, region labels by particle and interface faces.
+- Add `meshers_core::fields`: particle packings of spheres and sampled level sets with a spatial index and periodic images, region labels by particle and interface faces, including those on the seams of a periodic mesh.
 - Particle ids may repeat: particles that share an id form one body (a clump), labelled as one region with no interface faces inside it.
 
 ## 0.3.1

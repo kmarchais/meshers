@@ -64,19 +64,29 @@ pub struct InterfaceFace {
 
 /// Faces shared by two tetrahedra whose regions differ, in the order of the second
 /// tetrahedron that holds them. `regions` has one entry per tetrahedron.
+///
+/// `periodic_pairs` lists the nodes of a periodic mesh that are one point of the
+/// torus, such as a node of the face x- and its image on the face x+ (empty for a
+/// mesh that is not periodic). Nodes linked through several pairs, as on the edges
+/// and corners of the box, are one node. Two cell faces on opposite sides of a
+/// seam then make one face, and an interface face that lies on a seam is given by
+/// the nodes of the cell in the lower region.
 pub fn interface_faces(
     tets: &[[usize; 4]],
     regions: &[u32],
+    periodic_pairs: &[[usize; 2]],
 ) -> Result<Vec<InterfaceFace>, MeshingError> {
     if regions.len() != tets.len() {
         return Err(invalid("one region per tetrahedron is required"));
     }
+    let canonical = canonical_nodes(periodic_pairs);
+    let node = |v: usize| canonical.get(v).copied().unwrap_or(v);
     // Faces seen once so far, with their cell and local face.
     let mut open = HashMap::<[usize; 3], (usize, usize), foldhash::fast::RandomState>::default();
     let mut interfaces = Vec::new();
     for (cell, tet) in tets.iter().enumerate() {
         for (local, face) in FACES.iter().enumerate() {
-            let mut key = face.map(|i| tet[i]);
+            let mut key = face.map(|i| node(tet[i]));
             key.sort_unstable();
             let Some((other, other_local)) = open.remove(&key) else {
                 open.insert(key, (cell, local));
@@ -99,6 +109,26 @@ pub fn interface_faces(
         }
     }
     Ok(interfaces)
+}
+
+/// The lowest node linked to each node through periodic pairs, for the nodes up
+/// to the highest one in a pair; nodes beyond are their own.
+fn canonical_nodes(pairs: &[[usize; 2]]) -> Vec<usize> {
+    let count = pairs.iter().flatten().max().map_or(0, |&v| v + 1);
+    let mut parent: Vec<usize> = (0..count).collect();
+    fn root(parent: &mut [usize], mut v: usize) -> usize {
+        while parent[v] != v {
+            parent[v] = parent[parent[v]];
+            v = parent[v];
+        }
+        v
+    }
+    for &[a, b] in pairs {
+        let (a, b) = (root(&mut parent, a), root(&mut parent, b));
+        // The lower root stays the root, so each class ends at its lowest node.
+        parent[a.max(b)] = a.min(b);
+    }
+    (0..count).map(|v| root(&mut parent, v)).collect()
 }
 
 #[cfg(test)]
@@ -184,9 +214,9 @@ mod tests {
         ];
         let tets = [[0, 1, 2, 3], [0, 2, 1, 4]];
         assert!(tets.iter().all(|t| determinant(t.map(|v| points[v])) > 0.));
-        assert!(interface_faces(&tets, &[5, 5]).unwrap().is_empty());
+        assert!(interface_faces(&tets, &[5, 5], &[]).unwrap().is_empty());
         for (regions, upward) in [([2, 9], false), ([9, 2], true), ([NO_REGION, 0], true)] {
-            let faces = interface_faces(&tets, &regions).unwrap();
+            let faces = interface_faces(&tets, &regions, &[]).unwrap();
             assert_eq!(faces.len(), 1);
             let face = faces[0];
             let low = regions[0].min(regions[1]);
@@ -199,7 +229,80 @@ mod tests {
             let normal = cross(sub(b, a), sub(c, a));
             assert_eq!(normal[2] > 0., upward, "{regions:?}");
         }
-        assert!(interface_faces(&tets, &[1]).is_err());
+        assert!(interface_faces(&tets, &[1], &[]).is_err());
+    }
+
+    #[test]
+    fn chained_periodic_pairs_end_at_their_lowest_node() {
+        assert!(canonical_nodes(&[]).is_empty());
+        // 9 is linked to 2 directly, 5 through 2 and 7 through 9.
+        assert_eq!(
+            canonical_nodes(&[[5, 2], [2, 9], [7, 9]]),
+            [0, 1, 2, 3, 4, 2, 6, 2, 8, 2]
+        );
+    }
+
+    #[test]
+    fn regions_meeting_across_a_periodic_seam_share_its_faces() {
+        // A periodic unit cube of n^3 Kuhn cubes: two slabs, x < 1/2 and x > 1/2,
+        // meet on the plane x = 1/2 and on the seam x = 0 ~ x = 1.
+        let n = 4;
+        let h = 1. / n as f64;
+        let (points, tets) = kuhn_mesh([0.; 3], [n; 3], h);
+        let node = |i: usize, j: usize, k: usize| (i * (n + 1) + j) * (n + 1) + k;
+        let mut pairs = Vec::new();
+        for a in 0..=n {
+            for b in 0..=n {
+                pairs.push([node(0, a, b), node(n, a, b)]);
+                pairs.push([node(a, 0, b), node(a, n, b)]);
+                pairs.push([node(a, b, 0), node(a, b, n)]);
+            }
+        }
+        let x_pairs: Vec<[usize; 2]> = pairs.iter().copied().step_by(3).collect();
+        let left: Vec<bool> = tets
+            .iter()
+            .map(|tet| tet.iter().map(|&v| points[v][0]).sum::<f64>() < 2.)
+            .collect();
+        let on_plane = |face: &InterfaceFace, x: f64| {
+            face.nodes.iter().all(|&v| (points[v][0] - x).abs() < 1e-12)
+        };
+        let normal_x = |face: &InterfaceFace| {
+            let [a, b, c] = face.nodes.map(|v| points[v]);
+            cross(sub(b, a), sub(c, a))[0]
+        };
+        // The seam faces come from the cells of the lower region: at x = 0 when it
+        // is the left slab, at x = 1 when it is the right one. Either way the normal
+        // points from the lower region into the higher one.
+        for (left_region, right_region, seam_x, seam_normal) in [(3, 7, 0., -1.), (7, 3, 1., 1.)] {
+            let regions: Vec<u32> = left
+                .iter()
+                .map(|&l| if l { left_region } else { right_region })
+                .collect();
+            let middle_normal = if left_region < right_region { 1. } else { -1. };
+
+            let plain = interface_faces(&tets, &regions, &[]).unwrap();
+            assert_eq!(plain.len(), 2 * n * n);
+            assert!(plain.iter().all(|face| on_plane(face, 0.5)));
+
+            for links in [&pairs, &x_pairs] {
+                let faces = interface_faces(&tets, &regions, links).unwrap();
+                assert_eq!(faces.len(), 4 * n * n);
+                let (mut middle, mut seam) = (0., 0.);
+                for face in &faces {
+                    assert_eq!(face.regions, [3, 7]);
+                    let area = area(&points, face.nodes);
+                    if on_plane(face, 0.5) {
+                        assert!(normal_x(face) * middle_normal > 0., "{face:?}");
+                        middle += area;
+                    } else {
+                        assert!(on_plane(face, seam_x), "{face:?}");
+                        assert!(normal_x(face) * seam_normal > 0., "{face:?}");
+                        seam += area;
+                    }
+                }
+                assert!((middle - 1.).abs() < 1e-12 && (seam - 1.).abs() < 1e-12);
+            }
+        }
     }
 
     #[test]
@@ -229,7 +332,7 @@ mod tests {
             assert_eq!(region, u32::from(centroid(tet)[0] > 0.));
         }
         assert!(regions.contains(&0) && regions.contains(&1));
-        let faces = interface_faces(&tets, &regions).unwrap();
+        let faces = interface_faces(&tets, &regions, &[]).unwrap();
         assert!(!faces.is_empty());
         for face in &faces {
             assert_eq!(face.regions, [0, 1]);
@@ -298,7 +401,7 @@ mod tests {
                 .filter(|tet| particles.value(centroid(tet)) < 0.)
                 .collect();
             let regions = label_regions(&points, &tets, &particles, f64::INFINITY).unwrap();
-            let faces = interface_faces(&tets, &regions).unwrap();
+            let faces = interface_faces(&tets, &regions, &[]).unwrap();
             (regions, faces)
         };
         let on_plane = |face: &InterfaceFace, x: f64| {
