@@ -4,7 +4,7 @@
 
 | Format | Extension | Write |
 |---|---|---|
-| VTK XML unstructured grid | `.vtu` | ASCII, Tet4 and Tet10 cells, regions as cell data |
+| VTK XML unstructured grid | `.vtu` | ASCII, triangle, Tet4 and Tet10 cells, regions as cell data |
 | Abaqus input | `.inp` | `C3D4` or `C3D10`, element sets, node sets, surfaces |
 | Tecplot ASCII | `.dat`, `.tec` | triangles or linear tetrahedra, one `FEPOINT` zone per region |
 
