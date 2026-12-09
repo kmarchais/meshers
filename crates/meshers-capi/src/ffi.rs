@@ -65,6 +65,18 @@ pub(crate) unsafe fn handle<'a, T>(pointer: *const T, what: &str) -> Outcome<&'a
     Ok(unsafe { &*pointer })
 }
 
+/// As [`handle`], or `None` for a null pointer.
+pub(crate) unsafe fn optional_handle<'a, T>(
+    pointer: *const T,
+    what: &str,
+) -> Outcome<Option<&'a T>> {
+    if pointer.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: the contract of this function is the one of `handle`.
+    unsafe { handle(pointer, what) }.map(Some)
+}
+
 /// The object behind a handle the call modifies.
 pub(crate) unsafe fn handle_mut<'a, T>(pointer: *mut T, what: &str) -> Outcome<&'a mut T> {
     check(pointer.cast_const(), 1, what)?;

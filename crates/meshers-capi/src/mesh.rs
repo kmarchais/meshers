@@ -107,7 +107,11 @@ unsafe fn read<T: Copy>(
 ) -> T {
     shield(fallback, || {
         // SAFETY: the caller passes NULL or a live mesh that no thread modifies.
-        unsafe { mesh.as_ref() }.map_or(fallback, get)
+        match unsafe { ffi::optional_handle(mesh, "mesh") } {
+            Ok(Some(mesh)) => get(mesh),
+            // NULL or misaligned: the accessors cannot report a failure.
+            _ => fallback,
+        }
     })
 }
 

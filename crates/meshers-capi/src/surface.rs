@@ -79,7 +79,7 @@ pub unsafe extern "C" fn meshers_generate_surface(
         // SAFETY: the caller passes a live field handle.
         let field = unsafe { ffi::handle(field, "field") }?;
         // SAFETY: the caller passes NULL or a live field handle.
-        let size = unsafe { size.as_ref() };
+        let size = unsafe { ffi::optional_handle(size, "size") }?;
         // SAFETY: the caller passes a struct that holds `struct_size` bytes.
         let options = unsafe {
             ffi::read_options(
@@ -119,7 +119,7 @@ pub unsafe extern "C" fn meshers_remesh_surface(
         // SAFETY: the caller provides `3 * triangle_count` indices.
         let triangles = unsafe { ffi::groups::<u32, 3>(triangles, triangle_count, "triangles") }?;
         // SAFETY: the caller passes NULL or a live field handle.
-        let size = unsafe { size.as_ref() };
+        let size = unsafe { ffi::optional_handle(size, "size") }?;
         // SAFETY: the caller passes a struct that holds `struct_size` bytes.
         let options = unsafe {
             ffi::read_options(

@@ -972,6 +972,18 @@ fn bad_arguments_are_refused_with_a_message() {
         MESHERS_INVALID_ARGUMENT
     );
     assert!(mesh.is_null());
+    // An optional handle is checked like a required one.
+    let shifted = field.cast::<u8>().wrapping_add(1).cast::<meshers_field>();
+    assert_eq!(
+        unsafe { meshers_generate_volume(field, shifted, &volume_options(), &mut mesh) },
+        MESHERS_INVALID_ARGUMENT
+    );
+    assert!(
+        last_error().contains("size is misaligned"),
+        "{}",
+        last_error()
+    );
+    assert!(mesh.is_null());
 
     // Regions come from a particle field, on a volume mesh.
     let volume = mesh_of(&CORNERS, meshers_io::CellType::Tet4, &[0, 1, 2, 3]);
@@ -991,7 +1003,14 @@ fn bad_arguments_are_refused_with_a_message() {
         unsafe { meshers_mesh_write(volume, null(), MESHERS_FORMAT_VTU) },
         MESHERS_INVALID_ARGUMENT
     );
-    unsafe { meshers_mesh_free(volume) };
+    // The accessors read nothing through a misaligned mesh.
+    let shifted = volume.cast::<u8>().wrapping_add(1).cast::<meshers_mesh>();
+    unsafe {
+        assert_eq!(meshers_mesh_point_count(volume), 4);
+        assert_eq!(meshers_mesh_point_count(shifted), 0);
+        assert!(meshers_mesh_points(shifted).is_null());
+        meshers_mesh_free(volume);
+    }
 
     // NULL objects: nothing to free, nothing to read.
     unsafe {

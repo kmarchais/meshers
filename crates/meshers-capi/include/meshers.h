@@ -5,8 +5,8 @@
  *   failure, meshers_last_error() returns a message for the calling thread. The
  *   others cannot fail and return their value directly: the version and
  *   last-error functions, meshers_has_surface_meshing, the *_init and *_free
- *   functions, and the mesh accessors, which return 0 or NULL for a NULL mesh and
- *   NULL for an empty array.
+ *   functions, and the mesh accessors, which return 0 or NULL for a NULL or
+ *   misaligned mesh and NULL for an empty array.
  * - No Rust panic crosses this boundary: it is caught and reported as MESHERS_PANIC.
  * - Objects created by the library (meshers_field, meshers_particles, meshers_mesh)
  *   are released with the matching *_free function. *_free(NULL) is a no-op.
