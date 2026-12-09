@@ -98,8 +98,9 @@ typedef struct meshers_field meshers_field;
 /* Batched evaluation. points holds 3 * count coordinates (x0 y0 z0 x1 ...).
  * Write count values. When gradients is not NULL, write 3 * count components.
  * Return 0 on success, non-zero to abort the meshing call (MESHERS_CANCELLED).
- * count can be one point or a whole sampling grid (up to 129^3 points). The
- * function must return normally: no C++ exception and no longjmp may leave it. */
+ * count can be one point or a large batch: a whole sampling grid, or for a size
+ * field as many points as the mesh has nodes. The function must return
+ * normally: no C++ exception and no longjmp may leave it. */
 typedef int (*meshers_field_fn)(void *user, size_t count, const double *points,
                                 double *values, double *gradients);
 
