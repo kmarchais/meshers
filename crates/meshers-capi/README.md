@@ -65,7 +65,6 @@ ctest --test-dir build/capi-examples -C Release --output-on-failure
 
 ## Limits
 
-- `MESHERS_PHASE_BOTH` is reserved: there is no conforming mesh of the solid and its complement in one call. Mesh each phase separately, or mesh the solid and label its regions.
 - Region interfaces follow cell faces. They are not cut along the exact surface where two particles meet.
 - `meshers_remesh_surface` goes through the signed distance of the input, so it rounds creases sharper than the target edge length.
 - The monitor reports the stage with a negative fraction. There is no progress fraction yet.

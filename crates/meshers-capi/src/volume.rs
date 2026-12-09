@@ -12,7 +12,6 @@ use std::sync::Arc;
 /// `meshers_phase`.
 pub const MESHERS_PHASE_INSIDE: u32 = 0;
 pub const MESHERS_PHASE_OUTSIDE: u32 = 1;
-pub const MESHERS_PHASE_BOTH: u32 = 2;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -174,11 +173,6 @@ fn generate(
             Arc::new(FieldImpl::Complement(Arc::clone(field))),
             Origin::Outside,
         ),
-        MESHERS_PHASE_BOTH => {
-            return Err(Failure::unsupported(
-                "MESHERS_PHASE_BOTH is reserved: mesh each phase with its own call",
-            ));
-        }
         other => {
             return Err(Failure::invalid(format!("{other} is not a meshers_phase")));
         }

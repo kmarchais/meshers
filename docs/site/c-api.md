@@ -92,7 +92,6 @@ A size field is a second field whose value is the target edge length. `meshers_g
 
 ## Limits
 
-- `MESHERS_PHASE_BOTH` returns `MESHERS_UNSUPPORTED`. There is no conforming mesh of a solid and its complement in one call.
 - The monitor is called with the stage name and a negative fraction. A progress fraction is not available yet.
 - `meshers_remesh_surface` rebuilds the surface from the signed distance of the input. It rounds creases sharper than the target edge length and loses features thinner than a sampling cell.
 - The surface functions rely on the experimental surface modules of `meshers-core`. A library built with `--no-default-features` leaves them out, and `meshers_has_surface_meshing()` returns 0.

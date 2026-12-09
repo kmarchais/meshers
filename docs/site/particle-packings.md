@@ -61,6 +61,8 @@ Each cell gets the id of the particle whose field is lowest at the cell centroid
 
 On a periodic mesh, a cell face on one side of a seam and the face on the opposite side, whose nodes the periodic pairs link, are one face. Two particles that meet across the seam therefore get interface faces there too, given by the nodes of the cell in the lower region.
 
+The corners of each interface face are ordered so that its normal points from the first region of the pair into the second.
+
 A mesh of the space between particles gets `MESHERS_NO_ID` in every cell.
 
 ## Write files
@@ -77,7 +79,7 @@ From Rust, the crate `meshers-io` provides the same writers. [Format details and
 
 ## Limits
 
-- There is no conforming two-phase mesh. `MESHERS_PHASE_BOTH` is reserved and returns `MESHERS_UNSUPPORTED`: the particles and the space between them are meshed in separate calls, and the two meshes do not share nodes on the wall.
+- The particles and the space between them are meshed in separate calls, and the two meshes do not share nodes on the wall.
 - Interfaces follow cell faces. They are not cut along the exact surface where two particles meet, so an interface between two overlapping spheres is a staircase of faces near the contact plane, not a flat disc, and its area is not the area of the disc.
 - Regions come from the particle fields at cell centroids. A particle smaller than a cell may get no cell.
 - A sampled shape is only as accurate as its grid: the trilinear interpolation does not reproduce features smaller than the grid spacing.

@@ -938,11 +938,6 @@ fn bad_arguments_are_refused_with_a_message() {
         unsafe { meshers_generate_volume(field, null(), &options, null_mut()) },
         MESHERS_INVALID_ARGUMENT
     );
-    options.phase = MESHERS_PHASE_BOTH;
-    assert_eq!(
-        unsafe { meshers_generate_volume(field, null(), &options, &mut mesh) },
-        MESHERS_UNSUPPORTED
-    );
     options.phase = 9;
     assert_eq!(
         unsafe { meshers_generate_volume(field, null(), &options, &mut mesh) },

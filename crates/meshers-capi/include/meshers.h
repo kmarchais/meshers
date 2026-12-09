@@ -40,12 +40,9 @@
 extern "C" {
 #endif
 
+/* The library is built by rustc, which exports the functions itself. */
 #if defined(_WIN32) && defined(MESHERS_SHARED)
-#  ifdef MESHERS_BUILD
-#    define MESHERS_API __declspec(dllexport)
-#  else
-#    define MESHERS_API __declspec(dllimport)
-#  endif
+#  define MESHERS_API __declspec(dllimport)
 #else
 #  define MESHERS_API
 #endif
@@ -251,8 +248,10 @@ MESHERS_API const uint32_t *meshers_mesh_boundary_triangles(const meshers_mesh *
 MESHERS_API const uint32_t *meshers_mesh_boundary_tags(const meshers_mesh *mesh);
 
 /* Faces shared by two cells of different regions, after labelling. Each face has
- * 3 corner nodes and 2 region ids (lower id first). The nodes are shared by both
- * sides: the mesh is continuous across an interface. */
+ * 3 corner nodes and 2 region ids (lower id first). The corners are ordered so
+ * that the normal (b - a) x (c - a) points from the first region into the
+ * second. The nodes are shared by both sides: the mesh is continuous across an
+ * interface. */
 MESHERS_API size_t meshers_mesh_interface_count(const meshers_mesh *mesh);
 MESHERS_API const uint32_t *meshers_mesh_interface_triangles(const meshers_mesh *mesh);
 MESHERS_API const uint32_t *meshers_mesh_interface_regions(const meshers_mesh *mesh);
@@ -305,9 +304,7 @@ MESHERS_API void meshers_mesh_free(meshers_mesh *mesh);
 
 typedef enum meshers_phase {
     MESHERS_PHASE_INSIDE = 0,  /* where the field is negative */
-    MESHERS_PHASE_OUTSIDE = 1, /* the rest of the box */
-    /* Both phases in one conforming mesh. Reserved: MESHERS_UNSUPPORTED in ABI 1. */
-    MESHERS_PHASE_BOTH = 2
+    MESHERS_PHASE_OUTSIDE = 1  /* the rest of the box */
 } meshers_phase;
 
 typedef struct meshers_volume_options {
