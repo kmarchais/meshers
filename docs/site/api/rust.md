@@ -2,7 +2,7 @@
 
 [Mesh a STEP or IGES solid from Rust](../cad.md#run-the-same-mesher-from-python-or-rust).
 
-Use `meshers-core` for implicit solids and `meshers-cad` for STEP and IGES exchange. `meshers-io` writes meshes to standard files. [Core reference](../rust/meshers_core/index.html) · [CAD reference](../rust/meshers_cad/index.html) · [File format reference](../rust/meshers_io/index.html)
+Use `meshers-core` for implicit solids and `meshers-cad` for STEP and IGES exchange. `meshers-io` writes meshes to standard files, and `meshers-capi` is the [C interface](../c-api.md). [Core reference](../rust/meshers_core/index.html) · [CAD reference](../rust/meshers_cad/index.html) · [File format reference](../rust/meshers_io/index.html)
 
 Pass a closure to `implicit::generate` for numerical gradients. Implement `implicit::ScalarField` to supply gradients or batched evaluation.
 

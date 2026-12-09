@@ -7,6 +7,7 @@
 - Add `meshers_core::fields::TriangleDistance`, the signed distance to a closed triangle surface.
 - Add the `meshers-io` crate: writers for VTK XML (`.vtu`), Abaqus and Tecplot ASCII files with regions, boundary tags and interfaces where the format has them.
 - Add `remesh::adapt_with_size`, which caps the target edge length of the experimental surface remesher with a size field and gives a uniform mesh when the two length bounds are equal.
+- Add the `meshers-capi` crate: a C interface (`meshers.h`, ABI version 1) for callback and particle fields, volume and surface meshing, surface remeshing, region labelling, surface metrics and file export, with a CMake package and C and C++ examples. A conforming two-phase mesh and a progress fraction are not available.
 
 ## 0.3.1
 
