@@ -658,6 +658,20 @@ fn spheres_that_share_an_id_are_one_body() {
         0.64,
         3. * spacing
     )));
+    // Only a generated volume mesh is labelled: not a surface, nor cells handed
+    // over as arrays.
+    for (cell_type, cells) in [
+        (meshers_io::CellType::Triangle, &[0, 1, 2][..]),
+        (meshers_io::CellType::Tet4, &[0, 1, 2, 3][..]),
+    ] {
+        let other = mesh_of(&CORNERS, cell_type, cells);
+        assert_eq!(
+            unsafe { meshers_mesh_label_regions(other, field) },
+            MESHERS_INVALID_ARGUMENT
+        );
+        assert!(last_error().contains("volume mesh"), "{}", last_error());
+        unsafe { meshers_mesh_free(other) };
+    }
     unsafe {
         meshers_mesh_free(mesh);
         meshers_field_free(field);

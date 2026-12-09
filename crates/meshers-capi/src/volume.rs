@@ -159,7 +159,7 @@ fn mesh_of(output: Output, origin: Origin) -> Outcome<meshers_mesh> {
             removed_bridging_elements: diagnostics.removed_bridging_elements,
             ..meshers_diagnostics::zeroed()
         },
-        origin,
+        origin: Some(origin),
     })
 }
 

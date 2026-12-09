@@ -59,13 +59,9 @@ impl meshers_diagnostics {
     }
 }
 
-/// Where the cells of a mesh are, which decides how regions are labelled.
+/// Where the cells of a volume mesh are, which decides how regions are labelled.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
-    /// Not generated as a volume: nothing is known.
-    // Only the surface functions make such meshes.
-    #[cfg_attr(not(feature = "surface"), allow(dead_code))]
-    Arrays,
     /// Generated where a field is negative.
     Inside,
     /// Generated where a field is positive.
@@ -78,7 +74,8 @@ pub struct meshers_mesh {
     pub(crate) data: Mesh,
     pub(crate) periodic: [Vec<[u32; 2]>; 3],
     pub(crate) diagnostics: meshers_diagnostics,
-    pub(crate) origin: Origin,
+    /// `None` for a mesh that is not a generated volume, such as a surface.
+    pub(crate) origin: Option<Origin>,
 }
 
 impl meshers_mesh {
@@ -89,7 +86,7 @@ impl meshers_mesh {
             data,
             periodic: [Vec::new(), Vec::new(), Vec::new()],
             diagnostics: meshers_diagnostics::zeroed(),
-            origin: Origin::Arrays,
+            origin: None,
         }
     }
 }
@@ -279,9 +276,18 @@ pub unsafe extern "C" fn meshers_mesh_label_regions(
                 "the field must come from meshers_particles_field",
             ));
         };
-        if mesh.data.cell_type == CellType::Triangle {
-            return Err(Failure::invalid("regions are labelled on a volume mesh"));
-        }
+        // A cell of a mesh of the particles belongs to its nearest particle even
+        // when the flat facets leave its centroid just outside the curved wall.
+        // A cell of the complement belongs to none.
+        let outside = match mesh.origin {
+            Some(Origin::Inside) => f64::INFINITY,
+            Some(Origin::Outside) => f64::NEG_INFINITY,
+            None => {
+                return Err(Failure::invalid(
+                    "regions are labelled on a volume mesh from meshers_generate_volume",
+                ));
+            }
+        };
         let nodes = mesh.data.cell_type.nodes();
         let corners: Vec<[usize; 4]> = mesh
             .data
@@ -289,15 +295,6 @@ pub unsafe extern "C" fn meshers_mesh_label_regions(
             .chunks_exact(nodes)
             .map(|cell| std::array::from_fn(|corner| cell[corner] as usize))
             .collect();
-        // A cell of a mesh of the particles belongs to its nearest particle even
-        // when the flat facets leave its centroid just outside the curved wall.
-        // A cell of the complement belongs to none. Without that knowledge the
-        // sign of the field decides.
-        let outside = match mesh.origin {
-            Origin::Inside => f64::INFINITY,
-            Origin::Outside => f64::NEG_INFINITY,
-            Origin::Arrays => 0.,
-        };
         let regions = label_regions(&mesh.data.points, &corners, particles, outside)?;
         // Faces on opposite sides of a periodic seam are one face.
         let pairs: Vec<[usize; 2]> = mesh
