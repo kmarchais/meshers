@@ -4,6 +4,7 @@
 
 - Add `meshers_core::fields`: particle packings of spheres and sampled level sets with a spatial index and periodic images, region labels by particle and interface faces, including those on the seams of a periodic mesh.
 - Particle ids may repeat: particles that share an id form one body (a clump), labelled as one region with no interface faces inside it.
+- Add the `meshers-io` crate: writers for VTK XML (`.vtu`), Abaqus and Tecplot ASCII files with regions, boundary tags and interfaces where the format has them.
 
 ## 0.3.1
 

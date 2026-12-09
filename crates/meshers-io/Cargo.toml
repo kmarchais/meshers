@@ -1,0 +1,13 @@
+[package]
+name = "meshers-io"
+description = "Write triangle and tetrahedral meshes in standard file formats"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
