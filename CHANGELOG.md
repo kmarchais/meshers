@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add the `meshers-io` crate: writers for VTK XML (`.vtu`), Abaqus and Tecplot ASCII files with regions, boundary tags and interfaces where the format has them.
+
 ## 0.3.1
 
 - Guard implicit wall orientation during quality smoothing and repair, and swap flat box-cap diagonals before moving the implicit wall.
