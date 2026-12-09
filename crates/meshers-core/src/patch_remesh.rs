@@ -277,9 +277,14 @@ impl<'a> Reference<'a> {
                 || (options.feature_angle > 0.
                     && angle(normals[faces[0]], normals[faces[1]]) > crease)
         };
+        // Visit the edges in a fixed order: the neighbour lists set the order of
+        // each region's triangles and so its tree, and the same input must give
+        // the same mesh.
+        let mut sorted: Vec<_> = edges.iter().collect();
+        sorted.sort_unstable_by_key(|(edge, _)| **edge);
         // Flood the triangles into regions that no sharp edge crosses.
         let mut neighbours: Vec<Vec<usize>> = vec![Vec::new(); triangles.len()];
-        for faces in edges.values() {
+        for (_, faces) in &sorted {
             if !sharp(faces) {
                 neighbours[faces[0]].push(faces[1]);
                 neighbours[faces[1]].push(faces[0]);
@@ -318,8 +323,6 @@ impl<'a> Reference<'a> {
         let mut curve_of: HashMap<[u32; 2], u32> = HashMap::new();
         let mut segments: Vec<Vec<[usize; 2]>> = Vec::new();
         let mut at_vertex: Vec<Vec<(u32, usize)>> = vec![Vec::new(); points.len()];
-        let mut sorted: Vec<_> = edges.iter().collect();
-        sorted.sort_unstable_by_key(|(edge, _)| **edge);
         for (&[a, b], faces) in sorted {
             let key = match faces.as_slice() {
                 [f] => [region[*f], OUTSIDE],
@@ -1305,6 +1308,10 @@ mod tests {
         assert!((report.volume.unwrap() - exact).abs() < 0.01 * exact);
         // Fewer triangles than the 2 x 720 x 41 of the input.
         assert!(surface.triangles.len() < input.triangles.len() / 4);
+        // The same input gives the same mesh.
+        let (again, _) = remesh(&input, &options).unwrap();
+        assert_eq!(again.points, surface.points);
+        assert_eq!(again.triangles, surface.triangles);
     }
 
     #[test]
