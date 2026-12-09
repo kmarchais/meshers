@@ -8,6 +8,7 @@ use std::f64::consts::TAU;
 pub mod accelerator;
 pub mod cad;
 mod error;
+pub mod fields;
 mod geometry;
 pub mod implicit;
 #[cfg(feature = "experimental-quads")]
