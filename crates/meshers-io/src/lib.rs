@@ -289,6 +289,9 @@ pub fn write<W: Write>(mesh: &Mesh, writer: &mut W, format: Format) -> Result<()
 }
 
 /// Write a mesh to a file; `None` takes the format from the extension.
+///
+/// The file is written only once the whole mesh is formatted, so a refused mesh
+/// leaves an existing file unchanged.
 pub fn write_file(
     mesh: &Mesh,
     path: impl AsRef<Path>,
@@ -296,10 +299,9 @@ pub fn write_file(
 ) -> Result<(), Error> {
     let path = path.as_ref();
     let format = format_of(path, format)?;
-    mesh.validate()?;
-    let mut writer = std::io::BufWriter::new(std::fs::File::create(path)?);
-    write(mesh, &mut writer, format)?;
-    writer.flush()?;
+    let mut data = Vec::new();
+    write(mesh, &mut data, format)?;
+    std::fs::write(path, data)?;
     Ok(())
 }
 
@@ -496,6 +498,32 @@ mod tests {
             write_file(&mesh, directory.join("missing").join("pair.vtu"), None),
             Err(Error::Io(_))
         ));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn refused_writes_leave_existing_files_unchanged() {
+        let directory =
+            std::env::temp_dir().join(format!("meshers-io-refused-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        // A boundary triangle that is no face of a cell fails the Abaqus writer
+        // after it has written the nodes and elements.
+        let mut halfway = two_regions();
+        halfway.boundary[0] = [1, 3, 4];
+        for (name, mesh) in [
+            ("quadratic.dat", quadratic()),
+            ("square.inp", square()),
+            ("halfway.inp", halfway),
+        ] {
+            let path = directory.join(name);
+            std::fs::write(&path, b"previous contents\n").unwrap();
+            assert!(write_file(&mesh, &path, None).is_err(), "{name}");
+            assert_eq!(
+                std::fs::read(&path).unwrap(),
+                b"previous contents\n",
+                "{name}"
+            );
+        }
         std::fs::remove_dir_all(&directory).unwrap();
     }
 }
