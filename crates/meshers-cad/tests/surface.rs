@@ -32,6 +32,11 @@ fn surfaces_keep_face_tags_volume_and_planar_faces() {
             let mesh = generate_surface(&path, &options).unwrap();
             let d = &mesh.diagnostics;
             assert_eq!(mesh.triangles.len(), mesh.face_tags.len());
+
+            // The same file gives the same mesh.
+            let again = generate_surface(&path, &options).unwrap();
+            assert_eq!(again.points, mesh.points, "{file}.{suffix}");
+            assert_eq!(again.triangles, mesh.triangles, "{file}.{suffix}");
             assert_eq!(
                 mesh.face_tags.iter().copied().collect::<BTreeSet<_>>(),
                 (1..=faces).collect(),
