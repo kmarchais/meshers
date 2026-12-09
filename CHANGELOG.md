@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add `meshers_core::fields`: particle packings of spheres and sampled level sets with a spatial index and periodic images, region labels by particle and interface faces.
+- Particle ids may repeat: particles that share an id form one body (a clump), labelled as one region with no interface faces inside it.
+
 ## 0.3.1
 
 - Guard implicit wall orientation during quality smoothing and repair, and swap flat box-cap diagonals before moving the implicit wall.
