@@ -39,7 +39,7 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
-  c-interface:
+  file-formats:
     name: File formats (${{ matrix.os }})
     strategy:
       fail-fast: false
