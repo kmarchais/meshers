@@ -124,9 +124,9 @@ impl<F: ScalarField> Band<'_, F> {
             }
         });
         for (i, coordinate) in p.iter_mut().enumerate() {
-            for side in 0..2 {
+            for (side, bound) in self.bounds.iter().enumerate() {
                 if mask & (1 << (2 + 2 * i + side)) != 0 {
-                    *coordinate = self.bounds[side][i];
+                    *coordinate = bound[i];
                 }
             }
         }
