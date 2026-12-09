@@ -5,10 +5,9 @@
 //! of the closest feature (face, edge or vertex), following J. A. Baerentzen and
 //! H. Aanaes, "Signed distance computation using the angle weighted pseudonormal",
 //! IEEE Transactions on Visualization and Computer Graphics 11(3), 2005.
+use crate::bvh::{Feature, Tree, bounding_box, closest_on_triangle};
 use crate::{MeshingError, Point, cross, dot, implicit::ScalarField, norm, sub};
 use std::collections::HashMap;
-
-const LEAF_SIZE: usize = 4;
 
 fn invalid(message: impl Into<String>) -> MeshingError {
     MeshingError::InvalidOptions(message.into())
@@ -25,124 +24,6 @@ fn unit(a: Point) -> Point {
 
 fn add_scaled(a: Point, b: Point, scale: f64) -> Point {
     std::array::from_fn(|k| a[k] + scale * b[k])
-}
-
-/// Part of a triangle that holds the closest point.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Feature {
-    Face,
-    /// Edge from corner `i` to corner `(i + 1) % 3`.
-    Edge(usize),
-    Vertex(usize),
-}
-
-/// Closest point of triangle `abc` to `p`, and the feature it lies on
-/// (C. Ericson, "Real-Time Collision Detection", section 5.1.5).
-fn closest_on_triangle(p: Point, [a, b, c]: [Point; 3]) -> (Point, Feature) {
-    let ab = sub(b, a);
-    let ac = sub(c, a);
-    let ap = sub(p, a);
-    let d1 = dot(ab, ap);
-    let d2 = dot(ac, ap);
-    if d1 <= 0. && d2 <= 0. {
-        return (a, Feature::Vertex(0));
-    }
-    let bp = sub(p, b);
-    let d3 = dot(ab, bp);
-    let d4 = dot(ac, bp);
-    if d3 >= 0. && d4 <= d3 {
-        return (b, Feature::Vertex(1));
-    }
-    let vc = d1 * d4 - d3 * d2;
-    if vc <= 0. && d1 >= 0. && d3 <= 0. {
-        return (add_scaled(a, ab, d1 / (d1 - d3)), Feature::Edge(0));
-    }
-    let cp = sub(p, c);
-    let d5 = dot(ab, cp);
-    let d6 = dot(ac, cp);
-    if d6 >= 0. && d5 <= d6 {
-        return (c, Feature::Vertex(2));
-    }
-    let vb = d5 * d2 - d1 * d6;
-    if vb <= 0. && d2 >= 0. && d6 <= 0. {
-        return (add_scaled(a, ac, d2 / (d2 - d6)), Feature::Edge(2));
-    }
-    let va = d3 * d6 - d5 * d4;
-    if va <= 0. && d4 - d3 >= 0. && d5 - d6 >= 0. {
-        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        return (add_scaled(b, sub(c, b), w), Feature::Edge(1));
-    }
-    let scale = 1. / (va + vb + vc);
-    let inside = add_scaled(add_scaled(a, ab, vb * scale), ac, vc * scale);
-    (inside, Feature::Face)
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Node {
-    lo: Point,
-    hi: Point,
-    /// Leaf: first entry of `order`. Inner node: index of the right child; the left
-    /// child follows its parent.
-    first: u32,
-    /// Triangles of a leaf; zero for an inner node.
-    count: u32,
-}
-
-fn box_distance_squared(p: Point, lo: Point, hi: Point) -> f64 {
-    (0..3)
-        .map(|k| {
-            let d = (lo[k] - p[k]).max(p[k] - hi[k]).max(0.);
-            d * d
-        })
-        .sum()
-}
-
-/// Median split on the longest axis of the centroids, so the tree is balanced.
-fn build(
-    nodes: &mut Vec<Node>,
-    order: &mut [u32],
-    start: usize,
-    end: usize,
-    boxes: &[[Point; 2]],
-    centroids: &[Point],
-) -> usize {
-    let mut lo = [f64::INFINITY; 3];
-    let mut hi = [f64::NEG_INFINITY; 3];
-    let mut centroid_lo = [f64::INFINITY; 3];
-    let mut centroid_hi = [f64::NEG_INFINITY; 3];
-    for &triangle in &order[start..end] {
-        let [a, b] = boxes[triangle as usize];
-        let c = centroids[triangle as usize];
-        for k in 0..3 {
-            lo[k] = lo[k].min(a[k]);
-            hi[k] = hi[k].max(b[k]);
-            centroid_lo[k] = centroid_lo[k].min(c[k]);
-            centroid_hi[k] = centroid_hi[k].max(c[k]);
-        }
-    }
-    let index = nodes.len();
-    nodes.push(Node {
-        lo,
-        hi,
-        first: start as u32,
-        count: (end - start) as u32,
-    });
-    if end - start > LEAF_SIZE {
-        let axis = (0..3)
-            .max_by(|&i, &j| {
-                (centroid_hi[i] - centroid_lo[i]).total_cmp(&(centroid_hi[j] - centroid_lo[j]))
-            })
-            .unwrap_or(0);
-        let middle = (start + end) / 2;
-        order[start..end].select_nth_unstable_by(middle - start, |&i, &j| {
-            centroids[i as usize][axis].total_cmp(&centroids[j as usize][axis])
-        });
-        build(nodes, order, start, middle, boxes, centroids);
-        let right = build(nodes, order, middle, end, boxes, centroids);
-        nodes[index].first = right as u32;
-        nodes[index].count = 0;
-    }
-    index
 }
 
 /// Signed distance to a closed, consistently oriented triangle surface: negative
@@ -168,8 +49,7 @@ pub struct TriangleDistance {
     edge_normals: Vec<[Point; 3]>,
     /// Angle-weighted pseudo-normals of the vertices.
     vertex_normals: Vec<Point>,
-    nodes: Vec<Node>,
-    order: Vec<u32>,
+    tree: Tree,
     /// Below this distance the direction to the closest point is rounding noise.
     resolution: f64,
 }
@@ -248,30 +128,18 @@ impl TriangleDistance {
             .collect();
         let boxes: Vec<[Point; 2]> = kept
             .iter()
-            .map(|triangle| {
-                let [a, b, c] = triangle.map(|v| points[v]);
-                [
-                    std::array::from_fn(|k| a[k].min(b[k]).min(c[k])),
-                    std::array::from_fn(|k| a[k].max(b[k]).max(c[k])),
-                ]
-            })
+            .map(|triangle| bounding_box(triangle.map(|v| points[v])))
             .collect();
-        let centroids: Vec<Point> = boxes
-            .iter()
-            .map(|[lo, hi]| std::array::from_fn(|k| 0.5 * (lo[k] + hi[k])))
-            .collect();
-        let mut order: Vec<u32> = (0..kept.len() as u32).collect();
-        let mut nodes = Vec::with_capacity(2 * kept.len() / LEAF_SIZE + 1);
-        build(&mut nodes, &mut order, 0, kept.len(), &boxes, &centroids);
-        let resolution = 1e-12 * norm(sub(nodes[0].hi, nodes[0].lo));
+        let tree = Tree::new(&boxes);
+        let [lo, hi] = tree.bounds().expect("at least one triangle");
+        let resolution = 1e-12 * norm(sub(hi, lo));
         Ok(Self {
             points,
             triangles: kept,
             normals,
             edge_normals,
             vertex_normals,
-            nodes,
-            order,
+            tree,
             resolution,
         })
     }
@@ -284,60 +152,26 @@ impl TriangleDistance {
 
     /// Bounding box of the surface.
     pub fn bounds(&self) -> [Point; 2] {
-        [self.nodes[0].lo, self.nodes[0].hi]
+        self.tree.bounds().expect("at least one triangle")
     }
 
     /// Squared distance, closest point and pseudo-normal of the closest feature.
     fn closest(&self, p: Point) -> (f64, Point, Point) {
-        let mut best = f64::INFINITY;
-        let mut found = (p, 0usize, Feature::Face);
-        // A balanced tree over fewer than 2^32 triangles is at most 32 levels deep,
-        // and the stack holds at most one sibling per level.
-        let mut stack = [0usize; 64];
-        let mut top = 1;
-        while top > 0 {
-            top -= 1;
-            let index = stack[top];
-            let node = &self.nodes[index];
-            if box_distance_squared(p, node.lo, node.hi) >= best {
-                continue;
-            }
-            if node.count > 0 {
-                let first = node.first as usize;
-                for &triangle in &self.order[first..first + node.count as usize] {
-                    let triangle = triangle as usize;
-                    let corners = self.triangles[triangle].map(|v| self.points[v]);
-                    let (q, feature) = closest_on_triangle(p, corners);
-                    let d = sub(p, q);
-                    let squared = dot(d, d);
-                    if squared < best {
-                        best = squared;
-                        found = (q, triangle, feature);
-                    }
-                }
-            } else {
-                let (left, right) = (index + 1, node.first as usize);
-                let near_left = box_distance_squared(p, self.nodes[left].lo, self.nodes[left].hi);
-                let near_right =
-                    box_distance_squared(p, self.nodes[right].lo, self.nodes[right].hi);
-                // The nearer child is visited first, so the other is often pruned.
-                let (near, far) = if near_left <= near_right {
-                    (left, right)
-                } else {
-                    (right, left)
-                };
-                stack[top] = far;
-                stack[top + 1] = near;
-                top += 2;
-            }
-        }
-        let (q, triangle, feature) = found;
+        let (triangle, squared, (q, feature)) = self
+            .tree
+            .closest(p, |triangle| {
+                let corners = self.triangles[triangle].map(|v| self.points[v]);
+                let (q, feature) = closest_on_triangle(p, corners);
+                let d = sub(p, q);
+                (dot(d, d), (q, feature))
+            })
+            .expect("at least one triangle");
         let normal = match feature {
             Feature::Face => self.normals[triangle],
             Feature::Edge(i) => self.edge_normals[triangle][i],
             Feature::Vertex(i) => self.vertex_normals[self.triangles[triangle][i]],
         };
-        (best, q, normal)
+        (squared, q, normal)
     }
 
     /// Signed distance and its gradient.
