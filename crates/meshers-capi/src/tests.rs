@@ -665,6 +665,78 @@ fn spheres_that_share_an_id_are_one_body() {
 }
 
 #[test]
+fn interfaces_on_a_periodic_seam_are_kept() {
+    // Spheres 1 and 2 of radius r = 0.2 at x = 0.1 and x = 0.9, in the unit box
+    // periodic along x. The image of sphere 1 at x = 1.1 overlaps sphere 2 by
+    // d = 0.2: they meet on the seam x = 0 ~ x = 1, on a disc of area
+    // pi (r d - d^2 / 4), where the cells of the two spheres have distinct nodes.
+    let mut particles = null_mut();
+    assert_eq!(
+        unsafe { meshers_particles_create(&mut particles) },
+        MESHERS_OK
+    );
+    let centers = [0.1, 0.5, 0.5, 0.9, 0.5, 0.5];
+    let radii = [0.2; 2];
+    let ids = [1u32, 2];
+    let status = unsafe {
+        meshers_particles_add_spheres(particles, centers.as_ptr(), radii.as_ptr(), ids.as_ptr(), 2)
+    };
+    assert_eq!(status, MESHERS_OK, "{}", last_error());
+    let (lower, upper, along_x) = ([0.; 3], [1.; 3], [1u8, 0, 0]);
+    let status = unsafe {
+        meshers_particles_set_periodic(particles, lower.as_ptr(), upper.as_ptr(), along_x.as_ptr())
+    };
+    assert_eq!(status, MESHERS_OK, "{}", last_error());
+    let mut field = null_mut();
+    assert_eq!(
+        unsafe { meshers_particles_field(particles, &mut field) },
+        MESHERS_OK,
+        "{}",
+        last_error()
+    );
+    unsafe { meshers_particles_free(particles) };
+
+    let mut options = volume_options();
+    options.cells = [20; 3];
+    options.periodic = along_x;
+    options.geometry_tolerance = 0.02;
+    options.threads = 2;
+    let mut mesh = null_mut();
+    let status = unsafe { meshers_generate_volume(field, null(), &options, &mut mesh) };
+    assert_eq!(status, MESHERS_OK, "{}", last_error());
+    assert!(unsafe { meshers_mesh_periodic_pair_count(mesh, 0) } > 0);
+    assert_eq!(
+        unsafe { meshers_mesh_label_regions(mesh, field) },
+        MESHERS_OK,
+        "{}",
+        last_error()
+    );
+    let arrays = view(mesh);
+    assert!(arrays.regions.contains(&1) && arrays.regions.contains(&2));
+    assert!(!arrays.interfaces.is_empty());
+    assert!(arrays.interface_regions.iter().all(|pair| *pair == [1, 2]));
+    // Each face is given by the nodes of the cell in region 1, on the face x = 0,
+    // and its normal points from region 1 into region 2 across the seam: -x.
+    for &face in arrays.interfaces {
+        let [a, b, c] = face.map(|node| arrays.points[node as usize]);
+        assert!([a, b, c].iter().all(|p| p[0].abs() < 1e-12), "{face:?}");
+        let normal = meshers_core::cross(meshers_core::sub(b, a), meshers_core::sub(c, a));
+        assert!(normal[0] < 0., "{face:?}");
+    }
+    let area: f64 = arrays
+        .interfaces
+        .iter()
+        .map(|&triangle| triangle_area(arrays.points, triangle))
+        .sum();
+    let disc = PI * (0.2 * 0.2 - 0.2 * 0.2 / 4.);
+    assert!(area > 0.7 * disc && area < 2. * disc, "{area} vs {disc}");
+    unsafe {
+        meshers_mesh_free(mesh);
+        meshers_field_free(field);
+    }
+}
+
+#[test]
 fn sampled_shapes_are_instanced() {
     // A sphere of radius 0.3 sampled in single precision on 21 samples per axis
     // of [-0.5, 0.5], with k running fastest.

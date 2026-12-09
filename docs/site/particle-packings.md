@@ -59,6 +59,8 @@ const uint32_t *sides = meshers_mesh_interface_regions(solid);       /* 2 per fa
 
 Each cell gets the id of the particle whose field is lowest at the cell centroid. An interface face is a face shared by two cells of different regions. The two sides share their nodes: the mesh is continuous across an interface.
 
+On a periodic mesh, a cell face on one side of a seam and the face on the opposite side, whose nodes the periodic pairs link, are one face. Two particles that meet across the seam therefore get interface faces there too, given by the nodes of the cell in the lower region.
+
 A mesh of the space between particles gets `MESHERS_NO_ID` in every cell.
 
 ## Write files

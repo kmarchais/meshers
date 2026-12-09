@@ -287,8 +287,11 @@ MESHERS_API meshers_status meshers_mesh_diagnostics(const meshers_mesh *mesh,
  * same body. Cells outside every particle (a pore mesh) get MESHERS_NO_ID.
  * A mesh generated with MESHERS_PHASE_INSIDE gets a particle in every cell, also
  * where a flat facet leaves the centroid just outside the curved wall. A mesh
- * generated with MESHERS_PHASE_OUTSIDE gets MESHERS_NO_ID everywhere. Interfaces follow cell faces: they are not cut along the exact
- * surface where two particles meet.
+ * generated with MESHERS_PHASE_OUTSIDE gets MESHERS_NO_ID everywhere. Interfaces
+ * follow cell faces: they are not cut along the exact surface where two particles
+ * meet. On a periodic mesh, the two cell faces on either side of a seam (their
+ * nodes linked by the periodic pairs) are one face: an interface face on a seam
+ * is given by the nodes of the cell in the lower region.
  * The call replaces the region and interface arrays of the mesh: read their
  * accessors again afterwards. Works on MESHERS_TET4 and MESHERS_TET10 meshes
  * (the corners of a cell give its centroid). */
