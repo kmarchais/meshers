@@ -27,3 +27,5 @@ cargo run --release --locked --manifest-path crates/meshers-cuda/Cargo.toml --ex
 ```
 
 The example accepts the number of modes. Use 6 for the unperturbed gyroid and 96 or 192 for the seeded perturbations. The benchmark checks identical cells, surface triangles, tags and periodic pairs, then compares coordinates, signed volume and minimum shape quality.
+
+[Measured sampling time, full generation time and numerical checks](../../benchmarks/cuda-fourier.md)

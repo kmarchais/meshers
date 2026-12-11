@@ -21,3 +21,7 @@ fn main() -> Result<(), meshers_core::MeshingError> {
 ```
 
 The CPU core runs independently of Python, VTK and CAD runtimes. For CAD, link `meshers-cad` with Open CASCADE and call `meshers_cad::generate` with a file path and meshing options. The result owns its points, connectivity and CAD boundary tags. [SDK setup and tube example](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/README.md)
+
+## Optional GPU sampling
+
+The standalone [CUDA Fourier adapter](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cuda/README.md) implements `implicit::ScalarField` for batches of sine waves. It uploads coefficients once. For example, a single x wave with frequency 2π and amplitude 0.4 evaluates to 0.4 at x = 0.25. Samples in large batches run on the GPU. The CPU constructs the tetrahedra and checks the boundary. [Timing and geometry comparisons](https://github.com/kmarchais/meshers/blob/main/benchmarks/cuda-fourier.md) include initialization costs.
