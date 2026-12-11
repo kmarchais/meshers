@@ -78,16 +78,7 @@ pub fn generate(points: &[Point], threads: usize, max_tets: usize) -> Result<Mes
     for f in faces(first) {
         toggle(&mut hull, f);
     }
-    let pool = if threads > 1 {
-        Some(
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .build()
-                .map_err(|e| e.to_string())?,
-        )
-    } else {
-        None
-    };
+    let mut pool = None;
     let mut bad = Vec::new();
     for (i, &x) in p.iter().enumerate() {
         if first.contains(&i) {
@@ -97,9 +88,16 @@ pub fn generate(points: &[Point], threads: usize, max_tets: usize) -> Result<Mes
         // uses the opposite orientation, hence the swap of a and b.
         let conflict = |&[a, b, c, d]: &Tet| insphere(p[b], p[a], p[c], p[d], x) > 0.;
         bad.clear();
-        if let Some(pool) = &pool
-            && cells.len() >= 512
-        {
+        if threads > 1 && cells.len() >= 2048 {
+            if pool.is_none() {
+                pool = Some(
+                    rayon::ThreadPoolBuilder::new()
+                        .num_threads(threads)
+                        .build()
+                        .map_err(|e| e.to_string())?,
+                );
+            }
+            let pool = pool.as_ref().unwrap();
             pool.install(|| {
                 cells
                     .par_iter()
@@ -203,7 +201,7 @@ mod tests {
     #[test]
     fn serial_and_parallel_agree() {
         let mut state = 7981_u64;
-        let p: Vec<_> = (0..160)
+        let p: Vec<_> = (0..380)
             .map(|_| {
                 std::array::from_fn(|_| {
                     state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
@@ -211,10 +209,10 @@ mod tests {
                 })
             })
             .collect();
-        let m = generate(&p, 1, 2000).unwrap();
-        assert!(m.tets.len() > 512);
+        let m = generate(&p, 1, 4000).unwrap();
+        assert!(m.tets.len() > 2048);
         audit(&m);
-        let other = generate(&p, 4, 2000).unwrap();
+        let other = generate(&p, 4, 4000).unwrap();
         assert_eq!(m.tets, other.tets);
         assert_eq!(m.surface, other.surface);
     }
