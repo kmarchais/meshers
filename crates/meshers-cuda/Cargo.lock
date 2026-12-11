@@ -102,6 +102,7 @@ version = "0.3.1"
 dependencies = [
  "foldhash",
  "rayon",
+ "robust",
  "serde",
  "serde_json",
  "slsqp-rssl",
