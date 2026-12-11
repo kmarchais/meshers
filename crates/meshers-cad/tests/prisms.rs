@@ -53,3 +53,37 @@ fn sweep_methods_preserve_cell_order_volume_and_face_labels() {
         }
     }
 }
+
+#[test]
+fn cavity_schedule_keeps_step_boundary_and_volume() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/cad/fixtures/box.step");
+    let mesh = generate(&path, &Options::new(2.)).unwrap();
+    let (Cells::Tet4(mut cells), Surface::Tri3(tris)) = (mesh.cells, mesh.surface) else {
+        panic!()
+    };
+    let mut points = mesh.points.clone();
+    let edits = meshers_core::cavity::improve_mesh(&mut points, &mut cells, 1., 2, 100).unwrap();
+    assert!(edits > 0);
+    let mut skin = BTreeSet::new();
+    let mut volume = 0.;
+    for [a, b, c, d] in cells {
+        let det = meshers_core::determinant([a, b, c, d].map(|i| points[i]));
+        assert!(det > 0.);
+        volume += det / 6.;
+        for mut f in [[a, b, c], [a, b, d], [a, c, d], [b, c, d]] {
+            f.sort_unstable();
+            if !skin.insert(f) {
+                skin.remove(&f);
+            }
+        }
+    }
+    assert!((volume - 384.).abs() < 1e-8);
+    assert_eq!(skin.len(), tris.len());
+    for mut f in tris {
+        for v in f {
+            assert_eq!(points[v], mesh.points[v]);
+        }
+        f.sort_unstable();
+        assert!(skin.remove(&f));
+    }
+}

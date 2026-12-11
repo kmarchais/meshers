@@ -7,6 +7,7 @@ use std::f64::consts::TAU;
 
 pub mod accelerator;
 pub mod cad;
+pub mod cavity;
 mod error;
 mod geometry;
 pub mod implicit;
