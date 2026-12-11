@@ -21,3 +21,11 @@ fn main() -> Result<(), meshers_core::MeshingError> {
 ```
 
 The CPU core runs independently of Python, VTK and CAD runtimes. For CAD, link `meshers-cad` with Open CASCADE and call `meshers_cad::generate` with a file path and meshing options. The result owns its points, connectivity and CAD boundary tags. [SDK setup and tube example](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/README.md)
+
+## Experimental point-set Delaunay
+
+`meshers_core::delaunay::generate(&points, 4, 100_000)?` returns the convex hull as outward triangles and a Tet4 filling. Four workers can scan cell conflicts in parallel. Each insertion commits serially. The last argument bounds live cells. The input must contain four noncoplanar points and no duplicates.
+
+Start with the origin and three unit axis points. Insert (0.25, 0.25, 0.25). Its position inside the circumsphere removes the initial cell. Joining the point to its four faces gives four tetrahedra with unchanged exterior. A point on a hull face splits the face instead of adding a zero-volume cell. [Rust implementation](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/delaunay.rs)
+
+The search scans all live cells per point. It preserves vertex indices but supplies no size field, CAD constraints or sliver removal. Convex hull generation fills holes. See the [serial and parallel measurements](https://github.com/kmarchais/meshers/blob/main/benchmarks/delaunay.md).
