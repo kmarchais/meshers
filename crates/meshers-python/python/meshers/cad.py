@@ -26,6 +26,7 @@ CadMethod = Literal[
     "annular",
     "annular-hex8",
     "polyhedral",
+    "faceted",
     "mapped",
     "mapped-hex8",
     "revolution",
@@ -88,6 +89,8 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             Use ``"annular-hex8"`` for trilinear cells with tagged boundary quads.
             ``"revolution"`` sweeps the meridian of a complete ring torus or a
             coaxial sleeve with straight generators. The solid must clear its axis.
+            Experimental ``"faceted"`` recovers the tagged planar boundary of a convex
+            polyhedron and bisects edges longer than size. Supports Tet4 and Tet10.
             Experimental ``"polyhedral"`` clips a grid at the requested spacing
             against the planes of a convex solid. Each face needs a distinct plane.
             Experimental ``"mapped"`` partitions a convex six-quadrilateral solid

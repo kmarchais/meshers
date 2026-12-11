@@ -122,6 +122,9 @@ fn check_exterior(mesh: &Mesh, face_count: usize) {
 fn planar_exchange_exteriors_and_volume() {
     for suffix in ["step", "iges"] {
         for (method, file, order, faces, volume) in [
+            (Method::Faceted, "frustum/frustum", 1, 6, 112.),
+            (Method::Faceted, "fixtures/box", 2, 6, 384.),
+            (Method::Faceted, "tetrahedron/tetrahedron", 1, 4, 36.),
             (Method::Mapped, "frustum/frustum", 2, 6, 112.),
             (Method::MappedHex8, "frustum/frustum", 1, 6, 112.),
             (Method::Polyhedral, "tetrahedron/tetrahedron", 2, 4, 36.),
