@@ -20,8 +20,6 @@ fn main() -> Result<(), meshers_core::MeshingError> {
 }
 ```
 
-The CPU core runs independently of Python, VTK and CAD runtimes. For CAD, link `meshers-cad` with Open CASCADE and call `meshers_cad::generate` with a file path and meshing options. The result owns its points, connectivity and CAD boundary tags. [SDK setup and tube example](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/README.md)
-
 ## CPU workers
 
 `implicit::Options::default()` and `GyroidOptions::default()` select CPU workers automatically. For a grid of `cells`, `meshers_core::automatic_threads(cells)` returns the worker limit. The limit accounts for the available CPUs, the size of an enclosing Rayon pool and the size of the grid. A small batch can stay on the calling thread. Set `threads: 1` for serial evaluation, `threads: 0` for legacy update ordering or a fixed limit up to 256 to share a machine with other jobs.
@@ -29,3 +27,7 @@ The CPU core runs independently of Python, VTK and CAD runtimes. For CAD, link `
 The implicit mesher shares one pool between sampling and optimization. It preserves point order when splitting the field into batches. A `ScalarField` implementation that owns a device or must receive intact batches can return `false` from `parallel_batches()`. Retained intersections and plane constraints keep their single-worker geometry path. GPUs require a separate adapter and an explicit request.
 
 Use `meshers_core::fourier::Fourier::new(modes)` for a sum of sines. Each row gives the three wave vector components, phase in radians and amplitude. The field supplies analytic gradients.
+
+## CAD
+
+The CPU core runs independently of Python, VTK and CAD runtimes. For CAD, link `meshers-cad` with Open CASCADE and call `meshers_cad::generate` with a file path and meshing options. The result owns its points, connectivity and CAD boundary tags. [SDK setup and tube example](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/README.md)
