@@ -1,5 +1,5 @@
 //! Experimental serial Growing SPR Cavity operation (Marot and Remacle, 2020,
-//! algorithm 1, https://arxiv.org/abs/2008.08508v1). Input is a conforming Tet4
+//! algorithm 1, <https://arxiv.org/abs/2008.08508v1>). Input is a conforming Tet4
 //! mesh of one material. Boundary coordinates and oriented facets are fixed.
 use crate::{Point, Tet, cross, determinant, norm, sub};
 use std::collections::{BTreeMap, BTreeSet};
