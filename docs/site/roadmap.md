@@ -1,18 +1,20 @@
----
-icon: lucide/route
----
+# What can I mesh?
 
-# Meshers roadmap
+Start with the geometry you have. A surface is a set of faces. A volume mesh also divides the material into cells that a solid mechanics solver can use.
 
-Last reviewed **7 December 2026**. [Available and experimental features](index.md#project-scope) · [Benchmark index](benchmark-index.md)
-
-## Recently shipped
-
-| Capability | Delivered | Evidence |
+| Input | Result | Limits |
 | --- | --- | --- |
-| **STEP and IGES CAD meshing** | 10 native Rust/OCCT methods (`prism`, `graded-prism`, `lattice-prism`, `annular`, `annular-hex8`, `revolution`, `polyhedral`, `orthogonal`, `mapped`, `mapped-hex8`, plus `method="auto"` and optional `gmsh`), bundled with Open CASCADE 8.0.2 in cross-platform wheels. | [PR #33](https://github.com/kmarchais/meshers/pull/33) · [PR #41](https://github.com/kmarchais/meshers/pull/41) · [CAD guide](cad.md) |
-| **8-cell seeded spinodoid coverage** | Grazing-cap projection fallback unblocks cap-adjacent wall refinement; all seven historical Microgen implicit solids now pass the original smoke limits from an 8-cell starting grid. | [PR #42](https://github.com/kmarchais/meshers/pull/42) · [Issue #4](https://github.com/kmarchais/meshers/issues/4) |
-| **Performance and adaptation speed** | Cranelift JIT CSE/sincos, batched clipping, analytic optimizer, and faster tet adaptation. | [PR #37](https://github.com/kmarchais/meshers/pull/37) · [PR #38](https://github.com/kmarchais/meshers/pull/38) · [PR #39](https://github.com/kmarchais/meshers/pull/39) · [PR #40](https://github.com/kmarchais/meshers/pull/40) |
+| [Implicit field](course-fields.md) | Linear or quadratic tetrahedra, including periodic sheets and graded fields | A thin feature can fit between samples. [Try changing the grid](sampling.md). |
+| [Intersections](intersections.md) | Volume cells with named walls and constrained edges | Check the active constraint limit in your build. |
+| [Particle packings](particle-packings.md) | Tagged regions and interface faces from spheres or sampled fields | Particles with a shared ID form one region. |
+| [STEP or IGES](cad.md#choose-a-construction) | Tetrahedra for supported shapes, hexahedra for tubes and selected six-face solids | One watertight solid in millimetres. Arbitrary trimmed solids remain unsupported. |
+| [CAD surface](cad.md#mesh-a-supported-cad-surface) | Triangles with the imported face numbers | The sampled tolerance refers to the native seed. Check the original CAD independently. |
+| [Tagged triangles](c-api.md) | Remeshed triangles that follow patch boundaries | The input tessellation bounds the available detail. |
+| [Implicit surfaces](course-surfaces.md) | Triangle or quadrilateral faces | The Python triangle build and Rust quad extractor are experimental. |
+
+Meshers generates cells in Rust. Open CASCADE reads the CAD geometry. External meshers enter the [comparison studies](benchmark-index.md), where both routes must pass the same checks.
+
+[Choose an API](api/index.md) · [Check a mesh before solving](quality.md)
 
 ## Current work on implicit solids
 
@@ -33,7 +35,7 @@ These three priorities are **planned**. Each starts with a small problem whose r
 
 ## Longer-term geometry and element support
 
-- **General CAD/BRep meshing.** Extend beyond the ten structured/swept native routes to arbitrary curved STEP/IGES solids without falling back to external meshers.
+- **General CAD/BRep meshing.** Extend beyond the supported constructions to arbitrary curved STEP/IGES solids without falling back to external meshers.
 - **Production triangle and quad surfaces.** Compare direct extraction on the same wall and crease. Measure face count and time at matched boundary distance after topology checks.
 - **General hex volume meshing.** Extend beyond `annular-hex8` and `mapped-hex8` to more general solids. Compare curved-boundary fit and solver error with Tet4 and Tet10 on the same geometry.
 

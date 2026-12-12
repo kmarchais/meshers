@@ -6,6 +6,12 @@ icon: lucide/list-checks
 
 Meshers development is benchmark-based. AI coding agents use these suites to add support for implicit geometries and improve algorithms. Compare a pinned base and candidate on the same solid, hardware and numerical settings.
 
+## CAD surface meshing
+
+The [native surface study](https://github.com/kmarchais/meshers/blob/main/benchmarks/cad/surface/README.md) measured 14 STEP solids at two spacings on Windows. The audit checks closure, face tags and sampled distances against CAD. Meshers passed 19 of 28 settings and Gmsh passed 23. Four shapes had no supported native construction.
+
+On the 17 settings that passed for both, the median time ratio was 2.30 (Meshers divided by Gmsh). The two meshes had different triangle counts. These timings cover import through surface extraction. They say nothing about solver time or volume mesh accuracy.
+
 ## What counts as an improvement?
 
 | Goal | Evidence to report |
@@ -29,7 +35,7 @@ Meshers development is benchmark-based. AI coding agents use these suites to add
 
 | Study and replay | Coverage | Evidence |
 | --- | --- | --- |
-| [Seven-solid coverage and cap witness](https://github.com/kmarchais/meshers/blob/fc54032b/demos/solver/implicit-coverage/README.md) | The six CI geometries plus a seeded, 52-mode spinodoid. Compares uniform and adaptive recipes; bounds the distance at a failing cap sample. | Spinodoid passes at 20 cells, misses the shape floor at 24, and the eight-cell target remains open. [Per-attempt records](https://github.com/kmarchais/meshers/blob/fc54032b/demos/solver/implicit-coverage/followup-2026-11-18.json) |
+| [Seven-solid coverage and cap witness](https://github.com/kmarchais/meshers/blob/fc54032b/demos/solver/implicit-coverage/README.md) | The six CI geometries plus a seeded, 52-mode spinodoid. Compares uniform and adaptive recipes; bounds the distance at a failing cap sample. | Spinodoid passes at 20 cells, misses the shape floor at 24, and missed the eight-cell target in this study. [The later fix](benchmark-gaps.md#where-to-work-next) passed the eight-cell check. [Per-attempt records](https://github.com/kmarchais/meshers/blob/fc54032b/demos/solver/implicit-coverage/followup-2026-11-18.json) |
 | [Tet4 displacement and energy convergence](solver-verification.md) | Cube at 6/9/12 cells per axis; cylindrical and toroidal gyroids at 12/18/24. Independent P1 assembly and Fedoo, with affine patch controls. | Error versus maximum physical edge length on nine meshes. Final displacement orders 1.92–2.01 and energy orders 1.00–1.05. [Raw errors and rates](https://github.com/kmarchais/meshers/blob/fc54032b/docs/solver-convergence-results.json) |
 | [Manufactured elasticity on implicit solids](https://github.com/kmarchais/meshers/blob/fc54032b/demos/solver/implicit-coverage/README.md#refinement-at-the-2-manufactured-energy-target) | Uniform gyroid and adaptive BCC. Six affine patch loads plus the worst combination of 18 quadratic displacement fields after geometry admission. | Best recorded worst energy errors were 5.78% and 10.49%, respectively. Both miss the 2% target. [Refinement records](https://github.com/kmarchais/meshers/blob/fc54032b/demos/solver/implicit-coverage/followup-2026-11-18.json) |
 | [Periodic homogenization](periodic-homogenization.md) | Solid cube material control and periodic gyroid refinement. Six strain and six stress solves per mesh. | Effective stiffness, symmetry, positive stiffness and Hill–Mandel energy balance. Refinement stability measures tensor change; continuum error remains unknown. [60 solve records](https://github.com/kmarchais/meshers/blob/fc54032b/docs/fedoo-homogenization-results.json) |
@@ -65,7 +71,7 @@ These are proposed studies. The [roadmap](roadmap.md) sets development prioritie
 | Feature | Suggested first comparison |
 | --- | --- |
 | Solver-driven adaptive refinement | Compare error-driven and uniform refinement on a problem with a localized stress gradient. Measure error versus free DOFs and total solve–adapt time. Verify transfer of fields, loads and boundary labels. |
-| CAD/BRep input | Mesh a plate with a cylindrical hole. Recover the analytic radius and volume, preserve the named bore surface, and reapply its load after export. |
+| CAD surfaces | Extend the [native surface comparison](#cad-surface-meshing) to curved shapes that the native seed methods still reject. |
 | New volume cell families | Begin with an affine patch test on a hex mesh, then a curved geometry at the same physical error as Tet4/Tet10. For mixed meshes, check conformity and load transfer across cell-type transitions. |
 
 <details markdown="block"><summary>Other FEA capabilities worth benchmarking</summary>

@@ -10,32 +10,23 @@ const cells = form.querySelector("#mesh-cells");
 const width = form.querySelector("#mesh-width");
 const slice = form.querySelector("#mesh-slice");
 const field = form.elements.namedItem("field");
-const code = document.querySelector("#mesh-code");
-
-const FIELD_CODE = [
-  '"gyroid"',
-  '"schwarz_p"',
-  '"diamond"',
-  'lambda x, y, z: mrs.gyroid(x, y, z) / (0.55 + 0.9 * x)',
-];
+const spin = lab.querySelector("#mesh-spin");
+const metrics = lab.querySelector(".mesh-metrics");
+const note = document.querySelector("#trial-note");
+const introduction = note.textContent;
+status.textContent = "Loading the mesh…";
+const trials = {
+  grid: [0, 15, 0.5, 100, () => `At 10 cells per axis the gyroid needed ${starter.tets.toLocaleString()} tetrahedra. How many does it need at 15 with the same band width?`],
+  band: [3, 10, 0.5, 100, "The band widens along x. Compare the two ends of the sheet. Only the y and z faces still repeat."],
+  depth: [0, 10, 0.5, 50, "Half the box is hidden. You see the backs of the boundary triangles through the opening. The mesh and its counts have not changed."],
+};
 
 function updateParameters() {
-  for (const slider of [cells, width, slice].filter(Boolean)) fillSlider(slider);
+  for (const slider of [cells, width, slice]) fillSlider(slider);
   form.querySelector('output[for="mesh-cells"]').value = cells.value;
   form.querySelector('output[for="mesh-width"]').value = width.valueAsNumber.toFixed(2);
-  if (slice) {
-    const pct = slice.valueAsNumber;
-    form.querySelector('output[for="mesh-slice"]').value = pct >= 100 ? "Full" : pct + "%";
-    viewer?.setSlice(pct / 100);
-  }
-  const idx = Number(field.value);
-  code.querySelector('[data-param="field"]').textContent = FIELD_CODE[idx] ?? '"gyroid"';
-  code.querySelector('[data-param="cells"]').textContent = cells.value;
-  for (const span of code.querySelectorAll('[data-param="width"]')) span.textContent = width.value;
-  const periodicSpan = code.querySelector('[data-param="periodic"]');
-  if (periodicSpan) {
-    periodicSpan.textContent = idx === 3 ? "(False, True, True)" : "(True, True, True)";
-  }
+  form.querySelector('output[for="mesh-slice"]').value = slice.value + "%";
+  viewer?.setSlice(slice.valueAsNumber / 100);
 }
 
 let viewer;
@@ -58,18 +49,21 @@ function cancelJob() {
 
 function show(data) {
   viewer.showMesh(data, lines.checked);
-  if (slice) viewer.setSlice(slice.valueAsNumber / 100);
-  reset.disabled = false;
-  status.textContent = [
-    data.tets.toLocaleString() + " tetrahedra", data.nodes.toLocaleString() + " nodes",
-    "Min. tet shape quality " + data.minQuality.toFixed(3),
-    "Min. boundary angle " + data.minAngle.toFixed(1) + "\u00b0",
-  ].join(" \u00b7 ");
+  lab.dataset.ready = "";
+  viewer.setSlice(slice.valueAsNumber / 100);
+  spin.disabled = reset.disabled = false;
+  stage.querySelector("#mesh-name").textContent = form.querySelector('input[name="field"]:checked + span').textContent;
+  lab.querySelector("#mesh-tets").textContent = data.tets.toLocaleString();
+  lab.querySelector("#mesh-nodes").textContent = data.nodes.toLocaleString();
+  lab.querySelector("#mesh-quality").textContent = data.minQuality.toFixed(3);
+  lab.querySelector("#mesh-angle").textContent = data.minAngle.toFixed(1) + "°";
+  metrics.hidden = false;
+  status.textContent = "";
 }
 
 function fail(message) {
   cancelJob();
-  status.textContent = message;
+  status.textContent = message + (viewer ? " The previous mesh remains visible." : "");
 }
 
 function generate() {
@@ -94,12 +88,12 @@ function generate() {
         return;
       }
       cancelJob(); // Drop the worker and its WebAssembly heap after every result.
-      if (data.error) { status.textContent = "Mesh rejected. " + data.error; return; }
+      if (data.error) return fail("Mesh rejected. " + data.error);
       show(data);
     };
     job.postMessage({ field: Number(field.value), cells: cells.valueAsNumber, width: width.valueAsNumber });
   } catch {
-    fail("The mesher could not start. Try the Python example below.");
+    fail("The mesher could not start.");
   }
 }
 
@@ -122,15 +116,24 @@ async function prepare() {
     if (current !== session || !inView || document.hidden) return;
     starter = { ...data, coords: new Float32Array(data.coords), indices: new Uint32Array(data.indices) };
     viewer = module.createViewer(stage);
+    stage.querySelector("canvas").onpointerdown = () => setSpinning(false);
     generate();
   } catch {
-    if (current === session) fail("The 3D view could not load. You can run the Python example below.");
+    if (current === session) fail("The 3D view could not load. Showing the static gyroid.");
   } finally {
     if (current === session) loading = false;
   }
 }
 
+function setSpinning(active) {
+  spin.setAttribute("aria-pressed", String(active));
+  spin.textContent = active ? "Pause" : "Rotate";
+  viewer?.setSpinning(active);
+}
+spin.onclick = () => setSpinning(spin.getAttribute("aria-pressed") !== "true");
+
 function updateVisibility() {
+  if (!inView || document.hidden) setSpinning(false);
   if (inView && !document.hidden) {
     prepare();
   } else if (worker || pending !== undefined) {
@@ -139,32 +142,52 @@ function updateVisibility() {
   }
 }
 
-form.addEventListener("input", updateParameters);
-form.addEventListener("change", ({ target }) => {
-  if (target === lines) { viewer?.setEdges(lines.checked); return; }
-  if (target === slice) { viewer?.setSlice(slice.valueAsNumber / 100); return; }
+form.addEventListener("input", ({ target }) => {
+  note.textContent = introduction;
+  updateParameters();
+  if (target === lines) return viewer?.setEdges(lines.checked);
+  if (target === slice) return;
   dirty = true;
   cancelJob();
-  if (inView && !document.hidden) pending = setTimeout(prepare, 200);
+  if (inView && !document.hidden) pending = setTimeout(prepare, 220);
 });
-reset.onclick = () => {
-  if (slice) { slice.value = "100"; updateParameters(); }
+
+function setTrial([preset, resolution, band, depth, hint]) {
+  if (stage.getBoundingClientRect().bottom < 100) lab.scrollIntoView({ block: "start" });
+  setSpinning(false);
+  field.value = String(preset);
+  cells.value = resolution;
+  width.value = band;
+  slice.value = depth;
+  lines.checked = true;
   viewer?.reset();
-};
+  updateParameters();
+  note.textContent = typeof hint === "function" ? hint() : hint;
+  dirty = true;
+  cancelJob();
+  prepare();
+}
+reset.onclick = () => setTrial([0, 10, 0.5, 100, introduction]);
+for (const button of document.querySelectorAll("[data-trial]")) {
+  button.onclick = () => setTrial(trials[button.dataset.trial]);
+}
 new IntersectionObserver(([entry]) => {
   inView = entry.isIntersecting;
   updateVisibility();
-}).observe(stage);
+}).observe(lab);
 document.addEventListener("visibilitychange", updateVisibility);
 window.addEventListener("pagehide", () => {
   session++;
   cancelJob();
   viewer?.dispose();
+  delete lab.dataset.ready;
+  metrics.hidden = true;
+  setSpinning(false);
   viewer = undefined;
   starter = undefined;
   loading = false;
   dirty = true;
-  reset.disabled = true;
+  reset.disabled = spin.disabled = true;
 });
 window.addEventListener("pageshow", updateVisibility);
 updateParameters();

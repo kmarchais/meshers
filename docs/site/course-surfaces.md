@@ -78,4 +78,6 @@ icon: lucide/grid-2x2
 - **Rust quads:** experimental uniform extraction. Feature-aligned layouts and subcell topology remain open.
 - **Solid FEA:** these methods emit surface faces. [Generate volume elements](course-cutting.md).
 
+[Next, sweep a CAD tube](sweep.md)
+
 <script type="module" src="assets/extraction.js"></script>

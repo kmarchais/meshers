@@ -4,6 +4,8 @@ icon: lucide/scaling
 
 # Spend elements where curvature requires them
 
+Along a flat face, one long edge can follow the wall exactly. On a curve, that edge cuts across the material. Try doubling its length and watch the gap grow.
+
 <div class="guide-pair" markdown="block">
 
 <figure class="guide-figure" data-guide="sag">

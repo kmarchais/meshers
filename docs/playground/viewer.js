@@ -8,7 +8,7 @@ export function createViewer(stage) {
     canvas, alpha: true, antialias: true, powerPreference: "low-power",
   });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.22;
+  renderer.toneMappingExposure = 0.94;
   renderer.localClippingEnabled = true;
   const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.55);
   const scene = new THREE.Scene();
@@ -16,13 +16,14 @@ export function createViewer(stage) {
   const generator = new THREE.PMREMGenerator(renderer);
   const environment = generator.fromScene(studio, 0.04);
   scene.environment = environment.texture;
+  scene.environmentIntensity = 0.62;
   studio.dispose();
   generator.dispose();
   const key = new THREE.DirectionalLight(0xffebcf, 3);
   key.position.set(2, 4, 3);
   scene.add(key);
   const camera = new THREE.PerspectiveCamera(33, 1, 0.05, 20);
-  camera.position.set(1.85, 1.25, 2.05);
+  camera.position.set(1.92, 1.38, 2.22);
   const orbit = new OrbitControls(camera, canvas);
   orbit.enablePan = false;
   orbit.minDistance = 1.25;
@@ -30,11 +31,17 @@ export function createViewer(stage) {
   orbit.update();
   orbit.saveState();
   // High-rate pointers can deliver several orbit updates between two paints.
-  let frame;
+  let frame, lastTime;
+  orbit.autoRotateSpeed = 1.4;
   function render() {
     if (frame !== undefined) return;
-    frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(time => {
       frame = undefined;
+      if (orbit.autoRotate) {
+        orbit.update(Math.min(0.06, (time - (lastTime ?? time)) / 1000));
+        lastTime = time;
+        render();
+      }
       renderer.render(scene, camera);
     });
   }
@@ -45,6 +52,7 @@ export function createViewer(stage) {
     const ratio = Math.min(devicePixelRatio, 1.5, Math.sqrt(1_200_000 / (width * height)));
     renderer.setDrawingBufferSize(width, height, ratio);
     camera.aspect = width / height;
+    camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan((width < 460 ? 0.37 : 0.31) / Math.min(1, camera.aspect)));
     camera.updateProjectionMatrix();
     render();
   });
@@ -67,14 +75,14 @@ export function createViewer(stage) {
   });
   const materials = [
     new THREE.MeshStandardMaterial({
-      color: 0x389d90, roughness: 0.33, metalness: 0.48, side: THREE.DoubleSide, clippingPlanes: [clipPlane],
+      color: 0x24bba8, roughness: 0.58, metalness: 0.12, side: THREE.DoubleSide, clippingPlanes: [clipPlane],
     }),
     new THREE.MeshStandardMaterial({
-      color: 0xd38b4c, roughness: 0.41, metalness: 0.55, side: THREE.DoubleSide, clippingPlanes: [clipPlane],
+      color: 0xf49043, roughness: 0.56, metalness: 0.13, side: THREE.DoubleSide, clippingPlanes: [clipPlane],
     }),
   ];
   const ink = new THREE.LineBasicMaterial({
-    color: 0x12292a, transparent: true, opacity: 0.23, clippingPlanes: [clipPlane],
+    color: 0x082535, transparent: true, opacity: 0.42, clippingPlanes: [clipPlane],
   });
   const solid = new THREE.Mesh(new THREE.BufferGeometry(), materials);
   const edges = new THREE.LineSegments(new THREE.BufferGeometry(), ink);
@@ -100,6 +108,11 @@ export function createViewer(stage) {
   return {
     showMesh,
     reset() { orbit.reset(); },
+    setSpinning(active) {
+      orbit.autoRotate = active;
+      lastTime = undefined;
+      if (active) render();
+    },
     setEdges(visible) { edges.visible = visible; render(); },
     setSlice(fraction) {
       clipPlane.constant = fraction >= 1 ? 0.55 : fraction - 0.5;

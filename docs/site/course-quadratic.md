@@ -4,6 +4,8 @@ icon: lucide/spline
 
 # Fit a curved tetrahedron without folding it
 
+A quadratic edge has a node between its endpoints. Move this node to follow a curve. Move it too far and part of the element turns inside out.
+
 <div class="guide-pair" markdown="block">
 
 <figure class="guide-figure" data-guide="fold">

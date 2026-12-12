@@ -12,24 +12,30 @@ const svg = (title, body) =>
 export function cutFigure(percent) {
   // The reference tetrahedron has f=x+y+z. Its edge roots all lie a fraction t from O.
   const t = percent / 100;
-  const origin = [76, 124],
+  const origin = [88, 134],
     corners = [
-      [308, 155],
-      [192, 28],
-      [412, 75],
+      [295, 154],
+      [185, 15],
+      [380, 66],
     ];
   const roots = corners.map((p) => p.map((v, i) => origin[i] + t * (v - origin[i])));
-  const outline = corners.map((p, i) => line(p, corners[(i + 1) % 3]) + line(origin, p)).join("");
+  const outline = corners.map((p, i) =>
+    line(p, corners[(i + 1) % 3]) + line(origin, p, i === 2 ? 'stroke-dasharray="4 4"' : "")
+  ).join("");
+  const sides = `<polygon points="${[origin, roots[0], roots[1]].join(" ")}" fill="${mint}" fill-opacity=".25" stroke="${mint}"/>`;
   const face = `<polygon points="${roots.map((p) => p.join(",")).join(" ")}" fill="${mint}" fill-opacity=".45" stroke="${mint}" stroke-width="3"/>`;
   return {
     graphic: svg(
       "Three shared edge roots form the cut face",
       `<g fill="none" stroke="currentColor" opacity=".6">${outline}</g>` +
-        face +
+        sides + face +
         roots.map((p) => point(p, copper)).join("") +
         point(origin) +
         label(65, 149, "O") +
-        label(285, 181, "Kept volume fraction = " + t.toFixed(2) + "³"),
+        label(455, 85, "Volume kept") +
+        label(455, 108, t.toFixed(2) + "³") +
+        `<rect x="406" y="121" width="98" height="6" fill="${mint}" opacity=".17"/>` +
+        `<rect x="406" y="121" width="${98*t**3}" height="6" fill="${mint}"/>`,
     ),
     value: t.toFixed(2) + " · " + (100 * t ** 3).toFixed(1) + "% volume",
   };

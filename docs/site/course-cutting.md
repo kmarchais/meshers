@@ -2,7 +2,9 @@
 icon: lucide/pyramid
 ---
 
-# Cut a background tetrahedron
+# What stays inside a cut cell?
+
+A wall crosses three edges of this tetrahedron. Move the cut away from the corner O. The three crossing points move at the same rate, but the volume grows much faster.
 
 <div class="guide-pair" markdown="block">
 
@@ -46,8 +48,8 @@ icon: lucide/pyramid
 2. Bracket the root on each crossing edge. Use a secant step or bisect. Share the root with neighbouring tetrahedra.
 3. Split each clipped cell using matching face diagonals. If snapping pinches the boundary, roll back the affected snaps and retry.
 
-**Failure to try:** place a small void between lattice samples. Check the void centre as well as the mesh connectivity. [Cavity replay](benchmark-gaps.md#reproduce-the-lost-cavity) · [Implicit lattice and clipping](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/implicit.rs)
+[Move a small void between lattice samples](sampling.md). Check the void centre as well as the mesh connectivity. [Cavity replay](benchmark-gaps.md#reproduce-the-lost-cavity) · [Implicit lattice and clipping](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/implicit.rs)
 
-**Next:** [Size and improve the elements](course-adaptation.md).
+Next, [Size and improve the elements](course-adaptation.md).
 
 <script type="module" src="assets/guide-controls.js"></script>

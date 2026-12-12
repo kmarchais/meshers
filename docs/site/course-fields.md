@@ -2,7 +2,9 @@
 icon: lucide/activity
 ---
 
-# From an implicit field to a solid
+# How thick is a sheet?
+
+A field assigns a number to every point. Pick two values and keep the material between them. The same interval can make a thick wall in one place and a thin wall in another.
 
 <div class="guide-pair" markdown="block">
 

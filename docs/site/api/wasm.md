@@ -26,7 +26,7 @@ function generateGyroid(core) {
 | `cells` | Integer from 6 to 16 on each axis |
 | `width` | Band half-width from 0.3 to 0.8 in field units |
 
-Presets `0`–`2` are periodic on all three axes; `3` (graded gyroid) grades thickness along `x` and is periodic on `y` and `z`. The explorer uses a geometry tolerance of 0.05 and two optimization passes.
+Presets `0`–`2` are periodic on all three axes. `3` (graded gyroid) grades thickness along `x` and is periodic on `y` and `z`. The depth slider clips only the displayed boundary. It never removes tetrahedra from the result. The explorer uses a geometry tolerance of 0.05 and two optimization passes.
 
 ## Read the result
 

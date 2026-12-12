@@ -2,6 +2,8 @@
 
 Choose a method from the shape of the solid and the elements your solver accepts. Meshers reads one watertight solid from a STEP (`.step`, `.stp`) or IGES (`.iges`, `.igs`) file. Coordinates and length options are in millimetres. Each boundary facet carries the original CAD face number, so you can apply a pressure or restraint to a trimmed face.
 
+[Explore the tube sweep](sweep.md) · [Choose a construction](#choose-a-construction) · [Inspect a CAD surface](#mesh-a-supported-cad-surface)
+
 ## Run the same mesher from Python or Rust
 
 Use a wheel built from this checkout for Python 3.11 or later. The wheel loads its bundled Open CASCADE Technology (OCCT) libraries on the first CAD import. Implicit meshing can run without loading them. A Rust application links `meshers-cad` to an OCCT 8.0.x (or 7.9.x) SDK and runs without a Python interpreter. Python calls that same crate for all eleven native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/7f16db02/crates/meshers-cad/README.md)

@@ -1,19 +1,51 @@
 import { fillSlider } from "./slider.js";
 import { bandFigure, qualityFigure } from "./guide-figures.mjs";
 import { cutFigure, foldFigure, sagFigure } from "./course-figures.mjs";
+import { samplingFigure, sweepFigure } from "./experiments.mjs";
 
-const figures = { band: bandFigure, quality: qualityFigure, cut: cutFigure, sag: sagFigure, fold: foldFigure };
+const figures = { sampling: samplingFigure, sweep: sweepFigure, band: bandFigure, quality: qualityFigure, cut: cutFigure, sag: sagFigure, fold: foldFigure };
 for (const figure of document.querySelectorAll("[data-guide]")) {
-  const input = figure.querySelector("input");
-  const output = figure.querySelector("output");
+  const [input, second] = figure.querySelectorAll('input[type="range"]');
+  const [output, detail] = figure.querySelectorAll("output");
   const diagram = figure.querySelector(".guide-diagram");
   function draw() {
-    const { graphic, value } = figures[figure.dataset.guide](input.valueAsNumber);
-    diagram.innerHTML = graphic;
-    output.value = value;
+    const result = figures[figure.dataset.guide](input.valueAsNumber, second?.valueAsNumber);
+    diagram.innerHTML = result.graphic;
+    output.value = result.value;
     fillSlider(input);
+    if (second) {
+      detail.value = result.detail;
+      fillSlider(second);
+    }
   }
-  input.addEventListener("input", draw);
+  const play = document.createElement("button");
+  play.type = "button";
+  play.className = "guide-play";
+  const name = input.labels[0].textContent.toLowerCase();
+  let interval;
+  function stop() {
+    clearInterval(interval);
+    interval = undefined;
+    play.textContent = "Play";
+    play.setAttribute("aria-label", "Animate " + name);
+  }
+  play.onclick = () => {
+    if (interval !== undefined) return stop();
+    play.textContent = "Pause";
+    play.setAttribute("aria-label", "Pause " + name);
+    if (input.valueAsNumber >= Number(input.max)) input.value = input.min;
+    draw();
+    const steps = (input.max - input.min) / Number(input.step || 1);
+    interval = setInterval(() => {
+      input.stepUp();
+      draw();
+      if (input.valueAsNumber >= Number(input.max)) stop();
+    }, Math.max(50, 4500 / steps));
+  };
+  stop();
+  figure.querySelector(".guide-control").append(play);
+  figure.addEventListener("input", () => { stop(); draw(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
   draw();
   figure.dataset.ready = "";
 }

@@ -1,3 +1,4 @@
+import { samplingFigure, sweepFigure } from "../site/assets/experiments.mjs";
 // Build transparent, self-contained plots from the archived FEA measurements.
 import { readFile, writeFile } from "node:fs/promises";
 import { qualityFigure, bandFigure, pairsFigure } from "../site/assets/guide-figures.mjs";
@@ -142,3 +143,5 @@ for (const [name, figure] of [
   ["extract-quad", quadStage(3)],
 ])
   await save(name, figure.graphic);
+await save("sampling", samplingFigure(4).graphic);
+await save("sweep", sweepFigure(12).graphic);

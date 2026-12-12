@@ -5,8 +5,35 @@ import { qualityFigure } from "../site/assets/guide-figures.mjs";
 import { cutFigure, foldFigure, sagFigure } from "../site/assets/course-figures.mjs";
 import { triangleSection } from "../site/assets/extraction-figures.mjs";
 import { boundaryMesh } from "../site/assets/boundary-mesh.mjs";
+import { sampleHole, samplingFigure, sweepFigure } from "../site/assets/experiments.mjs";
 
 const bytes = await readFile(new URL("../site/assets/playground/meshers.wasm", import.meta.url));
+
+test("grid alignment can hide the hole and refinement recovers its area", () => {
+  assert.equal(sampleHole(4, 0.5).area, 0);
+  assert.match(samplingFigure(4).graphic, /hole lost/);
+  assert.ok(sampleHole(4, 0).area > 0);
+  assert.equal(sampleHole(8, 0.5).samples.filter(p => p[2] < 0).length, 4);
+  for (const shift of [0, 0.25, 0.5]) {
+    for (let cells = 4; cells <= 24; cells += 2) {
+      const { fraction } = sampleHole(cells, shift);
+      assert.ok(fraction >= 0 && fraction <= 1);
+      if (cells === 24) assert.ok(fraction > 0.94);
+    }
+  }
+});
+
+test("only circumferential refinement reduces the bore gap", () => {
+  const coarse = sweepFigure(12, 3);
+  const tallerGrid = sweepFigure(12, 6);
+  assert.equal(coarse.sag.toFixed(3), "0.102");
+  assert.equal(tallerGrid.sag, coarse.sag);
+  assert.match(tallerGrid.graphic, /144 hexahedra/);
+  assert.equal(sweepFigure(24, 3).sag.toFixed(3), "0.026");
+  for (const figure of [sweepFigure(6, 1), sweepFigure(64, 10), samplingFigure(24, 0)]) {
+    assert.doesNotMatch(figure.graphic, /NaN|Infinity|undefined/);
+  }
+});
 
 test("course controls reproduce the worked examples and the fold threshold", () => {
   assert.equal(cutFigure(50).value, "0.50 · 12.5% volume");

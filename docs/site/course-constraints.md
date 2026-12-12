@@ -2,7 +2,9 @@
 icon: lucide/combine
 ---
 
-# Keep cuts, seams and periodic pairs distinct
+# Which nodes can move?
+
+Cut a sphere with a plane. A node on the curved wall can slide across the sphere. A node on the rim has less freedom. It must stay on the sphere and the plane at the same time.
 
 <div class="guide-pair" markdown="block">
 
