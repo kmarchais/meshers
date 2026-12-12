@@ -13,7 +13,7 @@ import pytest
 
 from tools import performance_gate as gate
 from tools.commands import run_command
-from tools.performance_worker import cell_geometry
+from tools.performance_worker import cell_geometry, check_exterior
 
 BASE = {
     "seconds": 1.0,
@@ -164,3 +164,33 @@ def test_identity_without_windows_memory_sampler(monkeypatch):
     assert worker["runtime_identity"]()["native_sha256"]
     with pytest.raises(ModuleNotFoundError, match="Windows benchmark memory sampling"):
         worker["peak_rss_bytes"]()
+
+
+def test_complete_oriented_volume_boundary() -> None:
+    tets = np.array([[0, 1, 2, 3]])
+    skin = np.array([[2, 3, 1], [0, 3, 2], [0, 1, 3], [0, 2, 1]])
+    check_exterior(tets, skin)
+    for bad in (skin[:0], skin[[0, 0]], skin[:-1], skin[::-1, ::-1], skin[[0, 0, 2, 3]]):
+        with pytest.raises(RuntimeError):
+            check_exterior(tets, bad)
+
+
+def test_matching_interior_and_quadratic_edge_nodes() -> None:
+    tets = np.array([[0, 1, 2, 3], [0, 2, 1, 4]])
+    skin = np.array([[1, 2, 3], [0, 3, 2], [0, 1, 3], [2, 1, 4], [0, 4, 1], [0, 2, 4]])
+    check_exterior(tets, skin)
+    with pytest.raises(RuntimeError, match="Interior"):
+        check_exterior(tets[[0, 0]], skin)
+    with pytest.raises(RuntimeError, match="More than two"):
+        check_exterior(tets[[0, 1, 1]], skin)
+    quadratic = np.arange(10).reshape(1, 10)
+    tri6 = np.array([
+        [2, 3, 1, 9, 8, 5],
+        [0, 3, 2, 7, 9, 6],
+        [0, 1, 3, 4, 8, 7],
+        [0, 2, 1, 6, 5, 4],
+    ])
+    check_exterior(quadratic, tri6)
+    tri6[0, 3:5] = [8, 9]
+    with pytest.raises(RuntimeError, match="exterior"):
+        check_exterior(quadratic, tri6)
