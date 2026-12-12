@@ -232,6 +232,7 @@ def generate_cad(
     reentrant_sizing: tuple[float, float] | None,
     bridge_path: Path,
 ) -> _NativeCadResult: ...
+
 class _NativeCadSurface(TypedDict):
     points: NDArray[np.float64]
     triangles: NDArray[np.int64]

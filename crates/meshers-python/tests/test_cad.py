@@ -37,6 +37,7 @@ for method, case, order in (
     ("annular-hex8", "tube", 1),
     ("revolution", "tube", 1),
     ("polyhedral", "box", 2),
+    ("faceted", "box", 2),
     ("mapped", "box", 2),
     ("mapped-hex8", "box", 1),
     ("orthogonal", "box", 1),
