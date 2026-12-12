@@ -68,6 +68,7 @@ fn samples() -> Vec<[f64; 4]> {
 }
 
 /// Physical Jacobian matrix at a barycentric point.
+#[inline(always)]
 fn jacobian_matrix(x: &[Point; 10], l: [f64; 4]) -> [Point; 3] {
     // dN/dL for the ten shape functions; reference coordinates r,s,t = L1,L2,L3.
     let mut grad = [[0.; 3]; 10];
@@ -99,6 +100,7 @@ fn jacobian_matrix(x: &[Point; 10], l: [f64; 4]) -> [Point; 3] {
     jac
 }
 
+#[inline(always)]
 fn jacobian(x: &[Point; 10], l: [f64; 4]) -> f64 {
     let [a, b, c] = jacobian_matrix(x, l);
     crate::dot(a, crate::cross(b, c))
@@ -111,11 +113,12 @@ fn jacobian(x: &[Point; 10], l: [f64; 4]) -> f64 {
 pub fn signed_volume(x: &[Point; 10]) -> f64 {
     let relative = x.map(|p| crate::sub(p, x[0]));
     let mut integral = -0.8 * jacobian(&relative, [0.25; 4]);
-    for i in 0..4 {
-        let mut l = [1. / 6.; 4];
-        l[i] = 0.5;
-        integral += 0.45 * jacobian(&relative, l);
-    }
+    // Expose all five fixed gradients to constant folding.
+    let a = 1. / 6.;
+    integral += 0.45 * jacobian(&relative, [0.5, a, a, a]);
+    integral += 0.45 * jacobian(&relative, [a, 0.5, a, a]);
+    integral += 0.45 * jacobian(&relative, [a, a, 0.5, a]);
+    integral += 0.45 * jacobian(&relative, [a, a, a, 0.5]);
     integral / 6.
 }
 
