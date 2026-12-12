@@ -375,16 +375,25 @@ fn smooth(points: &mut [Point], tets: &[Tet], v: usize, star: &[usize], limits: 
     if best.0 <= initial * (1. + 1e-10) {
         return false;
     }
-    let candidate = position(best.1);
-    if !limits.accepts(
-        star.iter().map(|&j| gamma(tets[j].map(|i| points[i]))),
-        star.iter()
-            .map(|&j| gamma(tets[j].map(|i| if i == v { candidate } else { points[i] }))),
-    ) {
-        return false;
+    // The unconstrained optimum can move a different cell below target.
+    // Backtrack toward the original vertex while the minimum still improves.
+    let mut step = best.1;
+    for _ in 0..28 {
+        let candidate = position(step);
+        if limits.accepts(
+            star.iter().map(|&j| gamma(tets[j].map(|i| points[i]))),
+            star.iter()
+                .map(|&j| gamma(tets[j].map(|i| if i == v { candidate } else { points[i] }))),
+        ) {
+            points[v] = candidate;
+            return true;
+        }
+        step *= 0.5;
+        if evaluate(step) <= initial * (1. + 1e-10) {
+            break;
+        }
     }
-    points[v] = candidate;
-    true
+    false
 }
 
 /// Bounded serial variant of the paper's algorithm 2. Try optimized Laplacian
@@ -548,7 +557,12 @@ mod tests {
     fn schedule_reaches_cavity_then_removes_edge() {
         let (mut p, mut t) = bipyramid(0.25);
         let skin = shell(&t);
-        assert_eq!(improve_mesh(&mut p, &mut t, 1., 3, 500).unwrap(), 1);
+        // The 2-to-3 flip raises minimum gamma from 0.334 to 0.417.
+        // At target 1 it adds a third poor cell. At 0.35 it resolves both.
+        let original = t.clone();
+        assert_eq!(improve_mesh(&mut p, &mut t, 1., 3, 500).unwrap(), 0);
+        assert_eq!(t, original);
+        assert_eq!(improve_mesh(&mut p, &mut t, 0.35, 3, 500).unwrap(), 1);
         assert_eq!(t.len(), 3);
         let (mut p, _) = bipyramid(1.);
         assert_eq!(improve_mesh(&mut p, &mut t, 1., 3, 500).unwrap(), 1);

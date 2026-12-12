@@ -76,7 +76,7 @@ The prism methods use the Rust crate Spade to triangulate and refine the two-dim
 
 ## Improve an existing Tet4 patch in Rust
 
-The experimental [Rust implementation](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/cavity.rs) follows the serial improvement steps in [Marot and Remacle, algorithms 1 and 2](https://arxiv.org/abs/2008.08508v1). It tries moving an interior vertex toward its neighbors' centroid, then removing an interior edge. If neither improves the worst local cell, it grows a cavity around a poor tetrahedron and searches for a better filling with the same oriented boundary.
+The experimental [Rust implementation](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/cavity.rs) follows the serial improvement steps in [Marot and Remacle, algorithms 1 and 2](https://arxiv.org/abs/2008.08508v1). It tries moving an interior vertex toward its neighbors' centroid, then removing an interior edge. If neither improves the worst local cell, it grows a cavity around a poor tetrahedron and searches for a better filling with the same oriented boundary. The scheduled repair rejects edits that lower first-percentile gamma or increase the number of cells below the target. A smoothing step can shorten to meet both conditions.
 
 Consider two tetrahedra sharing an equilateral triangle of circumradius 1. Put the tips 0.25 above and below its center. What changes if you join the tips? Three tetrahedra now surround the new edge. The six outer triangles stay fixed. The minimum quality, measured as the inradius times √24 divided by the longest edge, rises from 0.334 to 0.417.
 
