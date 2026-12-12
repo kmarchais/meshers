@@ -30,7 +30,6 @@ CadMethod = Literal[
     "mapped",
     "mapped-hex8",
     "revolution",
-    "gmsh",
     "orthogonal",
 ]
 _AUTO_ROUTES_ORDER1 = ("annular", "prism", "revolution", "orthogonal", "mapped", "polyhedral")
@@ -47,7 +46,6 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
     axial_layers: int | None = None,
     rim_growth: float | None = None,
     reentrant_sizing: tuple[float, float] | None = None,
-    curvature_segments: int | None = None,
     method: CadMethod = "prism",
 ) -> Mesh | HexMesh:
     """Mesh a single STEP or IGES solid.
@@ -76,8 +74,6 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             including corners of holes. Target spacing increases linearly with
             in-plane distance to the closest such corner, up to ``size``.
             The axial layer count follows its usual setting.
-        curvature_segments: For ``method="gmsh"``, request this many segments per full
-            turn from the curvature size field. ``size`` remains the maximum target.
         method: The default ``"prism"`` sweeps a right or oblique prism with planar walls,
             including through-holes. Oblique prisms have matching polygonal caps joined by
             straight rails along one translation. Right prisms also support cylindrical walls.
@@ -100,13 +96,6 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             ``"orthogonal"`` uses a conforming grid for solids whose planar faces
             lie in three perpendicular directions. It supports steps, reentrant
             corners and cavities and returns Tet4 cells.
-            ``"gmsh"`` uses the optional Gmsh Python module with HXT for general
-            single solids, including solids with valid cavity shells. Install it
-            with ``python -m pip install gmsh``.
-            It supports only ``order=1``.
-            Leave ``chord_tolerance``, ``axial_layers``, and ``rim_growth`` unset.
-            Call it on the main thread with Gmsh uninitialized. This method checks
-            the tetrahedron budget after HXT generates the mesh.
 
     Returns:
         Mesh with coordinates in millimetres and a positive integer boundary tag
@@ -137,25 +126,12 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
     if order not in {1, QUADRATIC_ORDER}:
         msg = "CAD order must be 1 or 2"
         raise ValueError(msg)
-    if order != 1 and (
-        method.endswith("-hex8") or method in {"lattice-prism", "gmsh", "orthogonal"}
-    ):
+    if order != 1 and (method.endswith("-hex8") or method in {"lattice-prism", "orthogonal"}):
         msg = f"{method} requires order=1"
         raise ValueError(msg)
-    if method in {"gmsh", "orthogonal"} and chord_tolerance is not None:
+    if method == "orthogonal" and chord_tolerance is not None:
         msg = f"method={method!r} does not support chord_tolerance"
         raise ValueError(msg)
-    if curvature_segments is not None:
-        if method != "gmsh":
-            msg = "curvature_segments requires method='gmsh'"
-            raise ValueError(msg)
-        if isinstance(curvature_segments, (bool, np.bool_)):
-            msg = "curvature_segments must be a positive integer"
-            raise ValueError(msg)
-        curvature_segments = index(curvature_segments)
-        if curvature_segments <= 0:
-            msg = "curvature_segments must be a positive integer"
-            raise ValueError(msg)
     if reentrant_sizing is not None:
         if method != "prism":
             msg = "reentrant_sizing requires method='prism'"
@@ -191,10 +167,6 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         if axial_layers > max_tetrahedra:
             msg = "Requested layer count exceeds the tetrahedron budget"
             raise ValueError(msg)
-    if method == "gmsh":
-        from ._cad_gmsh import mesh_gmsh  # ruff: ignore[import-outside-top-level] - optional Gmsh.
-
-        return mesh_gmsh(path, size, max_tetrahedra, curvature_segments=curvature_segments)
     if method == "auto":
         routes = _AUTO_ROUTES_ORDER2 if order == QUADRATIC_ORDER else _AUTO_ROUTES_ORDER1
         last_error: ValueError | None = None
@@ -214,7 +186,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             else:
                 mesh.diagnostics["auto_method"] = route
                 return mesh
-        msg = f"No built-in CAD route supports {path.name}; try method='gmsh'"
+        msg = f"No built-in CAD route supports {path.name}"
         raise ValueError(msg) from last_error
     result = _meshers.generate_cad(
         path,

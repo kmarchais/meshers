@@ -237,7 +237,7 @@ fn meshing_failed(error: impl std::fmt::Display) -> String {
 pub fn generate(path: &Path, options: &Options) -> Result<Mesh, String> {
     options.validate()?;
     let start = Instant::now();
-    let input = native::read(path, options, None)?;
+    let input = native::read(path, options)?;
     let imported = Instant::now();
     let planar = matches!(
         options.method,
@@ -275,19 +275,4 @@ pub fn generate(path: &Path, options: &Options) -> Result<Mesh, String> {
         mesh.diagnostics.insert("repair".into(), repair);
     }
     Ok(mesh)
-}
-
-/// Write a normalized BRep to a new file for Gmsh and return signed volume and face signatures.
-/// Each signature holds area, centre of mass, and the six bounding-box coordinates.
-///
-/// # Errors
-/// Returns exchange or file I/O errors if the solid cannot be preserved.
-pub fn gmsh_reference(path: &Path, brep: &Path) -> Result<(f64, Vec<[f64; 10]>), String> {
-    // Reserve the destination so an existing exchange file (including a link to
-    // the input) cannot be truncated by the OCCT writer.
-    std::fs::File::create_new(brep).map_err(|e| format!("CAD I/O: {}: {e}", brep.display()))?;
-    let imported = native::read(path, &Options::default(), Some(brep)).inspect_err(|_| {
-        let _ = std::fs::remove_file(brep);
-    })?;
-    serde_json::from_value(imported.data).map_err(|e| e.to_string())
 }
