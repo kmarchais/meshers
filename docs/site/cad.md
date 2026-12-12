@@ -35,6 +35,20 @@ fn main() -> Result<(), String> {
 }
 ```
 
+## Mesh a supported CAD surface
+
+`generate_cad_surface` tries the native prism, annular, revolution, orthogonal and convex polyhedral methods in order. Meshers extracts the tagged triangles, discards volume cells and remeshes the skin in Rust. The prism seed needs only one layer. Other methods may build a full volume mesh. Open CASCADE reads the solid. Unsupported geometry such as a general loft returns an error.
+
+The default tolerance is 5% of `size`. Both sampled errors measure distance to the seed surface. An independent CAD audit is needed for a claim about distance to the exact solid. Diagnostics include `seed_method` and `seed_seconds`.
+
+```python
+mesh = meshers.generate_cad_surface("benchmarks/cad/fixtures/plate.step", size=1.0)
+bore = mesh.triangles[mesh.boundary_tags == 7]
+print(len(mesh.triangles), mesh.diagnostics["maximum_surface_error_mm"])
+```
+
+In Rust, call `meshers_cad::generate_surface` with `SurfaceOptions::new(1.0)`. The surface is closed and wound counter-clockwise seen from outside. This route returns no volume cells.
+
 If you already have a planar cap, annulus or meridian in memory, the lower-level Rust functions in `meshers_core::cad` accept those profiles directly. [Sweep functions and profile types](rust/meshers_core/cad/index.html)
 
 ## Choose a construction

@@ -1,6 +1,10 @@
 //! Read a single STEP or IGES solid in millimetres and mesh its tagged boundary.
 //! Open CASCADE handles CAD exchange. Native generation requires no Python runtime.
 //!
+//! [`generate`] builds volume cells for specific families of solids.
+//! [`generate_surface`] builds a triangle surface of a supported solid, keeping
+//! the edges between its faces.
+//!
 //! ```no_run
 //! use meshers_cad::{Cells, Method, Options, generate};
 //! use std::path::Path;
@@ -15,10 +19,12 @@
 mod grid;
 #[allow(unsafe_code)] // OCCT calls are isolated in this module.
 mod native;
+mod surface;
 mod sweep;
 
 #[cfg(feature = "wheel-bridge")]
 pub use native::load_wheel_bridge;
+pub use surface::{SurfaceMesh, SurfaceOptions, generate_surface};
 
 use meshers_core::Point;
 use serde_json::{Map, Value, json};

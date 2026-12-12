@@ -13,6 +13,7 @@ import numpy as np
 
 from . import _meshers
 from .mesh import HexMesh, Mesh
+from .surface import SurfaceMesh
 
 _BRIDGE_SUFFIX = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
 _BRIDGE_PATH = Path(__file__).with_name(f"meshers_cad_bridge{_BRIDGE_SUFFIX}")
@@ -228,4 +229,72 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         constraint_masks=masks,
         constraint_names=names,
         constraint_face_tags=face_tags,
+    )
+
+
+def generate_cad_surface(  # ruff: ignore[too-many-arguments] - public CAD surface controls.
+    path: str | Path,
+    *,
+    size: float,
+    tolerance: float | None = None,
+    min_size: float | None = None,
+    gradation: float = 0.3,
+    iterations: int = 10,
+    feature_angle: float = 0.0,
+    max_triangles: int = 2_000_000,
+) -> SurfaceMesh:
+    """Mesh the boundary of a single STEP or IGES solid with triangles, keeping its edges.
+
+    Meshers remeshes the tagged skin of its native prism, annular, revolution,
+    orthogonal or convex polyhedral construction. Unsupported solids and missed
+    tolerances or budgets raise ``MeshingError``. Diagnostics identify the seed method.
+
+    Args:
+        path: STEP or IGES file containing a single watertight solid in millimetres.
+        size: Longest target edge in millimetres, used on flat faces.
+        tolerance: Largest sampled distance in millimetres between the triangles
+            and the native seed surface. Defaults to 5 % of ``size``.
+        min_size: Shortest target edge in millimetres. Defaults to ``size / 20``.
+        gradation: Largest growth of the target edge per unit distance.
+        iterations: Remeshing passes.
+        feature_angle: Angle in degrees between the normals of two triangles of one
+            face above which their edge is also kept sharp. 0 keeps only the edges
+            between faces.
+        max_triangles: Largest number of triangles, estimated before remeshing and
+            checked after.
+
+    Returns:
+        SurfaceMesh with coordinates in millimetres, triangles counter-clockwise
+        seen from outside, and the one-based CAD face number of each triangle in
+        ``boundary_tags``. Diagnostics include the signed volume and the sampled
+        errors in both directions.
+
+    Raises:
+        ValueError: Invalid options, file type or solid.
+    """
+    path = Path(path)
+    if path.suffix.lower() not in {".step", ".stp", ".iges", ".igs"}:
+        msg = "expected a STEP or IGES file"
+        raise ValueError(msg)
+    iterations = index(iterations)
+    max_triangles = index(max_triangles)
+    if iterations < 0 or not 0 < max_triangles <= np.iinfo(np.intp).max:
+        msg = "iterations must be non-negative and max_triangles a positive platform-sized integer"
+        raise ValueError(msg)
+    result = _meshers.generate_cad_surface(
+        path,
+        size,
+        tolerance,
+        min_size,
+        gradation,
+        iterations,
+        feature_angle,
+        max_triangles,
+        _BRIDGE_PATH,
+    )
+    return SurfaceMesh(
+        result["points"],
+        result["triangles"],
+        result["face_tags"],
+        json.loads(result["diagnostics"]),
     )

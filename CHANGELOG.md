@@ -9,6 +9,7 @@
 - Add `remesh::adapt_with_size`, which caps the target edge length of the experimental surface remesher with a size field and gives a uniform mesh when the two length bounds are equal.
 - Add the `meshers-capi` crate: a C interface (`meshers.h`, ABI version 2) for callback and particle fields, volume and surface meshing, surface remeshing, region labelling, surface metrics and file export, with a CMake package and C and C++ examples. The monitor gives no progress fraction yet.
 - Add `meshers_core::patch_remesh` and `meshers_remesh_patches`: isotropic remeshing of a triangle surface made of tagged patches, such as a CAD tessellation, that keeps the boundaries between patches as sharp edges, projects every vertex onto the input, shortens edges where the input curves to meet a tolerance, and can split patches along creases above a feature angle. `meshers_surface_options` gains `feature_angle`.
+- Add `meshers_cad::generate_surface` and `meshers.generate_cad_surface` to remesh the tagged skin of supported STEP and IGES solids in Rust.
 
 ## 0.3.1
 

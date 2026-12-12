@@ -95,6 +95,37 @@ def test_cad_solid(case, volume, faces, suffix):
     assert {canonical(tri) for tri in exterior} == {canonical(tri) for tri in mesh.surface}
 
 
+@pytest.mark.parametrize("suffix", ["step", "iges"])
+@pytest.mark.parametrize(
+    ("case", "volume", "faces"),
+    [("box", 384, 6), ("tube", 64 * np.pi, 4), ("plate", 384 - 9 * np.pi, 7)],
+)
+def test_cad_surface(case, volume, faces, suffix):
+    mesh = meshers.generate_cad_surface(FIXTURES / f"{case}.{suffix}", size=1.0)
+    tolerance = 0.05
+    assert len(mesh.boundary_tags) == len(mesh.triangles) > 0
+    assert np.array_equal(np.unique(mesh.boundary_tags), np.arange(1, faces + 1))
+    directed = mesh.triangles[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    assert len({tuple(e) for e in directed}) == len(directed)
+    assert {tuple(e) for e in directed} == {tuple(e) for e in directed[:, ::-1]}
+    p = mesh.points[mesh.triangles]
+    signed = np.einsum("ij,ij->i", p[:, 0], np.cross(p[:, 1], p[:, 2])).sum() / 6
+    area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum() / 2
+    assert mesh.diagnostics["volume"] == pytest.approx(signed)
+    assert abs(signed - volume) <= 1.2 * tolerance * area
+    assert mesh.diagnostics["maximum_surface_error_mm"] <= tolerance
+    assert mesh.diagnostics["maximum_coverage_error_mm"] <= tolerance
+    if case == "box":
+        assert signed == pytest.approx(384, abs=1e-9)
+
+
+def test_cad_surface_rejects_bad_options():
+    with pytest.raises(ValueError, match="size"):
+        meshers.generate_cad_surface(FIXTURES / "box.step", size=0)
+    with pytest.raises(meshers.MeshingError, match="max_triangles"):
+        meshers.generate_cad_surface(FIXTURES / "box.step", size=1, max_triangles=10)
+
+
 def test_cad_budget():
     with pytest.raises((meshers.MeshingError, ValueError), match=r"budget|max_tetrahedra"):
         meshers.generate_cad(FIXTURES / "tube.step", size=0.25, max_tetrahedra=4)

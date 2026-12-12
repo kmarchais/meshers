@@ -74,6 +74,10 @@ Use `method="auto"` to try the native methods. Unsupported solids raise `ValueEr
 
 ::: meshers.generate_cad
 
+`generate_cad_surface` returns a triangle surface of a supported solid with its edges kept sharp. [How the surface route works](../cad.md#mesh-a-supported-cad-surface)
+
+::: meshers.generate_cad_surface
+
 ::: meshers.HexMesh
 
 ## Experimental surface build
