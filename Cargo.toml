@@ -4,6 +4,7 @@ members = [
     "crates/meshers-core",
     "crates/meshers-cad",
     "crates/meshers-io",
+    "crates/meshers-capi",
 ]
 default-members = ["crates/meshers-core"]
 exclude = ["crates/meshers-python"]

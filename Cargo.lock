@@ -124,6 +124,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "meshers-capi"
+version = "0.3.1"
+dependencies = [
+ "meshers-core",
+ "meshers-io",
+ "rayon",
+]
+
+[[package]]
 name = "meshers-core"
 version = "0.3.1"
 dependencies = [

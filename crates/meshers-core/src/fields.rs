@@ -1,4 +1,4 @@
-//! Field primitives for particle packings.
+//! Field primitives for particle packings and triangle surfaces.
 //!
 //! Every type here implements [`ScalarField`](crate::implicit::ScalarField) with
 //! analytic gradients, so it can be passed to [`crate::implicit::generate`] and to
@@ -7,6 +7,7 @@
 //! - [`ParticleSet`]: spheres and rigid instances of sampled level sets, combined by a
 //!   minimum, with a spatial index and optional periodic images. Particles that
 //!   share an id form one body.
+//! - [`TriangleDistance`]: signed distance to a closed triangle surface.
 //! - [`label_regions`] and [`interface_faces`]: which particle each tetrahedron
 //!   belongs to, and the faces between tetrahedra of different particles, also
 //!   across the seams of a periodic mesh.
@@ -24,9 +25,11 @@
 //! assert_eq!(particles.value([0.9, 0., 0.]), value);
 //! # Ok::<(), meshers_core::MeshingError>(())
 //! ```
+mod mesh_distance;
 mod particles;
 mod regions;
 
+pub use mesh_distance::TriangleDistance;
 pub use particles::{
     GridOrder, GridSamples, NO_PARTICLE, ParticleSet, ParticleSetBuilder, SampledGrid,
 };

@@ -38,6 +38,16 @@ For a rectilinear part with steps or an enclosed cavity, use `method="orthogonal
 
 [CAD meshing algorithms](docs/site/cad.md) · [Rust CAD API and build instructions](crates/meshers-cad/README.md) · [CAD shape limits and face tags](docs/site/api/python.md#cad-solids) · [CAD benchmark and exchange files](benchmarks/cad/README.md) · [CAD coverage and FEA comparisons](benchmarks/cad/generalization/study.md)
 
+## C and C++
+
+The crate `meshers-capi` builds a static and a shared library with one C header. An application passes a field as a callback or as a packing of spheres and sampled level sets, and gets tetrahedra or triangles back as arrays. The crate `meshers-io` writes them to VTK XML, Abaqus and Tecplot ASCII files.
+
+```sh
+uv run --no-project tools/install_capi.py --prefix /path/to/prefix
+```
+
+[C interface](docs/site/c-api.md) · [Particle packings and file export](docs/site/particle-packings.md) · [Build, CMake and limits](crates/meshers-capi/README.md)
+
 ## Develop
 
 Use uv, Python 3.11+, Rust 1.95+, a C++17 compiler and the Open CASCADE 8.0.x (or 7.9.x) development libraries.
