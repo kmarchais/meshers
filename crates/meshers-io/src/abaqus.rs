@@ -127,7 +127,8 @@ pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> 
         list(writer, cells.iter().copied())?;
     }
 
-    let faces = owners(mesh);
+    // Consume each face once, including across different tags and orientations.
+    let mut faces = owners(mesh);
     let mut tags: BTreeMap<u32, Vec<[u32; 3]>> = BTreeMap::new();
     for (triangle, tag) in mesh.boundary.iter().zip(&mesh.boundary_tags) {
         tags.entry(*tag).or_default().push(*triangle);
@@ -138,9 +139,12 @@ pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> 
         let mut sides = Vec::with_capacity(triangles.len());
         for triangle in triangles {
             add_nodes(mesh, &middle, *triangle, &mut nodes)?;
-            let side = faces[&key(*triangle)].first().ok_or_else(|| {
-                Error::InvalidMesh("a boundary triangle is not a face of a cell".into())
-            })?;
+            let owners = faces.remove(&key(*triangle)).unwrap_or_default();
+            let [side] = owners.as_slice() else {
+                return Err(Error::InvalidMesh(
+                    "a boundary triangle must occur once and have one owner".into(),
+                ));
+            };
             sides.push(*side);
         }
         writeln!(writer, "*NSET, NSET=BOUNDARY_{name}")?;
@@ -159,7 +163,12 @@ pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> 
         let mut sides = [Vec::new(), Vec::new()];
         for triangle in triangles {
             add_nodes(mesh, &middle, *triangle, &mut nodes)?;
-            let found = &faces[&key(*triangle)];
+            let found = faces.remove(&key(*triangle)).unwrap_or_default();
+            if found.len() != 2 || pair[0] >= pair[1] {
+                return Err(Error::InvalidMesh(
+                    "an interface must occur once with two owners and increasing region IDs".into(),
+                ));
+            }
             for (side, region) in sides.iter_mut().zip(pair) {
                 // An interface needs regions, so there is one per cell.
                 let owner = found
@@ -295,6 +304,29 @@ mod tests {
         let mut empty = Vec::new();
         list(&mut empty, 0..0).unwrap();
         assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn ambiguous_load_surfaces_are_refused() {
+        let mut internal = two_regions();
+        internal.boundary[0] = internal.interfaces[0];
+        internal.interfaces.clear();
+        internal.interface_regions.clear();
+        let mut repeated = tetrahedron();
+        repeated.boundary.push([3, 2, 1]);
+        repeated.boundary_tags.push(5);
+        let mut same_region = two_regions();
+        same_region.interface_regions[0] = [3, 3];
+        let mut three_owners = two_regions();
+        three_owners.cells.extend([0, 1, 2, 5]);
+        three_owners.points.push([0., 0., 2.]);
+        three_owners.regions.push(9);
+        for mesh in [internal, repeated, same_region, three_owners] {
+            assert!(matches!(
+                write(&mesh, &mut Vec::new(), Format::Abaqus),
+                Err(Error::InvalidMesh(_))
+            ));
+        }
     }
 
     #[test]
