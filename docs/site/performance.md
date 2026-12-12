@@ -58,3 +58,9 @@ Python 3.11 CI reopens the Schwarz P VTKHDF export before solving.
 ```sh
 uv run --with fedoo==1.0.0b2 python demos/solver/schwarz_workflow.py native-candidate candidate-acceptance
 ```
+
+## CPU scaling
+
+Python `meshers.generate` uses automatic CPU selection when you omit `threads` or pass `None`. Read `mesh.diagnostics["threads"]` for the worker limit. Pass `threads=1` for a serial reference. NumPy callbacks and retained intersections keep serial batches.
+
+Run `cargo run --locked --release -p meshers-core --example cpu_scaling -- 24 96 0 3` for a periodic Fourier band. The arguments select the grid width, mode count, optimization passes and measured rounds. Round zero warms up each worker count. Each time covers generation including worker startup. The example verifies every mesh against the serial result and records both sampled wall errors. [CPU measurements and replay settings](https://github.com/kmarchais/meshers/blob/main/benchmarks/cpu-scaling.md)
