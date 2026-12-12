@@ -1059,7 +1059,6 @@ fn a_sphere_surface_is_extracted_and_remeshed() {
     options.bounds_min = [-0.5; 3];
     options.bounds_max = [0.5; 3];
     options.cells = 24;
-    options.threads = 2;
     // Equal bounds on the length ask for a uniform mesh.
     let length = 0.07;
     options.tolerance = 0.01;
