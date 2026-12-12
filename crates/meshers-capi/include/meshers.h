@@ -320,7 +320,7 @@ typedef struct meshers_volume_options {
     double minimum_quality;    /* required MMG quality in [0, 1], 0 disables the gate */
     uint64_t max_tetrahedra;
     uint32_t optimize_passes;
-    uint32_t threads;          /* 0: all available, at most 256 */
+    uint32_t threads;          /* 0: automatic, based on the grid and available CPUs */
     /* Size-driven adaptation. 0: fixed lattice. 1: adapt towards the size field
      * (when given) and the geometry, between min_length and max_length. */
     uint8_t adapt;

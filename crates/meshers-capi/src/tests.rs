@@ -93,6 +93,15 @@ fn callback_field(ball: &Ball, has_gradient: bool, thread_safe: bool) -> *mut me
     field
 }
 
+#[test]
+fn automatic_volume_workers_follow_the_core_default() {
+    assert_eq!(
+        crate::volume::workers(volume_options().threads),
+        meshers_core::AUTO_THREADS
+    );
+    assert_eq!(crate::volume::workers(3), 3);
+}
+
 fn volume_options() -> meshers_volume_options {
     let mut options = meshers_volume_options::defaults();
     options.struct_size = 0;
