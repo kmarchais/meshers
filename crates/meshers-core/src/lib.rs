@@ -8,6 +8,7 @@ use std::f64::consts::TAU;
 pub mod accelerator;
 pub mod cad;
 mod error;
+pub mod fields;
 pub mod fourier;
 mod geometry;
 pub mod implicit;
