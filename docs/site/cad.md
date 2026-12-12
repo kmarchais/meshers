@@ -4,7 +4,7 @@ Choose a method from the shape of the solid and the elements your solver accepts
 
 ## Run the same mesher from Python or Rust
 
-Use a wheel built from this checkout for Python 3.11 or later. The wheel loads its bundled Open CASCADE Technology (OCCT) libraries on the first CAD import. Implicit meshing can run without loading them. A Rust application links `meshers-cad` to an OCCT 8.0.x (or 7.9.x) SDK and runs without a Python interpreter. Python calls that same crate for all ten native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/7f16db02/crates/meshers-cad/README.md)
+Use a wheel built from this checkout for Python 3.11 or later. The wheel loads its bundled Open CASCADE Technology (OCCT) libraries on the first CAD import. Implicit meshing can run without loading them. A Rust application links `meshers-cad` to an OCCT 8.0.x (or 7.9.x) SDK and runs without a Python interpreter. Python calls that same crate for all eleven native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/7f16db02/crates/meshers-cad/README.md)
 
 From the repository root, mesh the supplied tube with curved ten-node tetrahedra. Select the bore using its tag in **this** STEP fixture.
 
@@ -45,10 +45,18 @@ If you already have a planar cap, annulus or meridian in memory, the lower-level
 | Same prism, with fine features near circular rims or a need for more uniform tetrahedron shapes | `lattice-prism` | Tet4 |
 | Concentric straight tube | `annular`, `annular-hex8` | Tet4 or Tet10 for `annular`, Hex8 for `annular-hex8` |
 | Full ring torus or full-turn coaxial sleeve whose meridian clears the axis | `revolution` | Tet4 or Tet10 |
-| Convex solid with straight edges and one distinct plane per face | `polyhedral` (experimental) | Tet4 or Tet10 |
+| Convex solid with straight edges and one distinct plane per face | `polyhedral`, `faceted` (experimental) | Tet4 or Tet10 |
 | Convex solid with six planar quadrilateral faces and eight corners | `mapped`, `mapped-hex8` (experimental) | Tet4 or Tet10 for `mapped`, Hex8 for `mapped-hex8` |
 | Axis-aligned faces in a shared local frame, including a rotated stair or a sealed rectangular cavity | `orthogonal` | Tet4 |
 | General trimmed solid, such as a filleted bracket or loft | Unsupported | |
+
+### Recover tagged planar faces
+
+Use `meshers.generate_cad("box.step", method="faceted", size=2)` or Rust `Method::Faceted` on a convex solid with up to 32 distinct planar faces and straight edges. The CAD reader checks the planes. Rust orders each polygon, triangulates it and checks those triangles against the Delaunay fill. Suppose a square face has the wrong diagonal. Splitting the requested diagonal at its midpoint replaces two triangles with four, all carrying the original tag. The next fill must contain those four triangles.
+
+A missing triangle with all three edges present gets a centroid instead. Recovery stops after 64 splits. Meshers removes exterior cells, checks the oriented skin and bisects long edges until they meet the requested length. If a nearly flat seed cell has mean ratio below 1e-8, the convex route joins the recovered triangles to the mean of the input vertices. Diagnostics record `initial_missing_facets`, `recovery_splits` and `recovery_fan`. An input edge shorter than the requested spacing triggers plane clipping before recovery. A recovered mesh below 0.01 minimum MMG quality also falls back to clipping. Clipping uses `size` as background spacing and can return longer edges. Diagnostics report `backend="cad-polyhedral"` and the reason in `faceted_fallback`. If the solid exceeds the build's clipping limit, the call fails. Automatic routing does not select this method.
+
+Rust callers with an existing closed triangle shell can use [recovery::recover](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/src/recovery.rs) directly, including inward-oriented void walls. This requires a valid non-self-intersecting shell. Curved CAD trimming, self-intersection repair and guaranteed recovery of arbitrary constraints remain open. [Timing, quality and rejected cases](https://github.com/kmarchais/meshers/blob/main/benchmarks/cad/facet-recovery.md)
 
 ### Prisms and local sizing
 
