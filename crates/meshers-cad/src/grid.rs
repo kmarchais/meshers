@@ -189,6 +189,109 @@ struct Polyhedron {
     cad_volume: f64,
 }
 
+fn clipped_fallback(solid: &Polyhedron, options: &Options, reason: &str) -> Result<Mesh, String> {
+    if solid.origins.len() > implicit::intersection::MAX_CONSTRAINTS {
+        return Err(meshing_failed(format!(
+            "faceted: {reason}, too many planes for clipping"
+        )));
+    }
+    let mut mesh = polyhedral(solid, options)?;
+    mesh.diagnostics
+        .insert("faceted_fallback".into(), json!(reason));
+    Ok(mesh)
+}
+
+fn faceted(solid: &Polyhedron, options: &Options) -> Result<Mesh, String> {
+    let mut surface = Vec::new();
+    for (i, ids) in solid.face_vertices.iter().enumerate() {
+        if ids.len() < 3 {
+            return Err("invalid planar loop".into());
+        }
+        let center: Point = std::array::from_fn(|k| {
+            ids.iter().map(|&v| solid.points[v][k]).sum::<f64>() / ids.len() as f64
+        });
+        let x = sub(solid.points[ids[0]], center);
+        let y = cross(solid.normals[i], x);
+        let angle = |v: usize| {
+            let d = sub(solid.points[v], center);
+            dot(d, y).atan2(dot(d, x))
+        };
+        let mut ring = ids.clone();
+        ring.sort_by(|&a, &b| angle(a).total_cmp(&angle(b)));
+        let anchor = ring.iter().position(|&v| v == ids[0]).unwrap();
+        ring.rotate_left(anchor);
+        // Longest-edge bisection cannot remove a short constrained edge.
+        // Clip the planes directly before spending the recovery budget.
+        if ring
+            .iter()
+            .zip(ring.iter().cycle().skip(1))
+            .any(|(&a, &b)| norm(sub(solid.points[a], solid.points[b])) < options.size)
+        {
+            return clipped_fallback(solid, options, "short CAD edge");
+        }
+        for pair in ring[1..].windows(2) {
+            surface.push(([ring[0], pair[0], pair[1]], i as u32 + 1));
+        }
+    }
+    let mut result =
+        crate::recovery::recover(solid.points.clone(), surface, options.max_tetrahedra, 64)
+            .map_err(meshing_failed)?;
+    // Tolerance-level nonplanarity in IGES can leave a near-flat Delaunay
+    // cell between two possible diagonals of one planar face. Convexity was
+    // checked on import, so the vertex mean can see every recovered facet.
+    let fan = result
+        .cells
+        .iter()
+        .any(|t| quality(t.map(|i| result.points[i])) < 1e-8);
+    if fan {
+        if result.facets.len() > options.max_tetrahedra {
+            return Err(meshing_failed("fan exceeds max_tetrahedra"));
+        }
+        let apex = result.points.len();
+        result.points.push(std::array::from_fn(|k| {
+            solid.points.iter().map(|p| p[k]).sum::<f64>() / solid.points.len() as f64
+        }));
+        result.cells = result
+            .facets
+            .iter()
+            .map(|&([a, b, c], _)| [apex, a, b, c])
+            .collect();
+    }
+    crate::recovery::refine(&mut result, options.size, options.max_tetrahedra)
+        .map_err(meshing_failed)?;
+    // Recovery can also introduce slivers on otherwise well-spaced inputs.
+    if result
+        .cells
+        .iter()
+        .any(|t| quality(t.map(|i| result.points[i])).powf(1.5) < 0.01)
+    {
+        return clipped_fallback(solid, options, "minimum MMG below 0.01");
+    }
+    let mut masks = vec![0u32; result.points.len()];
+    for &(f, tag) in &result.facets {
+        for v in f {
+            masks[v] |= 1 << (tag - 1);
+        }
+    }
+    let (faces, tags) = result.facets.into_iter().unzip();
+    let mut diagnostics = serde_json::Map::new();
+    diagnostics.insert("recovery_fan".into(), json!(fan));
+    diagnostics.insert(
+        "initial_missing_facets".into(),
+        json!(result.initial_missing),
+    );
+    diagnostics.insert("recovery_splits".into(), json!(result.split_count));
+    Ok(Mesh {
+        points: result.points,
+        cells: Cells::Tet4(result.cells),
+        surface: Surface::Tri3(faces),
+        boundary_tags: tags,
+        constraint_masks: Some(masks),
+        constraint_names: face_names(solid.normals.len()),
+        diagnostics,
+    })
+}
+
 fn mapped(solid: &Polyhedron, options: &Options) -> Result<Mesh, String> {
     if solid.points.len() != 8
         || solid.face_vertices.len() != 6
@@ -467,13 +570,14 @@ pub(crate) fn generate(data: &Value, options: &Options) -> Result<Mesh, String> 
     } else {
         let solid = Polyhedron::deserialize(data).map_err(|e| e.to_string())?;
         let limit = implicit::intersection::MAX_CONSTRAINTS;
-        if solid.origins.len() > limit {
+        if options.method != Method::Faceted && solid.origins.len() > limit {
             return Err(format!(
                 "This build accepts at most {limit} polyhedral CAD faces"
             ));
         }
         let mut mesh = match options.method {
             Method::Mapped | Method::MappedHex8 => mapped(&solid, options)?,
+            Method::Faceted => faceted(&solid, options)?,
             Method::Polyhedral => polyhedral(&solid, options)?,
             _ => return Err("Expected planar grid method".into()),
         };
@@ -489,7 +593,8 @@ pub(crate) fn generate(data: &Value, options: &Options) -> Result<Mesh, String> 
     };
     if matches!(mesh.cells, Cells::Tet4(_)) {
         tet_metrics(&mut mesh).map_err(meshing_failed)?;
-        if options.method == Method::Polyhedral {
+        if options.method == Method::Polyhedral || mesh.diagnostics.contains_key("faceted_fallback")
+        {
             mesh.diagnostics.insert(
                 "workflow_seconds".into(),
                 json!(start.elapsed().as_secs_f64()),

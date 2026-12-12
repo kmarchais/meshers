@@ -122,6 +122,9 @@ fn check_exterior(mesh: &Mesh, face_count: usize) {
 fn planar_exchange_exteriors_and_volume() {
     for suffix in ["step", "iges"] {
         for (method, file, order, faces, volume) in [
+            (Method::Faceted, "frustum/frustum", 1, 6, 112.),
+            (Method::Faceted, "fixtures/box", 2, 6, 384.),
+            (Method::Faceted, "tetrahedron/tetrahedron", 1, 4, 36.),
             (Method::Mapped, "frustum/frustum", 2, 6, 112.),
             (Method::MappedHex8, "frustum/frustum", 1, 6, 112.),
             (Method::Polyhedral, "tetrahedron/tetrahedron", 2, 4, 36.),
@@ -180,5 +183,30 @@ fn annular_exchange_has_shared_seam_and_exact_axial_count() {
         assert!(5.0 * (1. - (std::f64::consts::PI / sectors).cos()) <= 0.01);
         let volume = mesh.diagnostics["volume"].as_f64().unwrap();
         assert!((volume / (64. * std::f64::consts::PI) - 1.).abs() < 0.005);
+    }
+}
+
+#[test]
+fn short_bevel_uses_the_same_cells_and_tags_as_plane_clipping() {
+    for order in [1, 2] {
+        let run = |method| {
+            fixture(
+                "features/short-bevel.step",
+                &options(method, 2., 10_000, order),
+            )
+            .unwrap()
+        };
+        let base = run(Method::Polyhedral);
+        let mesh = run(Method::Faceted);
+        assert_eq!(mesh.diagnostics["backend"], "cad-polyhedral");
+        assert_eq!(mesh.diagnostics["faceted_fallback"], "short CAD edge");
+        assert_eq!(base.points, mesh.points);
+        assert_eq!(base.boundary_tags, mesh.boundary_tags);
+        assert_eq!(base.constraint_masks, mesh.constraint_masks);
+        match (base.cells, mesh.cells) {
+            (Cells::Tet4(a), Cells::Tet4(b)) => assert_eq!(a, b),
+            (Cells::Tet10(a), Cells::Tet10(b)) => assert_eq!(a, b),
+            _ => panic!("inconsistent order"),
+        }
     }
 }
