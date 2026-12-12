@@ -27,18 +27,6 @@ fn load_bridge(path: &std::path::Path) -> PyResult<()> {
     unsafe { meshers_cad::load_wheel_bridge(path) }.map_err(cad_error)
 }
 
-#[pyfunction]
-pub(crate) fn gmsh_reference(
-    py: Python<'_>,
-    path: PathBuf,
-    brep: PathBuf,
-    bridge_path: PathBuf,
-) -> PyResult<(f64, Vec<[f64; 10]>)> {
-    load_bridge(&bridge_path)?;
-    py.detach(|| meshers_cad::gmsh_reference(&path, &brep))
-        .map_err(cad_error)
-}
-
 fn matrix<T: Element, const N: usize>(py: Python<'_>, rows: Vec<[T; N]>) -> Bound<'_, PyArray2<T>> {
     Array2::from_shape_vec((rows.len(), N), rows.into_flattened())
         .expect("fixed-width rows")

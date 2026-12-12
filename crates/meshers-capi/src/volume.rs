@@ -5,7 +5,7 @@ use crate::field::{FieldImpl, meshers_field};
 use crate::mesh::{Origin, meshers_diagnostics, meshers_mesh};
 use crate::monitor::{CallState, Run, VOLUME, meshers_monitor};
 use meshers_core::implicit::{self, Output, ScalarField};
-use meshers_core::{available_threads, tet_adapt};
+use meshers_core::{AUTO_THREADS, tet_adapt};
 use meshers_io::{CellType, Mesh};
 use std::sync::Arc;
 
@@ -84,10 +84,10 @@ pub(crate) fn extent(bounds: [[f64; 3]; 2]) -> f64 {
         })
 }
 
-/// The worker count for a `threads` option, where zero asks for every processor.
+/// The worker count for a `threads` option, where zero lets the core select workers from the grid.
 pub(crate) fn workers(threads: u32) -> usize {
     if threads == 0 {
-        available_threads()
+        AUTO_THREADS
     } else {
         threads as usize
     }
