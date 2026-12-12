@@ -15,8 +15,9 @@
 mod grid;
 #[allow(unsafe_code)] // OCCT calls are isolated in this module.
 mod native;
-pub mod recovery;
 mod sweep;
+
+pub mod recovery;
 
 #[cfg(feature = "wheel-bridge")]
 pub use native::load_wheel_bridge;
