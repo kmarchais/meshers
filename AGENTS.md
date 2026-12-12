@@ -20,3 +20,9 @@ Preserve node ordering, material and face labels, boundary conditions and period
 CAD/BRep, triangle and quad surfaces, tetrahedra and hex cells are part of the intended scope. Identify which input and element combinations work in the installed build and which are research prototypes. For printing or visualization, state the separate acceptance criteria.
 
 Use the development commands in [README.md](README.md) and the [performance protocol](docs/site/performance.md). Send heavy builds, sweeps and solver comparisons through the shared compute queue described in Kevin's machine instructions.
+
+## Reviewing changes
+
+- For a stacked PR, review the diff from its merge base and check which commits would reach `main`. Flag unrelated changes and dependencies that need a separate decision.
+- Match benchmark results to the code, inputs and settings under review. Check which path actually ran. A fixture pinned to one worker cannot verify automatic thread selection.
+- When a default changes, compare the old and new defaults on the same input. Report changes in time, peak memory and mesh quality together, including regressions within the CI limits.
