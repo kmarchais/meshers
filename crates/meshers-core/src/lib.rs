@@ -21,6 +21,9 @@ use geometry::Geometry;
 mod polyhedral;
 mod profile;
 
+/// Point-cloud tetrahedralization, independent of implicit geometry.
+pub mod delaunay;
+
 /// Available CPU parallelism, capped at the supported maximum of 256 workers.
 /// Respects operating-system availability where Rust can determine it.
 #[must_use]
