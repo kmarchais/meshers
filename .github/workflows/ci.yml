@@ -30,7 +30,9 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked -p meshers-core --all-targets -- -D warnings
+      - run: cargo clippy --locked -p meshers-core --features experimental-quads --all-targets -- -D warnings
       - run: cargo test --locked --release -p meshers-core
+      - run: cargo test --locked --release -p meshers-core --features experimental-quads
       - name: Verify Rust crate packaging
         if: runner.os == 'Linux'
         run: cargo package --locked -p meshers-core

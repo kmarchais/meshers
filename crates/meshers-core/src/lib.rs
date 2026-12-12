@@ -8,6 +8,7 @@ use std::f64::consts::TAU;
 pub mod accelerator;
 pub mod cad;
 mod error;
+pub mod fourier;
 mod geometry;
 pub mod implicit;
 #[cfg(feature = "experimental-quads")]
@@ -21,6 +22,9 @@ use geometry::Geometry;
 mod polyhedral;
 mod profile;
 
+/// Point-cloud tetrahedralization, independent of implicit geometry.
+pub mod delaunay;
+
 /// Available CPU parallelism, capped at the supported maximum of 256 workers.
 /// Respects operating-system availability where Rust can determine it.
 #[must_use]
@@ -29,6 +33,12 @@ pub fn available_threads() -> usize {
         .map_or(1, std::num::NonZeroUsize::get)
         .min(256)
 }
+
+mod workers;
+pub use workers::automatic_threads;
+
+/// Choose a CPU worker limit from the available parallelism and lattice size.
+pub const AUTO_THREADS: usize = usize::MAX;
 
 pub type Point = [f64; 3];
 pub type Tet = [usize; 4];
@@ -126,7 +136,7 @@ impl Default for GyroidOptions {
         Self {
             optimize_passes: 0,
             post_optimize_passes: 4,
-            threads: 1,
+            threads: AUTO_THREADS,
             surface_weight: 0.,
             surface_tolerance: 0.,
             max_tetrahedra: usize::MAX,
@@ -317,6 +327,10 @@ pub fn generate_gyroid_with_accelerator(
     o: GyroidOptions,
     accelerator: Option<&dyn accelerator::Factory>,
 ) -> Result<Mesh, MeshingError> {
+    let mut o = o;
+    if o.threads == AUTO_THREADS {
+        o.threads = automatic_threads([o.resolution; 3]);
+    }
     validate_options(o).map_err(MeshingError::InvalidOptions)?;
     generate_impl(o, accelerator).map_err(MeshingError::GenerationFailed)
 }
