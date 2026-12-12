@@ -165,4 +165,52 @@ fn hardware() {
     );
     assert!(error < 1e-3);
     assert!(errors < cells.len() / 100);
+    check_delaunay(&gpu, &pool);
+}
+
+fn check_delaunay(gpu: &Compute, pool: &rayon::ThreadPool) {
+    // Same 1,600-point cloud as the CPU conflict benchmark. Use the next
+    // point in the sequence as a query against the final live cells.
+    let mut state = 3179_u64;
+    let mut points: Vec<Point> = (0..8)
+        .map(|i| std::array::from_fn(|k| ((i >> k) & 1) as f64))
+        .collect();
+    points.extend((8..=1600).map(|_| {
+        std::array::from_fn(|_| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (state >> 32) as f64 / u32::MAX as f64
+        })
+    }));
+    let q = points.pop().unwrap();
+    let mesh = meshers_core::delaunay::generate(&points, 4, 19200).unwrap();
+    let cells: Vec<_> = mesh
+        .tets
+        .iter()
+        .map(|t| t.map(|i| mesh.points[i]))
+        .collect();
+    let (truth, cpu_ms) = median(|| {
+        pool.install(|| {
+            cells
+                .par_iter()
+                .map(|&tet| {
+                    let [a, b, c, d] = tet.map(coord);
+                    (quality(tet), insphere(b, a, c, d, coord(q)) > 0.)
+                })
+                .collect::<Vec<_>>()
+        })
+    });
+    let (scores, gpu_ms) = median(|| gpu.inspect(&cells, q).unwrap());
+    assert_eq!(scores.len(), truth.len());
+    let conflicts = truth.iter().filter(|x| x.1).count();
+    assert!(conflicts > 0 && conflicts < truth.len());
+    let mismatches = scores
+        .iter()
+        .zip(&truth)
+        .filter(|(s, t)| (s[1] > 0.) != t.1)
+        .count();
+    println!(
+        "cloud_cells={} conflicts={conflicts} mismatches={mismatches} cpu_ms={cpu_ms:.4} gpu_ms={gpu_ms:.4}",
+        cells.len()
+    );
+    assert_eq!(mismatches, 0);
 }

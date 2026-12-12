@@ -24,10 +24,16 @@ Times in milliseconds. Each pair shows CPU then GPU in the same process. The CPU
 
 | Device and API | Setup | Classify CPU / GPU | Inspect CPU / GPU | Full mesh CPU / GPU |
 | --- | ---: | ---: | ---: | ---: |
-| RTX 3070 Ti Vulkan | 1166 | 7.24 / 3.24 | 0.42 / 4.10 | 114 / 143 |
-| RTX 3070 Ti DX12 | 1351 | 6.70 / 2.92 | 0.57 / 3.24 | 123 / 142 |
-| Iris Xe Vulkan | 922 | 5.73 / 3.50 | 0.36 / 2.89 | 132 / 153 |
+| RTX 3070 Ti Vulkan | 2107 | 5.77 / 2.87 | 0.45 / 3.05 | 145 / 164 |
+| RTX 3070 Ti DX12 | 1726 | 6.85 / 1.78 | 0.44 / 2.68 | 122 / 155 |
+| Iris Xe Vulkan | 1336 | 6.00 / 3.83 | 0.44 / 2.99 | 146 / 156 |
 
 The independent 96-mode classification fixture used 65,536 points. All signs matched FP64 after 32 CPU rechecks on NVIDIA and 25 on Intel with a guard of 0.0001. The inspection fixture compared 33,009 cells at one query point with robust in-sphere tests. No signs disagreed. Maximum absolute mean-ratio error was below 0.0000024. Neither fixture certifies accuracy for other inputs.
 
 For the periodic 16³ gyroid at threshold 0.8 with one optimizer pass, the GPU proposal path was slower and reduced minimum mean ratio from 0.21793 to 0.18529. Volume changed from 0.525411 to 0.525117. The GPU path preserved the original surface coordinates, returned positive orientations and matched the CPU connectivity and periodicity checks. Maximum surface node residual was below 1.3e-12. These measurements do not establish boundary coverage or solver accuracy. Peak device memory was not measured.
+
+## Delaunay conflict check
+
+The separate [Delaunay fixture](../../benchmarks/delaunay.md) uses 1,600 points and seed 3179. The next point in the sequence conflicted with eight of the 10,467 tetrahedra. Both NVIDIA backends and Intel Vulkan identified the same eight as the robust CPU predicate.
+
+Median time for a single scan including mean ratio was 0.15 to 0.28 ms on 20 CPU workers, 1.78 ms on NVIDIA Vulkan, 1.06 ms on NVIDIA DX12 and 1.38 ms on Intel Vulkan. This measures a single proposed insertion. It excludes generating the input mesh and committing the cavity. CPU conflict detection remains the implementation used for meshing.
