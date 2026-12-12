@@ -41,6 +41,27 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  file-formats:
+    name: File formats (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo clippy --locked -p meshers-io --all-targets -- -D warnings
+      - run: cargo test --locked --release -p meshers-io
+      - run: cargo doc --locked --no-deps -p meshers-io
+        env:
+          RUSTDOCFLAGS: -D warnings
+
   python-bindings:
     name: Python bindings (${{ matrix.os }}, ${{ matrix.python }})
     strategy:
