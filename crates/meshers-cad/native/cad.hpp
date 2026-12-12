@@ -45,11 +45,9 @@ void json(std::ostream& out, const T& v) {
         out << +v;
     } else {
         out << '[';
-        bool first = true;
-        for (const auto& item : v) {
-            if (!first) out << ',';
-            json(out, item);
-            first = false;
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            if (i) out << ',';
+            json(out, v[i]);
         }
         out << ']';
     }
