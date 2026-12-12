@@ -56,7 +56,7 @@ pub use volume::*;
 use std::ffi::c_char;
 
 /// `MESHERS_ABI_VERSION` of the header this build implements.
-pub const MESHERS_ABI_VERSION: u32 = 1;
+pub const MESHERS_ABI_VERSION: u32 = 2;
 
 /// ABI version of the library.
 #[unsafe(no_mangle)]

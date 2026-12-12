@@ -237,7 +237,7 @@ fn particle_set<'a>(field: *const meshers_field) -> &'a ParticleSet {
 
 #[test]
 fn the_library_reports_its_version() {
-    assert_eq!(meshers_abi_version(), 1);
+    assert_eq!(meshers_abi_version(), 2);
     let version = unsafe { CStr::from_ptr(meshers_version()) };
     assert_eq!(version.to_str().unwrap(), env!("CARGO_PKG_VERSION"));
     assert_eq!(

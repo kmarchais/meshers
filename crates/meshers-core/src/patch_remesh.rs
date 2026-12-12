@@ -179,6 +179,11 @@ fn validate(surface: &PatchSurface) -> Result<()> {
         if t[0] == t[1] || t[1] == t[2] || t[2] == t[0] {
             return Err(invalid("a triangle repeats a vertex"));
         }
+        let [a, b, c] = t.map(|i| surface.points[i]);
+        let area2 = norm(cross(sub(b, a), sub(c, a)));
+        if !area2.is_finite() || area2 == 0. {
+            return Err(invalid("triangle must have positive finite area"));
+        }
         for i in 0..3 {
             *directed.entry([t[i], t[(i + 1) % 3]]).or_default() += 1;
         }
@@ -1339,6 +1344,10 @@ mod tests {
         let mut flipped = cube.clone();
         flipped.triangles[0].swap(1, 2);
         assert!(remesh(&flipped, &Options::uniform(0.1)).is_err());
+        let mut flat = cube.clone();
+        let [a, b, c] = flat.triangles[0];
+        flat.points[c] = std::array::from_fn(|k| (flat.points[a][k] + flat.points[b][k]) / 2.);
+        assert!(validate(&flat).is_err());
         let mut repeated = cube.clone();
         repeated.triangles[0][1] = repeated.triangles[0][0];
         assert!(remesh(&repeated, &Options::uniform(0.1)).is_err());
