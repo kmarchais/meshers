@@ -24,7 +24,7 @@ unsafe extern "C" {
         iges: c_int,
         method: *const c_char,
         controls: &Controls,
-        brep_path: *const c_char,
+        reserved: *const c_char,
         result: &mut *mut c_char,
     ) -> c_int;
     fn meshers_cad_free(result: *mut c_char);
@@ -60,7 +60,7 @@ mod wheel {
     static BRIDGE: OnceLock<Bridge> = OnceLock::new();
     static BRIDGE_INIT: Mutex<()> = Mutex::new(());
 
-    /// Load the wheel's OCCT bridge before using `generate` or `gmsh_reference`.
+    /// Load the wheel's OCCT bridge before using `generate`.
     ///
     /// # Safety
     /// The library and its dependencies must be trusted, and its C ABI must
@@ -137,7 +137,7 @@ fn c_path(path: &Path) -> Result<CString, String> {
     CString::new(bytes).map_err(|_| "CAD I/O: path contains a null byte".into())
 }
 
-pub(crate) fn read(path: &Path, o: &Options, brep: Option<&Path>) -> Result<Import, String> {
+pub(crate) fn read(path: &Path, o: &Options) -> Result<Import, String> {
     let ext = path
         .extension()
         .and_then(|v| v.to_str())
@@ -149,7 +149,6 @@ pub(crate) fn read(path: &Path, o: &Options, brep: Option<&Path>) -> Result<Impo
     };
     let path = c_path(path)?;
     let method = CString::new(o.method.as_ref()).expect("static method name");
-    let brep = brep.map(c_path).transpose()?;
     let (tip_spacing, tip_growth) = o.reentrant_sizing.unwrap_or_default();
     let controls = Controls {
         size: o.size,
@@ -172,7 +171,7 @@ pub(crate) fn read(path: &Path, o: &Options, brep: Option<&Path>) -> Result<Impo
             i32::from(iges),
             method.as_ptr(),
             &controls,
-            brep.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
+            std::ptr::null(), // Reserved for compatibility with the wheel bridge ABI.
             &mut buffer,
         )
     };
