@@ -136,7 +136,7 @@ pub fn improve(
 ) -> Result<bool, String> {
     tets.get(seed).ok_or("invalid cavity seed")?;
     let index = Index::new(points, tets)?;
-    Ok(grow(points, tets, &index, seed, budget))
+    Ok(grow(points, tets, &index, seed, budget, None))
 }
 
 type Incidence = BTreeMap<Face, Vec<(usize, bool)>>;
@@ -182,12 +182,52 @@ impl Index {
     }
 }
 
+// Compare only the edited cells. Outside the cavity the distribution is
+// unchanged. Account for a change in rank when the cell count changes.
+#[derive(Clone, Copy)]
+struct Limits {
+    target: f64,
+    percentile: f64,
+    below_percentile: usize,
+    cells: usize,
+}
+
+impl Limits {
+    fn new(index: &Index, target: f64) -> Self {
+        let mut scores: Vec<_> = index.scores.iter().map(|s| s.0).collect();
+        let cells = scores.len();
+        let percentile = *scores.select_nth_unstable_by(cells / 100, f64::total_cmp).1;
+        let below_percentile = scores.iter().filter(|&&q| q < percentile).count();
+        Self {
+            target,
+            percentile,
+            below_percentile,
+            cells,
+        }
+    }
+
+    fn accepts(self, before: impl Iterator<Item = f64>, after: impl Iterator<Item = f64>) -> bool {
+        let count = |[n, bad, low]: [usize; 3], q: f64| {
+            [
+                n + 1,
+                bad + usize::from(q < self.target),
+                low + usize::from(q < self.percentile),
+            ]
+        };
+        let [removed, bad, low] = before.fold([0; 3], count);
+        let [added, new_bad, new_low] = after.fold([0; 3], count);
+        new_bad <= bad
+            && self.below_percentile - low + new_low <= (self.cells - removed + added) / 100
+    }
+}
+
 fn grow(
     points: &[Point],
     tets: &mut Vec<Tet>,
     index: &Index,
     seed: usize,
     mut budget: usize,
+    limits: Option<Limits>,
 ) -> bool {
     let mut vertices = BTreeSet::from(tets[seed]);
     let Index {
@@ -227,7 +267,7 @@ fn grow(
                 inside.insert(i);
             }
         }
-        if replace(points, tets, scores, &inside, None, &mut budget) {
+        if replace(points, tets, scores, &inside, None, &mut budget, limits) {
             return true;
         }
     }
@@ -241,6 +281,7 @@ fn replace(
     inside: &BTreeSet<usize>,
     remove: Option<[usize; 2]>,
     budget: &mut usize,
+    limits: Option<Limits>,
 ) -> bool {
     let mut front = Front::new();
     let mut vertices = BTreeSet::new();
@@ -272,6 +313,14 @@ fn replace(
     if *budget == 0 || search.best.is_empty() {
         return false;
     }
+    if limits.is_some_and(|guard| {
+        !guard.accepts(
+            inside.iter().map(|&i| scores[i].0),
+            search.best.iter().map(|t| gamma(t.map(|v| points[v]))),
+        )
+    }) {
+        return false;
+    }
     for &i in inside.iter().rev() {
         tets.swap_remove(i);
     }
@@ -279,7 +328,7 @@ fn replace(
     true
 }
 
-fn smooth(points: &mut [Point], tets: &[Tet], v: usize, star: &[usize]) -> bool {
+fn smooth(points: &mut [Point], tets: &[Tet], v: usize, star: &[usize], limits: Limits) -> bool {
     let mut neighbors: BTreeSet<_> = star.iter().flat_map(|&i| tets[i]).collect();
     neighbors.remove(&v);
     let origin = points[v];
@@ -326,7 +375,15 @@ fn smooth(points: &mut [Point], tets: &[Tet], v: usize, star: &[usize]) -> bool 
     if best.0 <= initial * (1. + 1e-10) {
         return false;
     }
-    points[v] = position(best.1);
+    let candidate = position(best.1);
+    if !limits.accepts(
+        star.iter().map(|&j| gamma(tets[j].map(|i| points[i]))),
+        star.iter()
+            .map(|&j| gamma(tets[j].map(|i| if i == v { candidate } else { points[i] }))),
+    ) {
+        return false;
+    }
+    points[v] = candidate;
     true
 }
 
@@ -335,7 +392,8 @@ fn smooth(points: &mut [Point], tets: &[Tet], v: usize, star: &[usize]) -> bool 
 /// Rebuild adjacency after each successful edit. Intended for small Tet4
 /// patches, without internal labels or constrained edges. Cell IDs can change.
 /// Returns the number of accepted edits, limited by `max_edits`. Each edge or
-/// growing cavity gets its own search budget. The target is not guaranteed.
+/// growing cavity gets its own search budget. Each accepted edit preserves or
+/// improves the first percentile and never increases the count below target. The target is not guaranteed.
 ///
 /// # Errors
 /// Invalid input connectivity, orientation or quality target.
@@ -360,6 +418,10 @@ pub fn improve_mesh(
         let mut bad: Vec<_> = (0..tets.len())
             .filter(|&i| index.scores[i].0 < target)
             .collect();
+        if bad.is_empty() {
+            return Ok(count);
+        }
+        let limits = Limits::new(&index, target);
         bad.sort_by(|&a, &b| index.scores[a].0.total_cmp(&index.scores[b].0));
         let mut tried = BTreeSet::new();
         let mut edges = BTreeSet::new();
@@ -368,7 +430,7 @@ pub fn improve_mesh(
             for v in t {
                 if !boundary.contains(&v)
                     && tried.insert(v)
-                    && smooth(points, tets, v, &index.stars[v])
+                    && smooth(points, tets, v, &index.stars[v], limits)
                 {
                     continue 'edits;
                 }
@@ -404,6 +466,7 @@ pub fn improve_mesh(
                         &star,
                         Some(edge),
                         &mut remaining,
+                        Some(limits),
                     ) {
                         continue 'edits;
                     }
@@ -411,7 +474,7 @@ pub fn improve_mesh(
             }
         }
         for i in bad {
-            if grow(points, tets, &index, i, budget) {
+            if grow(points, tets, &index, i, budget, Some(limits)) {
                 continue 'edits;
             }
         }

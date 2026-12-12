@@ -51,7 +51,7 @@ fn measure(points: &[Point], cells: &[Tet], surface: &[[usize; 3]]) -> f64 {
 }
 
 fn main() {
-    for name in ["box", "plate", "notch"] {
+    for name in ["box", "plate", "notch", "tube"] {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(format!("../../benchmarks/cad/fixtures/{name}.step"));
         let seed = generate(&path, &Options::new(1.5)).unwrap();
