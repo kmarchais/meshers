@@ -145,3 +145,15 @@ fn surface_options_are_checked_before_reading() {
     let error = generate_surface(&fixtures.join("box.step"), &budget).unwrap_err();
     assert!(error.starts_with("meshing failed: ") && error.contains("max_triangles"));
 }
+
+#[test]
+fn revolution_preserves_every_meridian_pair() {
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/cad/corpus");
+    for (name, faces) in [("tilted-torus", 1), ("oblique-stepped-sleeve", 7)] {
+        let path = corpus.join(format!("{name}.step"));
+        let mesh = generate_surface(&path, &SurfaceOptions::new(1.)).unwrap();
+        assert_eq!(mesh.diagnostics["seed_method"], "revolution");
+        assert_eq!(mesh.diagnostics["faces"], faces);
+        assert!(mesh.diagnostics["volume"].as_f64().unwrap() > 0.);
+    }
+}
