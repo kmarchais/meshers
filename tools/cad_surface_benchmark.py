@@ -99,11 +99,11 @@ def gmsh_surface(
     path: Path,
     size: float,
     tolerance: float,
-) -> tuple[NDArray, NDArray, NDArray, float]:
+) -> tuple[NDArray, NDArray, NDArray, str]:
     """Mesh the faces of the solid with Gmsh's Frontal-Delaunay surface mesher.
 
     Returns:
-        Points, outward triangles, the Gmsh face tag of each triangle, and seconds.
+        Points, outward triangles, the Gmsh face tag of each triangle, and the construction method.
 
     Raises:
         ValueError: A face holds elements other than triangles.
@@ -115,9 +115,7 @@ def gmsh_surface(
         gmsh.option.setNumber("Mesh.MeshSizeMin", size / 20)
         gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", curvature_segments(size, tolerance))
         gmsh.option.setNumber("Mesh.RandomSeed", 1)
-        start = time.perf_counter()
         gmsh.model.mesh.generate(2)
-        seconds = time.perf_counter() - start
         ids, coordinates, _ = gmsh.model.mesh.getNodes()
         order = np.argsort(ids)
         points = coordinates.reshape(-1, 3)[order]
@@ -131,7 +129,7 @@ def gmsh_surface(
         triangles, tags = orient_faces(blocks)
         if _signed_volume(points, triangles) < 0:
             triangles = triangles[:, ::-1]
-        return points, triangles, tags, seconds
+        return points, triangles, tags, "frontal-delaunay"
     finally:
         gmsh.finalize()
 
@@ -190,20 +188,18 @@ def meshers_surface(
     path: Path,
     size: float,
     tolerance: float,
-) -> tuple[NDArray, NDArray, NDArray, float]:
+) -> tuple[NDArray, NDArray, NDArray, str]:
     """Mesh the faces of the solid with `meshers.generate_cad_surface`.
 
     Returns:
-        Points, outward triangles, the one-based CAD face index of each triangle, and seconds.
+        Points, outward triangles, the one-based CAD face index of each triangle, and the construction method.
     """
-    start = time.perf_counter()
     mesh = meshers.generate_cad_surface(path, size=size, tolerance=tolerance)
-    seconds = time.perf_counter() - start
     return (
         np.asarray(mesh.points, dtype=float),
         np.asarray(mesh.triangles, dtype=np.int64),
         np.asarray(mesh.boundary_tags, dtype=np.int64),
-        seconds,
+        mesh.diagnostics["seed_method"],
     )
 
 
@@ -517,12 +513,16 @@ def _measure(
         The timing and audit fields of one run.
     """
     mesher = meshers_surface if route == "meshers" else gmsh_surface
-    points, triangles, tags, seconds = mesher(modules[route], path, size, TOLERANCE_SHARE * size)
+    start = time.perf_counter()
+    points, triangles, tags, method = mesher(modules[route], path, size, TOLERANCE_SHARE * size)
+    seconds = time.perf_counter() - start
     key = (path, size, route)
     digest = hashlib.sha256(points.tobytes() + triangles.tobytes() + tags.tobytes()).hexdigest()
     if key not in audits or audits[key][0] != digest:
         audits[key] = (digest, audit(modules["gmsh"], path, size, (points, triangles, tags)))
-    return {"ok": True, "seconds": seconds, "mesh_sha256": digest} | audits[key][1]
+    return {"ok": True, "seconds": seconds, "method": method, "mesh_sha256": digest} | audits[key][
+        1
+    ]
 
 
 def main() -> None:
