@@ -1,4 +1,4 @@
-/* meshers.h - C interface of the Meshers library (ABI version 1).
+/* meshers.h - C interface of the Meshers library (ABI version 2).
  *
  * Conventions
  * - Every function that can fail returns a meshers_status. MESHERS_OK is zero. On
@@ -47,7 +47,7 @@ extern "C" {
 #  define MESHERS_API
 #endif
 
-#define MESHERS_ABI_VERSION 1u
+#define MESHERS_ABI_VERSION 2u
 
 typedef enum meshers_status {
     MESHERS_OK = 0,
@@ -76,7 +76,7 @@ MESHERS_API const char *meshers_last_error(void);
 /* Polled during long calls. stage is a short static label. fraction is in [0, 1],
  * or negative when unknown. Return non-zero to cancel: the call then returns
  * MESHERS_CANCELLED. May be called from worker threads, one call at a time.
- * In ABI 1 the fraction is always negative and the stage is one of "volume",
+ * In ABI 2 the fraction is always negative and the stage is one of "volume",
  * "extract", "remesh", "check". The monitor is called at most every 50 ms, and
  * only where the meshing code can stop, so the time between two calls varies. */
 typedef int (*meshers_monitor_fn)(void *user, const char *stage, double fraction);
@@ -237,7 +237,8 @@ MESHERS_API size_t meshers_mesh_cell_count(const meshers_mesh *mesh);
 MESHERS_API const uint32_t *meshers_mesh_cells(const meshers_mesh *mesh);
 
 /* One region id per cell, or NULL when the mesh has no regions. For a triangle
- * mesh this is the boundary tag of each triangle (MESHERS_TAG_*). For a volume
+ * mesh this is the boundary tag of each triangle (MESHERS_TAG_*), or its patch
+ * tag after meshers_remesh_patches. For a volume
  * mesh it is set by meshers_mesh_label_regions. */
 MESHERS_API const uint32_t *meshers_mesh_cell_regions(const meshers_mesh *mesh);
 
@@ -362,11 +363,15 @@ typedef struct meshers_surface_options {
     uint8_t fast;        /* collapses and error splits only */
     uint32_t threads;    /* 0: all available */
     meshers_monitor monitor;
+    /* meshers_remesh_patches only: angle in degrees between the normals of two
+     * triangles of one patch above which their edge is kept sharp too. 0: only
+     * the boundaries between patches */
+    double feature_angle;
 } meshers_surface_options;
 
 /* Defaults: bounds_min = bounds_max = 0 (set them, except for
  * meshers_remesh_surface), 32 cells, remesh 1 in 8 iterations, all processors, no
- * monitor; tolerance and lengths 0 (see above). */
+ * monitor; tolerance, lengths and feature_angle 0 (see above). */
 MESHERS_API void meshers_surface_options_init(meshers_surface_options *options);
 
 /* Closed triangle surface of the solid {field < 0} cut by the box. Triangles on
@@ -381,7 +386,7 @@ MESHERS_API meshers_status meshers_generate_surface(const meshers_field *field,
 /* Remesh a closed triangle surface towards the target lengths. The surface must
  * face outward: its triangles are counter-clockwise seen from outside. One whose
  * signed volume (sum of a . (b x c) / 6 over its triangles) is not positive
- * returns MESHERS_INVALID_ARGUMENT. In ABI 1 this goes
+ * returns MESHERS_INVALID_ARGUMENT. In ABI 2 this goes
  * through the signed distance of the input, so creases sharper than the target
  * length are rounded unless they lie on a box face. bounds_min == bounds_max in
  * options means "the bounding box of the input, enlarged by max_length" (by a
@@ -391,6 +396,35 @@ MESHERS_API meshers_status meshers_remesh_surface(const double *points, size_t p
                                                   const uint32_t *triangles,
                                                   size_t triangle_count,
                                                   const meshers_field *size,
+                                                  const meshers_surface_options *options,
+                                                  meshers_mesh **out);
+
+/* Remesh a triangle surface made of patches, such as the faces of a CAD solid
+ * tessellated one by one, keeping the boundaries between patches as sharp edges.
+ * patches holds one tag per triangle; NULL puts every triangle in patch 0, which
+ * feature_angle can then split along creases. Coincident vertices must be merged,
+ * triangles must wind consistently and share each edge at most once; the surface
+ * may be open, and its boundary is kept too.
+ *
+ * A vertex where three patches meet, or where a boundary turns by more than 60
+ * degrees, does not move; a vertex on a boundary moves along it; every vertex
+ * stays on the input triangles. Of the options, this reads:
+ * - max_length: the longest target edge, required;
+ * - min_length: the shortest, 0: max_length / 20;
+ * - tolerance: 0 keeps every edge near max_length and checks nothing. Positive:
+ *   edges shorten where the input curves, and the call fails with
+ *   MESHERS_GENERATION_FAILED when the sampled distance between the result and
+ *   the input exceeds it, either way;
+ * - gradation (0: 0.3), iterations and feature_angle.
+ * bounds, cells, remesh, balanced, fast, threads and monitor are ignored: the
+ * call runs on one thread and does not call the monitor. Each triangle of the result carries the tag of its patch as its
+ * region. In the diagnostics, maximum_surface_error is sampled from the result
+ * to the input and maximum_coverage_error from the input to the result; volume is
+ * 0 for an open surface. The result winds like the input. */
+MESHERS_API meshers_status meshers_remesh_patches(const double *points, size_t point_count,
+                                                  const uint32_t *triangles,
+                                                  size_t triangle_count,
+                                                  const uint32_t *patches,
                                                   const meshers_surface_options *options,
                                                   meshers_mesh **out);
 

@@ -22,6 +22,7 @@ pub struct meshers_surface_options {
     pub fast: u8,
     pub threads: u32,
     pub monitor: meshers_monitor,
+    pub feature_angle: f64,
 }
 
 // SAFETY: `repr(C)`, starts with `struct_size`, and holds integers, floats and a
@@ -48,6 +49,7 @@ impl meshers_surface_options {
             fast: 0,
             threads: 0,
             monitor: meshers_monitor::NONE,
+            feature_angle: 0.,
         }
     }
 }
@@ -171,7 +173,7 @@ mod build {
     use crate::field::{FieldImpl, triangle_distance};
     use crate::mesh::{meshers_diagnostics, meshers_mesh};
     use crate::monitor::{CHECK, CallState, EXTRACT, REMESH, Run};
-    use crate::volume::{extent, or_default, workers};
+    use crate::volume::{extent, or_default};
     use meshers_core::implicit::ScalarField;
     use meshers_core::quads::Band;
     use meshers_core::triangles::{self, TriangleMesh};
@@ -189,7 +191,7 @@ mod build {
         if size.is_some() && !remeshes {
             return Err(Failure::invalid("a size field needs remesh = 1"));
         }
-        let threads = workers(options.threads);
+        let threads = options.threads as usize;
         // The core surface functions do not check the thread count: this layer does.
         if threads > 256 {
             return Err(Failure::invalid("threads must be at most 256"));

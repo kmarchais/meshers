@@ -74,6 +74,7 @@ The mesh gives its arrays through accessors: `meshers_mesh_points`, `meshers_mes
 | Tet4 or Tet10 mesh of the solid, or of the rest of the box | `meshers_generate_volume` |
 | Triangle surface, uniform or graded by a size field | `meshers_generate_surface` |
 | Remesh a closed triangle surface | `meshers_remesh_surface` |
+| Remesh a surface of tagged patches, such as a CAD tessellation, keeping their boundaries sharp | `meshers_remesh_patches` |
 | Regions by particle and interface faces | `meshers_mesh_label_regions` |
 | Edge lengths, quality, closedness and topology of a surface | `meshers_surface_metrics_compute` |
 | Write a mesh to VTK XML, Abaqus or Tecplot ASCII | `meshers_mesh_write` |
@@ -93,6 +94,6 @@ A size field is a second field whose value is the target edge length. `meshers_g
 ## Limits
 
 - The monitor is called with the stage name and a negative fraction. A progress fraction is not available yet.
-- `meshers_remesh_surface` rebuilds the surface from the signed distance of the input. It rounds creases sharper than the target edge length and loses features thinner than a sampling cell.
+- `meshers_remesh_surface` rebuilds the surface from the signed distance of the input. It rounds creases sharper than the target edge length and loses features thinner than a sampling cell. To keep the edges of a CAD part, tessellate its faces, tag each triangle with its face and call `meshers_remesh_patches`. [C example](https://github.com/kmarchais/meshers/blob/main/crates/meshers-capi/examples/patches.c)
 - The surface functions rely on the experimental surface modules of `meshers-core`. A library built with `--no-default-features` leaves them out, and `meshers_has_surface_meshing()` returns 0.
 - The mesh of a volume call can change with the number of threads. Set `threads` for a repeatable mesh.
