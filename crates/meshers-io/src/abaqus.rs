@@ -85,6 +85,7 @@ fn surface<W: Write>(writer: &mut W, name: &str, sides: &[(usize, usize)]) -> Re
 }
 
 pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> {
+    let middle = mesh.midpoints()?;
     let kind = match mesh.cell_type {
         CellType::Triangle => {
             return Err(Error::Unsupported(
@@ -127,7 +128,6 @@ pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> 
     }
 
     let faces = owners(mesh);
-    let middle = mesh.midpoints();
     let mut tags: BTreeMap<u32, Vec<[u32; 3]>> = BTreeMap::new();
     for (triangle, tag) in mesh.boundary.iter().zip(&mesh.boundary_tags) {
         tags.entry(*tag).or_default().push(*triangle);
