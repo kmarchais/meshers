@@ -28,9 +28,10 @@ static_assert(sizeof(meshers_volume_options) == 160, "meshers_volume_options");
 static_assert(offsetof(meshers_volume_options, phase) == 72, "meshers_volume_options");
 static_assert(offsetof(meshers_volume_options, adapt) == 112, "meshers_volume_options");
 static_assert(offsetof(meshers_volume_options, monitor) == 144, "meshers_volume_options");
-static_assert(sizeof(meshers_surface_options) == 128, "meshers_surface_options");
+static_assert(sizeof(meshers_surface_options) == 136, "meshers_surface_options");
 static_assert(offsetof(meshers_surface_options, tolerance) == 64, "meshers_surface_options");
 static_assert(offsetof(meshers_surface_options, monitor) == 112, "meshers_surface_options");
+static_assert(offsetof(meshers_surface_options, feature_angle) == 128, "meshers_surface_options");
 static_assert(sizeof(meshers_surface_metrics) == 128, "meshers_surface_metrics");
 static_assert(offsetof(meshers_surface_metrics, euler_characteristic) == 112,
               "meshers_surface_metrics");
