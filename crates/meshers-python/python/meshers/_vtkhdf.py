@@ -114,6 +114,8 @@ def write_grid(mesh: "Mesh | HexMesh", path: str | Path, *, surface: bool) -> No
     }
     if mesh.periodic_transforms is not None:
         field_data["PeriodicTransforms"] = mesh.periodic_transforms.reshape(3, 16)
+    if mesh.constraint_face_tags:
+        field_data["ConstraintFaceTags"] = np.asarray(mesh.constraint_face_tags, dtype=np.uint32)
     if mesh.constraint_names:
         field_data["ConstraintNamesUTF8"] = np.frombuffer(
             json.dumps(mesh.constraint_names, ensure_ascii=False).encode("utf-8"),
