@@ -21,12 +21,12 @@ def _visible_faces(
     # Each projected triangle separates a cell behind it from a cell in front.
     # Draw it when the back cell is selected and the front one is absent or hidden.
     neighbours: dict[tuple[int, ...], list[int]] = {}
-    for owner, tet in enumerate(cells):
+    for owner in range(len(cells)):
         for opposite in range(4):
-            face = tuple(sorted(int(tet[i]) for i in range(4) if i != opposite))
+            face = tuple(sorted(int(cells[owner, i]) for i in range(4) if i != opposite))
             a, b, c = points[list(face)]
             normal = np.cross(b - a, c - a)
-            in_front = (normal @ eye) * (normal @ (points[tet[opposite]] - a)) > 0
+            in_front = (normal @ eye) * (normal @ (points[cells[owner, opposite]] - a)) > 0
             neighbours.setdefault(face, [-1, -1])[int(in_front)] = owner
     depth = points @ eye
     faces = [[*face, back, front] for face, (back, front) in neighbours.items() if back >= 0]
