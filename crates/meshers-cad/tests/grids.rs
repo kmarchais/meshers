@@ -185,3 +185,28 @@ fn annular_exchange_has_shared_seam_and_exact_axial_count() {
         assert!((volume / (64. * std::f64::consts::PI) - 1.).abs() < 0.005);
     }
 }
+
+#[test]
+fn short_bevel_uses_the_same_cells_and_tags_as_plane_clipping() {
+    for order in [1, 2] {
+        let run = |method| {
+            fixture(
+                "features/short-bevel.step",
+                &options(method, 2., 10_000, order),
+            )
+            .unwrap()
+        };
+        let base = run(Method::Polyhedral);
+        let mesh = run(Method::Faceted);
+        assert_eq!(mesh.diagnostics["backend"], "cad-polyhedral");
+        assert_eq!(mesh.diagnostics["faceted_fallback"], "short CAD edge");
+        assert_eq!(base.points, mesh.points);
+        assert_eq!(base.boundary_tags, mesh.boundary_tags);
+        assert_eq!(base.constraint_masks, mesh.constraint_masks);
+        match (base.cells, mesh.cells) {
+            (Cells::Tet4(a), Cells::Tet4(b)) => assert_eq!(a, b),
+            (Cells::Tet10(a), Cells::Tet10(b)) => assert_eq!(a, b),
+            _ => panic!("inconsistent order"),
+        }
+    }
+}

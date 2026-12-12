@@ -189,6 +189,18 @@ struct Polyhedron {
     cad_volume: f64,
 }
 
+fn clipped_fallback(solid: &Polyhedron, options: &Options, reason: &str) -> Result<Mesh, String> {
+    if solid.origins.len() > implicit::intersection::MAX_CONSTRAINTS {
+        return Err(meshing_failed(format!(
+            "faceted: {reason}, too many planes for clipping"
+        )));
+    }
+    let mut mesh = polyhedral(solid, options)?;
+    mesh.diagnostics
+        .insert("faceted_fallback".into(), json!(reason));
+    Ok(mesh)
+}
+
 fn faceted(solid: &Polyhedron, options: &Options) -> Result<Mesh, String> {
     let mut surface = Vec::new();
     for (i, ids) in solid.face_vertices.iter().enumerate() {
@@ -208,6 +220,15 @@ fn faceted(solid: &Polyhedron, options: &Options) -> Result<Mesh, String> {
         ring.sort_by(|&a, &b| angle(a).total_cmp(&angle(b)));
         let anchor = ring.iter().position(|&v| v == ids[0]).unwrap();
         ring.rotate_left(anchor);
+        // Longest-edge bisection cannot remove a short constrained edge.
+        // Clip the planes directly before spending the recovery budget.
+        if ring
+            .iter()
+            .zip(ring.iter().cycle().skip(1))
+            .any(|(&a, &b)| norm(sub(solid.points[a], solid.points[b])) < options.size)
+        {
+            return clipped_fallback(solid, options, "short CAD edge");
+        }
         for pair in ring[1..].windows(2) {
             surface.push(([ring[0], pair[0], pair[1]], i as u32 + 1));
         }
@@ -238,6 +259,14 @@ fn faceted(solid: &Polyhedron, options: &Options) -> Result<Mesh, String> {
     }
     crate::recovery::refine(&mut result, options.size, options.max_tetrahedra)
         .map_err(meshing_failed)?;
+    // Recovery can also introduce slivers on otherwise well-spaced inputs.
+    if result
+        .cells
+        .iter()
+        .any(|t| quality(t.map(|i| result.points[i])).powf(1.5) < 0.01)
+    {
+        return clipped_fallback(solid, options, "minimum MMG below 0.01");
+    }
     let mut masks = vec![0u32; result.points.len()];
     for &(f, tag) in &result.facets {
         for v in f {
@@ -564,7 +593,8 @@ pub(crate) fn generate(data: &Value, options: &Options) -> Result<Mesh, String> 
     };
     if matches!(mesh.cells, Cells::Tet4(_)) {
         tet_metrics(&mut mesh).map_err(meshing_failed)?;
-        if options.method == Method::Polyhedral {
+        if options.method == Method::Polyhedral || mesh.diagnostics.contains_key("faceted_fallback")
+        {
             mesh.diagnostics.insert(
                 "workflow_seconds".into(),
                 json!(start.elapsed().as_secs_f64()),

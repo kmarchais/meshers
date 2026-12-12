@@ -56,7 +56,7 @@ fn main() {
                 let d = &m.diagnostics;
                 times[j].sort_by(f64::total_cmp);
                 println!(
-                    "{file} {method:?} ms={:.4} n={} t={} mmg={:.5} p01={:.5} angle={angle:.3} volume={:.8} missing={} splits={} fan={}",
+                    "{file} {method:?} ms={:.4} n={} t={} mmg={:.5} p01={:.5} angle={angle:.3} volume={:.8} missing={} splits={} fan={} fallback={}",
                     times[j][2],
                     m.points.len(),
                     t.len(),
@@ -66,7 +66,9 @@ fn main() {
                     d.get("initial_missing_facets")
                         .unwrap_or(&serde_json::Value::Null),
                     d.get("recovery_splits").unwrap_or(&serde_json::Value::Null),
-                    d.get("recovery_fan").unwrap_or(&serde_json::Value::Null)
+                    d.get("recovery_fan").unwrap_or(&serde_json::Value::Null),
+                    d.get("faceted_fallback")
+                        .unwrap_or(&serde_json::Value::Null)
                 );
             }
         }

@@ -263,10 +263,13 @@ pub fn generate(path: &Path, options: &Options) -> Result<Mesh, String> {
         "native_mesh_seconds".into(),
         json!(imported.elapsed().as_secs_f64()),
     );
-    mesh.diagnostics.insert(
-        "backend".into(),
-        json!(format!("cad-{}", options.method.as_ref())),
-    );
+    let actual = if mesh.diagnostics.contains_key("faceted_fallback") {
+        Method::Polyhedral
+    } else {
+        options.method
+    };
+    mesh.diagnostics
+        .insert("backend".into(), json!(format!("cad-{}", actual.as_ref())));
     if !planar {
         mesh.diagnostics
             .insert("chord_tolerance_mm".into(), json!(options.chord_tolerance));
