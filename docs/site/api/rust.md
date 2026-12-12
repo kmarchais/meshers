@@ -1,5 +1,5 @@
 ---
-icon: simple/rust
+icon: lucide/cog
 ---
 
 # Rust API

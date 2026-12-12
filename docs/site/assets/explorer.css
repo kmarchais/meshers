@@ -1,13 +1,13 @@
 /* Explorer layout and shared controls. */
 .md-content__inner:has(.mesh-lab) { max-width:59rem; margin-inline:auto; padding-inline:clamp(.8rem,3vw,2rem); }
-.plate-number, .view-label, .lesson-list small {
+.view-label, .lesson-list small {
   font:600 .61rem/1.35 var(--md-code-font); letter-spacing:.1em; text-transform:uppercase;
 }
-.plate-number, .lesson-list small { color:var(--mint); }
+.lesson-list small { color:var(--mint); }
 .md-typeset .field-intro h1 { margin:.3em 0; font-size:clamp(1.85rem,4.6vw,2.9rem); letter-spacing:-.055em; }
 .field-intro p { margin:.4rem 0 1.15rem; color:var(--muted); font-size:.92rem; max-width:71ch; }
 .mesh-lab {
-  display:grid; grid-template-columns:minmax(0,1fr) clamp(14.5rem,29%,18rem);
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(16rem,33%,20rem);
   border:1px solid var(--track); border-radius:.7rem; overflow:hidden; background:var(--lab-panel);
 }
 .mesh-stage {
@@ -32,15 +32,29 @@
 .mesh-key span::before { display:inline-block; content:""; width:.5rem; height:.5rem; background:#40d5be; margin-right:.32rem; }
 .mesh-key span+span::before { background:#ffa057; }
 .mesh-controls {
-  min-width:0; padding:clamp(.9rem,1.8vw,1.5rem); margin:0;
-  display:grid; align-content:center; gap:.9rem;
+  min-width:0; padding:clamp(.75rem,1.3vw,1rem); margin:0;
+  display:grid; align-content:center; gap:.55rem;
   background:var(--lab-panel); color:var(--paper);
 }
 .mesh-controls label,.mesh-fields label,.mesh-fields legend { font-size:.73rem; font-weight:600; }
 .md-typeset .mesh-fields { min-width:0; padding:0; margin:0; border:0; text-align:start; }
 .mesh-fields legend { padding:0; margin-bottom:.28rem; color:var(--paper); }
 .mesh-segments { display:flex; padding:3px; border:1px solid var(--track); border-radius:.42rem; background:var(--well); }
-.mesh-lab .mesh-segments { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; }
+.mesh-fields .mesh-segments {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.28rem;
+  padding:0; border:0; background:none;
+}
+.mesh-fields .mesh-segments span {
+  font-size:.65rem; line-height:1.2; padding:.12rem .08rem .27rem; border-radius:.4rem;
+  border:1px solid var(--track); background:var(--well); color:var(--paper);
+}
+.mesh-fields .mesh-segments img { display:block; pointer-events:none; width:100%; height:clamp(2.2rem,4vw,2.85rem); object-fit:contain; }
+.mesh-fields .mesh-segments label:hover span { border-color:var(--mint); }
+.mesh-fields .mesh-segments input:checked + span { border-color:var(--mint); box-shadow:inset 0 0 0 1px var(--mint); }
+.mesh-fields .mesh-segments input:checked + span::before {
+  content:""; position:absolute; top:.4rem; right:.42rem; width:.36rem; height:.36rem;
+  background:var(--mint); border-radius:50%;
+}
 .md-typeset .mesh-segments label { flex:1; position:relative; text-align:center; min-width:0; }
 .mesh-segments span { display:grid; place-items:center; height:100%; padding:.33rem .12rem; cursor:pointer; border-radius:.25rem; color:var(--muted); }
 .mesh-segments input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }

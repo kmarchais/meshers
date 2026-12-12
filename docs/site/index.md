@@ -1,4 +1,5 @@
 ---
+icon: lucide/orbit
 title: Mesh explorer
 hide:
   - navigation
@@ -6,9 +7,8 @@ hide:
 ---
 
 <div class="field-intro">
-  <div class="plate-number">Interactive mesh explorer</div>
   <h1>From a field to a mesh</h1>
-  <p>A gyroid is a surface that repeats in three directions. Give it thickness, then divide the solid into tetrahedra. How many cells do you need to capture the curves?</p>
+  <p>Choose a shape, change its thickness and see how many tetrahedra fill it.</p>
 </div>
 
 <div class="mesh-lab">
@@ -23,10 +23,15 @@ hide:
     <fieldset class="mesh-fields">
       <legend>Choose a field</legend>
       <div class="mesh-segments">
-        <label><input type="radio" name="field" value="0" checked><span>Gyroid</span></label>
-        <label><input type="radio" name="field" value="1"><span>Schwarz P</span></label>
-        <label><input type="radio" name="field" value="2"><span>Diamond</span></label>
-        <label><input type="radio" name="field" value="3"><span>Graded</span></label>
+        <label><input type="radio" name="field" value="0" checked><span><img src="assets/fields/gyroid.webp" alt="">Gyroid</span></label>
+        <label><input type="radio" name="field" value="1"><span><img src="assets/fields/schwarz-p.webp" alt="">Schwarz P</span></label>
+        <label><input type="radio" name="field" value="2"><span><img src="assets/fields/diamond.webp" alt="">Diamond</span></label>
+        <label><input type="radio" name="field" value="3"><span><img src="assets/fields/graded.webp" alt="">Graded</span></label>
+        <label><input type="radio" name="field" value="4"><span><img src="assets/fields/i-wp.webp" alt="">I-WP</span></label>
+        <label><input type="radio" name="field" value="5"><span><img src="assets/fields/wave.webp" alt="">Wave</span></label>
+        <label><input type="radio" name="field" value="6"><span><img src="assets/fields/sphere.webp" alt="">Sphere</span></label>
+        <label><input type="radio" name="field" value="7"><span><img src="assets/fields/tube.webp" alt="">Tube</span></label>
+        <label><input type="radio" name="field" value="8"><span><img src="assets/fields/torus.webp" alt="">Torus</span></label>
       </div>
     </fieldset>
     <div class="mesh-slider">
@@ -65,7 +70,7 @@ hide:
   <p id="trial-note" aria-live="polite">Drag the mesh to rotate it. The triangles trace the boundary of the solid. The tetrahedra fill its volume.</p>
 </div>
 
-The [band half-width](course-fields.md) sets a range of field values. Where the field changes quickly, the same range makes a thinner wall. **Shape quality** measures the worst tetrahedron in this mesh. A regular tetrahedron scores 1 and a flat one scores 0.
+[How thickness works](course-fields.md) · [Read the quality score](quality.md) · [Supported geometries](roadmap.md) · [API reference](api/index.md)
 
 ## Explore the algorithms
 
@@ -74,11 +79,5 @@ The [band half-width](course-fields.md) sets a range of field values. Where the 
   <a href="course-cutting/"><img src="assets/playground/cut.svg" alt=""><span><small>02 &nbsp; Cutting</small><strong>What stays inside a cut cell?</strong>Slide a plane through one tetrahedron and measure the remaining volume.</span></a>
   <a href="sweep/"><img src="assets/playground/sweep.svg" alt=""><span><small>03 &nbsp; CAD</small><strong>How round is a meshed tube?</strong>Change the layer count and measure the gap at the bore.</span></a>
 </div>
-
-## Choose the next question
-
-- **Can I mesh this part?** Check [supported geometries and elements](roadmap.md), including STEP and IGES solids, particle packings and tagged surfaces.
-- **Can I trust the result?** Inspect [element quality](quality.md) and see [how displacement changes with refinement](course-verification.md).
-- **How do I reproduce it?** Find the [Python, Rust, C, C++ and browser interfaces](api/index.md).
 
 <script type="module" src="assets/explorer.js"></script>

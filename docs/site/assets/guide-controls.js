@@ -1,9 +1,12 @@
 import { fillSlider } from "./slider.js";
 import { bandFigure, qualityFigure } from "./guide-figures.mjs";
 import { cutFigure, foldFigure, sagFigure } from "./course-figures.mjs";
-import { samplingFigure, sweepFigure } from "./experiments.mjs";
+import { samplingFigure, swapFigure, sweepFigure } from "./experiments.mjs";
 
-const figures = { sampling: samplingFigure, sweep: sweepFigure, band: bandFigure, quality: qualityFigure, cut: cutFigure, sag: sagFigure, fold: foldFigure };
+const figures = {
+  swap: swapFigure, sampling: samplingFigure, sweep: sweepFigure, band: bandFigure,
+  quality: qualityFigure, cut: cutFigure, sag: sagFigure, fold: foldFigure,
+};
 for (const figure of document.querySelectorAll("[data-guide]")) {
   const [input, second] = figure.querySelectorAll('input[type="range"]');
   const [output, detail] = figure.querySelectorAll("output");

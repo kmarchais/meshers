@@ -14,10 +14,21 @@ const spin = lab.querySelector("#mesh-spin");
 const metrics = lab.querySelector(".mesh-metrics");
 const note = document.querySelector("#trial-note");
 const introduction = note.textContent;
+const hints = [
+  introduction,
+  "Follow a passage to a box face. It continues in the neighboring cell.",
+  "Rotate the diamond sheet to follow a branching passage.",
+  "The gyroid thickens along x. Only the y and z faces still repeat.",
+  "Look for the narrower passages where the walls nearly meet. Refine the grid to resolve them.",
+  "View the wave edge-on. Its crests repeat in x and y.",
+  "Reduce visible depth to see the hollow center. Both sides of the shell are teal.",
+  "The orange rings close the ends of the tube. Compare them with the swept CAD tube below.",
+  "Reduce visible depth to see the hollow tube inside the ring.",
+];
 status.textContent = "Loading the mesh…";
 const trials = {
   grid: [0, 15, 0.5, 100, () => `At 10 cells per axis the gyroid needed ${starter.tets.toLocaleString()} tetrahedra. How many does it need at 15 with the same band width?`],
-  band: [3, 10, 0.5, 100, "The band widens along x. Compare the two ends of the sheet. Only the y and z faces still repeat."],
+  band: [3, 10, 0.5, 100, hints[3]],
   depth: [0, 10, 0.5, 50, "Half the box is hidden. You see the backs of the boundary triangles through the opening. The mesh and its counts have not changed."],
 };
 
@@ -53,6 +64,7 @@ function show(data) {
   viewer.setSlice(slice.valueAsNumber / 100);
   spin.disabled = reset.disabled = false;
   stage.querySelector("#mesh-name").textContent = form.querySelector('input[name="field"]:checked + span').textContent;
+  stage.querySelector(".mesh-key span:last-child").hidden = data.wallCount === data.indices.length;
   lab.querySelector("#mesh-tets").textContent = data.tets.toLocaleString();
   lab.querySelector("#mesh-nodes").textContent = data.nodes.toLocaleString();
   lab.querySelector("#mesh-quality").textContent = data.minQuality.toFixed(3);
@@ -143,7 +155,7 @@ function updateVisibility() {
 }
 
 form.addEventListener("input", ({ target }) => {
-  note.textContent = introduction;
+  note.textContent = hints[field.value];
   updateParameters();
   if (target === lines) return viewer?.setEdges(lines.checked);
   if (target === slice) return;

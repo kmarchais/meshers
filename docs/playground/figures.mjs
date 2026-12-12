@@ -1,4 +1,5 @@
-import { samplingFigure, sweepFigure } from "../site/assets/experiments.mjs";
+import { prism, revolution, tube, particles } from "./constructions.mjs";
+import { samplingFigure, swapFigure, sweepFigure } from "../site/assets/experiments.mjs";
 // Build transparent, self-contained plots from the archived FEA measurements.
 import { readFile, writeFile } from "node:fs/promises";
 import { qualityFigure, bandFigure, pairsFigure } from "../site/assets/guide-figures.mjs";
@@ -144,4 +145,27 @@ for (const [name, figure] of [
 ])
   await save(name, figure.graphic);
 await save("sampling", samplingFigure(4).graphic);
+await save("swap", swapFigure(25).graphic);
 await save("sweep", sweepFigure(12).graphic);
+
+for (const [name, drawing] of Object.entries({prism, tube, revolution})) {
+  await save(name, wrap(name, 240, 172, drawing()));
+}
+for (const mode of ["solid", "pores", "regions"]) {
+  await save(mode, wrap(mode, 240, 172, particles(mode)));
+}
+
+// A missing internal boundary is invisible to a one-way mesh-to-wall check.
+const distancePanel = (cx, reverse) => {
+  const box = `<rect x="${cx-96}" y="14" width="192" height="132" rx="1"/>`;
+  const dots = range => range.map(([x,y]) =>
+    `<circle cx="${cx+x}" cy="${80+y}" r="4" fill="var(--copper)"/>`).join("");
+  return `<g stroke="var(--teal)" fill="var(--wash)" stroke-width="3">${box}</g>
+    <circle cx="${cx}" cy="80" r="32" fill="none" stroke="var(--copper)" stroke-dasharray="4 3" stroke-width="2"/>` +
+    (reverse
+      ? `<path d="M${cx} 48V16m-5 5 5-5 5 5M${cx} 112v32m-5-5 5 5 5-5" fill="none" stroke="var(--copper)" stroke-width="2"/>`
+        + dots([[0,-32],[0,32]])
+      : dots([[-96,0],[96,0],[0,-66],[0,66]])) +
+    label(cx, 174, reverse ? "Wall → mesh" : "Mesh → wall", "middle");
+};
+await save("coverage", wrap("Sampling in both directions", 480, 186, distancePanel(120,false) + distancePanel(360,true)));

@@ -28,11 +28,13 @@ fn minimum_face_angle(mesh: &Mesh) -> f64 {
 // The worker copies the UTF-8 response before making another call.
 #[unsafe(no_mangle)]
 pub extern "C" fn generate(field: u32, cells: u32, width: f64) -> *const u8 {
-    let result = if field <= 3 && (6..=16).contains(&cells) && (0.3..=0.8).contains(&width) {
-        let periodic = if field == 3 {
-            [false, true, true]
-        } else {
-            [true; 3]
+    let result = if field <= 8 && (6..=16).contains(&cells) && (0.3..=0.8).contains(&width) {
+        let periodic = match field {
+            3 => [false, true, true],
+            5 => [true, true, false],
+            7 => [false, false, true],
+            6 | 8 => [false; 3],
+            _ => [true; 3],
         };
         let scalar = |p: [f64; 3]| {
             let [x, y, z] = p.map(|v| TAU * v);
@@ -45,9 +47,24 @@ pub extern "C" fn generate(field: u32, cells: u32, width: f64) -> *const u8 {
                         + x.cos() * y.sin() * z.cos()
                         + x.cos() * y.cos() * z.sin()
                 }
-                _ => {
+                3 => {
                     let g = x.sin() * y.cos() + y.sin() * z.cos() + z.sin() * x.cos();
                     g / (0.55 + 0.9 * p[0])
+                }
+                4 => {
+                    // Schoen I-WP, scaled for the shared band slider.
+                    let [a, b, c] = [x, y, z].map(f64::cos);
+                    1.5 + a * b + b * c + c * a - a * a - b * b - c * c
+                }
+                5 => 6.0 * (p[2] - 0.5 - 0.18 * x.sin() * y.cos()),
+                _ => {
+                    let [u, v, w] = p.map(|t| t - 0.5);
+                    let r = u.hypot(v);
+                    match field {
+                        6 => 6.0 * (r.hypot(w) - 0.32),
+                        7 => 6.0 * (r - 0.32),
+                        _ => 12.0 * ((r - 0.28).hypot(w) - 0.12),
+                    }
                 }
             }
         };

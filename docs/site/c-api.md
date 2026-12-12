@@ -1,3 +1,7 @@
+---
+icon: lucide/file-code-2
+---
+
 # C and C++ interface
 
 The crate `meshers-capi` builds a static and a shared library named `meshers` with one header, `meshers.h`. A C or C++ application gives a field as a callback or a particle packing, and gets tetrahedra or triangles back as arrays. The library needs Rust 1.95+ to build and has no runtime dependency.

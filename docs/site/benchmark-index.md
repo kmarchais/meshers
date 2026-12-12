@@ -4,13 +4,17 @@ icon: lucide/list-checks
 
 # Development benchmarks
 
-Meshers development is benchmark-based. AI coding agents use these suites to add support for implicit geometries and improve algorithms. Compare a pinned base and candidate on the same solid, hardware and numerical settings.
+Use the same solid, hardware and settings for both runs. Count rejected meshes.
 
 ## CAD surface meshing
 
-The [native surface study](https://github.com/kmarchais/meshers/blob/main/benchmarks/cad/surface/README.md) measured 14 STEP solids at two spacings on Windows. The audit checks closure, face tags and sampled distances against CAD. Meshers passed 19 of 28 settings and Gmsh passed 23. Four shapes had no supported native construction.
+<figure class="guide-figure pass-chart">
+  <div><strong>Meshers</strong><meter min="0" max="28" value="19">19 of 28</meter>19 / 28</div>
+  <div><strong>Gmsh</strong><meter min="0" max="28" value="23">23 of 28</meter>23 / 28</div>
+  <figcaption>Accepted surface meshes on Windows. The audit checks closure, CAD face tags and sampled distances for 14 STEP solids at two spacings.</figcaption>
+</figure>
 
-On the 17 settings that passed for both, the median time ratio was 2.30 (Meshers divided by Gmsh). The two meshes had different triangle counts. These timings cover import through surface extraction. They say nothing about solver time or volume mesh accuracy.
+Both passed **17 settings**. On those, the median Meshers/Gmsh time ratio was **2.30** from import through extraction. Triangle counts differed. Meshers lacked a construction for four solids. [Study and timings](https://github.com/kmarchais/meshers/blob/main/benchmarks/cad/surface/README.md)
 
 ## What counts as an improvement?
 
@@ -57,6 +61,8 @@ On the 17 settings that passed for both, the median time ratio was 2.30 (Meshers
 
 ## Benchmarks to add
 
+<details markdown="block"><summary>Coverage gaps and proposed controls</summary>
+
 These are proposed studies. The [roadmap](roadmap.md) sets development priorities. [Open targets](benchmark-gaps.md) records failures already demonstrated on pinned inputs.
 
 | Priority | Gap in current evidence | Experiment |
@@ -65,6 +71,8 @@ These are proposed studies. The [roadmap](roadmap.md) sets development prioritie
 | 2 | One frozen spinodoid cannot establish accuracy or cost across realizations. The release timing case has no independent stiffness target. | Reserve spectra and phases outside the tuning set. Compare uniform and requested adaptive routes against the same geometry, shape and converged stiffness budgets. Report strict passes, fallbacks, time, nodes, tets and free DOFs. |
 | 3 | The release suite checks Tet10 orientation, but its wall error measures the parent. | On a sphere and a mapped cap, sample the **curved** exported faces in both directions, check volume, then compare Tet4 and Tet10 at matched FEA error. Retain rejected or uncertified fits. |
 | 4 | The triangle phase timer and historical surface comparisons leave direct quad extraction without a recurring, matched-accuracy performance gate. | Compare triangles and experimental quads on the same implicit wall and labelled crease. Require boundary accuracy, manifold topology and valid face orientation before comparing vertex/face counts, time and memory. |
+
+</details>
 
 ### First controls for planned features
 

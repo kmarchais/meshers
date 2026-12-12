@@ -1,5 +1,5 @@
 ---
-icon: simple/python
+icon: lucide/code-xml
 ---
 
 # Runnable Python examples

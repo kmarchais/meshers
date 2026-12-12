@@ -101,3 +101,24 @@
   .guide-control output { max-width:13ch; }
   .study .guide-diagram svg text { font-size:19px; }
 }
+
+.study-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem; margin-block:1.2rem; }
+.md-typeset .study-strip figure { margin:0; display:block; min-width:0; }
+.study-strip img { display:block; width:100%; height:clamp(5rem,12vw,8rem); padding:.48rem; object-fit:contain; background:var(--lab-panel); border-radius:.4rem; }
+.md-typeset .study-strip figcaption { margin:.4rem 0 0; font-size:.72rem; color:var(--muted); line-height:1.45; font-style:normal; text-align:left; }
+.study-strip strong { display:block; font-size:.8rem; color:var(--paper); }
+.study-strip a { text-align:center; }
+.study-strip a strong { margin-top:.32rem; color:var(--mint); }
+.study-strip a:hover img { outline:1px solid var(--mint); }
+.md-typeset .pass-chart div { display:grid; grid-template-columns:4rem 1fr auto; gap:.6rem; align-items:center; font-variant-numeric:tabular-nums; }
+.pass-chart meter { width:100%; height:1.2rem; }
+.pass-chart meter::-webkit-meter-bar { background:var(--track); border:none; }
+.pass-chart meter::-webkit-meter-optimum-value { background:var(--mint); }
+.pass-chart meter::-moz-meter-bar { background:var(--mint); }
+@media (max-width:560px) {
+  .study-strip { gap:.45rem; }
+  .study-strip img { height:4rem; padding:.15rem; }
+  .study-strip strong { font-size:.72rem; }
+  .md-typeset .study-strip figure { display:grid; grid-template-columns:6rem 1fr; gap:.8rem; align-items:center; }
+  .study-strip:has(figure) { grid-template-columns:1fr; }
+}

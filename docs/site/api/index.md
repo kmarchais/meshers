@@ -1,3 +1,7 @@
+---
+icon: lucide/book-open
+---
+
 # Choose an interface
 
 Start with the input and the result you need. These pages describe the repository checkout. Check the installed version before using a new entry point.

@@ -118,3 +118,38 @@ export function sweepFigure(sectors, layers = 3) {
     value: String(sectors), detail: String(layers), sag,
   };
 }
+
+// Two congruent pyramids share a unit-circumradius equilateral base.
+// Gamma = sqrt(24) * inradius / longest edge, with inradius = 3V / surface area.
+export function swapFigure(percent) {
+  const h = percent / 100;
+  const base = 3 * Math.sqrt(3) / 4;
+  const side = Math.sqrt(3) * Math.hypot(0.5, h) / 2;
+  const before = Math.sqrt(24) * base * h / ((base + 3 * side) * Math.sqrt(3));
+  const after = Math.sqrt(24) * (2 * base * h / 3) / ((2 * side + 2 * h) * Math.max(Math.sqrt(3), 2 * h));
+  function patch(cx, swapped) {
+    const rim = [0, 1, 2].map(i => {
+      const a = i * 2 * Math.PI / 3 + 0.26;
+      return [cx + 115 * Math.cos(a), 128 + 21 * Math.sin(a)];
+    });
+    const tips = [[cx, 128 - h * 113], [cx, 128 + h * 113]];
+    const cells = rim.map((p,i) => {
+      const q = rim[(i+1)%3];
+      return tips.map(t => polygon([t,p,q], teal, teal, 'fill-opacity=".10" stroke-opacity=".7"')).join("");
+    }).join("");
+    const feature = swapped
+      ? `<path d="M${cx} ${fmt(tips[0][1])}V${fmt(tips[1][1])}" stroke="${orange}" stroke-width="5"/>`
+      : polygon(rim, orange, orange, 'fill-opacity=".42" stroke-width="2"');
+    return cells + feature + [...rim,...tips].map(([x,y]) =>
+      `<circle cx="${fmt(x)}" cy="${fmt(y)}" r="4" fill="${ink}"/>`).join("");
+  }
+  const left = "2 cells · γ " + before.toFixed(3);
+  const right = "3 cells · γ " + after.toFixed(3);
+  return {
+    graphic: svg(`Replace a shared face with an edge. ${left}. ${right}.`,
+      patch(150,false) + patch(475,true) +
+      text(150,265,left) + text(475,265,right) +
+      `<path d="M298 128h40l-9 -9m9 9-9 9" fill="none" stroke="${ink}" stroke-width="2"/>`),
+    value: h.toFixed(2), before, after,
+  };
+}

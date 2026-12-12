@@ -1,5 +1,5 @@
 ---
-icon: simple/webassembly
+icon: lucide/globe
 ---
 
 # WebAssembly for the mesh explorer
@@ -22,11 +22,22 @@ function generateGyroid(core) {
 
 | Argument | Accepted values |
 | --- | --- |
-| `field` | `0` gyroid, `1` Schwarz P, `2` Diamond (Schwarz D), `3` graded gyroid |
+| `field` | `0` gyroid, `1` Schwarz P, `2` Diamond (Schwarz D), `3` graded gyroid, `4` Schoen I-WP, `5` wave, `6` spherical shell, `7` tube, `8` toroidal shell |
 | `cells` | Integer from 6 to 16 on each axis |
 | `width` | Band half-width from 0.3 to 0.8 in field units |
 
-Presets `0`–`2` are periodic on all three axes. `3` (graded gyroid) grades thickness along `x` and is periodic on `y` and `z`. The depth slider clips only the displayed boundary. It never removes tetrahedra from the result. The explorer uses a geometry tolerance of 0.05 and two optimization passes.
+| Preset | Periodic axes | Field scaling in the unit box |
+| --- | --- | --- |
+| Gyroid, Schwarz P, Diamond | x, y, z | One period per axis |
+| Graded gyroid | y, z | Divide the gyroid by `0.55 + 0.9x` |
+| I-WP | x, y, z | Half the [Schoen I-WP expression](https://github.com/3MAH/microgen/blob/main/microgen/shape/surface_functions.py) |
+| Wave | x, y | Six times the vertical offset from the sheet |
+| Sphere, tube | None for sphere, z for tube | Six times the signed distance from radius 0.32 |
+| Torus | None | Twelve times the signed distance from a torus with radii 0.28 and 0.12 |
+
+These presets belong to the explorer. For Python's built-in fields, see the [Python API](python.md).
+
+The depth slider clips only the displayed boundary. It never removes tetrahedra from the result. The explorer uses a geometry tolerance of 0.05 and two optimization passes.
 
 ## Read the result
 

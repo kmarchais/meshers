@@ -5,7 +5,7 @@ import { qualityFigure } from "../site/assets/guide-figures.mjs";
 import { cutFigure, foldFigure, sagFigure } from "../site/assets/course-figures.mjs";
 import { triangleSection } from "../site/assets/extraction-figures.mjs";
 import { boundaryMesh } from "../site/assets/boundary-mesh.mjs";
-import { sampleHole, samplingFigure, sweepFigure } from "../site/assets/experiments.mjs";
+import { sampleHole, samplingFigure, swapFigure, sweepFigure } from "../site/assets/experiments.mjs";
 
 const bytes = await readFile(new URL("../site/assets/playground/meshers.wasm", import.meta.url));
 
@@ -21,6 +21,14 @@ test("grid alignment can hide the hole and refinement recovers its area", () => 
       if (cells === 24) assert.ok(fraction > 0.94);
     }
   }
+});
+
+test("a 2–3 swap helps a flat patch but hurts a tall one", () => {
+  const flat = swapFigure(25);
+  assert.equal(flat.before.toFixed(3), "0.334");
+  assert.equal(flat.after.toFixed(3), "0.417");
+  const tall = swapFigure(100);
+  assert.ok(tall.before > tall.after);
 });
 
 test("only circumferential refinement reduces the bore gap", () => {
@@ -65,20 +73,22 @@ function generate(field, cells, width) {
   return JSON.parse(new TextDecoder().decode(buffer));
 }
 
-test("the published module meshes all four fields and returns wall and cap triangles", () => {
-  for (const field of [0, 1, 2, 3]) {
+test("the nine presets retain the correct walls and box caps", () => {
+  const all = [0, 1, 2, 3, 4, 5, 6];
+  const tags = [all, all, all, all, all, [0, 1, 2, 3, 4], [0], [0, 5, 6], [0]];
+  for (const [field, expected] of tags.entries()) {
     const coarse = generate(field, 6, 0.3);
     const fine = generate(field, 16, 0.8);
     assert.ok(fine.tets > coarse.tets && coarse.tets > 0);
     for (const mesh of [coarse, fine]) {
       assert.equal(mesh.faces.length, mesh.tags.length);
-      assert.equal(new Set(mesh.tags).size, 7);
+      assert.deepEqual([...new Set(mesh.tags)].sort(), expected);
       assert.ok(mesh.faces.every(face => face.length === 3 &&
         face.every(node => Number.isInteger(node) && node >= 0 && node < mesh.points.length)));
     }
   }
   assert.ok(generate(0, 1000, 0.5).error);
-  assert.ok(generate(4, 10, 0.5).error);
+  assert.ok(generate(tags.length, 10, 0.5).error);
 });
 
 test("the browser mesher cannot grow its linear memory beyond 32 MiB", () => {

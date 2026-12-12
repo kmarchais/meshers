@@ -4,7 +4,7 @@ icon: lucide/scan
 
 # Where did the hole go?
 
-A mesh can have well-shaped elements and still fill a hole that should be empty. The first question is whether any sample landed inside it.
+Move the grid. Can you make the hole disappear without changing its size?
 
 <figure class="guide-figure study" data-guide="sampling">
   <div class="guide-diagram"><img src="assets/playground/sampling.svg" alt="The exact hole lies between four samples. The reconstructed section misses it entirely."></div>

@@ -4,7 +4,7 @@ icon: lucide/cylinder
 
 # How round is a meshed tube?
 
-A tube has circular rims. A mesh of eight-node hexahedra connects neighboring points on each rim with straight edges. Every corner can sit on the circle while the middle of every edge falls inside it.
+All the corners lie on the circle. Why does the meshed bore still come out too small?
 
 <figure class="guide-figure study" data-guide="sweep">
   <div class="guide-diagram"><img src="assets/playground/sweep.svg" alt="Three layers of hexahedra surround a bore. In section the twelve straight edges fall inside the exact circle."></div>

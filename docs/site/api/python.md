@@ -1,5 +1,5 @@
 ---
-icon: simple/python
+icon: lucide/braces
 ---
 
 # Python API

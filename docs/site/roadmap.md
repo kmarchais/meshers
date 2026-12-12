@@ -1,6 +1,14 @@
+---
+icon: lucide/shapes
+---
+
 # What can I mesh?
 
-Start with the geometry you have. A surface is a set of faces. A volume mesh also divides the material into cells that a solid mechanics solver can use.
+<div class="study-strip">
+  <a href="../fields/"><img src="assets/fields/gyroid.webp" alt="Gyroid sheet"><strong>Implicit fields</strong></a>
+  <a href="../cad/"><img src="assets/playground/tube.svg" alt="Tube with hexahedral cells"><strong>STEP and IGES</strong></a>
+  <a href="../particle-packings/"><img src="assets/playground/regions.svg" alt="Three labeled particles"><strong>Particles</strong></a>
+</div>
 
 | Input | Result | Limits |
 | --- | --- | --- |
@@ -25,6 +33,8 @@ Meshers generates cells in Rust. Open CASCADE reads the CAD geometry. External m
 
 ## Next FEA capabilities
 
+<details markdown="block"><summary>Planned features and first benchmarks</summary>
+
 These three priorities are **planned**. Each starts with a small problem whose result can be checked independently.
 
 | Priority | First milestone | Benchmark |
@@ -32,6 +42,8 @@ These three priorities are **planned**. Each starts with a small problem whose r
 | **1. Multi-material interfaces** | Mesh two bonded layers with shared interface faces and preserve material IDs through export. | Check each layer’s volume. Load equal-thickness layers in series with zero Poisson ratio and Young’s moduli 1 and 4. The effective axial modulus should be **1.6**, their harmonic mean. |
 | **2. Solver-driven refinement and solution transfer** | Solve, estimate local error, mark cells, adapt and transfer the solution. Preserve loads and boundary labels across the cycle. | Transfer a linear field exactly up to roundoff. On a problem with a localized stress gradient, compare adaptive and uniform refinement at the same energy error. Count free DOFs and time the full cycle. |
 | **3. Directional sizing and hybrid meshes** | Resolve a thin layer across its thickness with wedges or swept hexes. Connect quad faces to a tetrahedral region through pyramids. | Check positive orientation and matching interface faces. Run an affine patch test across the transition, then compare node count and time at matched FEA error against Tet4. |
+
+</details>
 
 ## Longer-term geometry and element support
 

@@ -2,7 +2,7 @@
 icon: lucide/chart-no-axes-combined
 ---
 
-# Decide whether the mesh solves the physical problem
+# Does refinement improve the solution?
 
 1. Prescribe the analytic displacement on the boundary.
 2. Apply the matching body force to linear elastic Tet4 elements.

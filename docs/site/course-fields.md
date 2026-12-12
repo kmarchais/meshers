@@ -4,7 +4,7 @@ icon: lucide/activity
 
 # How thick is a sheet?
 
-A field assigns a number to every point. Pick two values and keep the material between them. The same interval can make a thick wall in one place and a thin wall in another.
+A field assigns a number to every point. Keep the material between two values. Where the field changes faster, the wall gets thinner.
 
 <div class="guide-pair" markdown="block">
 
@@ -28,28 +28,6 @@ A field assigns a number to every point. Pick two values and keep the material b
 </div>
 </div>
 
-## How Meshers evaluates a field
-
-| Trace this operation | At x = 2, y = 0.1 |
-| --- | ---: |
-| Add: `u = 1 + x` | 3 |
-| Multiply: `f = u × y` | 0.3 |
-| Differentiate: `∂f/∂x = y`, `∂f/∂y = u` | 0.1, 3 |
-
-- **Compiled field:** reuse the traced operations and derivatives at each query point.
-- **NumPy callback:** supply a gradient or use finite differences. A near-zero gradient makes wall projection unreliable.
-
-[Trace and differentiate the field](https://github.com/kmarchais/meshers/blob/main/crates/meshers-python/python/meshers/expression.py) · [Field options](fields.md)
-
-## Explore the algorithms
-
-| Follow the volume mesh | What you can investigate |
-| --- | --- |
-| [Cut the background](course-cutting.md) | Which edge crossings become mesh nodes? |
-| [Adapt the elements](course-adaptation.md) | Where does a shorter edge pay off? |
-| [Constrain and pair boundaries](course-constraints.md) | Which nodes may move together? |
-| [Fit curved elements](course-quadratic.md) | How can moving one midside node fold a mapping? |
-| [Extract surfaces](course-surfaces.md) | When do triangles or quads suffice? |
-| [Verify the FEA result](course-verification.md) | Does refinement reduce physical error? |
+[How Meshers evaluates fields](fields.md) · [Next, cut a tetrahedron](course-cutting.md)
 
 <script type="module" src="assets/guide-controls.js"></script>
