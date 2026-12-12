@@ -2,6 +2,8 @@
 
 """Check automatic tracing, compiler fallback and callback evaluation."""
 
+from functools import partial
+
 import meshers
 import numpy as np
 import pytest
@@ -89,13 +91,26 @@ def test_array_gradient_automatically_falls_back():
     assert result.diagnostics["evaluator"] == "python"
 
 
-def test_explicit_auto_threads_and_conservative_default(monkeypatch):
+@pytest.mark.parametrize("field", ["gyroid", gyroid])
+def test_auto_threads_keep_explicit_serial_mesh(field, monkeypatch):
     assert 1 <= _meshers.available_threads() <= 256
-    monkeypatch.setattr(_meshers, "available_threads", lambda: 2)
-    mesh = meshers.generate(lambda _x, _y, _z: -1.0, cells=4, optimize_passes=0, threads=None)
-    assert mesh.diagnostics["threads"] == 2
-    explicit = meshers.generate(lambda _x, _y, _z: -1.0, cells=4, optimize_passes=0)
-    assert explicit.diagnostics["threads"] == 1
+    assert 1 <= _meshers.automatic_threads((8, 8, 8)) <= _meshers.available_threads()
+    monkeypatch.setattr(_meshers, "automatic_threads", lambda _cells: 3)
+
+    run = partial(
+        meshers.generate,
+        field,
+        cells=8,
+        geometry_tolerance=0.1,
+        optimize_passes=1,
+        band=(-0.5, 0.5),
+    )
+    serial = run(threads=1)
+    assert serial.diagnostics["threads"] == 1
+    for auto in (run(), run(threads=None)):
+        assert auto.diagnostics["threads"] == 3
+        np.testing.assert_array_equal(serial.points, auto.points)
+        np.testing.assert_array_equal(serial.tetrahedra, auto.tetrahedra)
 
 
 def test_compatibility_compile_import():
