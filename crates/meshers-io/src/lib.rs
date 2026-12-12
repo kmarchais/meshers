@@ -291,7 +291,7 @@ fn format_of(path: &Path, format: Option<Format>) -> Result<Format, Error> {
 pub fn write<W: Write>(mesh: &Mesh, writer: &mut W, format: Format) -> Result<(), Error> {
     mesh.validate()?;
     match format {
-        Format::Vtu => vtu::write(mesh, writer),
+        Format::Vtu => vtu::write(mesh, writer, [&[]; 3]),
         Format::Abaqus => abaqus::write(mesh, writer),
         Format::Tecplot => tecplot::write(mesh, writer),
     }
@@ -306,10 +306,27 @@ pub fn write_file(
     path: impl AsRef<Path>,
     format: Option<Format>,
 ) -> Result<(), Error> {
+    write_file_with_pairs(mesh, path, format, [&[]; 3])
+}
+
+/// Like [`write_file`], including zero-based periodic node pairs in VTU field
+/// data as two-column arrays `periodic_x`, `periodic_y` and `periodic_z`.
+/// Empty axes are omitted. Other formats retain their usual output.
+pub fn write_file_with_pairs(
+    mesh: &Mesh,
+    path: impl AsRef<Path>,
+    format: Option<Format>,
+    pairs: [&[[u32; 2]]; 3],
+) -> Result<(), Error> {
     let path = path.as_ref();
     let format = format_of(path, format)?;
     let mut data = Vec::new();
-    write(mesh, &mut data, format)?;
+    if format == Format::Vtu {
+        mesh.validate()?;
+        vtu::write(mesh, &mut data, pairs)?;
+    } else {
+        write(mesh, &mut data, format)?;
+    }
     std::fs::write(path, data)?;
     Ok(())
 }

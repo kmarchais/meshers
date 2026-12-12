@@ -362,7 +362,12 @@ pub unsafe extern "C" fn meshers_mesh_write(
         let mesh = unsafe { ffi::handle(mesh, "mesh") }?;
         // SAFETY: the caller passes a NUL-terminated string.
         let path = unsafe { path(path_text) }?;
-        meshers_io::write_file(&mesh.data, path, format(format_code)?)?;
+        meshers_io::write_file_with_pairs(
+            &mesh.data,
+            path,
+            format(format_code)?,
+            mesh.periodic.each_ref().map(Vec::as_slice),
+        )?;
         Ok(())
     })
 }

@@ -728,7 +728,25 @@ fn interfaces_on_a_periodic_seam_are_kept() {
     let mut mesh = null_mut();
     let status = unsafe { meshers_generate_volume(field, null(), &options, &mut mesh) };
     assert_eq!(status, MESHERS_OK, "{}", last_error());
-    assert!(unsafe { meshers_mesh_periodic_pair_count(mesh, 0) } > 0);
+    let count = unsafe { meshers_mesh_periodic_pair_count(mesh, 0) };
+    assert!(count > 0);
+    let path = std::env::temp_dir().join(format!("meshers-pairs-{}.vtu", std::process::id()));
+    let name = CString::new(path.to_str().unwrap()).unwrap();
+    let status = unsafe { meshers_mesh_write(mesh, name.as_ptr(), MESHERS_FORMAT_AUTO) };
+    assert_eq!(status, MESHERS_OK, "{}", last_error());
+    let xml = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let array = xml.split_once(r#"Name="periodic_x""#).unwrap().1;
+    let data = array.split_once('>').unwrap().1.split_once('<').unwrap().0;
+    let ids: Vec<u32> = data
+        .split_whitespace()
+        .map(|s| s.parse().unwrap())
+        .collect();
+    // SAFETY: the live mesh owns two indices per pair until the next mutation.
+    let pairs =
+        unsafe { std::slice::from_raw_parts(meshers_mesh_periodic_pairs(mesh, 0), 2 * count) };
+    assert_eq!(ids, pairs);
+    assert!(!xml.contains("periodic_y") && !xml.contains("periodic_z"));
     assert_eq!(
         unsafe { meshers_mesh_label_regions(mesh, field) },
         MESHERS_OK,
