@@ -39,6 +39,10 @@ pub fn adapt_intersection(
     options: Options,
     seed_tolerance: f64,
 ) -> Result<(Output, Vec<intersection::ConstraintMask>), MeshingError> {
+    let mut options = options;
+    if options.threads == crate::AUTO_THREADS {
+        options.threads = 1;
+    }
     let invalid = |message: &str| MeshingError::InvalidOptions(message.to_owned());
     let failed = MeshingError::GenerationFailed;
     let [lo, hi] = options.bounds;
@@ -120,6 +124,7 @@ pub fn adapt_intersection(
         return Err(invalid("seed field is unresolved on preflight samples"));
     }
     let g = Context {
+        workers: &crate::workers::Workers::new(1),
         field: &field,
         constraints: Some(fields),
         halfspaces: None,

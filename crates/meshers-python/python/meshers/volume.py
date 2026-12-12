@@ -5,7 +5,7 @@
 import time
 import warnings
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TypedDict, Unpack
 
 import numpy as np
@@ -131,10 +131,10 @@ class _VolumeRoute:
     def from_options(cls, options: _VolumeOptions) -> "_VolumeRoute":
         periodic = options.get("periodic", (False, False, False))
         _check_periodic_axes(periodic)
-        threads = options.get("threads", 1)
+        threads = options.get("threads")
         return cls(
             periodic=periodic,
-            threads=_meshers.available_threads() if threads is None else threads,
+            threads=1 if threads is None else threads,
             passes=options.get("optimize_passes", 4),
             budget=options.get("max_tetrahedra", 2_000_000),
             interior_nodes=options.get("interior_refine_nodes", 0),
@@ -147,7 +147,7 @@ class _VolumeRoute:
         field: str | Field | CompiledField,
         bounds: npt.NDArray[np.float64],
         options: _VolumeOptions,
-    ) -> tuple[dict[str, Callable | CompiledField | str] | None, bool]:
+    ) -> tuple[dict[str, Callable | CompiledField | str] | None, _NativeConstraints]:
         scalar_mode = (
             self.order != 1,
             options.get("band") is not None,
@@ -173,7 +173,7 @@ class _VolumeRoute:
             and (not self.adapt or getattr(_meshers, "ADAPTIVE_RETAINED_INTERSECTIONS", False))
         ):
             planes = _retained_constraints(field, bounds)
-        return planes, scalar
+        return planes, _native_constraints(field, planes, adapt=self.adapt, scalar_mode=scalar)
 
 
 def _adaptation(
@@ -249,9 +249,10 @@ def generate(
             quality floor of max(minimum_quality, 0.1) may limit the number inserted.
         snap (float): Default ``0.2``. Maximum lattice snap as a fraction of minimum spacing,
             0..0.2.
-        threads (int | None): Native worker limit, default one. None uses available CPU
-            parallelism, capped at 256. One uses one worker; zero retains legacy serial update
-            ordering.
+        threads (int | None): Default None chooses a CPU worker limit from the grid size and
+            available CPUs. Native and compiled fields can use parallel sampling and optimization.
+            NumPy callbacks and retained intersections keep their serial batches. One requests
+            one worker. Zero retains legacy serial update ordering.
         batch_size (int): Default ``4096``. Maximum NumPy callback batch size.
         cancel (CancellationToken | None): Default ``None``. Optional cooperative cancellation
             token.
@@ -343,7 +344,7 @@ def generate(
         options.get("gradient"),
         compile_expression=compile_expression,
     )
-    planes, scalar_mode = route.constraints(field, b, options)
+    planes, constraints = route.constraints(field, b, options)
     preparation_seconds = time.perf_counter() - preparation_start
     if planes is not None and not route.adapt:
         mesh = generate_intersection(
@@ -372,6 +373,15 @@ def generate(
             else "retained_constraints"
         ] = len(planes)
         return _check_components(mesh, expected_components)
+    # Resolve automatic parallelism after selecting the geometry route. A
+    # multi-worker request during constraint detection would discard creases.
+    if (
+        options.get("threads") is None
+        and not constraints
+        and evaluator != "python"
+        and gradient is None
+    ):
+        route = replace(route, threads=_meshers.automatic_threads(cells))
     result = _meshers.generate(
         field,
         gradient,
@@ -392,7 +402,7 @@ def generate(
         int(route.order),
         options.get("size_field"),
         curved_fit=options.get("curved_fit", False),
-        **_native_constraints(field, planes, adapt=route.adapt, scalar_mode=scalar_mode),
+        **constraints,
     )
     result["diagnostics"]["threads"] = route.threads
     result["diagnostics"]["evaluator"] = evaluator

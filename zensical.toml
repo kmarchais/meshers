@@ -1,46 +1,51 @@
 [project]
 site_name = "Meshers"
 site_url = "https://kmarchais.github.io/meshers/"
-site_description = "CPU tetrahedral meshing of implicit solids and TPMS geometries"
+site_description = "Explore finite element meshes, from implicit fields and CAD solids to solver accuracy."
 extra_css = ["assets/brand.css", "assets/explorer.css", "assets/guides.css"]
 extra_javascript = ["assets/shell-colors.js"]
 copyright = "Kevin Marchais · MIT license"
 docs_dir = "docs/site"
 site_dir = "site"
 nav = [
-  { "Start" = [
-    { "Overview" = "index.md" },
-    { "Quickstart" = "getting-started.md" },
-    { "Python examples" = "examples.md" },
-    { "Roadmap" = "roadmap.md" },
+  { "Explorer" = "index.md" },
+  { "Learn meshing" = [
+    { "Sampling a solid" = "sampling.md" },
+    { "Fields and thickness" = "course-fields.md" },
+    { "Cutting tetrahedra" = "course-cutting.md" },
+    { "Sizing and shape" = "course-adaptation.md" },
+    { "Boundary conditions" = "course-constraints.md" },
+    { "Curved elements" = "course-quadratic.md" },
+    { "Surface extraction" = "course-surfaces.md" },
+    { "Sweeping a CAD solid" = "sweep.md" },
+    { "Solver accuracy" = "course-verification.md" },
   ] },
-  { "Guides" = [
-    { "STEP and IGES CAD" = "cad.md" },
-    { "Implicit fields and grading" = "fields.md" },
-    { "Periodicity and quality" = "quality.md" },
-    { "Intersections and curved domains" = "intersections.md" },
+  { "Capabilities" = [
+    { "Supported geometry" = "roadmap.md" },
+    { "Implicit fields" = "fields.md" },
+    { "Intersections" = "intersections.md" },
+    { "STEP and IGES" = "cad.md" },
+    { "Particle packings" = "particle-packings.md" },
+    { "Mesh quality" = "quality.md" },
+  ] },
+  { "Benchmarks" = [
+    { "Studies and results" = "benchmark-index.md" },
     { "Solver verification" = "solver-verification.md" },
     { "Periodic homogenization" = "periodic-homogenization.md" },
-  ] },
-  { "How it works" = [
-    { "Fields and gradients" = "course-fields.md" },
-    { "Cut a background tetrahedron" = "course-cutting.md" },
-    { "Size and improve elements" = "course-adaptation.md" },
-    { "Constrain and pair boundaries" = "course-constraints.md" },
-    { "Fit curved elements" = "course-quadratic.md" },
-    { "Extract surface meshes" = "course-surfaces.md" },
-    { "Verify the FEA result" = "course-verification.md" },
-  ] },
-  { "Reference" = [
-    { "Python API" = "api/python.md" },
-    { "Rust API" = "api/rust.md" },
-    { "WebAssembly explorer" = "api/wasm.md" },
-    { "Benchmark index" = "benchmark-index.md" },
-    { "Open targets" = "benchmark-gaps.md" },
+    { "Open questions" = "benchmark-gaps.md" },
     { "Regression checks" = "performance.md" },
     { "Benchmark history" = "benchmark-history.md" },
+  ] },
+  { "API reference" = [
+    { "Choose an interface" = "api/index.md" },
+    { "Python" = "api/python.md" },
+    { "Rust" = "api/rust.md" },
+    { "C and C++" = "c-api.md" },
+    { "WebAssembly" = "api/wasm.md" },
+    { "Getting started" = "getting-started.md" },
+    { "Python examples" = "examples.md" },
     { "Contributing" = "contributing.md" },
-    { "Testing and coverage" = "testing.md" },
+    { "Tests and coverage" = "testing.md" },
     { "Release preparation" = "release.md" },
   ] },
 ]
@@ -54,7 +59,7 @@ language = "en"
 logo = "assets/mark.svg"
 favicon = "assets/mark.svg"
 font = false
-features = ["navigation.top", "content.code.copy"]
+features = ["navigation.tabs", "navigation.top", "content.code.copy"]
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme)"

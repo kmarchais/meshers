@@ -1,16 +1,10 @@
 # Mesh a STEP or IGES solid
 
-<ol class="mesh-flow">
-  <li><strong>1. Read B-rep</strong>Import a watertight STEP or IGES solid via bundled Open CASCADE 8.0.2.</li>
-  <li><strong>2. Route &amp; sweep</strong>Match a native profile (or use <code>method="auto"</code>) to generate Tet4, curved Tet10, or Hex8.</li>
-  <li><strong>3. Preserve tags</strong>Every boundary facet carries its one-based CAD face number for FEA loads and restraints.</li>
-</ol>
-
-Meshers reads one watertight solid from a STEP (`.step`, `.stp`) or IGES (`.iges`, `.igs`) file in millimetres. Pass `method="auto"` to automatically select the first matching native method (`annular`, `revolution`, `orthogonal`, `prism`, `polyhedral`, or `gmsh` fallback if installed), or pick a method explicitly below.
+Choose a method from the shape of the solid and the elements your solver accepts. Meshers reads one watertight solid from a STEP (`.step`, `.stp`) or IGES (`.iges`, `.igs`) file. Coordinates and length options are in millimetres. Each boundary facet carries the original CAD face number, so you can apply a pressure or restraint to a trimmed face.
 
 ## Run the same mesher from Python or Rust
 
-Use a wheel built from this checkout for Python 3.11 or later. The wheel loads its bundled Open CASCADE Technology (OCCT 8.0.2) libraries on the first CAD import. Implicit meshing can run without loading them. A Rust application links `meshers-cad` to an OCCT 8.0.x (or 7.9.x) SDK and runs without a Python interpreter. Python calls that same crate for all ten native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/README.md)
+Use a wheel built from this checkout for Python 3.11 or later. The wheel loads its bundled Open CASCADE Technology (OCCT) libraries on the first CAD import. Implicit meshing can run without loading them. A Rust application links `meshers-cad` to an OCCT 8.0.x (or 7.9.x) SDK and runs without a Python interpreter. Python calls that same crate for all eleven native methods. The benchmark tools use Python OCP separately to construct fixtures and independently measure the resulting meshes. [Installation and development builds](contributing.md) · [Rust SDK setup](https://github.com/kmarchais/meshers/blob/7f16db02/crates/meshers-cad/README.md)
 
 From the repository root, mesh the supplied tube with curved ten-node tetrahedra. Select the bore using its tag in **this** STEP fixture.
 
@@ -41,6 +35,20 @@ fn main() -> Result<(), String> {
 }
 ```
 
+## Mesh a supported CAD surface
+
+`generate_cad_surface` tries the native prism, annular, revolution, orthogonal and convex polyhedral methods in order. Meshers extracts the tagged triangles, discards volume cells and remeshes the skin in Rust. The prism seed needs only one layer. Other methods may build a full volume mesh. Open CASCADE reads the solid. Unsupported geometry such as a general loft returns an error.
+
+The default tolerance is 5% of `size`. Both sampled errors measure distance to the seed surface. An independent CAD audit is needed for a claim about distance to the exact solid. Diagnostics include `seed_method` and `seed_seconds`.
+
+```python
+mesh = meshers.generate_cad_surface("benchmarks/cad/fixtures/plate.step", size=1.0)
+bore = mesh.triangles[mesh.boundary_tags == 7]
+print(len(mesh.triangles), mesh.diagnostics["maximum_surface_error_mm"])
+```
+
+In Rust, call `meshers_cad::generate_surface` with `SurfaceOptions::new(1.0)`. The surface is closed and wound counter-clockwise seen from outside. This route returns no volume cells.
+
 If you already have a planar cap, annulus or meridian in memory, the lower-level Rust functions in `meshers_core::cad` accept those profiles directly. [Sweep functions and profile types](rust/meshers_core/cad/index.html)
 
 ## Choose a construction
@@ -51,10 +59,18 @@ If you already have a planar cap, annulus or meridian in memory, the lower-level
 | Same prism, with fine features near circular rims or a need for more uniform tetrahedron shapes | `lattice-prism` | Tet4 |
 | Concentric straight tube | `annular`, `annular-hex8` | Tet4 or Tet10 for `annular`, Hex8 for `annular-hex8` |
 | Full ring torus or full-turn coaxial sleeve whose meridian clears the axis | `revolution` | Tet4 or Tet10 |
-| Convex solid with straight edges and one distinct plane per face | `polyhedral` (experimental) | Tet4 or Tet10 |
+| Convex solid with straight edges and one distinct plane per face | `polyhedral`, `faceted` (experimental) | Tet4 or Tet10 |
 | Convex solid with six planar quadrilateral faces and eight corners | `mapped`, `mapped-hex8` (experimental) | Tet4 or Tet10 for `mapped`, Hex8 for `mapped-hex8` |
 | Axis-aligned faces in a shared local frame, including a rotated stair or a sealed rectangular cavity | `orthogonal` | Tet4 |
-| General trimmed solid, such as a filleted bracket or loft | `gmsh` (optional Python backend) | Tet4 |
+| General trimmed solid, such as a filleted bracket or loft | Unsupported | |
+
+### Recover tagged planar faces
+
+Use `meshers.generate_cad("box.step", method="faceted", size=2)` or Rust `Method::Faceted` on a convex solid with up to 32 distinct planar faces and straight edges. The CAD reader checks the planes. Rust orders each polygon, triangulates it and checks those triangles against the Delaunay fill. Suppose a square face has the wrong diagonal. Splitting the requested diagonal at its midpoint replaces two triangles with four, all carrying the original tag. The next fill must contain those four triangles.
+
+A missing triangle with all three edges present gets a centroid instead. Recovery stops after 64 splits. Meshers removes exterior cells, checks the oriented skin and bisects long edges until they meet the requested length. If a nearly flat seed cell has mean ratio below 1e-8, the convex route joins the recovered triangles to the mean of the input vertices. Diagnostics record `initial_missing_facets`, `recovery_splits` and `recovery_fan`. An input edge shorter than the requested spacing triggers plane clipping before recovery. A recovered mesh below 0.01 minimum MMG quality also falls back to clipping. Clipping uses `size` as background spacing and can return longer edges. Diagnostics report `backend="cad-polyhedral"` and the reason in `faceted_fallback`. If the solid exceeds the build's clipping limit, the call fails. Automatic routing does not select this method.
+
+Rust callers with an existing closed triangle shell can use [recovery::recover](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cad/src/recovery.rs) directly, including inward-oriented void walls. This requires a valid non-self-intersecting shell. Curved CAD trimming, self-intersection repair and guaranteed recovery of arbitrary constraints remain open. [Timing, quality and rejected cases](https://github.com/kmarchais/meshers/blob/main/benchmarks/cad/facet-recovery.md)
 
 ### Prisms and local sizing
 
@@ -74,9 +90,24 @@ The polyhedral method treats each oriented face plane as a half-space and clips 
 
 The mapped methods identify three pairs of opposite faces and interpolate a grid from the eight corners. The mean length of the four edges in each direction sets its interval count. Keep the trilinear cells with `mapped-hex8`, or select `mapped` to split each block into six conforming tetrahedra. For a stepped or hollow rectilinear part, the orthogonal method first collects the CAD planes in the part's local frame. It classifies the boxes between planes as material or void, grids the occupied boxes, and matches each exposed patch to its trimmed CAD face. This route accepts up to 32 faces and 100,000 boxes before subdivision. [Frustum study](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/frustum/README.md) · [Stair and cavity fixtures](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/generalization/study.md)
 
-### General solids with Gmsh HXT
+### Limits of native CAD meshing
 
-In Python, install `gmsh` and select `method="gmsh"` explicitly. Meshers validates and orients the solid in OCCT, writes a normalized BRep, then matches Gmsh's faces to the original faces by area, centre of mass and bounding box. HXT generates first-order tetrahedra. `curvature_segments` requests finer spacing where a surface curves. Call this backend on the main thread with Gmsh uninitialized. Its cell-budget check runs after generation. [Options and restrictions](api/python.md#cad-solids)
+Open CASCADE reads and inspects the solid. Meshers generates the volume cells in Rust. For example, a right prism with a full-height cylindrical hole can be swept from its cap. A blind bore changes the cross section partway along the sweep and needs a different decomposition. Meshers reports unsupported geometry when no native method applies.
+
+The prism methods use the Rust crate Spade to triangulate and refine the two-dimensional cap. Meshers builds the volume from that cap. The Python API no longer accepts `method="gmsh"` or `curvature_segments`. Use `method="auto"` for the supported families. The repository's comparison scripts run external meshers separately.
+
+## Improve an existing Tet4 patch in Rust
+
+The experimental [Rust implementation](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/cavity.rs) follows the serial improvement steps in [Marot and Remacle, algorithms 1 and 2](https://arxiv.org/abs/2008.08508v1). It tries moving an interior vertex toward its neighbors' centroid, then removing an interior edge. If neither improves the worst local cell, it grows a cavity around a poor tetrahedron and searches for a better filling with the same oriented boundary. The scheduled repair rejects edits that lower first-percentile gamma or increase the number of cells below the target. A smoothing step can shorten to meet both conditions.
+
+Consider two tetrahedra sharing an equilateral triangle of circumradius 1. Put the tips 0.25 above and below its center. What changes if you join the tips? Three tetrahedra now surround the new edge. The six outer triangles stay fixed. The minimum quality, measured as the inradius times √24 divided by the longest edge, rises from 0.334 to 0.417.
+
+```rust
+// One edit, target quality 0.35, up to 500 search states per attempt.
+let edits = meshers_core::cavity::improve_mesh(&mut points, &mut tets, 0.35, 1, 500)?;
+```
+
+Use a conforming, single-material Tet4 patch without internal constraints. Cell indices and counts can change. Recompute diagnostics after editing. The search stops at 32 vertices, a recursion limit or the state budget. An incomplete search leaves that cavity unchanged. This opt-in routine runs serially and rebuilds adjacency after each edit. It does not generate an initial mesh or run automatically during CAD import.
 
 ## Read the mesh your solver receives
 

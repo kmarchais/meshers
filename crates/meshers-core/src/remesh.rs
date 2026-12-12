@@ -7,6 +7,9 @@
 //! towards that length, and every vertex is projected back onto its exact constraint
 //! (implicit wall, box plane, or their intersection curve). A final pass splits edges
 //! until sampled centroid and midpoint distances meet the tolerance.
+//!
+//! [`adapt_with_size`] also takes a target length as a field of space. It caps the
+//! curvature target at each vertex, subject to the length bounds and iteration budget.
 use rayon::prelude::*;
 
 use crate::{
@@ -21,6 +24,8 @@ pub struct Options {
     /// Maximum surface distance of the triangles, in physical units.
     pub tolerance: f64,
     pub min_length: f64,
+    /// Longest target edge. Equal to `min_length`, every target is that length and
+    /// the mesh is uniform, as long as the tolerance allows edges that long.
     pub max_length: f64,
     /// Maximum growth of the target length per unit distance (0.3 is typical).
     pub gradation: f64,
@@ -257,9 +262,30 @@ impl<'a, 'b, F: ScalarField> Surface<'a, 'b, F> {
         unit(cross(self.normals[v], n))
     }
 
-    fn sizes(&self, o: &Options) -> Vec<f64> {
+    /// Target length per vertex: the curvature target, capped by `cap` when given,
+    /// within `[min_length, max_length]` and limited by the gradation.
+    ///
+    /// The cap is evaluated only at vertices that still have a face, in one batch:
+    /// a vertex orphaned by a collapse keeps `max_length`, so the field is never
+    /// asked about a stale position.
+    fn sizes(&self, o: &Options, cap: Option<&dyn ScalarField>) -> Result<Vec<f64>> {
         let tol = o.tolerance * SIZING_SAFETY;
         let mut size = vec![o.max_length; self.points.len()];
+        if let Some(field) = cap {
+            let live: Vec<usize> = (0..self.points.len())
+                .filter(|&v| !self.vf[v].is_empty())
+                .collect();
+            let points: Vec<Point> = live.iter().map(|&v| self.points[v]).collect();
+            let lengths = field.values(&points);
+            if lengths.len() != live.len() || lengths.iter().any(|l| !l.is_finite() || *l <= 0.) {
+                return Err(MeshingError::InvalidOptions(
+                    "size field must return finite positive lengths".into(),
+                ));
+            }
+            for (&v, l) in live.iter().zip(lengths) {
+                size[v] = l.clamp(o.min_length, o.max_length);
+            }
+        }
         let edges = self.edges();
         for &[u, v] in &edges {
             let l = self.length(u, v);
@@ -300,7 +326,7 @@ impl<'a, 'b, F: ScalarField> Surface<'a, 'b, F> {
                 break;
             }
         }
-        size
+        Ok(size)
     }
 
     fn target(size: &[f64], u: usize, v: usize) -> f64 {
@@ -806,7 +832,35 @@ pub fn adapt<F: ScalarField>(
     band: &Band<'_, F>,
     o: &Options,
 ) -> Result<Stats> {
+    adapt_with_size(mesh, band, None, o)
+}
+
+/// [`adapt`] with an optional positive target edge length given as a field.
+///
+/// At each vertex the target is the smaller of the curvature target and the field,
+/// clamped to `[min_length, max_length]`; the gradation then limits how fast it
+/// grows away from fine regions. The field only refines: it never lengthens an edge
+/// beyond what the tolerance allows. With `None` this is exactly [`adapt`].
+///
+/// A size field requires edge splitting. Fast mode only coarsens during sizing,
+/// so combining it with a field returns an error before changing the mesh.
+///
+/// `min_length == max_length` asks for a uniform mesh of that edge length, with or
+/// without a field. Edges then settle between 4/5 and 4/3 of the length, except
+/// where the final pass still has to split an edge to meet the tolerance: choose a
+/// tolerance above the sag of an edge of that length for a strictly uniform mesh.
+pub fn adapt_with_size<F: ScalarField>(
+    mesh: &mut TriangleMesh,
+    band: &Band<'_, F>,
+    target: Option<&dyn ScalarField>,
+    o: &Options,
+) -> Result<Stats> {
     band.validate()?;
+    if o.fast && target.is_some() {
+        return Err(MeshingError::InvalidOptions(
+            "a size field requires fast=false".into(),
+        ));
+    }
     if !(o.tolerance > 0. && o.min_length > 0. && o.max_length >= o.min_length)
         || o.gradation.is_nan()
         || o.gradation <= 0.
@@ -836,14 +890,17 @@ pub fn adapt<F: ScalarField>(
     };
     for _ in 0..o.iterations {
         band.field.check().map_err(MeshingError::GenerationFailed)?;
+        if let Some(field) = target {
+            field.check().map_err(MeshingError::GenerationFailed)?;
+        }
         if o.fast {
-            let size = s.sizes(o);
+            let size = s.sizes(o, target)?;
             lap(&mut stats, 0);
             stats.collapses += s.coarsen(&size, o);
             lap(&mut stats, 2);
             continue;
         }
-        let size = s.sizes(o);
+        let size = s.sizes(o, target)?;
         lap(&mut stats, 0);
         let mut long: Vec<Edge> = s
             .edges()
@@ -860,7 +917,7 @@ pub fn adapt<F: ScalarField>(
             }
         }
         lap(&mut stats, 1);
-        let size = s.sizes(o);
+        let size = s.sizes(o, target)?;
         lap(&mut stats, 0);
         stats.collapses += s.coarsen(&size, o);
         lap(&mut stats, 2);
@@ -1082,6 +1139,141 @@ mod tests {
             bias(&balanced),
             bias(&plain)
         );
+    }
+
+    /// Edge lengths of a mesh, each edge once.
+    fn edge_lengths(mesh: &TriangleMesh) -> Vec<(Point, Point, f64)> {
+        let mut edges = Vec::new();
+        for face in &mesh.faces {
+            for i in 0..3 {
+                let (a, b) = (face[i], face[(i + 1) % 3]);
+                if a < b {
+                    let (p, q) = (mesh.points[a], mesh.points[b]);
+                    edges.push((p, q, norm(sub(p, q))));
+                }
+            }
+        }
+        edges
+    }
+
+    #[test]
+    fn no_size_field_is_exactly_adapt() {
+        let field = |p: Point| dot(p, p).sqrt() - 0.35;
+        let band = Band {
+            field: &field,
+            bounds: [[-0.5; 3], [0.5; 3]],
+            levels: [f64::NEG_INFINITY, 0.],
+        };
+        let mut plain = extract(&band, 16).unwrap();
+        let mut sized = extract(&band, 16).unwrap();
+        let o = Options {
+            iterations: 3,
+            ..options(2e-3)
+        };
+        adapt(&mut plain, &band, &o).unwrap();
+        adapt_with_size(&mut sized, &band, None, &o).unwrap();
+        assert_eq!(plain.points, sized.points);
+        assert_eq!(plain.faces, sized.faces);
+        assert_eq!(plain.labels, sized.labels);
+    }
+
+    #[test]
+    fn equal_length_bounds_give_a_uniform_sphere() {
+        let field = |p: Point| dot(p, p).sqrt() - 0.35;
+        let band = Band {
+            field: &field,
+            bounds: [[-0.5; 3], [0.5; 3]],
+            levels: [f64::NEG_INFINITY, 0.],
+        };
+        let h = 0.07;
+        // An edge of 4/3 h sags by about (4/3 h)^2 / (8 r) = 0.003 on this sphere:
+        // the tolerance leaves the lengths to the sizing.
+        let o = Options {
+            tolerance: 0.01,
+            min_length: h,
+            max_length: h,
+            gradation: 0.3,
+            iterations: 8,
+            balanced: false,
+            fast: false,
+        };
+        let mut mesh = extract(&band, 24).unwrap();
+        let stats = adapt(&mut mesh, &band, &o).unwrap();
+        validate(&mesh).unwrap();
+        assert!(stats.maximum_error <= o.tolerance, "{stats:?}");
+        let lengths: Vec<f64> = edge_lengths(&mesh).into_iter().map(|e| e.2).collect();
+        let mean = lengths.iter().sum::<f64>() / lengths.len() as f64;
+        assert!((0.85 * h..=1.2 * h).contains(&mean), "mean edge {mean}");
+        // Splits keep edges below 4/3 of the target and collapses above 4/5 of it;
+        // flips and relaxation of the last iteration move a few edges out of the band.
+        let inside = lengths
+            .iter()
+            .filter(|&&l| (COLLAPSE * h..=SPLIT * h).contains(&l))
+            .count();
+        assert!(
+            inside * 100 >= lengths.len() * 85,
+            "{inside} of {} edges within the band",
+            lengths.len()
+        );
+    }
+
+    #[test]
+    fn size_field_grades_the_sphere() {
+        let field = |p: Point| dot(p, p).sqrt() - 0.35;
+        let band = Band {
+            field: &field,
+            bounds: [[-0.5; 3], [0.5; 3]],
+            levels: [f64::NEG_INFINITY, 0.],
+        };
+        // 0.03 for x < -0.1, 0.09 for x > 0.1, linear in between. The curvature
+        // target at this tolerance is about 0.13, so the field decides everywhere.
+        let size = |p: Point| 0.06 + 0.3 * p[0].clamp(-0.1, 0.1);
+        let o = Options {
+            tolerance: 0.01,
+            min_length: 0.01,
+            max_length: 0.2,
+            gradation: 0.3,
+            iterations: 8,
+            balanced: false,
+            fast: false,
+        };
+        let mut mesh = extract(&band, 24).unwrap();
+        assert!(matches!(
+            adapt_with_size(&mut mesh, &band, Some(&size), &Options { fast: true, ..o }),
+            Err(MeshingError::InvalidOptions(_))
+        ));
+        adapt_with_size(&mut mesh, &band, Some(&size), &o).unwrap();
+        validate(&mesh).unwrap();
+        let mean = |keep: &dyn Fn(f64) -> bool| {
+            let lengths: Vec<f64> = edge_lengths(&mesh)
+                .into_iter()
+                .filter(|(p, q, _)| keep(p[0]) && keep(q[0]))
+                .map(|e| e.2)
+                .collect();
+            assert!(lengths.len() > 20);
+            lengths.iter().sum::<f64>() / lengths.len() as f64
+        };
+        let fine = mean(&|x| x < -0.2);
+        let coarse = mean(&|x| x > 0.2);
+        assert!((0.02..0.045).contains(&fine), "fine side {fine}");
+        assert!((0.06..0.13).contains(&coarse), "coarse side {coarse}");
+        assert!(fine < 0.6 * coarse, "{fine} against {coarse}");
+    }
+
+    #[test]
+    fn size_field_must_be_positive_and_finite() {
+        let field = |p: Point| dot(p, p).sqrt() - 0.35;
+        let band = Band {
+            field: &field,
+            bounds: [[-0.5; 3], [0.5; 3]],
+            levels: [f64::NEG_INFINITY, 0.],
+        };
+        for bad in [0., -1., f64::NAN, f64::INFINITY] {
+            let size = move |_: Point| bad;
+            let mut mesh = extract(&band, 16).unwrap();
+            let result = adapt_with_size(&mut mesh, &band, Some(&size), &options(2e-3));
+            assert!(matches!(result, Err(MeshingError::InvalidOptions(_))));
+        }
     }
 
     #[test]

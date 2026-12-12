@@ -111,6 +111,7 @@ fn adapt_saved_wedge_seed() {
         }
     }
     let context = Context {
+        workers: &crate::workers::Workers::new(1),
         field: &field,
         constraints: None,
         halfspaces: Some(&planes),
