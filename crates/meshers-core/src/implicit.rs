@@ -18,6 +18,11 @@ pub trait ScalarField: Sync {
     fn prefers_batches(&self) -> bool {
         false
     }
+    /// Allow concurrent calls on disjoint sample ranges. Vector callbacks and
+    /// device adapters can keep entire batches on the calling thread.
+    fn parallel_batches(&self) -> bool {
+        !self.prefers_batches()
+    }
     fn gradients(&self, points: &[Point]) -> Vec<Option<Point>> {
         points.iter().map(|&p| self.gradient(p)).collect()
     }
@@ -70,7 +75,7 @@ pub struct Options {
     pub interior_refine_nodes: usize,
     /// Maximum constrained lattice snap displacement as a fraction of the smallest cell spacing.
     pub snap: f64,
-    /// Worker count. Defaults to one; 0 retains legacy serial ordering.
+    /// CPU limit. Defaults to [`crate::AUTO_THREADS`]. Use 1 for one worker or 0 for legacy serial ordering.
     pub threads: usize,
     /// Size-driven adaptation with exact boundary projection instead of fixed
     /// surface refinement. `None` keeps the lattice pipeline.
@@ -93,7 +98,7 @@ impl Default for Options {
             optimize_passes: 4,
             interior_refine_nodes: 0,
             snap: 0.2,
-            threads: 1,
+            threads: crate::AUTO_THREADS,
             adapt: None,
             order: 1,
             curved_fit: false,
@@ -193,6 +198,7 @@ struct Background<'a> {
 }
 
 struct Context<'a, F: ScalarField> {
+    workers: &'a crate::workers::Workers,
     field: &'a F,
     constraints: Option<&'a [&'a dyn ScalarField]>,
     halfspaces: Option<&'a [[f64; 4]]>,
@@ -224,6 +230,7 @@ impl<F: ScalarField> Context<'_, F> {
     /// The same field and box, meshed on the uniform lattice path.
     fn without_adaptation(&self) -> Self {
         Self {
+            workers: self.workers,
             field: self.field,
             constraints: self.constraints,
             halfspaces: self.halfspaces,
@@ -312,12 +319,12 @@ impl<F: ScalarField> Geometry for Context<'_, F> {
     fn target_lengths(&self, points: &[Point]) -> Option<Vec<f64>> {
         self.size_field.map(|field| {
             let canonical: Vec<_> = points.iter().map(|&point| self.canonical(point)).collect();
-            field.values(&canonical)
+            self.workers.values(field, &canonical)
         })
     }
     fn values(&self, points: &[Point]) -> Vec<f64> {
         let canonical: Vec<_> = points.iter().map(|&p| self.canonical(p)).collect();
-        let values = self.field.values(&canonical);
+        let values = self.workers.values(self.field, &canonical);
         if values.len() != points.len() {
             self.invalid.store(true, Ordering::Relaxed);
             return vec![0.; points.len()];
@@ -639,6 +646,14 @@ fn generate_internal<F: ScalarField>(
     background: Option<Background<'_>>,
     #[cfg(feature = "experimental-quads")] linear_observer: Option<&LinearObserver<'_>>,
 ) -> Result<Output, MeshingError> {
+    let mut options = options;
+    if options.threads == crate::AUTO_THREADS {
+        options.threads = if halfspaces.is_some() || constraints.is_some() {
+            1
+        } else {
+            crate::automatic_threads(options.cells)
+        };
+    }
     if options.curved_fit && options.order != 2 {
         return Err(MeshingError::InvalidOptions(
             "curved_fit requires order 2".into(),
@@ -762,6 +777,7 @@ fn generate_internal<F: ScalarField>(
         ));
     }
     let context = Context {
+        workers: &crate::workers::Workers::new(options.threads),
         field,
         constraints,
         halfspaces: halfspaces.as_deref(),
@@ -1875,7 +1891,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
     for (points, values) in b.points.chunks(4096).zip(b.values.chunks_mut(4096)) {
         g.check()?;
         let canonical: Vec<_> = points.iter().map(|&p| g.canonical(p)).collect();
-        let sampled = g.field.values(&canonical);
+        let sampled = g.workers.values(g.field, &canonical);
         if sampled.len() != values.len() {
             return Err("field batch has wrong length".into());
         }
@@ -2049,7 +2065,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
             h,
             o.optimize_passes,
             3.,
-            o.threads,
+            g.workers,
             None,
             g,
         )?;
@@ -2094,7 +2110,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         h,
         o.optimize_passes,
         3.,
-        o.threads,
+        g.workers,
         None,
         g,
     )?;
@@ -2113,7 +2129,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         h,
         o.optimize_passes,
         3.,
-        o.threads,
+        g.workers,
         None,
         g,
     )?;
@@ -2236,7 +2252,7 @@ fn remesh_rounds<F: ScalarField>(
             h,
             o.optimize_passes,
             3.,
-            o.threads,
+            g.workers,
             None,
             g,
         )?;
@@ -3815,6 +3831,7 @@ mod topology_tests {
             }
         }
         let g = Context {
+            workers: &crate::workers::Workers::new(1),
             field: &Field(AtomicBool::new(true)),
             constraints: None,
             halfspaces: None,
@@ -3849,6 +3866,7 @@ mod topology_tests {
     #[test]
     fn sharing_snaps_only_copies_true_periodic_images() {
         let context = super::Context {
+            workers: &crate::workers::Workers::new(1),
             field: &|p: crate::Point| p[2] - 0.5,
             constraints: None,
             halfspaces: None,
@@ -3987,6 +4005,7 @@ mod topology_tests {
             observer: Some(&observer),
         };
         let context = super::Context {
+            workers: &crate::workers::Workers::new(1),
             field: &field,
             constraints: None,
             halfspaces: None,
@@ -4353,6 +4372,7 @@ mod topology_tests {
             observer: None,
         };
         let context = super::Context {
+            workers: &crate::workers::Workers::new(1),
             field: &field,
             constraints: None,
             halfspaces: None,
@@ -4543,6 +4563,7 @@ mod topology_tests {
         points: [crate::Point; 4],
     ) -> (usize, crate::Mesh) {
         let context = super::Context {
+            workers: &crate::workers::Workers::new(1),
             field,
             constraints: None,
             halfspaces: None,
@@ -4631,6 +4652,7 @@ mod topology_tests {
         for analytical in [true, false] {
             let field = Taper(analytical);
             let context = Context {
+                workers: &crate::workers::Workers::new(1),
                 field: &field,
                 constraints: None,
                 halfspaces: None,
