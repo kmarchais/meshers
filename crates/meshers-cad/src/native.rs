@@ -142,6 +142,17 @@ pub(crate) fn read(path: &Path, o: &Options) -> Result<Import, String> {
         .extension()
         .and_then(|v| v.to_str())
         .unwrap_or_default();
+    // Both algorithms use the same validated convex halfspace description.
+    let planar;
+    let o = if o.method == crate::Method::Faceted {
+        planar = Options {
+            method: crate::Method::Polyhedral,
+            ..o.clone()
+        };
+        &planar
+    } else {
+        o
+    };
     let iges = match ext.to_ascii_lowercase().as_str() {
         "step" | "stp" => false,
         "iges" | "igs" => true,
