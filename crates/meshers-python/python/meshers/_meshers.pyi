@@ -231,8 +231,3 @@ def generate_cad(
     reentrant_sizing: tuple[float, float] | None,
     bridge_path: Path,
 ) -> _NativeCadResult: ...
-def gmsh_reference(
-    path: Path,
-    brep: Path,
-    bridge_path: Path,
-) -> tuple[float, list[list[float]]]: ...

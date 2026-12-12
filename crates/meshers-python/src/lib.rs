@@ -1080,7 +1080,6 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(available_threads, m)?)?;
     m.add_function(wrap_pyfunction!(cad::mesh_cad_prism, m)?)?;
     m.add_function(wrap_pyfunction!(cad::generate_cad, m)?)?;
-    m.add_function(wrap_pyfunction!(cad::gmsh_reference, m)?)?;
     m.add_function(wrap_pyfunction!(cad::mesh_cad_revolution, m)?)?;
     m.add_function(wrap_pyfunction!(face_components, m)?)?;
     m.add_function(wrap_pyfunction!(edge_nodes, m)?)?;
