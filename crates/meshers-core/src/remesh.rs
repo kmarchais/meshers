@@ -9,7 +9,7 @@
 //! until sampled centroid and midpoint distances meet the tolerance.
 //!
 //! [`adapt_with_size`] also takes a target length as a field of space. It caps the
-//! curvature target at each vertex, so the mesh is at least as fine as the field asks.
+//! curvature target at each vertex, subject to the length bounds and iteration budget.
 use rayon::prelude::*;
 
 use crate::{
@@ -842,6 +842,9 @@ pub fn adapt<F: ScalarField>(
 /// grows away from fine regions. The field only refines: it never lengthens an edge
 /// beyond what the tolerance allows. With `None` this is exactly [`adapt`].
 ///
+/// A size field requires edge splitting. Fast mode only coarsens during sizing,
+/// so combining it with a field returns an error before changing the mesh.
+///
 /// `min_length == max_length` asks for a uniform mesh of that edge length, with or
 /// without a field. Edges then settle between 4/5 and 4/3 of the length, except
 /// where the final pass still has to split an edge to meet the tolerance: choose a
@@ -853,6 +856,11 @@ pub fn adapt_with_size<F: ScalarField>(
     o: &Options,
 ) -> Result<Stats> {
     band.validate()?;
+    if o.fast && target.is_some() {
+        return Err(MeshingError::InvalidOptions(
+            "a size field requires fast=false".into(),
+        ));
+    }
     if !(o.tolerance > 0. && o.min_length > 0. && o.max_length >= o.min_length)
         || o.gradation.is_nan()
         || o.gradation <= 0.
@@ -1230,6 +1238,10 @@ mod tests {
             fast: false,
         };
         let mut mesh = extract(&band, 24).unwrap();
+        assert!(matches!(
+            adapt_with_size(&mut mesh, &band, Some(&size), &Options { fast: true, ..o }),
+            Err(MeshingError::InvalidOptions(_))
+        ));
         adapt_with_size(&mut mesh, &band, Some(&size), &o).unwrap();
         validate(&mesh).unwrap();
         let mean = |keep: &dyn Fn(f64) -> bool| {
