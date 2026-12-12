@@ -192,7 +192,7 @@ def meshers_surface(
     """Mesh the faces of the solid with `meshers.generate_cad_surface`.
 
     Returns:
-        Points, outward triangles, the one-based CAD face index of each triangle, and the construction method.
+        Points, outward triangles, one-based CAD face tags and the native seed method.
     """
     mesh = meshers.generate_cad_surface(path, size=size, tolerance=tolerance)
     return (
