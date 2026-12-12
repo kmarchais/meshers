@@ -288,3 +288,25 @@ def test_generate_cad_auto_routes(case, expected_route):
     assert mesh.diagnostics["auto_method"] == expected_route
     assert mesh.diagnostics["backend"] == f"cad-{expected_route}"
     assert mesh.diagnostics["volume"] > 0
+
+
+def test_cad_rejects_external_mesher():
+    with pytest.raises(ValueError, match="Unsupported CAD method"):
+        meshers.generate_cad(
+            FIXTURES / "box.step",
+            size=1,
+            method="gmsh",  # ty: ignore[invalid-argument-type]
+        )
+
+
+def test_auto_exhausts_only_native_routes(monkeypatch):
+    attempts = []
+
+    def unsupported(_path, method, *_args: object):
+        attempts.append(method)
+        raise ValueError
+
+    monkeypatch.setattr("meshers._meshers.generate_cad", unsupported)
+    with pytest.raises(ValueError, match=r"No built-in CAD route supports box\.step"):
+        meshers.generate_cad(FIXTURES / "box.step", size=1, method="auto")
+    assert attempts == ["annular", "prism", "revolution", "orthogonal", "mapped", "polyhedral"]

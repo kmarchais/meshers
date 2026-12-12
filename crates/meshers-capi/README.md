@@ -59,6 +59,7 @@ ctest --test-dir build/capi-examples -C Release --output-on-failure
 
 - Every function that can fail returns a `meshers_status`; `meshers_last_error()` gives the message of the last failure on the calling thread. The version and last-error functions, `meshers_has_surface_meshing`, the `*_init` and `*_free` functions and the mesh accessors cannot fail; the accessors return NULL for an empty array.
 - A Rust panic is caught at the boundary and reported as `MESHERS_PANIC`. This needs the default unwinding panic strategy: do not build the library with `panic = "abort"`.
+- ABI 2 adds `feature_angle` to `meshers_surface_options`. Rebuild ABI 1 clients before using this library.
 - Option structs start with `struct_size`. Call the `*_init` function, then change fields. Compare `meshers_abi_version()` with `MESHERS_ABI_VERSION` before the first call when the library can be newer or older than the header.
 - Handles are freed with the matching `*_free` function. Arrays returned by accessors belong to the mesh.
 - A callback must return normally. A C++ exception or a `longjmp` leaving it is undefined behaviour.

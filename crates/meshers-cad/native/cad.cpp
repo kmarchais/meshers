@@ -1,16 +1,11 @@
 // Copyright (c) 2026 Kevin Marchais
 #include "cad.hpp"
 
-#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepGProp.hxx>
 #include <BRepLib.hxx>
-#include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
-#include <Bnd_Box.hxx>
-#include <GProp_GProps.hxx>
 #include <IGESControl_Reader.hxx>
 #include <IGESData_IGESModel.hxx>
 #include <STEPControl_Reader.hxx>
@@ -129,29 +124,6 @@ Solid read_solid(const char* path, bool iges, bool cavities, double& sew_seconds
     return solid;
 }
 
-void gmsh(std::ostream& out, const Solid& s, const char* path) {
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(s.shape, props, true);
-    if (!(props.Mass() > 0) || !std::isfinite(props.Mass()))
-        throw std::runtime_error("Expected a positive signed CAD volume");
-    if (!BRepTools::Write(s.shape, path, false, false, TopTools_FormatVersion_VERSION_1))
-        throw std::runtime_error("CAD I/O: Open CASCADE could not write the normalized CAD solid");
-    out << '[' << props.Mass() << ',';
-    std::vector<std::array<double,10>> rows;
-    for (const auto& f : s.faces) {
-        GProp_GProps surface;
-        BRepGProp::SurfaceProperties(f, surface);
-        Bnd_Box bounds;
-        BRepBndLib::Add(f, bounds, false);
-        const auto c = surface.CentreOfMass();
-        std::array<double,10> row{surface.Mass(),c.X(),c.Y(),c.Z()};
-        bounds.Get(row[4],row[5],row[6],row[7],row[8],row[9]);
-        rows.push_back(row);
-    }
-    json(out, rows);
-    out << ']';
-}
-
 char* copy(const char* src) noexcept {
     const auto length = std::strlen(src) + 1;
     auto* out = static_cast<char*>(std::malloc(length));
@@ -175,7 +147,7 @@ struct Controls {
 #endif
 
 MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* method,
-    const Controls* c, const char* brep_path, char** result) noexcept {
+    const Controls* c, const char* /* reserved */, char** result) noexcept {
     try {
         // Serialize OCCT exchange, sewing, and BRep inspection across threads
         // because OCCT translators mutate process-wide global parameters.
@@ -184,15 +156,12 @@ MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* met
         const Options o{method,c->size,c->chord_tolerance,c->rim_growth,c->tip_spacing,
                         c->tip_growth,c->budget,c->axial_layers,c->order};
         double seconds = -1.;
-        const bool cavities = brep_path || o.method == "orthogonal" || o.method == "surface";
-        const auto s = read_solid(path, iges != 0, cavities, seconds);
+        const auto s = read_solid(path, iges != 0, o.method == "orthogonal", seconds);
         std::ostringstream out;
         out.imbue(std::locale::classic());
         out << std::setprecision(std::numeric_limits<double>::max_digits10);
         out << "{\"data\":";
-        if (brep_path) gmsh(out, s, brep_path);
-        else if (o.method == "revolution") revolution(out,s,o);
-        else if (o.method == "surface") surface(out,s,o);
+        if (o.method == "revolution") revolution(out,s,o);
         else if (o.method == "polyhedral" || o.method == "orthogonal" || o.method == "mapped" || o.method == "mapped-hex8")
             planar(out,s,o);
         else prism(out,s,o);

@@ -162,17 +162,25 @@ impl Mesh {
     }
 
     /// Mid-edge node of each cell edge of a quadratic mesh, by sorted corner pair.
-    pub(crate) fn midpoints(&self) -> HashMap<[u32; 2], u32> {
+    pub(crate) fn midpoints(&self) -> Result<HashMap<[u32; 2], u32>, Error> {
         let mut middle = HashMap::new();
         if self.cell_type == CellType::Tet10 {
             for cell in self.cells.as_chunks::<10>().0 {
                 for (edge, [a, b]) in TET10_EDGES.iter().enumerate() {
                     let (a, b) = (cell[*a], cell[*b]);
-                    middle.insert([a.min(b), a.max(b)], cell[4 + edge]);
+                    let node = cell[4 + edge];
+                    if middle
+                        .insert([a.min(b), a.max(b)], node)
+                        .is_some_and(|old| old != node)
+                    {
+                        return Err(Error::InvalidMesh(
+                            "conflicting mid-edge nodes on a shared Tet10 edge".into(),
+                        ));
+                    }
                 }
             }
         }
-        middle
+        Ok(middle)
     }
 
     /// The six nodes of a corner triangle of a quadratic mesh: its corners, then
@@ -236,7 +244,8 @@ impl fmt::Display for Number {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     /// VTK XML unstructured grid in ASCII: the cells, with the regions as the cell
-    /// array `region`. Boundary triangles and interfaces are not written.
+    /// array `region`. Field data stores corner indices followed by
+    /// the boundary tag or the two interface regions, in input order.
     Vtu,
     /// Abaqus input file with `C3D4` or `C3D10` elements in `ELSET=ALL`, one
     /// `*ELSET` `REGION_<r>` per region, and per boundary tag a node set

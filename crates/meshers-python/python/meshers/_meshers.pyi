@@ -126,6 +126,7 @@ SDF_INTERSECTIONS: bool
 ADAPTIVE_RETAINED_INTERSECTIONS: bool
 
 def available_threads() -> int: ...
+def automatic_threads(cells: Sequence[int]) -> int: ...
 def face_components(tetrahedra: NDArray[np.int64]) -> int: ...
 def edge_nodes(
     nodes: int,
@@ -248,8 +249,3 @@ def generate_cad_surface(
     max_triangles: int,
     bridge_path: Path,
 ) -> _NativeCadSurface: ...
-def gmsh_reference(
-    path: Path,
-    brep: Path,
-    bridge_path: Path,
-) -> tuple[float, list[list[float]]]: ...

@@ -32,9 +32,9 @@ fn main() -> Result<(), String> {
 }
 ```
 
-## Mesh the surface of any solid
+## Mesh a supported CAD surface
 
-`generate_surface` returns a closed triangle surface of any valid solid with the
+`generate_surface` returns a closed triangle surface of a supported solid with the
 edges between its faces kept sharp and the CAD face number of each triangle.
 
 ```rust
@@ -42,7 +42,7 @@ use meshers_cad::{SurfaceOptions, generate_surface};
 use std::path::Path;
 
 fn main() -> Result<(), String> {
-    let mesh = generate_surface(Path::new("bracket.step"), &SurfaceOptions::new(1.0))?;
+    let mesh = generate_surface(Path::new("plate.step"), &SurfaceOptions::new(1.0))?;
     println!("{} triangles, {} CAD faces", mesh.triangles.len(), mesh.diagnostics["faces"]);
     Ok(())
 }

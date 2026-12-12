@@ -1,8 +1,7 @@
 //! Triangle surfaces of CAD solids, with the edges between faces kept sharp.
-use crate::{meshing_failed, native};
+use crate::{Method, Options, Surface, meshing_failed};
 use meshers_core::Point;
 use meshers_core::patch_remesh::{self, PatchSurface};
-use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::{path::Path, time::Instant};
 
@@ -93,25 +92,69 @@ pub struct SurfaceMesh {
     pub diagnostics: Map<String, Value>,
 }
 
-#[derive(Deserialize)]
-struct Tessellation {
-    points: Vec<Point>,
-    triangles: Vec<[usize; 3]>,
-    tags: Vec<u32>,
-    faces: usize,
-    deflection_mm: f64,
-    tessellation_seconds: f64,
+// Keep the kernel at the CAD exchange boundary. The prism route needs just
+// one layer to expose its two caps and ruled sides to the surface remesher.
+fn seed(path: &Path, size: f64, chord: f64) -> Result<(PatchSurface, Method, Value), String> {
+    let mut errors = Vec::new();
+    for method in [
+        Method::Prism,
+        Method::Annular,
+        Method::Revolution,
+        Method::Orthogonal,
+        Method::Polyhedral,
+    ] {
+        let options = Options {
+            method,
+            axial_layers: (method == Method::Prism).then_some(1),
+            chord_tolerance: matches!(method, Method::Prism | Method::Annular | Method::Revolution)
+                .then_some(chord),
+            ..Options::new(size)
+        };
+        let mesh = match crate::generate(path, &options) {
+            Ok(m) => m,
+            Err(e) if e.starts_with("CAD I/O") => return Err(e),
+            Err(e) => {
+                errors.push(format!("{}: {e}", method.as_ref()));
+                continue;
+            }
+        };
+        let Surface::Tri3(mut triangles) = mesh.surface else {
+            return Err(meshing_failed("expected a triangular CAD boundary"));
+        };
+        let mut points = Vec::new();
+        let mut ids = vec![usize::MAX; mesh.points.len()];
+        for i in triangles.iter_mut().flatten() {
+            if ids[*i] == usize::MAX {
+                ids[*i] = points.len();
+                points.push(mesh.points[*i]);
+            }
+            *i = ids[*i];
+        }
+        let repair = mesh
+            .diagnostics
+            .get("repair")
+            .cloned()
+            .unwrap_or(Value::Null);
+        return Ok((
+            PatchSurface {
+                points,
+                triangles,
+                patches: mesh.boundary_tags,
+            },
+            method,
+            repair,
+        ));
+    }
+    Err(meshing_failed(errors.join("; ")))
 }
 
 /// Mesh the boundary of a single STEP or IGES solid with triangles, keeping the
 /// edges between its faces.
 ///
-/// Open CASCADE tessellates every face with a chord of a fifth of the tolerance.
-/// The faces are then remeshed together towards `size`: a vertex where three
-/// faces meet does not move, a vertex on an edge moves along it, and every vertex
-/// stays on the tessellation. The sampled distance between the result and the
-/// tessellation stays within the tolerance, so the distance to the exact solid
-/// stays within 1.2 times the tolerance at the sampled points.
+/// Remesh the tagged skin of a native prism, annular, revolution, orthogonal
+/// or convex polyhedral construction. Distances are sampled against that skin.
+/// Unsupported solids return a meshing error.
+///
 ///
 /// # Errors
 /// Reports invalid options, unreadable or invalid solids, tessellation failures,
@@ -120,9 +163,8 @@ pub fn generate_surface(path: &Path, options: &SurfaceOptions) -> Result<Surface
     options.validate()?;
     let start = Instant::now();
     let tolerance = options.tolerance();
-    let import = native::tessellate(path, TESSELLATION_SHARE * tolerance)?;
-    let input: Tessellation = serde_json::from_value(import.data)
-        .map_err(|e| format!("Invalid native CAD response: {e}"))?;
+    let chord = TESSELLATION_SHARE * tolerance;
+    let (input, method, repair) = seed(path, options.size, chord)?;
     let imported = Instant::now();
 
     let area: f64 = input
@@ -138,11 +180,13 @@ pub fn generate_surface(path: &Path, options: &SurfaceOptions) -> Result<Surface
         )));
     }
     let tessellation_triangles = input.triangles.len();
-    let surface = PatchSurface {
-        points: input.points,
-        triangles: input.triangles,
-        patches: input.tags,
-    };
+    let faces = input
+        .patches
+        .iter()
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let surface = input;
     let remesh = patch_remesh::Options {
         max_length: options.size,
         min_length: options.min_size.unwrap_or(options.size / 20.),
@@ -163,15 +207,11 @@ pub fn generate_surface(path: &Path, options: &SurfaceOptions) -> Result<Surface
     let mut diagnostics = Map::new();
     let mut put = |key: &str, value: Value| diagnostics.insert(key.into(), value);
     put("backend", json!("cad-surface"));
-    put("faces", json!(input.faces));
-    put("deflection_mm", json!(input.deflection_mm));
+    put("faces", json!(faces));
+    put("seed_method", json!(method.as_ref()));
     put("tolerance_mm", json!(tolerance));
     put("tessellation_triangles", json!(tessellation_triangles));
-    put("tessellation_seconds", json!(input.tessellation_seconds));
-    put(
-        "cad_import_seconds",
-        json!((imported - start).as_secs_f64()),
-    );
+    put("seed_seconds", json!((imported - start).as_secs_f64()));
     put(
         "native_mesh_seconds",
         json!(imported.elapsed().as_secs_f64()),
@@ -185,7 +225,7 @@ pub fn generate_surface(path: &Path, options: &SurfaceOptions) -> Result<Surface
         json!(report.maximum_coverage_error),
     );
     put("volume", json!(report.volume));
-    if let Some(repair) = import.repair {
+    if !repair.is_null() {
         put("repair", repair);
     }
     Ok(SurfaceMesh {
