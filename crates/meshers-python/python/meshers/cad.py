@@ -246,8 +246,8 @@ def generate_cad_surface(  # ruff: ignore[too-many-arguments] - public CAD surfa
     """Mesh the boundary of a single STEP or IGES solid with triangles, keeping its edges.
 
     Meshers remeshes the tagged skin of its native prism, annular, revolution,
-    orthogonal or convex polyhedral construction. Unsupported solids raise a
-    meshing error. The diagnostics identify the seed method.
+    orthogonal or convex polyhedral construction. Unsupported solids and missed
+    tolerances or budgets raise ``MeshingError``. Diagnostics identify the seed method.
 
     Args:
         path: STEP or IGES file containing a single watertight solid in millimetres.
@@ -271,7 +271,6 @@ def generate_cad_surface(  # ruff: ignore[too-many-arguments] - public CAD surfa
 
     Raises:
         ValueError: Invalid options, file type or solid.
-        MeshingError: The remeshed surface misses the tolerance or the budget.
     """
     path = Path(path)
     if path.suffix.lower() not in {".step", ".stp", ".iges", ".igs"}:
