@@ -41,8 +41,8 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
-  file-formats:
-    name: File formats (${{ matrix.os }})
+  c-interface:
+    name: C interface and file formats (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -56,11 +56,36 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - run: cargo clippy --locked -p meshers-io --all-targets -- -D warnings
-      - run: cargo test --locked --release -p meshers-io
-      - run: cargo doc --locked --no-deps -p meshers-io
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.11'
+      # --no-deps keeps Clippy on these two crates: the surface feature turns on
+      # core modules that the CPU core job does not lint.
+      - run: cargo clippy --locked -p meshers-io -p meshers-capi --all-targets -- --no-deps -D warnings
+      - run: cargo test --locked --release -p meshers-io -p meshers-capi
+      - name: Test the library without the surface functions
+        run: cargo test --locked --release -p meshers-capi --no-default-features
+      - run: cargo doc --locked --no-deps -p meshers-io -p meshers-capi
         env:
           RUSTDOCFLAGS: -D warnings
+      - name: Install the library, the header and the CMake package
+        run: |
+          # CMake wants forward slashes: pwd -W gives them in Git Bash on Windows.
+          prefix="$(pwd -W 2>/dev/null || pwd)/build/meshers-prefix"
+          echo "MESHERS_PREFIX=$prefix" >> "$GITHUB_ENV"
+          uv run --no-project tools/install_capi.py --prefix "$prefix"
+      - name: Build and run the C and C++ examples with the static library
+        run: |
+          cmake -S crates/meshers-capi/examples -B build/capi-static -DCMAKE_PREFIX_PATH="$MESHERS_PREFIX" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/capi-static --config Release
+          ctest --test-dir build/capi-static -C Release --output-on-failure
+      - name: Build and run the examples with the shared library
+        run: |
+          # Without the build tree, the run proves the installed copy stands alone.
+          rm -rf target
+          cmake -S crates/meshers-capi/examples -B build/capi-shared -DCMAKE_PREFIX_PATH="$MESHERS_PREFIX" -DCMAKE_BUILD_TYPE=Release -DMESHERS_SHARED=ON
+          cmake --build build/capi-shared --config Release
+          ctest --test-dir build/capi-shared -C Release --output-on-failure
 
   python-bindings:
     name: Python bindings (${{ matrix.os }}, ${{ matrix.python }})
