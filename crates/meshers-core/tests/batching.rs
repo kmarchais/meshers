@@ -174,3 +174,62 @@ fn oblique_plane_batches_preserve_exact_node_and_tet_numbering() {
     assert_eq!(scalar.mesh.tets, batched.mesh.tets);
     assert_eq!(scalar.mesh.surface, batched.mesh.surface);
 }
+
+#[test]
+fn sampling_uses_the_worker_budget_without_optimization() {
+    struct Probe(AtomicUsize);
+    impl ScalarField for Probe {
+        fn value(&self, p: Point) -> f64 {
+            p[0] - 0.41
+        }
+        fn values(&self, points: &[Point]) -> Vec<f64> {
+            if rayon::current_thread_index().is_some() {
+                self.0
+                    .fetch_max(rayon::current_num_threads(), Ordering::Relaxed);
+            }
+            points.iter().map(|&p| self.value(p)).collect()
+        }
+    }
+    let opts = Options {
+        cells: [12; 3],
+        optimize_passes: 0,
+        geometry_tolerance: 0.1,
+        ..Options::default()
+    };
+    assert_eq!(opts.threads, meshers_core::AUTO_THREADS);
+    let probe = Probe(AtomicUsize::new(0));
+    let serial = implicit::generate(&probe, Options { threads: 1, ..opts }).unwrap();
+    assert_eq!(probe.0.load(Ordering::Relaxed), 0);
+    for (threads, expected) in [
+        (2, 2),
+        (
+            meshers_core::AUTO_THREADS,
+            meshers_core::automatic_threads(opts.cells),
+        ),
+    ] {
+        probe.0.store(0, Ordering::Relaxed);
+        let parallel = implicit::generate(&probe, Options { threads, ..opts }).unwrap();
+        assert_eq!(
+            probe.0.load(Ordering::Relaxed),
+            if expected > 1 { expected } else { 0 }
+        );
+        assert_eq!(parallel.mesh.points, serial.mesh.points);
+        assert_eq!(parallel.mesh.tets, serial.mesh.tets);
+        assert_eq!(parallel.mesh.surface, serial.mesh.surface);
+        assert_eq!(parallel.boundary_tags, serial.boundary_tags);
+    }
+}
+
+#[test]
+fn automatic_workers_respect_caller_and_grid_limits() {
+    let count = meshers_core::available_threads();
+    assert_eq!(meshers_core::automatic_threads([4; 3]), count.min(2));
+    assert_eq!(meshers_core::automatic_threads([128; 3]), count);
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .build()
+        .unwrap()
+        .install(|| {
+            assert_eq!(meshers_core::automatic_threads([128; 3]), count.min(2));
+        });
+}
