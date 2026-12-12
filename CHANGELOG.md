@@ -7,9 +7,9 @@
 - Add `meshers_core::fields::TriangleDistance`, the signed distance to a closed triangle surface.
 - Add the `meshers-io` crate: writers for VTK XML (`.vtu`), Abaqus and Tecplot ASCII files with regions, boundary tags and interfaces where the format has them.
 - Add `remesh::adapt_with_size`, which caps the target edge length of the experimental surface remesher with a size field and gives a uniform mesh when the two length bounds are equal.
-- Add the `meshers-capi` crate: a C interface (`meshers.h`, ABI version 1) for callback and particle fields, volume and surface meshing, surface remeshing, region labelling, surface metrics and file export, with a CMake package and C and C++ examples. The monitor gives no progress fraction yet.
+- Add the `meshers-capi` crate: a C interface (`meshers.h`, ABI version 2) for callback and particle fields, volume and surface meshing, surface remeshing, region labelling, surface metrics and file export, with a CMake package and C and C++ examples. The monitor gives no progress fraction yet.
 - Add `meshers_core::patch_remesh` and `meshers_remesh_patches`: isotropic remeshing of a triangle surface made of tagged patches, such as a CAD tessellation, that keeps the boundaries between patches as sharp edges, projects every vertex onto the input, shortens edges where the input curves to meet a tolerance, and can split patches along creases above a feature angle. `meshers_surface_options` gains `feature_angle`.
-- Add `meshers_cad::generate_surface` and `meshers.generate_cad_surface`: a closed triangle surface of any valid STEP or IGES solid, remeshed from its Open CASCADE tessellation with the edges between faces kept sharp and one CAD face tag per triangle. The CAD reader now links Open CASCADE's `TKMesh` toolkit, and the wheels bundle it.
+- Add `meshers_cad::generate_surface` and `meshers.generate_cad_surface` to remesh the tagged skin of supported STEP and IGES solids in Rust.
 
 ## 0.3.1
 

@@ -1063,6 +1063,11 @@ fn available_threads() -> usize {
     meshers_core::available_threads()
 }
 
+#[pyfunction]
+fn automatic_threads(cells: [usize; 3]) -> usize {
+    meshers_core::automatic_threads(cells)
+}
+
 #[pymodule(gil_used = true)]
 fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("IMPLICIT_API_VERSION", 1)?;
@@ -1078,10 +1083,10 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
         meshers_core::implicit::intersection::MAX_CONSTRAINTS,
     )?;
     m.add_function(wrap_pyfunction!(available_threads, m)?)?;
+    m.add_function(wrap_pyfunction!(automatic_threads, m)?)?;
     m.add_function(wrap_pyfunction!(cad::mesh_cad_prism, m)?)?;
     m.add_function(wrap_pyfunction!(cad::generate_cad, m)?)?;
     m.add_function(wrap_pyfunction!(cad::generate_cad_surface, m)?)?;
-    m.add_function(wrap_pyfunction!(cad::gmsh_reference, m)?)?;
     m.add_function(wrap_pyfunction!(cad::mesh_cad_revolution, m)?)?;
     m.add_function(wrap_pyfunction!(face_components, m)?)?;
     m.add_function(wrap_pyfunction!(edge_nodes, m)?)?;

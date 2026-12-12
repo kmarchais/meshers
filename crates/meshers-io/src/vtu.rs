@@ -5,6 +5,7 @@ use std::io::Write;
 const INDENT: &str = "          ";
 
 pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> {
+    mesh.midpoints()?;
     let nodes = mesh.cell_type.nodes();
     // VTK cell types: triangle, tetrahedron, quadratic tetrahedron. The node
     // order of the quadratic tetrahedron is the one of this crate.
@@ -20,6 +21,32 @@ pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> 
         "<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\">"
     )?;
     writeln!(writer, "  <UnstructuredGrid>")?;
+    if !mesh.boundary.is_empty() || !mesh.interfaces.is_empty() {
+        writeln!(writer, "    <FieldData>")?;
+        if !mesh.boundary.is_empty() {
+            writeln!(
+                writer,
+                r#"      <DataArray type="UInt32" Name="boundary" NumberOfComponents="4" NumberOfTuples="{}" format="ascii">"#,
+                mesh.boundary.len()
+            )?;
+            for ([a, b, c], tag) in mesh.boundary.iter().zip(&mesh.boundary_tags) {
+                writeln!(writer, "{INDENT}{a} {b} {c} {tag}")?;
+            }
+            writeln!(writer, "      </DataArray>")?;
+        }
+        if !mesh.interfaces.is_empty() {
+            writeln!(
+                writer,
+                r#"      <DataArray type="UInt32" Name="interfaces" NumberOfComponents="5" NumberOfTuples="{}" format="ascii">"#,
+                mesh.interfaces.len()
+            )?;
+            for ([a, b, c], [lo, hi]) in mesh.interfaces.iter().zip(&mesh.interface_regions) {
+                writeln!(writer, "{INDENT}{a} {b} {c} {lo} {hi}")?;
+            }
+            writeln!(writer, "      </DataArray>")?;
+        }
+        writeln!(writer, "    </FieldData>")?;
+    }
     writeln!(
         writer,
         "    <Piece NumberOfPoints=\"{}\" NumberOfCells=\"{cells}\">",
@@ -130,6 +157,14 @@ mod tests {
         let expected = r#"<?xml version="1.0"?>
 <VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian">
   <UnstructuredGrid>
+    <FieldData>
+      <DataArray type="UInt32" Name="boundary" NumberOfComponents="4" NumberOfTuples="4" format="ascii">
+          1 2 3 0
+          0 2 1 5
+          0 1 3 3
+          0 3 2 1
+      </DataArray>
+    </FieldData>
     <Piece NumberOfPoints="4" NumberOfCells="1">
       <Points>
         <DataArray type="Float64" Name="Points" NumberOfComponents="3" format="ascii">
@@ -166,8 +201,8 @@ mod tests {
     fn every_cell_type_gives_well_formed_xml() {
         for (mesh, vtk_type, arrays) in [
             (square(), "5", 5),
-            (two_regions(), "10", 5),
-            (quadratic(), "24", 5),
+            (two_regions(), "10", 7),
+            (quadratic(), "24", 6),
         ] {
             let xml = text(&mesh, Format::Vtu);
             let names = elements(&xml);
@@ -193,7 +228,21 @@ mod tests {
         plain.regions.clear();
         let xml = text(&plain, Format::Vtu);
         assert!(!xml.contains("CellData"));
-        assert_eq!(elements(&xml).len(), 9);
+        assert_eq!(elements(&xml).len(), 11);
+        assert!(text(&two_regions(), Format::Vtu).contains("0 2 1 3 7"));
+    }
+
+    #[test]
+    fn inconsistent_midpoints_are_rejected_before_writing() {
+        let mut mesh = quadratic();
+        mesh.cells.extend(0..10);
+        mesh.cells.swap(14, 15);
+        mesh.regions.push(1);
+        for format in [Format::Vtu, Format::Abaqus] {
+            let mut data = Vec::new();
+            assert!(crate::write(&mesh, &mut data, format).is_err());
+            assert!(data.is_empty());
+        }
     }
 
     #[test]

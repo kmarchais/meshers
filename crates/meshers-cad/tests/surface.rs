@@ -31,6 +31,10 @@ fn surfaces_keep_face_tags_volume_and_planar_faces() {
             let path = fixtures.join(format!("{file}.{suffix}"));
             let mesh = generate_surface(&path, &options).unwrap();
             let d = &mesh.diagnostics;
+            assert!(matches!(
+                d["seed_method"].as_str(),
+                Some("prism" | "annular" | "revolution")
+            ));
             assert_eq!(mesh.triangles.len(), mesh.face_tags.len());
 
             // The same file gives the same mesh.

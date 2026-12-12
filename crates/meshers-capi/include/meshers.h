@@ -1,4 +1,4 @@
-/* meshers.h - C interface of the Meshers library (ABI version 1).
+/* meshers.h - C interface of the Meshers library (ABI version 2).
  *
  * Conventions
  * - Every function that can fail returns a meshers_status. MESHERS_OK is zero. On
@@ -47,7 +47,7 @@ extern "C" {
 #  define MESHERS_API
 #endif
 
-#define MESHERS_ABI_VERSION 1u
+#define MESHERS_ABI_VERSION 2u
 
 typedef enum meshers_status {
     MESHERS_OK = 0,
@@ -76,7 +76,7 @@ MESHERS_API const char *meshers_last_error(void);
 /* Polled during long calls. stage is a short static label. fraction is in [0, 1],
  * or negative when unknown. Return non-zero to cancel: the call then returns
  * MESHERS_CANCELLED. May be called from worker threads, one call at a time.
- * In ABI 1 the fraction is always negative and the stage is one of "volume",
+ * In ABI 2 the fraction is always negative and the stage is one of "volume",
  * "extract", "remesh", "check". The monitor is called at most every 50 ms, and
  * only where the meshing code can stop, so the time between two calls varies. */
 typedef int (*meshers_monitor_fn)(void *user, const char *stage, double fraction);
@@ -321,7 +321,7 @@ typedef struct meshers_volume_options {
     double minimum_quality;    /* required MMG quality in [0, 1], 0 disables the gate */
     uint64_t max_tetrahedra;
     uint32_t optimize_passes;
-    uint32_t threads;          /* 0: all available, at most 256 */
+    uint32_t threads;          /* 0: automatic, based on the grid and available CPUs */
     /* Size-driven adaptation. 0: fixed lattice. 1: adapt towards the size field
      * (when given) and the geometry, between min_length and max_length. */
     uint8_t adapt;
@@ -386,7 +386,7 @@ MESHERS_API meshers_status meshers_generate_surface(const meshers_field *field,
 /* Remesh a closed triangle surface towards the target lengths. The surface must
  * face outward: its triangles are counter-clockwise seen from outside. One whose
  * signed volume (sum of a . (b x c) / 6 over its triangles) is not positive
- * returns MESHERS_INVALID_ARGUMENT. In ABI 1 this goes
+ * returns MESHERS_INVALID_ARGUMENT. In ABI 2 this goes
  * through the signed distance of the input, so creases sharper than the target
  * length are rounded unless they lie on a box face. bounds_min == bounds_max in
  * options means "the bounding box of the input, enlarged by max_length" (by a

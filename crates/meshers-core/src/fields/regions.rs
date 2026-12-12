@@ -65,70 +65,73 @@ pub struct InterfaceFace {
 /// Faces shared by two tetrahedra whose regions differ, in the order of the second
 /// tetrahedron that holds them. `regions` has one entry per tetrahedron.
 ///
-/// `periodic_pairs` lists the nodes of a periodic mesh that are one point of the
-/// torus, such as a node of the face x- and its image on the face x+ (empty for a
-/// mesh that is not periodic). Nodes linked through several pairs, as on the edges
-/// and corners of the box, are one node. Two cell faces on opposite sides of a
-/// seam then make one face, and an interface face that lies on a seam is given by
-/// the nodes of the cell in the lower region.
+/// Supply one list of [low, high] node pairs per periodic axis, or an empty
+/// slice. Match physical faces first. A seam match must translate all three
+/// corners along the same axis. Output nodes belong to the lower region.
 pub fn interface_faces(
     tets: &[[usize; 4]],
     regions: &[u32],
-    periodic_pairs: &[[usize; 2]],
+    periodic_pairs: &[Vec<[usize; 2]>],
 ) -> Result<Vec<InterfaceFace>, MeshingError> {
     if regions.len() != tets.len() {
         return Err(invalid("one region per tetrahedron is required"));
     }
-    let canonical = canonical_nodes(periodic_pairs);
-    let node = |v: usize| canonical.get(v).copied().unwrap_or(v);
-    // Faces seen once so far, with their cell and local face.
     let mut open = HashMap::<[usize; 3], (usize, usize), foldhash::fast::RandomState>::default();
     let mut interfaces = Vec::new();
+    let mut record = |a: (usize, usize), b: (usize, usize)| {
+        let ((cell, local), (other, _)) = if regions[a.0] < regions[b.0] {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        if regions[cell] != regions[other] {
+            interfaces.push((
+                a.max(b),
+                InterfaceFace {
+                    nodes: FACES[local].map(|i| tets[cell][i]),
+                    regions: [regions[cell], regions[other]],
+                },
+            ));
+        }
+    };
     for (cell, tet) in tets.iter().enumerate() {
         for (local, face) in FACES.iter().enumerate() {
-            let mut key = face.map(|i| node(tet[i]));
+            let mut key = face.map(|i| tet[i]);
             key.sort_unstable();
-            let Some((other, other_local)) = open.remove(&key) else {
-                open.insert(key, (cell, local));
-                continue;
-            };
-            let (here, there) = (regions[cell], regions[other]);
-            if here == there {
-                continue;
-            }
-            // Outward face of the cell in the lower region.
-            let (nodes, pair) = if here < there {
-                (face.map(|i| tet[i]), [here, there])
+            if let Some(other) = open.remove(&key) {
+                record((cell, local), other);
             } else {
-                (FACES[other_local].map(|i| tets[other][i]), [there, here])
-            };
-            interfaces.push(InterfaceFace {
-                nodes,
-                regions: pair,
-            });
+                open.insert(key, (cell, local));
+            }
         }
     }
-    Ok(interfaces)
-}
-
-/// The lowest node linked to each node through periodic pairs, for the nodes up
-/// to the highest one in a pair; nodes beyond are their own.
-fn canonical_nodes(pairs: &[[usize; 2]]) -> Vec<usize> {
-    let count = pairs.iter().flatten().max().map_or(0, |&v| v + 1);
-    let mut parent: Vec<usize> = (0..count).collect();
-    fn root(parent: &mut [usize], mut v: usize) -> usize {
-        while parent[v] != v {
-            parent[v] = parent[parent[v]];
-            v = parent[v];
+    for axis in periodic_pairs.iter().filter(|axis| !axis.is_empty()) {
+        let mut images = HashMap::new();
+        let mut high = std::collections::HashSet::new();
+        for &[a, b] in axis {
+            if a == b
+                || images.insert(a, b).is_some()
+                || !high.insert(b)
+                || images.contains_key(&b)
+                || high.contains(&a)
+            {
+                return Err(invalid("periodic pairs must be disjoint within each axis"));
+            }
         }
-        v
+        for (&key, &owner) in &open {
+            if let [Some(&a), Some(&b), Some(&c)] = key.map(|v| images.get(&v)) {
+                let mut image = [a, b, c];
+                image.sort_unstable();
+                if let Some(&other) = open.get(&image) {
+                    record(owner, other);
+                }
+            }
+        }
     }
-    for &[a, b] in pairs {
-        let (a, b) = (root(&mut parent, a), root(&mut parent, b));
-        // The lower root stays the root, so each class ends at its lowest node.
-        parent[a.max(b)] = a.min(b);
+    if !periodic_pairs.is_empty() {
+        interfaces.sort_unstable_by_key(|&(key, _)| key);
     }
-    (0..count).map(|v| root(&mut parent, v)).collect()
+    Ok(interfaces.into_iter().map(|(_, face)| face).collect())
 }
 
 #[cfg(test)]
@@ -233,13 +236,27 @@ mod tests {
     }
 
     #[test]
-    fn chained_periodic_pairs_end_at_their_lowest_node() {
-        assert!(canonical_nodes(&[]).is_empty());
-        // 9 is linked to 2 directly, 5 through 2 and 7 through 9.
+    fn one_periodic_cube_keeps_all_twelve_interfaces() {
+        let (_, tets) = kuhn_mesh([0.; 3], [1; 3], 1.);
+        let axes: Vec<Vec<_>> = [1, 2, 4]
+            .map(|bit| {
+                (0..8)
+                    .filter(|i| i & bit == 0)
+                    .map(|i| [i, i | bit])
+                    .collect()
+            })
+            .into();
+        let regions = [0, 1, 2, 3, 4, 5];
+        let faces = interface_faces(&tets, &regions, &axes).unwrap();
+        assert_eq!(faces.len(), 12);
+        assert!(faces.iter().all(|face| face.regions[0] < face.regions[1]));
         assert_eq!(
-            canonical_nodes(&[[5, 2], [2, 9], [7, 9]]),
-            [0, 1, 2, 3, 4, 2, 6, 2, 8, 2]
+            interface_faces(&tets, &regions, &[vec![[0, usize::MAX]]])
+                .unwrap()
+                .len(),
+            6
         );
+        assert!(interface_faces(&tets, &regions, &[vec![[0, 1], [0, 2]]]).is_err());
     }
 
     #[test]
@@ -250,15 +267,15 @@ mod tests {
         let h = 1. / n as f64;
         let (points, tets) = kuhn_mesh([0.; 3], [n; 3], h);
         let node = |i: usize, j: usize, k: usize| (i * (n + 1) + j) * (n + 1) + k;
-        let mut pairs = Vec::new();
+        let mut pairs = [vec![], vec![], vec![]];
         for a in 0..=n {
             for b in 0..=n {
-                pairs.push([node(0, a, b), node(n, a, b)]);
-                pairs.push([node(a, 0, b), node(a, n, b)]);
-                pairs.push([node(a, b, 0), node(a, b, n)]);
+                pairs[0].push([node(0, a, b), node(n, a, b)]);
+                pairs[1].push([node(a, 0, b), node(a, n, b)]);
+                pairs[2].push([node(a, b, 0), node(a, b, n)]);
             }
         }
-        let x_pairs: Vec<[usize; 2]> = pairs.iter().copied().step_by(3).collect();
+
         let left: Vec<bool> = tets
             .iter()
             .map(|tet| tet.iter().map(|&v| points[v][0]).sum::<f64>() < 2.)
@@ -284,7 +301,7 @@ mod tests {
             assert_eq!(plain.len(), 2 * n * n);
             assert!(plain.iter().all(|face| on_plane(face, 0.5)));
 
-            for links in [&pairs, &x_pairs] {
+            for links in [&pairs[..], &pairs[..1]] {
                 let faces = interface_faces(&tets, &regions, links).unwrap();
                 assert_eq!(faces.len(), 4 * n * n);
                 let (mut middle, mut seam) = (0., 0.);

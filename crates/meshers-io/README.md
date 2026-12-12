@@ -4,7 +4,7 @@
 
 | Format | Extension | Write |
 |---|---|---|
-| VTK XML unstructured grid | `.vtu` | ASCII, triangle, Tet4 and Tet10 cells, regions as cell data |
+| VTK XML unstructured grid | `.vtu` | ASCII, triangle, Tet4 and Tet10 cells, regions as cell data and tagged faces as field data |
 | Abaqus input | `.inp` | `C3D4` or `C3D10`, element sets, node sets, surfaces |
 | Tecplot ASCII | `.dat`, `.tec` | triangles or linear tetrahedra, one `FEPOINT` zone per region |
 
@@ -32,6 +32,7 @@ fn main() -> Result<(), meshers_io::Error> {
 ## Limits
 
 - Files are written, not read.
+- VTU field arrays preserve oriented corner indices. Each `boundary` tuple ends with its tag and each `interfaces` tuple ends with both region IDs. The volume cell count stays unchanged.
 - The `.vtu` writer uses ASCII data arrays, which makes large files.
 - The Tecplot writer uses the legacy point form, which has no quadratic tetrahedron: a `Tet10` mesh is refused. Each zone has its own nodes, so nodes on an interface are written once per region.
 - Periodic node pairs are not written to any format.

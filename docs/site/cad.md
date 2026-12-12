@@ -35,9 +35,11 @@ fn main() -> Result<(), String> {
 }
 ```
 
-## Mesh the surface of any solid
+## Mesh a supported CAD surface
 
-`generate_cad_surface` returns triangles for any valid solid, including the filleted and lofted parts the volume methods refuse. Open CASCADE tessellates each face with a chord of a fifth of the tolerance. Meshers then remeshes the faces together towards `size` and keeps the edges between them sharp: a vertex where three faces meet stays fixed, a vertex on an edge moves along it, and every vertex stays on the tessellation. Edges shorten on curved faces until the sampled distance to the tessellation is within the tolerance, 5 % of `size` by default, down to `size / 20`. Each triangle carries its CAD face number.
+`generate_cad_surface` tries the native prism, annular, revolution, orthogonal and convex polyhedral methods in order. Meshers extracts the tagged triangles, discards volume cells and remeshes the skin in Rust. The prism seed needs only one layer. Other methods may build a full volume mesh. Open CASCADE reads the solid. Unsupported geometry such as a general loft returns an error.
+
+The default tolerance is 5% of `size`. Both sampled errors measure distance to the seed surface. An independent CAD audit is needed for a claim about distance to the exact solid. Diagnostics include `seed_method` and `seed_seconds`.
 
 ```python
 mesh = meshers.generate_cad_surface("benchmarks/cad/fixtures/plate.step", size=1.0)
@@ -60,7 +62,7 @@ If you already have a planar cap, annulus or meridian in memory, the lower-level
 | Convex solid with straight edges and one distinct plane per face | `polyhedral` (experimental) | Tet4 or Tet10 |
 | Convex solid with six planar quadrilateral faces and eight corners | `mapped`, `mapped-hex8` (experimental) | Tet4 or Tet10 for `mapped`, Hex8 for `mapped-hex8` |
 | Axis-aligned faces in a shared local frame, including a rotated stair or a sealed rectangular cavity | `orthogonal` | Tet4 |
-| General trimmed solid, such as a filleted bracket or loft | `gmsh` (optional Python backend) | Tet4 |
+| General trimmed solid, such as a filleted bracket or loft | Unsupported | |
 
 ### Prisms and local sizing
 
@@ -80,9 +82,11 @@ The polyhedral method treats each oriented face plane as a half-space and clips 
 
 The mapped methods identify three pairs of opposite faces and interpolate a grid from the eight corners. The mean length of the four edges in each direction sets its interval count. Keep the trilinear cells with `mapped-hex8`, or select `mapped` to split each block into six conforming tetrahedra. For a stepped or hollow rectilinear part, the orthogonal method first collects the CAD planes in the part's local frame. It classifies the boxes between planes as material or void, grids the occupied boxes, and matches each exposed patch to its trimmed CAD face. This route accepts up to 32 faces and 100,000 boxes before subdivision. [Frustum study](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/frustum/README.md) · [Stair and cavity fixtures](https://github.com/kmarchais/meshers/blob/b169c000/benchmarks/cad/generalization/study.md)
 
-### General solids with Gmsh HXT
+### Limits of native CAD meshing
 
-In Python, install `gmsh` and select `method="gmsh"` explicitly. Meshers validates and orients the solid in OCCT, writes a normalized BRep, then matches Gmsh's faces to the original faces by area, centre of mass and bounding box. HXT generates first-order tetrahedra. `curvature_segments` requests finer spacing where a surface curves. Call this backend on the main thread with Gmsh uninitialized. Its cell-budget check runs after generation. [Options and restrictions](api/python.md#cad-solids)
+Open CASCADE reads and inspects the solid. Meshers generates the volume cells in Rust. For example, a right prism with a full-height cylindrical hole can be swept from its cap. A blind bore changes the cross section partway along the sweep and needs a different decomposition. Meshers reports unsupported geometry when no native method applies.
+
+The prism methods use the Rust crate Spade to triangulate and refine the two-dimensional cap. Meshers builds the volume from that cap. The Python API no longer accepts `method="gmsh"` or `curvature_segments`. Use `method="auto"` for the supported families. The repository's comparison scripts run external meshers separately.
 
 ## Read the mesh your solver receives
 

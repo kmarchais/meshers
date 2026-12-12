@@ -42,7 +42,6 @@ The Python wheel reads STEP and IGES through the native Open CASCADE reader. Coo
 | `mapped` | Experimental mapped grid for a convex solid bounded by six planar quadrilaterals. Subdivisions follow the mean CAD edge length in each of the three grid directions. |
 | `mapped-hex8` | Experimental Hex8 output for the same six planar quadrilaterals. Use `order=1`. The returned `HexMesh.hexahedra` and tagged `surface` quads use VTK node order. The cell budget counts hexahedra. |
 | `orthogonal` | A solid with three perpendicular face directions and straight trim edges aligned to its local axes. Supports reentrant corners, steps and enclosed cavities. Returns Tet4 cells. |
-| `gmsh` | Optional Gmsh HXT for general single STEP or IGES solids, including trimmed curved surfaces and cavities. Returns Tet4 cells tagged with the original OCC face indices. |
 
 For a polygonal `prism`, `reentrant_sizing=(0.008, 0.32)` requests 0.008 mm spacing at each cap corner where the material angle exceeds 180°, including corners of polygonal holes. The target grows by 0.32 mm per millimetre from the nearest such corner, up to `size`. The mesher grades the incident trim edges and refines the cap interior. Choose `axial_layers` separately to resolve variation along the extrusion.
 
@@ -71,22 +70,11 @@ Each face uses one constraint bit. The standard build accepts up to eight faces 
 
 The orthogonal method partitions the solid at its CAD planes before subdividing the occupied boxes. Each original trimmed face keeps its own tag. The route supports up to 32 faces and 100,000 boxes between the CAD planes. The tetrahedron budget bounds the final subdivision. Use `order=1` and leave `chord_tolerance`, `axial_layers`, and `rim_growth` unset.
 
-Install the optional backend with `python -m pip install gmsh` alongside `meshers`. Choose `method="gmsh"` explicitly. Meshers validates and orients the Open CASCADE solid, transfers its BRep to HXT, and maps the output triangles back to the original face tags. Call it from the main thread with Gmsh uninitialized. This route checks the tetrahedron budget after HXT generates its mesh.
-
-```python
-mesh = meshers.generate_cad(
-    "filleted-bracket.step",
-    method="gmsh",
-    size=2.0,
-    curvature_segments=48,
-)
-```
-
-In the Gmsh route, `size` sets the target spacing. With `curvature_segments`, Gmsh can reduce spacing on curved features to target that many segments per full turn. The setting controls sizing. Measure the resulting boundary distance if the analysis requires a specific tolerance. Use `order=1` and leave `chord_tolerance`, `axial_layers`, and `rim_growth` unset.
+Use `method="auto"` to try the native methods. Unsupported solids raise `ValueError`.
 
 ::: meshers.generate_cad
 
-`generate_cad_surface` returns a triangle surface of any valid solid with its edges kept sharp. [How the surface route works](../cad.md#mesh-the-surface-of-any-solid)
+`generate_cad_surface` returns a triangle surface of a supported solid with its edges kept sharp. [How the surface route works](../cad.md#mesh-a-supported-cad-surface)
 
 ::: meshers.generate_cad_surface
 

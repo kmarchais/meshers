@@ -301,12 +301,11 @@ pub unsafe extern "C" fn meshers_mesh_label_regions(
             .collect();
         let regions = label_regions(&mesh.data.points, &corners, particles, outside)?;
         // Faces on opposite sides of a periodic seam are one face.
-        let pairs: Vec<[usize; 2]> = mesh
-            .periodic
-            .iter()
-            .flatten()
-            .map(|pair| pair.map(|node| node as usize))
-            .collect();
+        let pairs = mesh.periodic.each_ref().map(|axis| {
+            axis.iter()
+                .map(|pair| pair.map(|node| node as usize))
+                .collect()
+        });
         let faces = interface_faces(&corners, &regions, &pairs)?;
         // The nodes come from 32-bit connectivity.
         mesh.data.interfaces = faces

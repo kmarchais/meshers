@@ -155,7 +155,7 @@ pub fn optimize(
         h,
         passes,
         surface_weight,
-        threads,
+        &crate::workers::Workers::new(threads),
         accelerator,
         &crate::geometry::Legacy,
     )
@@ -168,7 +168,7 @@ pub(crate) fn optimize_for(
     h: f64,
     passes: usize,
     surface_weight: f64,
-    threads: usize,
+    workers: &crate::workers::Workers,
     accelerator: Option<&dyn crate::accelerator::Factory>,
     geometry: &impl crate::geometry::Geometry,
 ) -> Result<(), String> {
@@ -178,6 +178,7 @@ pub(crate) fn optimize_for(
     geometry.check()?;
     let mut cpu_profile = crate::profile::Profile::new("optimizer");
     cpu_profile.count("passes", passes);
+    let threads = workers.limit;
     cpu_profile.count("threads", threads);
     let profiling = accelerator.is_some() && std::env::var_os("MESHER_GPU_PROFILE").is_some();
     let stage_start = std::time::Instant::now();
@@ -269,15 +270,10 @@ pub(crate) fn optimize_for(
         cpu_profile.mark("serial_iterations");
         return Ok(());
     }
-    let pool = if threads > 1 {
-        Some(
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .build()
-                .map_err(|e| format!("CPU worker pool: {e}"))?,
-        )
-    } else {
+    let pool = if geometry.batched() && accelerator.is_none() {
         None
+    } else {
+        workers.pool()?
     };
     cpu_profile.mark("thread_pool");
     let mut node_group = vec![0; mesh.points.len()];
@@ -946,7 +942,17 @@ mod gpu_acceptance_tests {
             let group = (vec![0], vec![0], vec![[0, 1, 2]]);
             let delta = accept_gpu(&mesh, &group, 0., 1., 3., [-0.025, 0., 0.], &geometry);
             assert!((mesh.points[0][0] + delta[0] - 1.).abs() < 1e-12);
-            optimize_for(&mut mesh, 0., 1., 1, 3., 1, None, &geometry).unwrap();
+            optimize_for(
+                &mut mesh,
+                0.,
+                1.,
+                1,
+                3.,
+                &crate::workers::Workers::new(1),
+                None,
+                &geometry,
+            )
+            .unwrap();
             assert!(
                 geometry.value(mesh.points[0]).abs() < 1e-12,
                 "batched={batched}: wall vertex moved to {:?}",

@@ -102,7 +102,7 @@ jobs:
               names = archive.namelist()
               suffix = {"linux": "so", "darwin": "dylib", "win32": "dll"}[sys.platform]
               assert f"meshers/meshers_cad_bridge.{suffix}" in names, "Missing CAD bridge"
-              for toolkit in ("TKDESTEP", "TKDEIGES", "TKMesh"):
+              for toolkit in ("TKDESTEP", "TKDEIGES"):
                   assert any(toolkit in Path(n).name for n in names), toolkit
               for notice in Path("crates/meshers-python/licenses/occt").iterdir():
                   stored, = [n for n in names if n.endswith("/licenses/occt/" + notice.name)]
