@@ -1,0 +1,29 @@
+[package]
+name = "meshers-capi"
+description = "C interface of the Meshers mesh generator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "meshers"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+meshers-core = { version = "0.3.1", path = "../meshers-core" }
+meshers-io = { version = "0.3.1", path = "../meshers-io" }
+rayon = { version = "1.11", optional = true }
+
+[features]
+default = ["surface"]
+# Surface extraction and remeshing, from the experimental surface modules of the core.
+surface = ["meshers-core/experimental-quads", "dep:rayon"]
+
+# The C boundary needs unsafe code; every block states why it is sound.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

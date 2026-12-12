@@ -6,11 +6,15 @@ use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::TAU;
 
 pub mod accelerator;
+mod bvh;
 pub mod cad;
+pub mod cavity;
 mod error;
+pub mod fields;
 pub mod fourier;
 mod geometry;
 pub mod implicit;
+pub mod patch_remesh;
 #[cfg(feature = "experimental-quads")]
 pub mod quads;
 #[cfg(feature = "experimental-quads")]

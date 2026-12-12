@@ -17,6 +17,8 @@ mod grid;
 mod native;
 mod sweep;
 
+pub mod recovery;
+
 #[cfg(feature = "wheel-bridge")]
 pub use native::load_wheel_bridge;
 
@@ -42,6 +44,8 @@ pub enum Method {
     Revolution,
     /// Clip a background grid against the face planes of a convex solid (experimental).
     Polyhedral,
+    /// Recover tagged facets of a convex straight-edged solid and bisect long edges.
+    Faceted,
     /// Split a mapped grid into tetrahedra on a convex six-quadrilateral solid (experimental).
     Mapped,
     /// Keep the trilinear hexahedra of a mapped six-face grid (experimental).
@@ -59,6 +63,7 @@ impl AsRef<str> for Method {
             Self::Annular => "annular",
             Self::AnnularHex8 => "annular-hex8",
             Self::Revolution => "revolution",
+            Self::Faceted => "faceted",
             Self::Polyhedral => "polyhedral",
             Self::Mapped => "mapped",
             Self::MappedHex8 => "mapped-hex8",
@@ -78,6 +83,7 @@ impl FromStr for Method {
             Self::AnnularHex8,
             Self::Revolution,
             Self::Polyhedral,
+            Self::Faceted,
             Self::Mapped,
             Self::MappedHex8,
             Self::Orthogonal,
@@ -236,7 +242,11 @@ pub fn generate(path: &Path, options: &Options) -> Result<Mesh, String> {
     let imported = Instant::now();
     let planar = matches!(
         options.method,
-        Method::Orthogonal | Method::Mapped | Method::MappedHex8 | Method::Polyhedral
+        Method::Orthogonal
+            | Method::Mapped
+            | Method::MappedHex8
+            | Method::Polyhedral
+            | Method::Faceted
     );
     let mut mesh = if planar || options.method == Method::AnnularHex8 {
         grid::generate(&input.data, options)?
@@ -254,10 +264,13 @@ pub fn generate(path: &Path, options: &Options) -> Result<Mesh, String> {
         "native_mesh_seconds".into(),
         json!(imported.elapsed().as_secs_f64()),
     );
-    mesh.diagnostics.insert(
-        "backend".into(),
-        json!(format!("cad-{}", options.method.as_ref())),
-    );
+    let actual = if mesh.diagnostics.contains_key("faceted_fallback") {
+        Method::Polyhedral
+    } else {
+        options.method
+    };
+    mesh.diagnostics
+        .insert("backend".into(), json!(format!("cad-{}", actual.as_ref())));
     if !planar {
         mesh.diagnostics
             .insert("chord_tolerance_mm".into(), json!(options.chord_tolerance));
