@@ -1,0 +1,19 @@
+[package]
+name = "meshers-wgpu"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+meshers-core = { path = "../meshers-core" }
+bytemuck = "1"
+pollster = "0.4"
+wgpu = { version = "27", default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
+
+[dev-dependencies]
+robust = "1.2"
+rayon = "1.11"
