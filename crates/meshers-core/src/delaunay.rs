@@ -109,8 +109,13 @@ pub fn generate(points: &[Point], threads: usize, max_tets: usize) -> Result<Mes
             bad.extend(cells.iter().map(conflict));
         }
         let mut front = Shell::new();
+        // A strictly interior insertion leaves the hull unchanged. Keep the
+        // full update for coplanar points, which can split a hull facet.
+        let mut interior = true;
         for &[a, b, c] in hull.values() {
-            if orient3d(p[a], p[b], p[c], x) < 0. {
+            let side = orient3d(p[a], p[b], p[c], x);
+            interior &= side > 0.;
+            if side < 0. {
                 toggle(&mut front, [a, c, b]);
             }
         }
@@ -121,7 +126,9 @@ pub fn generate(points: &[Point], threads: usize, max_tets: usize) -> Result<Mes
             }
             for [a, b, c] in faces(t) {
                 toggle(&mut front, [a, b, c]);
-                toggle(&mut hull, [a, c, b]);
+                if !interior {
+                    toggle(&mut hull, [a, c, b]);
+                }
             }
             false
         });
@@ -140,8 +147,10 @@ pub fn generate(points: &[Point], threads: usize, max_tets: usize) -> Result<Mes
                 return Err("invalid insertion cavity orientation".into());
             }
             cells.push(t);
-            for f in faces(t) {
-                toggle(&mut hull, f);
+            if !interior {
+                for f in faces(t) {
+                    toggle(&mut hull, f);
+                }
             }
         }
     }
@@ -179,6 +188,23 @@ mod tests {
         for &[a, b, c] in &m.surface {
             assert!(p.iter().all(|&x| orient3d(p[a], p[b], p[c], x) >= 0.));
         }
+    }
+    #[test]
+    fn interior_insertions_keep_the_hull_until_a_facet_is_split() {
+        let mut points = vec![[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+        let initial = generate(&points, 1, 100).unwrap();
+        points.extend([
+            [0.125, 0.125, 0.125],
+            [0.25, 0.25, 0.25],
+            [0.125, 0.25, 0.125],
+        ]);
+        let inside = generate(&points, 1, 100).unwrap();
+        audit(&inside);
+        assert_eq!(inside.surface, initial.surface);
+        points.push([0.25, 0.25, 0.]);
+        let on_face = generate(&points, 1, 100).unwrap();
+        audit(&on_face);
+        assert_eq!(on_face.surface.len(), 6);
     }
     #[test]
     fn coplanar_prefix_cube_and_on_face_insertions() {
