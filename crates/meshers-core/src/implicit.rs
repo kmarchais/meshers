@@ -1625,7 +1625,9 @@ fn resolve_gaps<F: ScalarField>(
                 }
                 let (p, q) = (points[a], points[b]);
                 let nearest = residual(values[a]).abs().min(residual(values[b]).abs());
-                if nearest > steepest * norm(sub(p, q)) {
+                // Flat endpoints can both be on a clipped plateau. The sampled
+                // slope gives no bound on a hidden excursion there.
+                if values[a] != values[b] && nearest > steepest * norm(sub(p, q)) {
                     continue;
                 }
                 edges.push([a, b]);
@@ -1952,6 +1954,13 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
     }
     share_snapped_images(&mut b.points, &mut b.values, &original_points, g);
+    // A split point witnesses material or void between same-side endpoints.
+    // Snapping it to either wall can erase the entire intervening layer.
+    if g.gaps_resolved && g.background.is_some() {
+        let start = (nx + 1) * (ny + 1) * (nz + 1) + nx * ny * nz;
+        b.points[start..].copy_from_slice(&original_points[start..]);
+        b.values[start..].copy_from_slice(&original_values[start..]);
+    }
     cpu_profile.mark("snapping");
     let mut mesh = None;
     let mut reverted_snap_vertices = 0;
