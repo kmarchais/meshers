@@ -49,6 +49,16 @@ fn main() -> Result<(), String> {
         .unwrap_or_else(|| "96".into())
         .parse()
         .unwrap();
+    let cells = std::env::args()
+        .nth(2)
+        .map_or(Ok(16), |v| v.parse::<usize>())
+        .map_err(|e| e.to_string())?;
+    let threads = std::env::args()
+        .nth(3)
+        .map_or(Ok(meshers_core::automatic_threads([cells; 3])), |v| {
+            v.parse::<usize>()
+        })
+        .map_err(|e| e.to_string())?;
     let f = field(modes);
     let (gpu, init) = timed(|| CudaFourier::new(f.clone()));
     let gpu = gpu?;
@@ -67,7 +77,8 @@ fn main() -> Result<(), String> {
     let mut displacement = 0_f64;
     let mut reference: Option<implicit::Output> = None;
     let opts = Options {
-        cells: [16; 3],
+        cells: [cells; 3],
+        threads,
         periodic: [true; 3],
         geometry_tolerance: 0.03,
         region: Region::Band {
@@ -158,7 +169,7 @@ fn main() -> Result<(), String> {
     assert!(max_error < 1e-12 && displacement < 1e-10);
     gpu.check()?;
     println!(
-        "modes={modes} init_ms={init:.4} cpu_sample_ms={:.4} gpu_sample_ms={:.4} cpu_mesh_ms={:.4} gpu_mesh_ms={:.4} max_error={max_error:e} max_delta={displacement:e}",
+        "modes={modes} cells={cells} threads={threads} init_ms={init:.4} serial_sample_ms={:.4} gpu_sample_ms={:.4} cpu_mesh_ms={:.4} gpu_mesh_ms={:.4} max_error={max_error:e} max_delta={displacement:e}",
         median(&mut samples[0]),
         median(&mut samples[1]),
         median(&mut meshes[0]),

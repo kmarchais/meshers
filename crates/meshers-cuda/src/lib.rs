@@ -2,8 +2,7 @@
 use meshers_core::{Point, implicit::ScalarField};
 use std::{ffi::c_void, ptr::NonNull, sync::Mutex};
 
-/// One term is [kx, ky, kz, phase, amplitude] in radians and field units.
-pub type Mode = [f64; 5];
+pub use meshers_core::fourier::{Fourier, Mode};
 const CAPACITY: usize = 65536;
 unsafe extern "C" {
     fn meshers_fourier_create(
@@ -30,40 +29,6 @@ impl Drop for Device {
     }
 }
 
-/// CPU reference and scalar evaluator for the same Fourier sum.
-#[derive(Clone)]
-pub struct Fourier(Vec<Mode>);
-impl Fourier {
-    /// Rejects empty or nonfinite coefficient tables.
-    pub fn new(modes: Vec<Mode>) -> Result<Self, String> {
-        if modes.is_empty()
-            || modes.len() > i32::MAX as usize / 5
-            || !modes.iter().flatten().all(|v| v.is_finite())
-        {
-            return Err("invalid Fourier mode table".into());
-        }
-        Ok(Self(modes))
-    }
-}
-impl ScalarField for Fourier {
-    fn value(&self, [x, y, z]: Point) -> f64 {
-        self.0
-            .iter()
-            .map(|&[a, b, c, p, w]| w * (a * x + b * y + c * z + p).sin())
-            .sum()
-    }
-    fn gradient(&self, [x, y, z]: Point) -> Option<Point> {
-        let mut g = [0.; 3];
-        for &[a, b, c, p, w] in &self.0 {
-            let d = w * (a * x + b * y + c * z + p).cos();
-            for (v, k) in g.iter_mut().zip([a, b, c]) {
-                *v += k * d;
-            }
-        }
-        Some(g)
-    }
-}
-
 /// Persistent CUDA buffers. Small calls, gradients and individual probes use
 /// the matching scalar implementation. Device errors abort meshing.
 pub struct CudaFourier {
@@ -77,8 +42,8 @@ impl CudaFourier {
         // SAFETY: coefficients are contiguous rows, copied before returning.
         let status = unsafe {
             meshers_fourier_create(
-                field.0.as_ptr(),
-                field.0.len() as i32,
+                field.modes().as_ptr(),
+                field.modes().len() as i32,
                 CAPACITY as i32,
                 &mut ptr,
             )
@@ -125,6 +90,11 @@ impl ScalarField for CudaFourier {
     fn gradient(&self, p: Point) -> Option<Point> {
         self.field.gradient(p)
     }
+    // Dispatch intact batches. CPU subdivision would turn device work into
+    // many calls below the 512-point transfer threshold.
+    fn parallel_batches(&self) -> bool {
+        false
+    }
     fn values(&self, points: &[Point]) -> Vec<f64> {
         if points.len() < 512 {
             return self.field.values(points);
@@ -154,6 +124,7 @@ mod tests {
         let p: Vec<_> = (0..CAPACITY + 1)
             .map(|i| [i as f64 / 500., 0.8, -1.23])
             .collect();
+        assert!(!gpu.parallel_batches());
         assert_eq!(gpu.sample(&[]).unwrap(), Vec::<f64>::new());
         assert!(
             gpu.sample(&p)
