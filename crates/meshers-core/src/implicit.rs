@@ -1432,6 +1432,19 @@ const POLL: usize = 16;
 /// is a wall grazing the edge, not a gap.
 const GAP_DEPTH: f64 = 0.25;
 
+// Distinguish both voids of a band. A sample on a wall supports neither side.
+fn gap_side(value: f64, band: bool, threshold: f64) -> i8 {
+    if band && value < -threshold {
+        -1
+    } else if value > threshold {
+        1
+    } else if value < threshold && (!band || value > -threshold) {
+        2
+    } else {
+        0
+    }
+}
+
 /// The BCC lattice with every edge that hides two walls split inside the gap,
 /// and the number of splits; `None` when no edge does.
 ///
@@ -1525,20 +1538,7 @@ fn resolve_gaps<F: ScalarField>(
         }
     }
     let residual = |v: f64| if g.band() { v.abs() - g.threshold() } else { v };
-    // Which side of the wall, or of the two walls of a band, a value lies on;
-    // zero on a wall.
-    let side = |v: f64| -> i8 {
-        let r = residual(v);
-        if r == 0. {
-            0
-        } else if r < 0. {
-            1
-        } else if g.band() && v < 0. {
-            2
-        } else {
-            3
-        }
-    };
+    let side = |v| gap_side(v, g.band(), g.threshold());
     let mut values: Vec<f64> = Vec::with_capacity(points.len());
     for chunk in points.chunks(1 << 16) {
         g.check()?;
@@ -1570,9 +1570,8 @@ fn resolve_gaps<F: ScalarField>(
                 near.sort_unstable();
             };
         let mut near = Vec::new();
-        // The steepest change of the field seen along an edge. An edge whose
-        // ends both lie farther from the level than twice that slope can
-        // cover in half its length hides no crossing, and is not sampled.
+        // The steepest sampled slope helps screen edges. A callback can
+        // still have steeper slopes between probes.
         let mut steepest: f64 = 0.;
         for (t, tet) in tets.iter().enumerate() {
             if t % 4096 == 0 {
@@ -1954,16 +1953,48 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
     }
     share_snapped_images(&mut b.points, &mut b.values, &original_points, g);
-    // A split point witnesses material or void between same-side endpoints.
-    // Snapping it to either wall can erase the entire intervening layer.
-    if g.gaps_resolved && g.background.is_some() {
+    // A grazing cut may snap within tolerance if another neighbour still
+    // witnesses that side. Never erase the last sample of a slot or film.
+    let mut reverted_snap_vertices = 0;
+    if o.snap > 0.
+        && g.gaps_resolved
+        && let Some(background) = g.background
+    {
         let start = (nx + 1) * (ny + 1) * (nz + 1) + nx * ny * nz;
-        b.points[start..].copy_from_slice(&original_points[start..]);
-        b.values[start..].copy_from_slice(&original_values[start..]);
+        let side = |v| gap_side(v, g.band(), threshold);
+        let mut supported = vec![false; original_points.len() - start];
+        for (index, tet) in background.tetrahedra.iter().enumerate() {
+            if index % 4096 == 0 {
+                g.check()?;
+            }
+            for &i in tet {
+                if i >= start
+                    && tet
+                        .iter()
+                        .any(|&j| j != i && side(b.values[j]) == side(original_values[i]))
+                {
+                    supported[i - start] = true;
+                }
+            }
+        }
+        let mut undo = std::collections::BTreeSet::new();
+        for (i, &has_support) in (start..).zip(&supported) {
+            if !has_support || norm(sub(b.points[i], original_points[i])) > o.geometry_tolerance {
+                undo.insert(g.lattice_key(original_points[i]));
+            }
+        }
+        for i in start..original_points.len() {
+            if undo.contains(&g.lattice_key(original_points[i]))
+                && b.values[i] != original_values[i]
+            {
+                b.points[i] = original_points[i];
+                b.values[i] = original_values[i];
+                reverted_snap_vertices += 1;
+            }
+        }
     }
     cpu_profile.mark("snapping");
     let mut mesh = None;
-    let mut reverted_snap_vertices = 0;
     for topology_attempt in 0..8 {
         b.points.truncate(original_points.len());
         b.values.truncate(original_values.len());
