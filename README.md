@@ -7,7 +7,7 @@
   <a href="docs/site/api/python.md"><img src="docs/readme/python.svg" width="20" alt="">&nbsp;Python</a> &nbsp;
   <a href="docs/site/c-api.md"><img src="docs/readme/c.svg" width="20" alt="">&nbsp;C</a> &nbsp;
   <a href="crates/meshers-capi/README.md"><img src="docs/readme/cplusplus.svg" width="20" alt="">&nbsp;C++</a> &nbsp;
-  <a href="https://github.com/kmarchais/meshers/pull/23"><img src="docs/readme/webassembly.svg" width="20" alt="">&nbsp;WebAssembly&nbsp;(explorer&nbsp;preview)</a>
+  <a href="docs/site/api/wasm.md"><img src="docs/readme/webassembly.svg" width="20" alt="">&nbsp;WebAssembly&nbsp;(explorer)</a>
 </p>
 
 ![Meshers output from left to right. A periodic gyroid with orange boundary caps, a plate with two tagged bores and a tube with a hexahedral mesh.](docs/readme/meshers.webp)
