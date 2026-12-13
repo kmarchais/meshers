@@ -49,7 +49,8 @@ def partition_laguerre(
         weights: One power weight per site. Use squared radii for sphere
             packings. Omitting weights gives the ordinary Voronoi diagram.
         periodic: Repeat sites along selected bounding-box axes. Defaults to
-            axes with paired input nodes. Opposite caps must match. Seam
+            axes with paired input nodes. Every input point must belong to a
+            tetrahedron and opposite caps must match. Seam
             vertices stay fixed during improvement. The returned pairs run
             from low to high. An interface on a seam uses the lower region's
             outward face and its paired copy remains on the exterior skin.

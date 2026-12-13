@@ -374,6 +374,17 @@ pub fn partition_images(
         }
     }
     if periodic.contains(&true) {
+        // Image expansion and cap matching must use the same domain.
+        // Unused points can enlarge the box or create spurious seam pairs.
+        let mut used = vec![false; points.len()];
+        for &i in tetrahedra.iter().flatten() {
+            used[i] = true;
+        }
+        if used.contains(&false) {
+            return Err(invalid(
+                "periodic partitions require all points to belong to tetrahedra",
+            ));
+        }
         crate::implicit::periodic_pairs(points, surface, bounds, periodic)
             .map_err(MeshingError::InvalidOptions)?;
     }
