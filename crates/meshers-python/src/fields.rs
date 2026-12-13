@@ -3,7 +3,7 @@ use numpy::{AllowTypeChange, IntoPyArray, PyArray1, PyArrayLike2, PyArrayLike3};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::sync::Arc;
 
-/// Round segments with a common radius and an optional smooth junction blend.
+/// Round segments with a scalar radius or endpoint radii and an optional smooth junction blend.
 #[pyclass(frozen, skip_from_py_object)]
 pub(super) struct StrutField(pub Arc<fields::StrutField>);
 
@@ -13,7 +13,7 @@ impl StrutField {
     #[pyo3(signature=(segments, radius, *, blend=0.0))]
     fn new(
         segments: PyArrayLike3<'_, f64, AllowTypeChange>,
-        radius: f64,
+        radius: &Bound<'_, PyAny>,
         blend: f64,
     ) -> PyResult<Self> {
         let rows = segments.as_array();
@@ -26,7 +26,21 @@ impl StrutField {
             .outer_iter()
             .map(|edge| std::array::from_fn(|i| std::array::from_fn(|j| edge[[i, j]])))
             .collect();
-        fields::StrutField::new(edges, radius, blend)
+        let result = if let Ok(r) = radius.extract::<f64>() {
+            fields::StrutField::new(edges, r, blend)
+        } else {
+            let r = radius.extract::<PyArrayLike2<'_, f64, AllowTypeChange>>()?;
+            if r.as_array().ncols() != 2 {
+                return Err(PyValueError::new_err("expected radius shape (N, 2)"));
+            }
+            let radii = r
+                .as_array()
+                .outer_iter()
+                .map(|row| [row[0], row[1]])
+                .collect();
+            fields::StrutField::graded(edges, radii, blend)
+        };
+        result
             .map(|field| Self(Arc::new(field)))
             .map_err(|error| PyValueError::new_err(error.to_string()))
     }

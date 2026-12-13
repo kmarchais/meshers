@@ -4,11 +4,15 @@
 
 from ._meshers import (
     MAX_CONSTRAINTS,
+    NO_PARTICLE,
     CancellationToken,
     CancelledError,
     CompiledField,
     MeshingError,
+    ParticleBuilder,
+    ParticleField,
     StrutField,
+    remesh_patches,
 )
 from .cad import generate_cad, generate_cad_surface
 from .expression import TraceError as TraceError
@@ -23,6 +27,7 @@ from .volume import Field, generate
 
 __all__ = [
     "MAX_CONSTRAINTS",
+    "NO_PARTICLE",
     "SURFACE_MESHING_AVAILABLE",
     "CancellationToken",
     "CancelledError",
@@ -31,6 +36,8 @@ __all__ = [
     "HexMesh",
     "Mesh",
     "MeshingError",
+    "ParticleBuilder",
+    "ParticleField",
     "Partition",
     "StrutField",
     "SurfaceMesh",
@@ -42,4 +49,5 @@ __all__ = [
     "generate_intersection",
     "generate_surface",
     "partition_laguerre",
+    "remesh_patches",
 ]
