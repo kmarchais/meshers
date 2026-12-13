@@ -8,6 +8,7 @@ from ._meshers import (
     CancelledError,
     CompiledField,
     MeshingError,
+    StrutField,
 )
 from .cad import generate_cad, generate_cad_surface
 from .expression import TraceError as TraceError
@@ -31,6 +32,7 @@ __all__ = [
     "Mesh",
     "MeshingError",
     "Partition",
+    "StrutField",
     "SurfaceMesh",
     "adapt_intersection",
     "compile_field",

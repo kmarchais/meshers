@@ -1,5 +1,6 @@
 mod cad;
 mod compiled;
+mod fields;
 mod intersection;
 mod laguerre;
 #[cfg(feature = "experimental-surfaces")]
@@ -44,9 +45,14 @@ impl CancellationToken {
     }
 }
 
+enum Native {
+    Builtin(String),
+    Struts(Arc<meshers_core::fields::StrutField>),
+}
+
 struct Field {
     compiled: Option<(compiled::Kernel, compiled::Kernel, bool)>,
-    native: Option<String>,
+    native: Option<Native>,
     callback: Option<Py<PyAny>>,
     derivative: Option<Py<PyAny>>,
     error: Mutex<Option<PyErr>>,
@@ -61,7 +67,11 @@ thread_local! {
     static THREAD_ID: std::thread::ThreadId = std::thread::current().id();
     static SIGNAL_CHECKS: Cell<usize> = const { Cell::new(0) };
 }
-fn native_value(name: &str, p: Point) -> f64 {
+fn native_value(field: &Native, p: Point) -> f64 {
+    let name = match field {
+        Native::Builtin(name) => name.as_str(),
+        Native::Struts(struts) => return struts.sample(p).0,
+    };
     let [x, y, z] = p.map(|v| TAU * v);
     match name {
         "gyroid" => x.sin() * y.cos() + y.sin() * z.cos() + z.sin() * x.cos(),
@@ -74,7 +84,11 @@ fn native_value(name: &str, p: Point) -> f64 {
         }
     }
 }
-fn native_gradient(name: &str, p: Point) -> Point {
+fn native_gradient(field: &Native, p: Point) -> Point {
+    let name = match field {
+        Native::Builtin(name) => name.as_str(),
+        Native::Struts(struts) => return struts.sample(p).1,
+    };
     let [x, y, z] = p.map(|v| TAU * v);
     let [sx, sy, sz] = [x.sin(), y.sin(), z.sin()];
     let [cx, cy, cz] = [x.cos(), y.cos(), z.cos()];
@@ -89,7 +103,11 @@ fn native_gradient(name: &str, p: Point) -> Point {
     }
     .map(|v| TAU * v)
 }
-fn native_value_and_gradient(name: &str, p: Point) -> (f64, Point) {
+fn native_value_and_gradient(field: &Native, p: Point) -> (f64, Point) {
+    let name = match field {
+        Native::Builtin(name) => name.as_str(),
+        Native::Struts(struts) => return struts.sample(p),
+    };
     let [x, y, z] = p.map(|v| TAU * v);
     let [sx, sy, sz] = [x.sin(), y.sin(), z.sin()];
     let [cx, cy, cz] = [x.cos(), y.cos(), z.cos()];
@@ -470,12 +488,21 @@ fn make_field(
             "supply the gradient to compile_field, not generate",
         ));
     }
-    let native = field.extract::<String>(py).ok();
-    if let Some(name) = &native {
+    let native = if let Ok(struts) = field.extract::<PyRef<'_, fields::StrutField>>(py) {
+        if gradient.is_some() {
+            return Err(PyValueError::new_err(
+                "StrutField already supplies its gradient",
+            ));
+        }
+        Some(Native::Struts(struts.0.clone()))
+    } else {
+        field.extract::<String>(py).ok().map(Native::Builtin)
+    };
+    if let Some(Native::Builtin(name)) = &native {
         if !["gyroid", "schwarz_p", "schwarz_d"].contains(&name.as_str()) {
             return Err(PyValueError::new_err("unknown native field"));
         }
-    } else if !field.bind(py).is_callable() {
+    } else if native.is_none() && !field.bind(py).is_callable() {
         return Err(PyTypeError::new_err(
             "field must be callable or a native field name",
         ));
@@ -1094,6 +1121,7 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(laguerre::partition_laguerre, m)?)?;
     m.add_function(wrap_pyfunction!(quadratic_volumes, m)?)?;
     m.add_function(wrap_pyfunction!(_periodic_affine_traces, m)?)?;
+    m.add_class::<fields::StrutField>()?;
     m.add_class::<compiled::CompiledField>()?;
     m.add_function(wrap_pyfunction!(compiled::compile_graph, m)?)?;
     m.add_function(wrap_pyfunction!(generate, m)?)?;
