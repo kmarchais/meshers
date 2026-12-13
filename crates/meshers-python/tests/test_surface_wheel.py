@@ -79,3 +79,10 @@ def test_periodic_strut_quality_cleanup():
     low, high = cleaned.periodic_pairs[0].T
     assert len(low) > 0
     np.testing.assert_allclose(cleaned.points[low] + [1, 0, 0], cleaned.points[high])
+
+
+def test_particle_surface():
+    builder = meshers.ParticleBuilder()
+    builder.add_spheres([[0.5, 0.5, 0.5]], [0.24], [17])
+    mesh = meshers.generate_surface(builder.build(), cells=24)
+    assert mesh.diagnostics["volume"] == pytest.approx(4 * np.pi * 0.24**3 / 3, rel=0.02)

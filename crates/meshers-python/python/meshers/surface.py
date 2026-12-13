@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Kevin Marchais
 
-"""Experimental surface-only meshing for printing and previewing implicit solids."""
+"""Surface-only meshing for printing and previewing implicit solids."""
 
 import time
 import warnings
@@ -66,7 +66,7 @@ def _remeshing(
 
 
 def generate_surface(
-    field: Callable | _meshers.CompiledField | _meshers.StrutField,
+    field: Callable | _meshers.CompiledField | _meshers.ParticleField | _meshers.StrutField,
     *,
     bounds: Sequence[float] = (0.0, 1.0, 0.0, 1.0, 0.0, 1.0),
     cells: int | tuple[int, int, int] = 24,
