@@ -12,8 +12,8 @@ name = "meshers"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-meshers-core = { version = "0.4.0", path = "../meshers-core" }
-meshers-io = { version = "0.4.0", path = "../meshers-io" }
+meshers-core = { version = "0.4.1", path = "../meshers-core" }
+meshers-io = { version = "0.4.1", path = "../meshers-io" }
 rayon = { version = "1.11", optional = true }
 
 [features]

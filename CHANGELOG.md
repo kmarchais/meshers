@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.4.1
+
+- Partition periodic Tet4 solids with `partition_laguerre`. Select the periodic axes and retain site IDs across seams, matching boundary triangles and node pairs.
+- Set `quality_target` to enforce a minimum mean ratio after partitioning. Exact subdivision remains the default. Use `Partition.quality()` to inspect poor elements and grain volumes.
+- Extract triangle meshes directly from implicit fields and struts with `generate_surface` in standard Python wheels. Check periodic caps and supply reference points to measure wall coverage.
+- Grade struts by passing a radius at each segment endpoint to `StrutField`. A single radius still works.
+- Build particle fields and remesh tagged triangle patches in Python with `ParticleBuilder` and `remesh_patches`.
+- Mesh multi-solid STEP and IGES assemblies with `generate_assembly`. Solids must share an orthogonal frame or a parallel right-prism sweep axis. Shared faces retain both CAD labels.
+
 ## 0.4.0
 
 - Generate volume meshes for supported STEP and IGES solids with `meshers.generate_cad`. Wheels bundle Open CASCADE 8.0.2 and load it on the first CAD call. Source builds require an Open CASCADE development SDK.
