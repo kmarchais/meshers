@@ -71,7 +71,7 @@ class CancelledError(RuntimeError):
     """The operation was interrupted by its cancellation token."""
 
 def generate(
-    field: str | Field | CompiledField | StrutField,
+    field: str | Field | CompiledField | ParticleField | StrutField,
     gradient: Field | None,
     bounds: Sequence[Sequence[float]],
     cells: Sequence[int],
@@ -284,10 +284,16 @@ NO_PARTICLE: int
 class ParticleBuilder:
     """Collect spheres and sampled shapes with optional repeated clump IDs."""
     def add_spheres(
-        self, centers: ArrayLike, radii: ArrayLike, ids: ArrayLike | None = None,
+        self,
+        centers: ArrayLike,
+        radii: ArrayLike,
+        ids: ArrayLike | None = None,
     ) -> None: ...
     def add_shape(
-        self, samples: NDArray[np.float64], origin: ArrayLike, spacing: ArrayLike,
+        self,
+        samples: NDArray[np.float64],
+        origin: ArrayLike,
+        spacing: ArrayLike,
     ) -> int: ...
     def add_instances(
         self,
