@@ -53,6 +53,7 @@ void json(std::ostream& out, const T& v) {
     }
 }
 
+void prism_assembly(std::ostream&, const std::vector<Solid>&, const Options&);
 void prism(std::ostream&, const Solid&, const Options&);
 void revolution(std::ostream&, const Solid&, const Options&);
 void planar(std::ostream&, const Solid&, const Options&);

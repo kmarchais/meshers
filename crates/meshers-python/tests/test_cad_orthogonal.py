@@ -358,21 +358,25 @@ def test_assembly_rejects_overlaps_and_unsupported(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("distance", "tilt", "error"),
-    [(1.999, 0.0, "Overlapping"), (4.0, 0.0001, "parallel sweep axis")],
+    ("distance", "tilt", "offset", "error"),
+    [
+        (1.999, 0.0, 0.0, "Overlapping"),
+        (1.999, 0.0, 99.0, "Overlapping"),
+        (4.0, 0.0001, 0.0, "parallel sweep axis"),
+    ],
 )
-def test_prism_assembly_rejects_projection_errors(tmp_path, distance, tilt, error):
+def test_prism_assembly_rejects_projection_errors(tmp_path, distance, tilt, offset, error):
     ocp = pytest.importorskip("OCP")
 
-    def cylinder(r, slope):
+    def cylinder(r, slope, z):
         angle = np.pi / 24
         axis = ocp.gp.gp_Ax2(
-            ocp.gp.gp_Pnt(r * np.cos(angle), r * np.sin(angle), 0),
+            ocp.gp.gp_Pnt(r * np.cos(angle), r * np.sin(angle), z),
             ocp.gp.gp_Dir(slope, 0, 1),
         )
         return ocp.BRepPrimAPI.BRepPrimAPI_MakeCylinder(axis, 1.0, 100.0).Shape()
 
     path = tmp_path / "cylinders.step"
-    _write(_compound(ocp, [cylinder(0, 0), cylinder(distance, tilt)]), path, ocp)
+    _write(_compound(ocp, [cylinder(0, 0, 0), cylinder(distance, tilt, offset)]), path, ocp)
     with pytest.raises(ValueError, match=error):
         meshers.generate_assembly(path, size=0.5)

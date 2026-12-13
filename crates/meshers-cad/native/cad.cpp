@@ -12,7 +12,6 @@
 #include <ShapeFix_Solid.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_Version.hxx>
-#include <BRepAlgoAPI_Common.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Iterator.hxx>
@@ -196,28 +195,13 @@ MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* met
                 }
                 prism_out << "],\"bodies\":[";
                 try {
-                    for (size_t i = 0; i < solids.size(); ++i) {
-                        if (i) prism_out << ',';
-                        prism(prism_out, solids[i], prism_opt);
-                    }
+                    prism_assembly(prism_out, solids, prism_opt);
                 } catch (const std::exception& prism_err) {
                     throw std::runtime_error(
                         std::string("Unsupported multi-solid CAD assembly (orthogonal: ") + msg
                         + "; prism: " + prism_err.what() + ')');
                 }
                 prism_out << "]}";
-                // Polygonal chords can hide a narrow overlap between curved walls.
-                for (std::size_t i = 0; i < solids.size(); ++i) {
-                    for (std::size_t j = 0; j < i; ++j) {
-                        BRepAlgoAPI_Common common(solids[i].shape, solids[j].shape);
-                        if (!common.IsDone())
-                            throw std::runtime_error("Cannot verify prism assembly overlap");
-                        ShapeMap volumes;
-                        TopExp::MapShapes(common.Shape(), TopAbs_SOLID, volumes);
-                        if (volumes.Extent() != 0)
-                            throw std::runtime_error("Overlapping assembly solids");
-                    }
-                }
                 out << prism_out.str();
             }
         } else {
