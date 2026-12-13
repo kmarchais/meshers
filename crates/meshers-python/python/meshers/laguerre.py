@@ -29,6 +29,7 @@ class Partition:
     interfaces: NDArray[np.int64]
     interface_regions: NDArray[np.uint32]
     periodic_pairs: tuple[NDArray[np.int64], ...] = ()
+    site_count: int = 0
 
     def quality(self, threshold: float = 0.2) -> dict:
         """Measure signed volumes and mean ratios on the returned connectivity.
@@ -50,7 +51,7 @@ class Partition:
             "median": float(np.median(ratios)),
             "minimum_signed_volume": float(volumes.min()),
             "volume": float(volumes.sum()),
-            "grain_volumes": np.bincount(self.regions, weights=volumes),
+            "grain_volumes": np.bincount(self.regions, weights=volumes, minlength=self.site_count),
         }
 
 
@@ -168,6 +169,7 @@ def partition_laguerre(  # ruff: ignore[too-many-arguments] - keep independent c
         regions=result["regions"],
         interfaces=result["interfaces"],
         interface_regions=result["interface_regions"],
+        site_count=count,
         periodic_pairs=tuple(result["periodic_pairs"]),
     )
 

@@ -261,3 +261,9 @@ def test_periodic_gyroid_quality_improvement():
         power.min(axis=1)[m.tetrahedra],
         atol=1e-12,
     )
+
+
+def test_quality_includes_empty_grains():
+    sites = np.array([[x, 0.5, 0.5] for x in (0.25, 0.4, 0.75, 0.9)])
+    mesh = meshers.partition_laguerre(cube(), sites, np.array([0.0, -10.0, 0.0, -10.0]))
+    np.testing.assert_allclose(mesh.quality()["grain_volumes"], [0.5, 0, 0.5, 0])

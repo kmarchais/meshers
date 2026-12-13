@@ -232,6 +232,7 @@ impl Partition {
             let before_poor = self.count_below(target);
             let before_min = self.min_quality();
             let remaining = max_new_points.saturating_sub(self.points.len() - initial_points);
+            let previous = self.clone();
             if self.split_poor_edges(target, tags, &mut travel, remaining) == 0 {
                 break;
             }
@@ -241,7 +242,13 @@ impl Partition {
             self.contract(tags, budget, &mut travel);
             self.remove_edges(sweep_target);
             self.smooth(tags, budget, &mut travel, target);
-            if self.count_below(target) >= before_poor && self.min_quality() <= before_min + 1e-6 {
+            let poor = self.count_below(target);
+            let min = self.min_quality();
+            if poor > before_poor
+                || min < before_min
+                || (poor == before_poor && min <= before_min + 1e-6)
+            {
+                *self = previous;
                 break;
             }
         }
