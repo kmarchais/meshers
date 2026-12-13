@@ -26,11 +26,14 @@ class SurfaceMesh:
     triangles: np.ndarray
     boundary_tags: np.ndarray
     diagnostics: dict
+    periodic_pairs: tuple[np.ndarray, ...] = ()
 
 
 class _SurfaceOptions(MeshingOptions, total=False):
     """Options for triangle extraction and adaptive remeshing."""
 
+    periodic: tuple[bool, bool, bool]
+    reference_points: np.ndarray
     gradient: Callable | None
     quality: bool
     adaptive: bool
@@ -62,7 +65,7 @@ def _remeshing(
 
 
 def generate_surface(
-    field: Callable | _meshers.CompiledField,
+    field: Callable | _meshers.CompiledField | _meshers.StrutField,
     *,
     bounds: Sequence[float] = (0.0, 1.0, 0.0, 1.0, 0.0, 1.0),
     cells: int = 24,
@@ -91,6 +94,10 @@ def generate_surface(
     topology and finite triangle checks still run. Diagnostics mark that omission.
 
     Other Parameters:
+        periodic: Validate matching translated cap triangles on selected axes.
+        reference_points: Independent (N, 3) wall samples. Their maximum
+            distance to wall triangles, excluding caps, must also meet the
+            requested positive tolerance. Include seam and thin-feature samples.
         gradient (Callable | None): Optional analytic field gradient. Defaults to None.
         quality (bool): Smooth and improve triangles. Defaults to False.
         batch_size (int): Maximum callback batch size. Defaults to 4096.
@@ -136,6 +143,10 @@ def generate_surface(
         msg = "geometry_tolerance must be finite and nonnegative"
         raise ValueError(msg)
     quality_passes = (4, 4, 8) if options.get("quality") else (0, 0, 0)
+    reference = options.get("reference_points")
+    if reference is not None and not tolerance:
+        msg = "Reference checks require a positive geometry tolerance"
+        raise ValueError(msg)
     result = _generate_surface(
         field,
         gradient,
@@ -147,6 +158,8 @@ def generate_surface(
         options.get("cancel"),
         tolerance > 0,
         _remeshing(options, tolerance, extent),
+        options.get("periodic"),
+        reference,
     )
     labels = np.asarray(result["labels"])
     if tolerance > 0 and result["maximum_sampled_surface_error"] > tolerance:
@@ -154,6 +167,10 @@ def generate_surface(
             f"Sampled surface error {result['maximum_sampled_surface_error']} "
             f"exceeds tolerance {tolerance}; increase resolution"
         )
+        raise _meshers.MeshingError(msg)
+    reverse = result["maximum_reference_error"]
+    if reverse is not None and reverse > tolerance:
+        msg = f"Reference wall error {reverse} exceeds tolerance {tolerance}"
         raise _meshers.MeshingError(msg)
     field_labels = 2
     tags = np.where(labels < field_labels, 0, labels - 1).astype(np.uint8)
@@ -170,8 +187,10 @@ def generate_surface(
                 "volume",
                 "maximum_sampled_surface_error",
                 "geometry_checked",
+                "maximum_reference_error",
             )
         }
         | {"preparation_seconds": preparation, "experimental": True}
         | ({"adaptive": result["adaptive"]} if "adaptive" in result else {}),
+        tuple(result["periodic_pairs"]),
     )

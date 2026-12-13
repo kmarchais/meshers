@@ -10,6 +10,44 @@ pub struct TriangleMesh {
     pub labels: Vec<u8>,
 }
 
+impl TriangleMesh {
+    /// Require identical translated cap triangles on selected axes.
+    pub fn pairs(&self, bounds: [Point; 2], axes: [bool; 3]) -> Result<[Vec<[usize; 2]>; 3]> {
+        crate::implicit::periodic_pairs(&self.points, &self.faces, bounds, axes)
+            .map_err(MeshingError::GenerationFailed)
+    }
+
+    /// Maximum distance from supplied wall samples to the extracted wall.
+    /// Exclude box caps so they cannot conceal missing features on seams.
+    pub fn wall_distance(&self, samples: &[Point]) -> Result<f64> {
+        use crate::bvh::{Tree, bounding_box, closest_on_triangle};
+        if samples.is_empty() || samples.iter().flatten().any(|x| !x.is_finite()) {
+            return Err(MeshingError::InvalidOptions(
+                "expected nonempty finite wall samples".into(),
+            ));
+        }
+        let walls: Vec<_> = self
+            .faces
+            .iter()
+            .zip(&self.labels)
+            .filter(|&(_, label)| *label < 2)
+            .map(|(f, _)| f.map(|i| self.points[i]))
+            .collect();
+        let tree = Tree::new(&walls.iter().copied().map(bounding_box).collect::<Vec<_>>());
+        let mut worst = 0_f64;
+        for &p in samples {
+            let (_, d2, ()) = tree
+                .closest(p, |i| {
+                    let v = sub(p, closest_on_triangle(p, walls[i]).0);
+                    (dot(v, v), ())
+                })
+                .ok_or_else(|| fail("No wall triangle for reference sample"))?;
+            worst = worst.max(d2);
+        }
+        Ok(worst.sqrt())
+    }
+}
+
 /// Check oriented manifold topology and triangle quality. Intersections are not certified.
 pub fn validate(mesh: &TriangleMesh) -> Result<(f64, f64)> {
     if mesh.faces.len() != mesh.labels.len() || mesh.points.iter().flatten().any(|v| !v.is_finite())

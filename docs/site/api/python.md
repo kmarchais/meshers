@@ -87,9 +87,11 @@ Use `method="auto"` to try the native methods. Unsupported solids raise `ValueEr
 
 ::: meshers.HexMesh
 
-## Experimental surface build
+## Direct triangle surfaces
 
-Check `meshers.SURFACE_MESHING_AVAILABLE` before calling the triangle-only mesher. It requires a wheel built with the `experimental-surfaces` Cargo feature.
+Standard wheels now include direct triangle extraction for implicit fields and struts. Check `meshers.SURFACE_MESHING_AVAILABLE` when supporting older wheels.
+
+Pass `periodic=(True, False, False)` to check the x caps and return matching node pairs. A mismatch after smoothing or adaptation fails the call. Supply independent wall samples with `reference_points` to check for missing features, including at the seam. The reverse check excludes box caps. Both distance checks are sampled. They cannot certify the entire surface or rule out self-intersections.
 
 ::: meshers.surface.generate_surface
 
