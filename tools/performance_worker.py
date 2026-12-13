@@ -339,6 +339,50 @@ def _measure_generation(case: str) -> tuple[Mesh, float, int]:
     return mesh, elapsed, peak_rss_bytes()
 
 
+def _oriented_faces(faces: Indices) -> Indices:
+    """Rotate each face to start with its lowest corner, keeping the winding.
+
+    Returns:
+        Cyclically reordered corners and corresponding edge nodes.
+    """
+    start = np.argmin(faces[:, :3], axis=1)
+    slots = (start[:, None] + np.arange(3)) % 3
+    if faces.shape[1] == _TET_FACES.shape[1]:
+        slots = np.column_stack((slots, slots + 3))
+    return np.take_along_axis(faces, slots, axis=1)
+
+
+def check_exterior(tets: Indices, surface: Indices) -> None:
+    """Verify the complete oriented skin, including quadratic midpoint IDs.
+
+    Raises:
+        RuntimeError: The volume is nonconforming or its exterior differs from the skin.
+    """
+    slots = _TET_FACES[:, :3] if tets.shape[1] == _TET4_NODES else _TET_FACES
+    if not len(surface) or surface.shape[1:] != slots.shape[1:]:
+        msg = "Missing boundary or wrong surface order"
+        raise RuntimeError(msg)
+    faces = tets[:, slots].reshape(-1, slots.shape[1])
+    keys = np.sort(faces[:, :3], axis=1)
+    order = np.lexsort(keys.T[::-1])
+    keys = keys[order]
+    shared = np.all(keys[1:] == keys[:-1], axis=1)
+    if np.any(shared[1:] & shared[:-1]):
+        msg = "More than two cells share a face"
+        raise RuntimeError(msg)
+    left = faces[order[:-1][shared]]
+    right = faces[order[1:][shared]]
+    reverse = [0, 2, 1, 5, 4, 3][: slots.shape[1]]
+    if not np.array_equal(_oriented_faces(left), _oriented_faces(right[:, reverse])):
+        msg = "Interior faces disagree on winding or midpoint IDs"
+        raise RuntimeError(msg)
+    exterior = faces[order[~(np.r_[shared, False] | np.r_[False, shared])]]
+    skin = surface[np.lexsort(np.sort(surface[:, :3], axis=1).T[::-1])]
+    if not np.array_equal(_oriented_faces(exterior), _oriented_faces(skin)):
+        msg = "Surface differs from the oriented volume exterior"
+        raise RuntimeError(msg)
+
+
 def _sorted_trace(faces: Indices) -> Indices:
     # Attach each Tri6 midpoint to its opposite corner before reordering.
     order = np.argsort(faces[:, :3], axis=1)
@@ -447,6 +491,7 @@ def sample(case: str) -> dict[str, float]:
         for j in range(i + 1, 4)
     )
     quality = np.sqrt(432 * determinants**2 / edges**3)
+    check_exterior(mesh.tetrahedra, mesh.surface)
     surface = mesh.surface[:, :3]
     boundary_edges = np.sort(
         np.concatenate([surface[:, [0, 1]], surface[:, [1, 2]], surface[:, [2, 0]]]),

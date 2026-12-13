@@ -110,42 +110,54 @@ fn seed(path: &Path, size: f64, chord: f64) -> Result<(PatchSurface, Method, Val
                 .then_some(chord),
             ..Options::new(size)
         };
-        let mesh = match crate::generate(path, &options) {
-            Ok(m) => m,
+        match seed_for_method(path, &options) {
+            Ok(seed) => return Ok(seed),
             Err(e) if e.starts_with("CAD I/O") => return Err(e),
-            Err(e) => {
-                errors.push(format!("{}: {e}", method.as_ref()));
-                continue;
-            }
-        };
-        let Surface::Tri3(mut triangles) = mesh.surface else {
-            return Err(meshing_failed("expected a triangular CAD boundary"));
-        };
-        let mut points = Vec::new();
-        let mut ids = vec![usize::MAX; mesh.points.len()];
-        for i in triangles.iter_mut().flatten() {
-            if ids[*i] == usize::MAX {
-                ids[*i] = points.len();
-                points.push(mesh.points[*i]);
-            }
-            *i = ids[*i];
+            Err(e) => errors.push(format!("{}: {e}", method.as_ref())),
         }
-        let repair = mesh
-            .diagnostics
-            .get("repair")
-            .cloned()
-            .unwrap_or(Value::Null);
-        return Ok((
-            PatchSurface {
-                points,
-                triangles,
-                patches: mesh.boundary_tags,
-            },
-            method,
-            repair,
-        ));
     }
     Err(meshing_failed(errors.join("; ")))
+}
+
+fn seed_for_method(
+    path: &Path,
+    options: &Options,
+) -> Result<(PatchSurface, Method, Value), String> {
+    if options.method == Method::Annular {
+        options.validate()?;
+        let input = crate::native::read(path, options)?;
+        let section = serde_json::from_value(input.data).map_err(|e| e.to_string())?;
+        let skin =
+            meshers_core::cad::annulus_surface(section, options.size, options.max_tetrahedra)?;
+        return Ok((skin, options.method, input.repair.unwrap_or(Value::Null)));
+    }
+    let mesh = crate::generate(path, options)?;
+    let Surface::Tri3(mut triangles) = mesh.surface else {
+        return Err(meshing_failed("expected a triangular CAD boundary"));
+    };
+    let mut points = Vec::new();
+    let mut ids = vec![usize::MAX; mesh.points.len()];
+    for i in triangles.iter_mut().flatten() {
+        if ids[*i] == usize::MAX {
+            ids[*i] = points.len();
+            points.push(mesh.points[*i]);
+        }
+        *i = ids[*i];
+    }
+    let repair = mesh
+        .diagnostics
+        .get("repair")
+        .cloned()
+        .unwrap_or(Value::Null);
+    Ok((
+        PatchSurface {
+            points,
+            triangles,
+            patches: mesh.boundary_tags,
+        },
+        options.method,
+        repair,
+    ))
 }
 
 /// Mesh the boundary of a single STEP or IGES solid with triangles, keeping the
@@ -245,4 +257,28 @@ fn triangle_area([a, b, c]: [Point; 3]) -> f64 {
         u[0] * v[1] - u[1] * v[0],
     ];
     0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+}
+
+#[cfg(all(test, not(feature = "wheel-bridge")))]
+#[test]
+fn annular_seed_keeps_imported_face_ids_and_winding() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/cad/fixtures");
+    let options = Options {
+        method: Method::Annular,
+        chord_tolerance: Some(0.01),
+        ..Options::new(0.5)
+    };
+    for file in ["tube.step", "tube.iges"] {
+        let path = dir.join(file);
+        let (skin, _, _) = seed_for_method(&path, &options).unwrap();
+        let volume = crate::generate(&path, &options).unwrap();
+        assert_eq!(skin.patches, volume.boundary_tags);
+        let Surface::Tri3(faces) = volume.surface else {
+            panic!("expected triangles")
+        };
+        assert_eq!(skin.triangles.len(), faces.len());
+        for (tri, face) in skin.triangles.iter().zip(faces) {
+            assert_eq!(tri.map(|i| skin.points[i]), face.map(|i| volume.points[i]));
+        }
+    }
 }
