@@ -300,20 +300,26 @@ pub fn partition(
             "expected finite points, valid Tet4 connectivity and one weight per site",
         ));
     }
-    let origin = points[0];
-    let scale = points
+    // Scale power ties to the solid. A distant empty site must not widen
+    // the tolerance between two nearby grains.
+    let origin = points[tetrahedra[0][0]];
+    let distance2 = |p| {
+        let v = sub(p, origin);
+        dot(v, v)
+    };
+    let scale = tetrahedra
         .iter()
-        .chain(sites)
-        .map(|&p| {
-            let v = sub(p, origin);
-            dot(v, v)
-        })
-        .chain(weights.iter().map(|w| (w - weights[0]).abs()))
+        .flatten()
+        .map(|&i| distance2(points[i]))
         .fold(0., f64::max);
-    if !scale.is_finite() || scale == 0. {
+    let weights: Vec<_> = weights.iter().map(|w| w - weights[0]).collect();
+    if !scale.is_finite()
+        || scale == 0.
+        || sites.iter().any(|&p| !distance2(p).is_finite())
+        || weights.iter().any(|w| !w.is_finite())
+    {
         return Err(invalid("unrepresentable power scale"));
     }
-    let weights: Vec<_> = weights.iter().map(|w| w - weights[0]).collect();
     for (i, p) in sites.iter().enumerate() {
         if sites[..i].contains(p) {
             return Err(invalid("site centers must be distinct"));
