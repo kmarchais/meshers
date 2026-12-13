@@ -469,6 +469,80 @@ pub struct Annulus {
 /// # Errors
 /// Returns an error on an invalid frame, radius, degenerate cell or cell budget.
 pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Result<CadMesh, String> {
+    let grid = annular_grid(section, size, max_tetrahedra)?;
+    sweep_triangles(
+        grid.base,
+        &grid.triangles,
+        &grid.sides,
+        grid.sweep,
+        grid.layers,
+        grid.cap_tags,
+        None,
+    )
+}
+
+/// Generate only the annular sweep boundary in first-use node order.
+///
+/// # Errors
+/// Rejects invalid sections, degenerate caps and sweeps exceeding the equivalent
+/// volume cell budget of [`mesh_annulus`].
+pub fn annulus_surface(
+    section: Annulus,
+    size: f64,
+    max_tetrahedra: usize,
+) -> Result<crate::patch_remesh::PatchSurface, String> {
+    let grid = annular_grid(section, size, max_tetrahedra)?;
+    let n = grid.base.len();
+    let mut skin = crate::patch_remesh::PatchSurface::default();
+    let mut ids = HashMap::new();
+    let mut node = |i: usize| {
+        *ids.entry(i).or_insert_with(|| {
+            let f = (i / n) as f64 / grid.layers as f64;
+            let p = grid.base[i % n];
+            skin.points
+                .push(std::array::from_fn(|k| p[k] + f * grid.sweep[k]));
+            skin.points.len() - 1
+        })
+    };
+    for &tri in &grid.triangles {
+        let pair = cap_faces(tri, n * grid.layers);
+        skin.triangles.extend(pair.map(|t| t.map(&mut node)));
+        skin.patches.extend(grid.cap_tags);
+    }
+    for k in 0..grid.layers {
+        for &(i, j, tag) in &grid.sides {
+            let pair = side_faces(i, j, k * n, (k + 1) * n, i < j);
+            skin.triangles.extend(pair.map(|t| t.map(&mut node)));
+            skin.patches.extend([tag; 2]);
+        }
+    }
+    for (i, face) in skin.triangles.iter().enumerate() {
+        let [a, b, c] = face.map(|i| skin.points[i]);
+        let normal = cross(crate::sub(b, a), crate::sub(c, a));
+        let area = norm(normal);
+        let inverted_cap = i < 2 * grid.triangles.len()
+            && if i % 2 == 0 {
+                dot(normal, grid.sweep) >= 0.
+            } else {
+                dot(normal, grid.sweep) <= 0.
+            };
+        if !area.is_finite() || area == 0. || inverted_cap {
+            return Err("degenerate CAD annulus triangle".into());
+        }
+    }
+    Ok(skin)
+}
+
+struct AnnularGrid {
+    base: Vec<Point>,
+    triangles: Vec<[usize; 3]>,
+    sides: Vec<(usize, usize, u32)>,
+    sweep: Point,
+    layers: usize,
+    cap_tags: [u32; 2],
+}
+
+fn annular_grid(section: Annulus, size: f64, max_tetrahedra: usize) -> Result<AnnularGrid, String> {
     let Annulus {
         center,
         u,
@@ -524,7 +598,14 @@ pub fn mesh_annulus(section: Annulus, size: f64, max_tetrahedra: usize) -> Resul
             }
         }
     }
-    sweep_triangles(base, &triangles, &sides, sweep, layers, cap_tags, None)
+    Ok(AnnularGrid {
+        base,
+        triangles,
+        sides,
+        sweep,
+        layers,
+        cap_tags,
+    })
 }
 
 /// Generate conforming Tet10 and Tri6 elements on a concentric annulus. Each
@@ -891,6 +972,26 @@ fn sweep_mmg_quality(coords: [Point; 4], det: f64) -> f64 {
     }
 }
 
+fn cap_faces([a, b, c]: [usize; 3], top: usize) -> [[usize; 3]; 2] {
+    [[a, c, b], [top + a, top + b, top + c]]
+}
+
+fn side_faces(
+    i: usize,
+    j: usize,
+    offset: usize,
+    next_offset: usize,
+    ascending: bool,
+) -> [[usize; 3]; 2] {
+    let (a, b) = (offset + i, offset + j);
+    let (c, d) = (next_offset + i, next_offset + j);
+    if ascending {
+        [[a, b, d], [a, d, c]]
+    } else {
+        [[a, b, c], [b, d, c]]
+    }
+}
+
 /// The two open ends of a straight sweep have cap tags. For a full revolution
 /// the last layer references the first meridian's actual nodes.
 fn connect_layers(
@@ -907,8 +1008,8 @@ fn connect_layers(
     let mut boundary_tags = Vec::with_capacity(surface.capacity());
     if let Some(tags) = cap_tags {
         let top = n * layers;
-        for &[a, b, c] in triangles {
-            surface.extend([[a, c, b], [top + a, top + b, top + c]]);
+        for &tri in triangles {
+            surface.extend(cap_faces(tri, top));
             boundary_tags.extend(tags);
         }
     }
@@ -962,14 +1063,7 @@ fn connect_layers(
             tets.push(tet);
         }
         for &(i, j, tag) in sides {
-            let (a, b) = (offset + i, offset + j);
-            let (c, d) = (next_offset + i, next_offset + j);
-            let faces = if order(&i, &j).is_lt() {
-                [[a, b, d], [a, d, c]]
-            } else {
-                [[a, b, c], [b, d, c]]
-            };
-            surface.extend(faces);
+            surface.extend(side_faces(i, j, offset, next_offset, order(&i, &j).is_lt()));
             boundary_tags.extend([tag; 2]);
         }
     }
