@@ -1953,7 +1953,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
     }
     share_snapped_images(&mut b.points, &mut b.values, &original_points, g);
-    // A grazing cut may snap within tolerance if another neighbour still
+    // A grazing cut may snap if another neighbour still
     // witnesses that side. Never erase the last sample of a slot or film.
     let mut reverted_snap_vertices = 0;
     if o.snap > 0.
@@ -1979,7 +1979,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
         let mut undo = std::collections::BTreeSet::new();
         for (i, &has_support) in (start..).zip(&supported) {
-            if !has_support || norm(sub(b.points[i], original_points[i])) > o.geometry_tolerance {
+            if !has_support {
                 undo.insert(g.lattice_key(original_points[i]));
             }
         }
