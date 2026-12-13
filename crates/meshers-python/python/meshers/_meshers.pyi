@@ -98,11 +98,12 @@ def generate(
 class StrutField:
     """A network of round segments evaluated in native float64.
 
-    Pass an (N, 2, 3) array of endpoint coordinates, a positive radius
-    and an optional nonnegative junction blend width. Supply periodic
+    Pass an (N, 2, 3) array of endpoint coordinates, a positive scalar radius or
+    (N, 2) endpoint radii for linearly swept balls, and an optional nonnegative blend width.
+    Supply periodic
     copies that intersect the sampling band when meshing a repeating box.
     """
-    def __init__(self, segments: ArrayLike, radius: float, *, blend: float = 0.0) -> None: ...
+    def __init__(self, segments: ArrayLike, radius: ArrayLike, *, blend: float = 0.0) -> None: ...
     def values(self, points: ArrayLike) -> NDArray[np.float64]:
         """Evaluate the field for an (N, 3) array of positions."""
     def gradient(self, x: float, y: float, z: float) -> list[float]:
