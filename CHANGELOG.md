@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.4.0
+
+- Generate volume meshes for supported STEP and IGES solids with `meshers.generate_cad`. Wheels bundle Open CASCADE 8.0.2 and load it on the first CAD call. Source builds require an Open CASCADE development SDK.
+- Mesh round strut networks with analytic gradients and cut conforming Voronoi and Laguerre interfaces into nonperiodic Tet4 meshes in Rust.
+- Add deterministic 3D Delaunay tetrahedralization of point sets and automatic CPU worker selection for implicit meshing.
+- Preserve thin slots and films during lattice refinement. Check every boundary edge when sampling surface error and reject ambiguous Abaqus load surfaces.
+
 - Add `remesh::adapt_with_size`, which caps the target edge length of the experimental surface remesher with a size field and gives a uniform mesh when the two length bounds are equal.
 - Add `meshers_core::fields`: particle packings of spheres and sampled level sets with a spatial index and periodic images, region labels by particle and interface faces, including those on the seams of a periodic mesh.
 - Particle ids may repeat: particles that share an id form one body (a clump), labelled as one region with no interface faces inside it.
