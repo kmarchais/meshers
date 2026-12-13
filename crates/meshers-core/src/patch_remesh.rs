@@ -887,21 +887,21 @@ impl Mesh {
 }
 
 /// Sampled distances from the result to the input and back; see [`Report`].
-fn sampled_errors(reference: &Reference<'_>, mesh: &PatchSurface) -> (f64, f64) {
+fn sampled_errors(
+    reference: &Reference<'_>,
+    mesh: &PatchSurface,
+    edges: impl Iterator<Item = [usize; 2]>,
+) -> (f64, f64) {
     let points = &mesh.points;
-    let mut samples: Vec<Point> = Vec::with_capacity(4 * mesh.triangles.len());
-    for t in &mesh.triangles {
-        let p = t.map(|v| points[v]);
-        samples.push(centroid(p));
-        for i in 0..3 {
-            if t[i] < t[(i + 1) % 3] {
-                samples.push(lerp(p[i], p[(i + 1) % 3], 0.5));
-            }
-        }
-    }
-    let forward = samples
+    let centers = mesh
+        .triangles
         .iter()
-        .map(|&p| reference.distance_to_surface(p))
+        .map(|t| centroid(t.map(|v| points[v])));
+    // A boundary edge has no opposite face to supply the reverse direction.
+    let midpoints = edges.map(|[a, b]| lerp(points[a], points[b], 0.5));
+    let forward = centers
+        .chain(midpoints)
+        .map(|p| reference.distance_to_surface(p))
         .fold(0., f64::max);
     let boxes: Vec<[Point; 2]> = mesh
         .triangles
@@ -1097,7 +1097,8 @@ pub fn remesh(input: &PatchSurface, options: &Options) -> Result<(PatchSurface, 
         .iter()
         .map(|t| quality(t.map(|v| surface.points[v])))
         .fold(f64::INFINITY, f64::min);
-    (report.maximum_error, report.maximum_coverage_error) = sampled_errors(&reference, &surface);
+    (report.maximum_error, report.maximum_coverage_error) =
+        sampled_errors(&reference, &surface, edges.keys().copied());
     let error = report.maximum_error.max(report.maximum_coverage_error);
     if o.tolerance > 0. && (error.is_nan() || error > o.tolerance) {
         return Err(failed(format!(
@@ -1111,6 +1112,29 @@ pub fn remesh(input: &PatchSurface, options: &Options) -> Result<(PatchSurface, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_boundary_midpoint_error_is_independent_of_vertex_numbering() {
+        // Only the hypotenuse midpoint lies beyond the reference among the
+        // three edge midpoints and centroid. Its distance is 0.25 / sqrt(2).
+        let input = PatchSurface {
+            points: vec![[0., 0.75, 0.], [0., 0., 0.], [0.75, 0., 0.]],
+            triangles: vec![[0, 1, 2]],
+            patches: vec![1],
+        };
+        let reference = Reference::new(&input, &Options::uniform(1.));
+        let mut mesh = PatchSurface {
+            points: vec![[0., 1., 0.], [0., 0., 0.], [1., 0., 0.]],
+            triangles: vec![[0, 1, 2]],
+            patches: vec![1],
+        };
+        for _ in 0..3 {
+            let edges = [[0, 1], [0, 2], [1, 2]];
+            let (error, _) = sampled_errors(&reference, &mesh, edges.into_iter());
+            assert!((error - 0.25 / 2_f64.sqrt()).abs() < 1e-14);
+            mesh.points.rotate_left(1);
+        }
+    }
 
     /// Twelve triangles, one patch per face of the box `[0, s]^3`.
     fn tagged_cube(s: f64) -> PatchSurface {
