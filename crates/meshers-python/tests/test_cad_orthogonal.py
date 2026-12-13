@@ -206,10 +206,152 @@ def test_assembly(tmp_path, suffix):
         meshers.generate_cad(path, size=0.5)
 
 
-@pytest.mark.parametrize("offset", [(1, 0, 0), (2, 0.5, 0)])
-def test_assembly_rejects_bad_contact(tmp_path, offset):
+def _compound(ocp, shapes):
+    compound = ocp.TopoDS.TopoDS_Compound()
+    builder = ocp.BRep.BRep_Builder()
+    builder.MakeCompound(compound)
+    for shape in shapes:
+        builder.Add(compound, shape)
+    return compound
+
+
+def _assert_assembly_conforming(m, expected_volumes, expected_interface_area=None, rtol=1e-7):
+    xyz = m["points"][m["tetrahedra"]]
+    volumes = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) / 6
+    assert np.all(volumes > 0)
+    np.testing.assert_allclose(
+        np.bincount(m["solid_ids"], weights=volumes),
+        expected_volumes,
+        rtol=rtol,
+    )
+    faces = m["tetrahedra"][:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3)
+    keys, counts = np.unique(np.sort(faces, axis=1), axis=0, return_counts=True)
+    assert np.all(counts <= 2)
+    assert set(map(tuple, keys[counts == 1])) == set(map(tuple, np.sort(m["surface"], axis=1)))
+    if expected_interface_area is not None:
+        a, b, c = np.moveaxis(m["points"][m["interfaces"]], 1, 0)
+        area = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1).sum()
+        assert area == pytest.approx(expected_interface_area, rel=rtol)
+
+
+@pytest.mark.parametrize("suffix", [".step", ".iges"])
+def test_assembly_partial_face_contact(tmp_path, suffix):
     ocp = pytest.importorskip("OCP")
-    path = tmp_path / "unsupported.step"
-    _write(_assembly(ocp, offset), path, ocp)
-    with pytest.raises(ValueError, match=r"Overlapping|full face"):
-        meshers.generate_assembly(path, size=0.5)
+    path = tmp_path / ("staggered" + suffix)
+    _write(_assembly(ocp, (2, 0.5, 0)), path, ocp)
+    m = meshers.generate_assembly(path, size=0.5)
+    _assert_assembly_conforming(m, [2.0, 2.0], expected_interface_area=0.5)
+    assert np.all(m["interface_solids"] == [0, 1])
+    assert set(m["boundary_tags"]) | set(m["interface_tags"].flat) == set(range(1, 13))
+
+
+def test_assembly_rotated_orthogonal(tmp_path):
+    ocp = pytest.importorskip("OCP")
+    trsf = ocp.gp.gp_Trsf()
+    trsf.SetRotation(
+        ocp.gp.gp_Ax1(ocp.gp.gp_Pnt(0, 0, 0), ocp.gp.gp_Dir(1, 2, 3)),
+        0.43,
+    )
+    rotated = ocp.BRepBuilderAPI.BRepBuilderAPI_Transform(
+        _assembly(ocp, (2, 0, 0)),
+        trsf,
+        theCopyGeom=True,
+    ).Shape()
+    path = tmp_path / "rotated.step"
+    _write(rotated, path, ocp)
+    m = meshers.generate_assembly(path, size=0.5)
+    _assert_assembly_conforming(m, [2.0, 2.0], expected_interface_area=1.0)
+    assert len(m["interfaces"]) == 8
+    assert np.all(m["interface_solids"] == [0, 1])
+
+
+def test_assembly_cavity_inclusion(tmp_path):
+    ocp = pytest.importorskip("OCP")
+    housing = _housing(ocp)
+    core = _box(ocp, (4, 3.5, 3), (17, 12, 8))
+    path = tmp_path / "cavity_inclusion.step"
+    _write(_compound(ocp, [housing, core]), path, ocp)
+    m = meshers.generate_assembly(path, size=4.0)
+    cavity_area = 2 * (17 * 12 + 17 * 8 + 12 * 8)
+    _assert_assembly_conforming(m, [7188.0, 1632.0], expected_interface_area=cavity_area)
+    assert np.all(m["interface_solids"] == [0, 1])
+    assert set(m["boundary_tags"]) | set(m["interface_tags"].flat) == set(range(1, 19))
+
+
+def test_assembly_fiber_in_matrix_prism(tmp_path):
+    ocp = pytest.importorskip("OCP")
+    plate = _box(ocp, (-2, -2, 0), (4, 4, 3))
+    fiber = ocp.BRepPrimAPI.BRepPrimAPI_MakeCylinder(
+        ocp.gp.gp_Ax2(ocp.gp.gp_Pnt(0, 0, 0), ocp.gp.gp_Dir(0, 0, 1)),
+        1.0,
+        3.0,
+    ).Shape()
+    matrix = ocp.BRepAlgoAPI.BRepAlgoAPI_Cut(plate, fiber).Shape()
+    path = tmp_path / "fiber_matrix.step"
+    _write(_compound(ocp, [matrix, fiber]), path, ocp)
+    m = meshers.generate_assembly(path, size=0.8)
+    fiber_vol = np.pi * 1.0**2 * 3.0
+    matrix_vol = 4.0 * 4.0 * 3.0 - fiber_vol
+    cyl_area = 2.0 * np.pi * 1.0 * 3.0
+    _assert_assembly_conforming(
+        m,
+        [matrix_vol, fiber_vol],
+        expected_interface_area=cyl_area,
+        rtol=0.02,
+    )
+    assert np.all(m["interface_solids"] == [0, 1])
+    assert len(m["interfaces"]) > 0
+
+
+def test_assembly_stacked_coaxial_cylinders(tmp_path):
+    ocp = pytest.importorskip("OCP")
+    bottom = ocp.BRepPrimAPI.BRepPrimAPI_MakeCylinder(
+        ocp.gp.gp_Ax2(ocp.gp.gp_Pnt(0, 0, 0), ocp.gp.gp_Dir(0, 0, 1)),
+        2.0,
+        2.0,
+    ).Shape()
+    top = ocp.BRepPrimAPI.BRepPrimAPI_MakeCylinder(
+        ocp.gp.gp_Ax2(ocp.gp.gp_Pnt(0, 0, 2), ocp.gp.gp_Dir(0, 0, 1)),
+        1.0,
+        2.0,
+    ).Shape()
+    path = tmp_path / "stacked_cylinders.step"
+    _write(_compound(ocp, [bottom, top]), path, ocp)
+    m = meshers.generate_assembly(path, size=0.7)
+    _assert_assembly_conforming(
+        m,
+        [np.pi * 4.0 * 2.0, np.pi * 1.0 * 2.0],
+        expected_interface_area=np.pi * 1.0**2,
+        rtol=0.02,
+    )
+    assert np.all(m["interface_solids"] == [0, 1])
+
+
+def test_assembly_rejects_overlaps_and_unsupported(tmp_path):
+    ocp = pytest.importorskip("OCP")
+    overlap_boxes = tmp_path / "overlap_boxes.step"
+    _write(_assembly(ocp, (1, 0, 0)), overlap_boxes, ocp)
+    with pytest.raises(ValueError, match="Overlapping"):
+        meshers.generate_assembly(overlap_boxes, size=0.5)
+
+    c1 = ocp.BRepPrimAPI.BRepPrimAPI_MakeCylinder(
+        ocp.gp.gp_Ax2(ocp.gp.gp_Pnt(0, 0, 0), ocp.gp.gp_Dir(0, 0, 1)),
+        1.0,
+        2.0,
+    ).Shape()
+    c2 = ocp.BRepPrimAPI.BRepPrimAPI_MakeCylinder(
+        ocp.gp.gp_Ax2(ocp.gp.gp_Pnt(0.5, 0, 0), ocp.gp.gp_Dir(0, 0, 1)),
+        1.0,
+        2.0,
+    ).Shape()
+    overlap_cyls = tmp_path / "overlap_cyls.step"
+    _write(_compound(ocp, [c1, c2]), overlap_cyls, ocp)
+    with pytest.raises(ValueError, match="Overlapping"):
+        meshers.generate_assembly(overlap_cyls, size=0.5)
+
+    s1 = ocp.BRepPrimAPI.BRepPrimAPI_MakeSphere(ocp.gp.gp_Pnt(0, 0, 0), 1.0).Shape()
+    s2 = ocp.BRepPrimAPI.BRepPrimAPI_MakeSphere(ocp.gp.gp_Pnt(2, 0, 0), 1.0).Shape()
+    spheres = tmp_path / "spheres.step"
+    _write(_compound(ocp, [s1, s2]), spheres, ocp)
+    with pytest.raises(ValueError, match="Unsupported"):
+        meshers.generate_assembly(spheres, size=0.5)

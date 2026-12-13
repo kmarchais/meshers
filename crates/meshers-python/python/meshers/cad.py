@@ -304,16 +304,25 @@ def generate_cad_surface(  # ruff: ignore[too-many-arguments] - public CAD surfa
 
 
 def generate_assembly(path: str | Path, *, size: float, max_tetrahedra: int = 2_000_000) -> dict:
-    """Mesh axis-aligned STEP or IGES boxes in millimetres with linear tetrahedra.
+    """Mesh multi-solid STEP or IGES assemblies in millimetres with linear tetrahedra.
 
-    Bodies must be explicit solids, separated or touching over a full face.
-    Contacts require exactly matching coordinates. Loose IGES faces, partial
-    contacts, overlaps, edge-only contacts and rotated boxes are unsupported.
+    Supports explicit solid bodies belonging to either:
+    - Orthogonal assemblies sharing three perpendicular face directions in any
+      3D orientation (boxes, stepped or L-shaped solids, nested cavity-filled
+      inclusions, full or partial face contacts, edge/corner contacts, or
+      separated solids).
+    - Shared-axis right-prism assemblies with planar or cylindrical walls
+      (e.g., fiber-in-matrix composites, stacked coaxial cylinders, or
+      side-by-side polygonal prisms with full or partial contacts).
+
+    Overlapping solids, loose faces or shells, and general non-prismatic curved
+    assemblies raise ``ValueError``.
 
     Returns:
         Arrays of points, tetrahedra, zero-based solid_ids in transfer order,
         surface, boundary_tags, interfaces, interface_solids and interface_tags.
-        Face tags equal six times the solid ID plus the one-based local face
-        index. Interface normals point from lower to higher solid ID.
+        Global face tags offset each solid's one-based local CAD face index by
+        the cumulative face count of preceding solids (``6 * solid_id + local``
+        for six-face boxes). Interface normals point from lower to higher solid ID.
     """
     return _meshers.generate_assembly(Path(path), size, max_tetrahedra, _BRIDGE_PATH)

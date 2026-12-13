@@ -166,16 +166,47 @@ MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* met
             collect_parts(shape, parts);
             if (parts.size() < 2)
                 throw std::runtime_error("Expected at least two explicit solid bodies");
-            auto box = o;
-            box.method = "orthogonal";
-            out << '[';
-            for (size_t i = 0; i < parts.size(); ++i) {
-                if (parts[i].ShapeType() != TopAbs_SOLID)
+            std::vector<Solid> solids;
+            solids.reserve(parts.size());
+            for (const auto& part : parts) {
+                if (part.ShapeType() != TopAbs_SOLID)
                     throw std::runtime_error("Assembly requires explicit solids without loose faces or shells");
-                if (i) out << ',';
-                planar(out, validate_solid(parts[i], iges != 0, false, seconds), box);
+                solids.push_back(validate_solid(part, iges != 0, true, seconds));
             }
-            out << ']';
+            try {
+                std::ostringstream ortho_out;
+                ortho_out.imbue(std::locale::classic());
+                ortho_out << std::setprecision(std::numeric_limits<double>::max_digits10);
+                orthogonal_assembly(ortho_out, solids);
+                out << ortho_out.str();
+            } catch (const std::exception& ortho_err) {
+                const std::string msg = ortho_err.what();
+                if (msg == "Overlapping assembly solids" || msg.rfind("meshing failed:", 0) == 0)
+                    throw;
+                auto prism_opt = o;
+                prism_opt.method = "prism";
+                std::ostringstream prism_out;
+                prism_out.imbue(std::locale::classic());
+                prism_out << std::setprecision(std::numeric_limits<double>::max_digits10);
+                prism_out << "{\"kind\":\"prism\",\"face_counts\":[";
+                for (size_t i = 0; i < solids.size(); ++i) {
+                    if (i) prism_out << ',';
+                    prism_out << solids[i].faces.size();
+                }
+                prism_out << "],\"bodies\":[";
+                try {
+                    for (size_t i = 0; i < solids.size(); ++i) {
+                        if (i) prism_out << ',';
+                        prism(prism_out, solids[i], prism_opt);
+                    }
+                } catch (const std::exception& prism_err) {
+                    throw std::runtime_error(
+                        std::string("Unsupported multi-solid CAD assembly (orthogonal: ") + msg
+                        + "; prism: " + prism_err.what() + ')');
+                }
+                prism_out << "]}";
+                out << prism_out.str();
+            }
         } else {
             const auto s = validate_solid(shape, iges != 0, o.method == "orthogonal", seconds);
             if (o.method == "revolution") revolution(out,s,o);

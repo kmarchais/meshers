@@ -2,6 +2,8 @@
 mod hex;
 mod orthogonal;
 
+pub(crate) use orthogonal::generate_assembly as generate_orthogonal_assembly;
+
 use crate::{Cells, Mesh, Method, Options, Surface, meshing_failed};
 use meshers_core::{Point, cross, determinant, dot, implicit, norm, quadratic, quality, sub};
 use serde::Deserialize;

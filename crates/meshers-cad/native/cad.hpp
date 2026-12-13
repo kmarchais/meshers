@@ -56,4 +56,5 @@ void json(std::ostream& out, const T& v) {
 void prism(std::ostream&, const Solid&, const Options&);
 void revolution(std::ostream&, const Solid&, const Options&);
 void planar(std::ostream&, const Solid&, const Options&);
+void orthogonal_assembly(std::ostream&, const std::vector<Solid>&);
 } // namespace meshers_cad
