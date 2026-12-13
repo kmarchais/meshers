@@ -11,10 +11,14 @@ def test_strut_wall_and_caps():
     field = meshers.StrutField([[[-1, 0.5, 0.5], [2, 0.5, 0.5]]], 0.18)
     x, angle = np.meshgrid(np.linspace(0, 1, 17), np.arange(128) * np.pi / 64)
     samples = np.stack(
-        (x, 0.5 + 0.18 * np.cos(angle), 0.5 + 0.18 * np.sin(angle)), axis=-1,
+        (x, 0.5 + 0.18 * np.cos(angle), 0.5 + 0.18 * np.sin(angle)),
+        axis=-1,
     ).reshape(-1, 3)
     mesh = meshers.generate_surface(
-        field, cells=24, periodic=(True, False, False), reference_points=samples,
+        field,
+        cells=24,
+        periodic=(True, False, False),
+        reference_points=samples,
     )
     assert len(mesh.periodic_pairs[0]) > 0
     assert mesh.diagnostics["maximum_reference_error"] < 0.01
