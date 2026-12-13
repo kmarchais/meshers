@@ -1080,6 +1080,517 @@ fn connect_layers(
     })
 }
 
+/// Conforming linear multi-solid Tet4 assembly of shared-axis right prisms.
+#[derive(Default)]
+pub struct PrismAssembly {
+    pub points: Vec<Point>,
+    pub tetrahedra: Vec<[usize; 4]>,
+    pub solid_ids: Vec<u32>,
+    pub surface: Vec<[usize; 3]>,
+    pub boundary_tags: Vec<u32>,
+    pub interfaces: Vec<[usize; 3]>,
+    pub interface_solids: Vec<[u32; 2]>,
+    pub interface_tags: Vec<[u32; 2]>,
+}
+
+fn point_in_segments(p: [f64; 2], segments: &[([f64; 2], [f64; 2])]) -> bool {
+    let mut inside = false;
+    for &(a, b) in segments {
+        if (a[1] > p[1]) != (b[1] > p[1]) {
+            let x_int = a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            if p[0] < x_int {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+fn proper_intersection(
+    a: [f64; 2],
+    b: [f64; 2],
+    c: [f64; 2],
+    d: [f64; 2],
+    tol: f64,
+) -> Option<[f64; 2]> {
+    let r = [b[0] - a[0], b[1] - a[1]];
+    let s = [d[0] - c[0], d[1] - c[1]];
+    let rxs = r[0] * s[1] - r[1] * s[0];
+    let scale = (r[0].hypot(r[1]) * s[0].hypot(s[1])).max(1e-30);
+    if rxs.abs() <= 1e-10 * scale {
+        return None;
+    }
+    let qp = [c[0] - a[0], c[1] - a[1]];
+    let t = (qp[0] * s[1] - qp[1] * s[0]) / rxs;
+    let u = (qp[0] * r[1] - qp[1] * r[0]) / rxs;
+    let eps_t = tol / r[0].hypot(r[1]).max(tol);
+    let eps_u = tol / s[0].hypot(s[1]).max(tol);
+    if t > eps_t && t < 1. - eps_t && u > eps_u && u < 1. - eps_u {
+        Some([a[0] + t * r[0], a[1] + t * r[1]])
+    } else {
+        None
+    }
+}
+
+/// Mesh two or more right prisms sharing one axial direction into a conforming
+/// Tet4 assembly with shared cap and wall interfaces (planar or cylindrical).
+///
+/// # Errors
+/// Rejects non-parallel axes, oblique sweeps, overlapping solids, invalid
+/// profiles, or assemblies exceeding `max_tetrahedra`.
+pub fn mesh_prism_assembly(
+    profiles: Vec<PrismProfile>,
+    face_counts: &[usize],
+    size: f64,
+    max_tetrahedra: usize,
+) -> Result<PrismAssembly, String> {
+    use std::collections::BTreeMap;
+    const TOL: f64 = 1e-5;
+    if profiles.len() < 2 || profiles.len() != face_counts.len() {
+        return Err("Expected at least two prism solids".into());
+    }
+    let mut face_offsets = Vec::with_capacity(profiles.len());
+    let mut total_faces = 0u32;
+    for &count in face_counts {
+        face_offsets.push(total_faces);
+        let c = u32::try_from(count).map_err(|_| "Too many CAD faces")?;
+        total_faces = total_faces.checked_add(c).ok_or("Too many CAD faces")?;
+    }
+
+    // Build a right-handed orthonormal frame (u, v, w) with w along the shared sweep axis.
+    let (len0, _) = sweep_length_and_orientation(
+        profiles[0].origin,
+        profiles[0].u,
+        profiles[0].v,
+        profiles[0].sweep,
+        size,
+        true,
+    )?;
+    let origin = profiles[0].origin;
+    let w = profiles[0].sweep.map(|x| x / len0);
+    let u = profiles[0].u;
+    let v = cross(w, u);
+
+    struct Body2D {
+        z_lo: f64,
+        z_hi: f64,
+        cap_tags: [u32; 2],
+        raw_segments: Vec<([f64; 2], [f64; 2], u32)>,
+        pip_segments: Vec<([f64; 2], [f64; 2])>,
+    }
+
+    let mut bodies = Vec::with_capacity(profiles.len());
+    let mut raw_z = Vec::with_capacity(profiles.len() * 2);
+    for (p, &count) in profiles.iter().zip(face_counts) {
+        if p.segments.len() != p.side_tags.len()
+            || p.side_tags
+                .iter()
+                .chain(&p.cap_tags)
+                .any(|&tag| tag == 0 || tag as usize > count)
+        {
+            return Err("Invalid CAD prism face tags".into());
+        }
+        let (len, _) = sweep_length_and_orientation(p.origin, p.u, p.v, p.sweep, size, true)?;
+        let dir = p.sweep.map(|x| x / len);
+        let align = dot(dir, w);
+        let lateral = norm(cross(p.sweep, w));
+        if align.abs() < 1. - 1e-8 || lateral > TOL {
+            return Err("Prism assembly solids must share one parallel sweep axis".into());
+        }
+        let z0 = dot(crate::sub(p.origin, origin), w);
+        let z1 = z0 + len * align;
+        let (z_lo, z_hi, cap_tags) = if z0 < z1 {
+            (z0, z1, p.cap_tags)
+        } else {
+            (z1, z0, [p.cap_tags[1], p.cap_tags[0]])
+        };
+        raw_z.push(z_lo);
+        raw_z.push(z_hi);
+
+        let proj: Vec<[f64; 2]> = p
+            .xy
+            .iter()
+            .map(|&[x, y]| {
+                let world: Point = std::array::from_fn(|k| p.origin[k] + x * p.u[k] + y * p.v[k]);
+                let rel = crate::sub(world, origin);
+                if (dot(rel, w) - z0).hypot(lateral) > TOL {
+                    return Err("Prism cap exceeds shared sweep axis tolerance");
+                }
+                Ok([dot(rel, u), dot(rel, v)])
+            })
+            .collect::<Result<_, _>>()?;
+        let mut raw_segments = Vec::with_capacity(p.segments.len());
+        let mut pip_segments = Vec::with_capacity(p.segments.len());
+        for (&[a, b], &tag) in p.segments.iter().zip(&p.side_tags) {
+            if a >= proj.len() || b >= proj.len() || a == b {
+                return Err("Invalid CAD prism boundary segment".into());
+            }
+            raw_segments.push((proj[a], proj[b], tag));
+            pip_segments.push((proj[a], proj[b]));
+        }
+        bodies.push(Body2D {
+            z_lo,
+            z_hi,
+            cap_tags,
+            raw_segments,
+            pip_segments,
+        });
+    }
+
+    // Merge axial levels within tolerance.
+    raw_z.sort_unstable_by(f64::total_cmp);
+    let mut z_levels = Vec::new();
+    let mut idx = 0;
+    while idx < raw_z.len() {
+        let mut end = idx;
+        while end + 1 < raw_z.len() && raw_z[end + 1] - raw_z[end] <= TOL {
+            end += 1;
+        }
+        z_levels.push(0.5 * (raw_z[idx] + raw_z[end]));
+        idx = end + 1;
+    }
+    if z_levels.len() < 2 {
+        return Err("Expected finite height along the prism assembly axis".into());
+    }
+
+    // Merge 2D vertices within TOL and add proper 2D segment intersections.
+    let mut merged_xy: Vec<[f64; 2]> = Vec::new();
+    let intern = |pts: &mut Vec<[f64; 2]>, pt: [f64; 2]| -> usize {
+        if let Some(i) = pts
+            .iter()
+            .position(|q| (q[0] - pt[0]).hypot(q[1] - pt[1]) <= TOL)
+        {
+            return i;
+        }
+        let id = pts.len();
+        pts.push(pt);
+        id
+    };
+    let mut body_edges: Vec<Vec<(usize, usize, u32)>> = Vec::with_capacity(bodies.len());
+    for body in &bodies {
+        let mut list = Vec::with_capacity(body.raw_segments.len());
+        for &(pa, pb, tag) in &body.raw_segments {
+            let ia = intern(&mut merged_xy, pa);
+            let ib = intern(&mut merged_xy, pb);
+            if ia == ib {
+                return Err("Prism boundary segment collapsed within tolerance".into());
+            }
+            list.push((ia, ib, tag));
+        }
+        body_edges.push(list);
+    }
+    let all_raw: Vec<(usize, usize)> = body_edges
+        .iter()
+        .flat_map(|e| e.iter().map(|&(a, b, _)| (a.min(b), a.max(b))))
+        .collect();
+    let mut extra_pts = Vec::new();
+    for i in 0..all_raw.len() {
+        let (a, b) = all_raw[i];
+        let (pa, pb) = (merged_xy[a], merged_xy[b]);
+        for &(c, d) in &all_raw[i + 1..] {
+            if a == c || a == d || b == c || b == d {
+                continue;
+            }
+            if let Some(pt) = proper_intersection(pa, pb, merged_xy[c], merged_xy[d], TOL) {
+                extra_pts.push(pt);
+            }
+        }
+    }
+    for pt in extra_pts {
+        intern(&mut merged_xy, pt);
+    }
+
+    // Split every segment at any merged vertex lying in its interior.
+    let mut solid_side_tags: HashMap<(usize, [usize; 2]), u32> = HashMap::new();
+    let mut unique_segments: Vec<[usize; 2]> = Vec::new();
+    let mut seg_seen: HashSet<[usize; 2]> = HashSet::new();
+    for (solid_idx, edges) in body_edges.iter().enumerate() {
+        for &(a, b, tag) in edges {
+            let pa = merged_xy[a];
+            let pb = merged_xy[b];
+            let d = [pb[0] - pa[0], pb[1] - pa[1]];
+            let len2 = d[0] * d[0] + d[1] * d[1];
+            let len = len2.sqrt();
+            if len <= TOL {
+                continue;
+            }
+            let mut splits = vec![(0.0_f64, a), (1.0_f64, b)];
+            for (k, &pk) in merged_xy.iter().enumerate() {
+                if k == a || k == b {
+                    continue;
+                }
+                let rel = [pk[0] - pa[0], pk[1] - pa[1]];
+                let t = (rel[0] * d[0] + rel[1] * d[1]) / len2;
+                if t <= 0. || t >= 1. {
+                    continue;
+                }
+                let perp = (rel[0] * d[1] - rel[1] * d[0]).abs() / len;
+                if perp <= TOL
+                    && (pk[0] - pa[0]).hypot(pk[1] - pa[1]) > TOL
+                    && (pk[0] - pb[0]).hypot(pk[1] - pb[1]) > TOL
+                {
+                    splits.push((t, k));
+                }
+            }
+            splits.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
+            for pair in splits.windows(2) {
+                let (u0, v0) = (pair[0].1, pair[1].1);
+                if u0 == v0 {
+                    continue;
+                }
+                let key = ordered([u0, v0]);
+                solid_side_tags.insert((solid_idx, key), tag);
+                if seg_seen.insert(key) {
+                    unique_segments.push(key);
+                }
+            }
+        }
+    }
+
+    // Build shared 2D CDT.
+    let vertices: Vec<_> = merged_xy.iter().map(|&[x, y]| Point2::new(x, y)).collect();
+    let n_base = vertices.len();
+    let mut conflict = false;
+    let mut cdt = ConstrainedDelaunayTriangulation::<_>::try_bulk_load_cdt(
+        vertices,
+        unique_segments.clone(),
+        |_| conflict = true,
+    )
+    .map_err(|e| e.to_string())?;
+    if conflict || cdt.num_vertices() != n_base || cdt.num_constraints() != unique_segments.len() {
+        return Err("Overlapping or conflicting prism assembly boundary segments".into());
+    }
+    let slab_layers: Vec<usize> = z_levels
+        .windows(2)
+        .map(|z| axial_layers(z[1] - z[0], size))
+        .collect();
+    let total_layers = slab_layers
+        .iter()
+        .copied()
+        .try_fold(0usize, usize::checked_add)
+        .ok_or("Assembly exceeds max_tetrahedra")?;
+    let max_triangles = max_tetrahedra / 3 / total_layers.max(1);
+    if max_triangles == 0 {
+        return Err("Assembly exceeds max_tetrahedra".into());
+    }
+    let refinement = cdt.refine(
+        RefinementParameters::new()
+            .keep_constraint_edges()
+            .exclude_outer_faces(false)
+            .with_max_allowed_area(3_f64.sqrt() * 0.25 * size * size)
+            .with_max_additional_vertices(max_triangles.saturating_add(1)),
+    );
+    if !refinement.refinement_complete {
+        return Err("Assembly exceeds max_tetrahedra".into());
+    }
+
+    let cdt_xy: Vec<[f64; 2]> = (0..cdt.num_vertices())
+        .map(|i| {
+            let p = cdt
+                .vertex(spade::handles::FixedVertexHandle::from_index(i))
+                .position();
+            [p.x, p.y]
+        })
+        .collect();
+    let cdt_tris: Vec<[usize; 3]> = cdt
+        .inner_faces()
+        .map(|face| {
+            let mut ids = face.vertices().map(|v| v.index());
+            let [a, b, c] = ids.map(|i| cdt_xy[i]);
+            if (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0. {
+                ids.swap(1, 2);
+            }
+            ids
+        })
+        .collect();
+
+    // Classify every (slab, triangle) against each solid; reject overlaps.
+    let n_slabs = slab_layers.len();
+    let mut slab_owner: Vec<Vec<Option<usize>>> = vec![vec![None; cdt_tris.len()]; n_slabs];
+    let mut solid_cells = vec![0usize; bodies.len()];
+    let mut total_tets = 0usize;
+    for s in 0..n_slabs {
+        let z_mid = 0.5 * (z_levels[s] + z_levels[s + 1]);
+        for (ti, &tri) in cdt_tris.iter().enumerate() {
+            let c2 = [
+                (cdt_xy[tri[0]][0] + cdt_xy[tri[1]][0] + cdt_xy[tri[2]][0]) / 3.,
+                (cdt_xy[tri[0]][1] + cdt_xy[tri[1]][1] + cdt_xy[tri[2]][1]) / 3.,
+            ];
+            let mut owner = None;
+            for (m, body) in bodies.iter().enumerate() {
+                if z_mid > body.z_lo
+                    && z_mid < body.z_hi
+                    && point_in_segments(c2, &body.pip_segments)
+                {
+                    if owner.is_some() {
+                        return Err("Overlapping assembly solids".into());
+                    }
+                    owner = Some(m);
+                }
+            }
+            if let Some(m) = owner {
+                slab_owner[s][ti] = Some(m);
+                let add = 3 * slab_layers[s];
+                total_tets = total_tets
+                    .checked_add(add)
+                    .filter(|&n| n <= max_tetrahedra)
+                    .ok_or("Assembly exceeds max_tetrahedra")?;
+                solid_cells[m] += add;
+            }
+        }
+    }
+    if solid_cells.contains(&0) {
+        return Err("meshing failed: An assembly prism solid has no occupied cells".into());
+    }
+
+    // Build axial layer heights across all slabs.
+    let mut z_planes = Vec::with_capacity(total_layers + 1);
+    let mut slab_start_layer = Vec::with_capacity(n_slabs + 1);
+    for s in 0..n_slabs {
+        slab_start_layer.push(z_planes.len());
+        let layers = slab_layers[s];
+        for l in 0..layers {
+            let f = l as f64 / layers as f64;
+            z_planes.push(z_levels[s] + f * (z_levels[s + 1] - z_levels[s]));
+        }
+    }
+    slab_start_layer.push(z_planes.len());
+    z_planes.push(*z_levels.last().unwrap());
+
+    let mut result = PrismAssembly::default();
+    let mut node_map: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut node_id = |layer: usize, vid: usize, points: &mut Vec<Point>| -> usize {
+        *node_map.entry((layer, vid)).or_insert_with(|| {
+            let id = points.len();
+            let [x, y] = cdt_xy[vid];
+            let z = z_planes[layer];
+            points.push(std::array::from_fn(|k| {
+                origin[k] + x * u[k] + y * v[k] + z * w[k]
+            }));
+            id
+        })
+    };
+
+    // Emit positive Tet4 cells and collect per-solid boundary triangles.
+    let mut skin: BTreeMap<[usize; 3], (u32, [usize; 3], u32)> = BTreeMap::new();
+    let mut emit_face = |face: [usize; 3], solid: u32, tag: u32, result: &mut PrismAssembly| {
+        let mut key = face;
+        key.sort_unstable();
+        if let Some((other, old_face, old_tag)) = skin.remove(&key) {
+            if other < solid {
+                result.interfaces.push(old_face);
+                result.interface_solids.push([other, solid]);
+                result.interface_tags.push([old_tag, tag]);
+            } else {
+                result.interfaces.push(face);
+                result.interface_solids.push([solid, other]);
+                result.interface_tags.push([tag, old_tag]);
+            }
+        } else {
+            skin.insert(key, (solid, face, tag));
+        }
+    };
+
+    for s in 0..n_slabs {
+        let l0 = slab_start_layer[s];
+        let l1 = slab_start_layer[s + 1];
+        for (ti, &tri) in cdt_tris.iter().enumerate() {
+            let Some(m) = slab_owner[s][ti] else {
+                continue;
+            };
+            let solid = m as u32;
+            let mut sorted = tri;
+            sorted.sort_unstable();
+            let [a, b, c] = sorted;
+            let odd = ![(a, b), (b, c), (c, a)].contains(&(tri[0], tri[1]));
+            for l in l0..l1 {
+                let a0 = node_id(l, a, &mut result.points);
+                let b0 = node_id(l, b, &mut result.points);
+                let c0 = node_id(l, c, &mut result.points);
+                let a1 = node_id(l + 1, a, &mut result.points);
+                let b1 = node_id(l + 1, b, &mut result.points);
+                let c1 = node_id(l + 1, c, &mut result.points);
+                for mut tet in [[a0, b0, c0, c1], [a0, b0, c1, b1], [a0, a1, b1, c1]] {
+                    if odd {
+                        tet.swap(0, 1);
+                    }
+                    if determinant(tet.map(|i| result.points[i])) <= 0. {
+                        return Err("meshing failed: Degenerate assembly tetrahedron".into());
+                    }
+                    result.tetrahedra.push(tet);
+                    result.solid_ids.push(solid);
+                }
+            }
+            // Bottom cap of solid m in slab s.
+            if s == 0 || slab_owner[s - 1][ti] != Some(m) {
+                let f = [
+                    node_id(l0, tri[0], &mut result.points),
+                    node_id(l0, tri[2], &mut result.points),
+                    node_id(l0, tri[1], &mut result.points),
+                ];
+                emit_face(
+                    f,
+                    solid,
+                    face_offsets[m] + bodies[m].cap_tags[0],
+                    &mut result,
+                );
+            }
+            // Top cap of solid m in slab s.
+            if s + 1 == n_slabs || slab_owner[s + 1][ti] != Some(m) {
+                let f = [
+                    node_id(l1, tri[0], &mut result.points),
+                    node_id(l1, tri[1], &mut result.points),
+                    node_id(l1, tri[2], &mut result.points),
+                ];
+                emit_face(
+                    f,
+                    solid,
+                    face_offsets[m] + bodies[m].cap_tags[1],
+                    &mut result,
+                );
+            }
+            // Vertical wall edges of solid m.
+            for (ei, ej) in [(tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])] {
+                if let Some(&local_tag) = solid_side_tags.get(&(m, ordered([ei, ej]))) {
+                    let tag = face_offsets[m] + local_tag;
+                    let asc = ei < ej;
+                    for l in l0..l1 {
+                        let a0 = node_id(l, ei, &mut result.points);
+                        let b0 = node_id(l, ej, &mut result.points);
+                        let c0 = node_id(l + 1, ei, &mut result.points);
+                        let d0 = node_id(l + 1, ej, &mut result.points);
+                        let pair = if asc {
+                            [[a0, b0, d0], [a0, d0, c0]]
+                        } else {
+                            [[a0, b0, c0], [b0, d0, c0]]
+                        };
+                        for f in pair {
+                            emit_face(f, solid, tag, &mut result);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for (_, face, tag) in skin.into_values() {
+        result.surface.push(face);
+        result.boundary_tags.push(tag);
+    }
+    let represented: std::collections::HashSet<_> = result
+        .boundary_tags
+        .iter()
+        .chain(result.interface_tags.iter().flatten())
+        .copied()
+        .collect();
+    if represented.len() != total_faces as usize
+        || result.interface_solids.iter().any(|ids| ids[0] == ids[1])
+    {
+        return Err("Invalid or missing prism assembly face labels".into());
+    }
+    Ok(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

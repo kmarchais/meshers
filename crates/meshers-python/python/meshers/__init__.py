@@ -14,7 +14,7 @@ from ._meshers import (
     StrutField,
     remesh_patches,
 )
-from .cad import generate_cad, generate_cad_surface
+from .cad import generate_assembly, generate_cad, generate_cad_surface
 from .expression import TraceError as TraceError
 from .expression import compile_field
 from .intersection import ADAPTIVE_MAPPED_INTERSECTIONS as ADAPTIVE_MAPPED_INTERSECTIONS
@@ -44,6 +44,7 @@ __all__ = [
     "adapt_intersection",
     "compile_field",
     "generate",
+    "generate_assembly",
     "generate_cad",
     "generate_cad_surface",
     "generate_intersection",

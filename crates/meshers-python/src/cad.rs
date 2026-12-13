@@ -337,3 +337,27 @@ fn arrays<'py, const N: usize, const F: usize>(
     output.set_item("diagnostics", diagnostics)?;
     Ok(output)
 }
+
+#[pyfunction]
+pub(crate) fn generate_assembly<'py>(
+    py: Python<'py>,
+    path: PathBuf,
+    size: f64,
+    max_tetrahedra: usize,
+    bridge_path: PathBuf,
+) -> PyResult<Bound<'py, PyDict>> {
+    load_bridge(&bridge_path)?;
+    let m = py
+        .detach(|| meshers_cad::generate_assembly(&path, size, max_tetrahedra))
+        .map_err(cad_error)?;
+    let d = PyDict::new(py);
+    d.set_item("points", matrix(py, m.points))?;
+    d.set_item("tetrahedra", indices(py, m.tetrahedra))?;
+    d.set_item("solid_ids", m.solid_ids.into_pyarray(py))?;
+    d.set_item("surface", indices(py, m.surface))?;
+    d.set_item("boundary_tags", m.boundary_tags.into_pyarray(py))?;
+    d.set_item("interfaces", indices(py, m.interfaces))?;
+    d.set_item("interface_solids", matrix(py, m.interface_solids))?;
+    d.set_item("interface_tags", matrix(py, m.interface_tags))?;
+    Ok(d)
+}
