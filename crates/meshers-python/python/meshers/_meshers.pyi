@@ -15,6 +15,7 @@ class _GeometryArrays(TypedDict):
     surface: NDArray[np.int64]
 
 class _Partition(_GeometryArrays):
+    periodic_pairs: list[NDArray[np.int64]]
     surface_parents: NDArray[np.uintp]
     regions: NDArray[np.uint32]
     interfaces: NDArray[np.int64]
@@ -26,6 +27,7 @@ def partition_laguerre(
     faces: NDArray[np.int64],
     sites: NDArray[np.float64],
     weights: NDArray[np.float64],
+    images: tuple[tuple[bool, bool, bool], int],
     improvement: tuple[NDArray[np.uint32], float] | None,
 ) -> _Partition: ...
 

@@ -113,7 +113,18 @@ impl Partition {
             ));
         }
         let n = self.points.len();
-        let mut travel = vec![0_f64; n];
+        // Pin seam vertices so neither side can change independently.
+        let mut travel: Vec<_> = self
+            .points
+            .iter()
+            .map(|p| {
+                if (0..3).any(|k| self.periodic[k] && self.bounds.iter().any(|b| p[k] == b[k])) {
+                    f64::INFINITY
+                } else {
+                    0.
+                }
+            })
+            .collect();
         // Relocation can make a previously inverted contraction feasible.
         for _ in 0..2 {
             self.contract(tags, budget, &mut travel);

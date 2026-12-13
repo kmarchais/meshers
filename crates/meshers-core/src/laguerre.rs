@@ -18,6 +18,8 @@ pub struct Partition {
     sites: Vec<Point>,
     weights: Vec<f64>,
     eps: f64,
+    periodic: [bool; 3],
+    bounds: [Point; 2],
 }
 
 fn invalid(message: &str) -> MeshingError {
@@ -188,7 +190,22 @@ impl Cuts {
         }
         // Pulling triangulation restricts to the same fan on every common
         // polygon, even when its two loops have opposite orientations.
-        let apex = *ids.iter().min().unwrap();
+        // A linear projection orders translated cap polygons identically.
+        // Fall back to the original insertion order for ordinary cuts.
+        let rank = |i: usize| {
+            if self.mesh.periodic.contains(&true) {
+                dot(self.mesh.points[i], [1., 2_f64.sqrt(), 3_f64.sqrt()])
+            } else {
+                i as f64
+            }
+        };
+        let compare = |a: usize, b: usize| rank(a).total_cmp(&rank(b)).then(a.cmp(&b));
+        let apex = ids
+            .iter()
+            .copied()
+            .filter(|&i| i != usize::MAX)
+            .min_by(|&a, &b| compare(a, b))
+            .unwrap();
         for face in poly.faces {
             let mask = face.iter().fold(0, |m, &i| m | poly.vertices[i].mask);
             let parent = if mask.count_ones() == 3 {
@@ -201,7 +218,7 @@ impl Cuts {
             let start = ring
                 .iter()
                 .enumerate()
-                .min_by_key(|(_, id)| **id)
+                .min_by(|a, b| compare(*a.1, *b.1))
                 .unwrap()
                 .0;
             ring.rotate_left(start);
@@ -284,6 +301,19 @@ pub fn partition(
     sites: &[Point],
     weights: &[f64],
 ) -> Result<Partition, MeshingError> {
+    partition_images(points, tetrahedra, surface, sites, weights, [false; 3])
+}
+
+/// Cut with explicitly replicated sites. Regions index the replicated list.
+/// Selected axes span the mesh bounding box and must have matching caps.
+pub fn partition_images(
+    points: &[Point],
+    tetrahedra: &[Tet],
+    surface: &[Face],
+    sites: &[Point],
+    weights: &[f64],
+    periodic: [bool; 3],
+) -> Result<Partition, MeshingError> {
     if sites.is_empty()
         || sites.len() >= u32::MAX as usize
         || sites.len() != weights.len()
@@ -336,6 +366,28 @@ pub fn partition(
     {
         return Err(invalid("expected the complete exterior surface"));
     }
+    let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+    for &i in tetrahedra.iter().flatten() {
+        for k in 0..3 {
+            bounds[0][k] = bounds[0][k].min(points[i][k]);
+            bounds[1][k] = bounds[1][k].max(points[i][k]);
+        }
+    }
+    if periodic.contains(&true) {
+        // Image expansion and cap matching must use the same domain.
+        // Unused points can enlarge the box or create spurious seam pairs.
+        let mut used = vec![false; points.len()];
+        for &i in tetrahedra.iter().flatten() {
+            used[i] = true;
+        }
+        if used.contains(&false) {
+            return Err(invalid(
+                "periodic partitions require all points to belong to tetrahedra",
+            ));
+        }
+        crate::implicit::periodic_pairs(points, surface, bounds, periodic)
+            .map_err(MeshingError::InvalidOptions)?;
+    }
     let mut cuts = Cuts {
         nodes: HashMap::new(),
         boundary,
@@ -347,6 +399,8 @@ pub fn partition(
             surface_parents: Vec::new(),
             sites: sites.to_vec(),
             weights,
+            periodic,
+            bounds,
             eps: scale * 128. * f64::EPSILON,
         },
     };
@@ -358,6 +412,12 @@ pub fn partition(
 }
 
 impl Partition {
+    /// Validate the final cap triangulation and return low-to-high node IDs.
+    pub fn periodic_pairs(&self) -> Result<[Vec<[usize; 2]>; 3], MeshingError> {
+        crate::implicit::periodic_pairs(&self.points, &self.surface, self.bounds, self.periodic)
+            .map_err(MeshingError::GenerationFailed)
+    }
+
     fn check(&self) -> Result<(), MeshingError> {
         // Power differences are affine. Testing the four vertices certifies
         // containment throughout a linear element, including after relocation.

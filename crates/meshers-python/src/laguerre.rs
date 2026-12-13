@@ -13,6 +13,10 @@ fn coordinates(input: PyReadonlyArray2<'_, f64>) -> PyResult<Vec<Point>> {
     Ok(a.rows().into_iter().map(|p| [p[0], p[1], p[2]]).collect())
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "borrow NumPy arrays separately at the Python boundary"
+)]
 #[pyfunction]
 pub(super) fn partition_laguerre<'py>(
     py: Python<'py>,
@@ -21,6 +25,7 @@ pub(super) fn partition_laguerre<'py>(
     faces: PyReadonlyArray2<'py, i64>,
     sites: PyReadonlyArray2<'py, f64>,
     weights: PyReadonlyArray1<'py, f64>,
+    images: ([bool; 3], usize),
     improvement: Option<(PyReadonlyArray1<'py, u32>, f64)>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let points = coordinates(points)?;
@@ -29,20 +34,30 @@ pub(super) fn partition_laguerre<'py>(
     let sites = coordinates(sites)?;
     let weights = weights.as_array().to_vec();
     let options = improvement.map(|(tags, budget)| (tags.as_array().to_vec(), budget));
-    let (mesh, interfaces) = py
+    let (mesh, interfaces, pairs) = py
         .detach(|| {
-            let mut partition = laguerre::partition(&points, &cells, &faces, &sites, &weights)?;
+            let (periodic, count) = images;
+            if count == 0 || count > sites.len() {
+                return Err(MeshingError::InvalidOptions("invalid site count".into()));
+            }
+            let mut partition =
+                laguerre::partition_images(&points, &cells, &faces, &sites, &weights, periodic)?;
             if let Some((tags, budget)) = options {
                 partition.improve(&tags, budget)?;
             }
-            let faces = interface_faces(&partition.tetrahedra, &partition.regions, &[])?;
-            Ok((partition, faces))
+            let pairs = partition.periodic_pairs()?;
+            for id in &mut partition.regions {
+                *id %= count as u32;
+            }
+            let faces = interface_faces(&partition.tetrahedra, &partition.regions, &pairs)?;
+            Ok((partition, faces, pairs))
         })
         .map_err(|e| match e {
             MeshingError::InvalidOptions(msg) => PyValueError::new_err(msg),
             MeshingError::GenerationFailed(msg) => MeshingFailure::new_err(msg),
         })?;
     let d = PyDict::new(py);
+    d.set_item("periodic_pairs", pairs.map(|v| array(v).into_pyarray(py)))?;
     let xyz = Array2::from_shape_vec((mesh.points.len(), 3), mesh.points.into_flattened()).unwrap();
     d.set_item("points", xyz.into_pyarray(py))?;
     d.set_item("tetrahedra", array(mesh.tetrahedra).into_pyarray(py))?;
