@@ -80,7 +80,9 @@ def test_taper_blend_and_images():
     shift = np.array([1, 0, 0])
     radii = [[0.1, 0.3], [0.12, 0.08]]
     field = meshers.StrutField(
-        np.concatenate([segments, segments + shift]), radii * 2, blend=0.1,
+        np.concatenate([segments, segments + shift]),
+        radii * 2,
+        blend=0.1,
     )
     point = np.array([0.0, 0.09, 0.07])
     np.testing.assert_allclose(field.values([point]), field.values([point + shift]))
