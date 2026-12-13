@@ -22,6 +22,8 @@ The default wheel exposes volume meshing, field compilation and cancellation. `F
     options:
       members: ["__call__", "gradient", "values", "has_gradient", "node_count", "halfspaces", "polyhedral_regions", "intersection_fields", "sdf_intersection"]
 
+::: meshers.StrutField
+
 ::: meshers.CancellationToken
 
 ::: meshers.MeshingError

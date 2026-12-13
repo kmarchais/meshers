@@ -116,6 +116,34 @@ impl Tree {
         self.nodes.first().map(|node| [node.lo, node.hi])
     }
 
+    /// Visit candidate items within a fixed reach. A blend needs every
+    /// contributing segment, including those farther than the closest one.
+    pub(crate) fn visit_near(&self, p: Point, reach2: f64, mut visit: impl FnMut(usize)) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let mut stack = [0usize; 64];
+        let mut top = 1;
+        while top > 0 {
+            top -= 1;
+            let index = stack[top];
+            let node = &self.nodes[index];
+            if box_distance_squared(p, node.lo, node.hi) > reach2 {
+                continue;
+            }
+            if node.count == 0 {
+                stack[top] = node.first as usize;
+                stack[top + 1] = index + 1;
+                top += 2;
+            } else {
+                let first = node.first as usize;
+                for &item in &self.order[first..first + node.count as usize] {
+                    visit(item as usize);
+                }
+            }
+        }
+    }
+
     /// The item nearest to `p`, its squared distance and what `measure(item)`
     /// returned with that distance (the closest point, say). `None` when the tree
     /// is empty.

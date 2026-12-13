@@ -1,4 +1,4 @@
-//! Field primitives for particle packings and triangle surfaces.
+//! Field primitives for particle packings, strut networks and triangle surfaces.
 //!
 //! Every type here implements [`ScalarField`](crate::implicit::ScalarField) with
 //! analytic gradients, so it can be passed to [`crate::implicit::generate`] and to
@@ -7,6 +7,7 @@
 //! - [`ParticleSet`]: spheres and rigid instances of sampled level sets, combined by a
 //!   minimum, with a spatial index and optional periodic images. Particles that
 //!   share an id form one body.
+//! - [`StrutField`]: round segments with optional blending at junctions.
 //! - [`TriangleDistance`]: signed distance to a closed triangle surface.
 //! - [`label_regions`] and [`interface_faces`]: which particle each tetrahedron
 //!   belongs to, and the faces between tetrahedra of different particles, also
@@ -28,9 +29,11 @@
 mod mesh_distance;
 mod particles;
 mod regions;
+mod struts;
 
 pub use mesh_distance::TriangleDistance;
 pub use particles::{
     GridOrder, GridSamples, NO_PARTICLE, ParticleSet, ParticleSetBuilder, SampledGrid,
 };
 pub use regions::{InterfaceFace, NO_REGION, interface_faces, label_regions};
+pub use struts::StrutField;

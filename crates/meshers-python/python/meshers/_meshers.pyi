@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import NotRequired, TypedDict
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 from .volume import Field
 
@@ -71,7 +71,7 @@ class CancelledError(RuntimeError):
     """The operation was interrupted by its cancellation token."""
 
 def generate(
-    field: str | Field | CompiledField,
+    field: str | Field | CompiledField | StrutField,
     gradient: Field | None,
     bounds: Sequence[Sequence[float]],
     cells: Sequence[int],
@@ -94,6 +94,19 @@ def generate(
     constraints: Sequence[str | Field | CompiledField] | None = None,
     curved_fit: bool = False,
 ) -> _GeneratedVolume: ...
+
+class StrutField:
+    """A network of round segments evaluated in native float64.
+
+    Pass an (N, 2, 3) array of endpoint coordinates, a positive radius
+    and an optional nonnegative junction blend width. Supply periodic
+    copies that intersect the sampling band when meshing a repeating box.
+    """
+    def __init__(self, segments: ArrayLike, radius: float, *, blend: float = 0.0) -> None: ...
+    def values(self, points: ArrayLike) -> NDArray[np.float64]:
+        """Evaluate the field for an (N, 3) array of positions."""
+    def gradient(self, x: float, y: float, z: float) -> list[float]:
+        """Return the analytic gradient, with zero radial derivative on a strut axis."""
 
 class CompiledField:
     """Immutable float64 evaluator and optional gradient, owning compiled code.

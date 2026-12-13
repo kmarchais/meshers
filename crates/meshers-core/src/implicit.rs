@@ -14,6 +14,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// The function must be defined in a small neighborhood of the box for numerical derivatives.
 pub trait ScalarField: Sync {
     fn value(&self, point: Point) -> f64;
+    /// Optional global upper bound on the change in field value per unit
+    /// distance. The gap search uses it to exclude edges without a crossing.
+    fn lipschitz_bound(&self) -> Option<f64> {
+        None
+    }
     /// Prefer bounded vector evaluation in optimization. Scalar implementations keep their path.
     fn prefers_batches(&self) -> bool {
         false
@@ -1572,19 +1577,29 @@ fn resolve_gaps<F: ScalarField>(
         let mut near = Vec::new();
         // The steepest sampled slope helps screen edges. A callback can
         // still have steeper slopes between probes.
-        let mut steepest: f64 = 0.;
-        for (t, tet) in tets.iter().enumerate() {
-            if t % 4096 == 0 {
-                g.check()?;
-            }
-            for [i, j] in [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] {
-                let (a, b) = (tet[i], tet[j]);
-                let slope = (values[a] - values[b]).abs() / norm(sub(points[a], points[b]));
-                if slope.is_finite() {
-                    steepest = steepest.max(slope);
+        let bound = g
+            .field
+            .lipschitz_bound()
+            .filter(|l| l.is_finite() && *l >= 0.);
+        let steepest = if let Some(l) = bound {
+            // Every point lies within half the edge length of an endpoint.
+            0.5 * l / g.scale
+        } else {
+            let mut steepest: f64 = 0.;
+            for (t, tet) in tets.iter().enumerate() {
+                if t % 4096 == 0 {
+                    g.check()?;
+                }
+                for [i, j] in [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] {
+                    let (a, b) = (tet[i], tet[j]);
+                    let slope = (values[a] - values[b]).abs() / norm(sub(points[a], points[b]));
+                    if slope.is_finite() {
+                        steepest = steepest.max(slope);
+                    }
                 }
             }
-        }
+            steepest
+        };
         // The deepest sample on the other side of each edge.
         let mut hidden: Vec<([usize; 2], Point, f64)> = Vec::new();
         let mut edges: Vec<[usize; 2]> = Vec::new();
@@ -1626,7 +1641,9 @@ fn resolve_gaps<F: ScalarField>(
                 let nearest = residual(values[a]).abs().min(residual(values[b]).abs());
                 // Flat endpoints can both be on a clipped plateau. The sampled
                 // slope gives no bound on a hidden excursion there.
-                if values[a] != values[b] && nearest > steepest * norm(sub(p, q)) {
+                if (bound.is_some() || values[a] != values[b])
+                    && nearest > steepest * norm(sub(p, q))
+                {
                     continue;
                 }
                 edges.push([a, b]);
