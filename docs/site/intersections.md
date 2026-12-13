@@ -20,6 +20,44 @@ rim_edges = mesh.feature_edges
 
 VTKHDF preserves the named surfaces, per-vertex `constraint_masks`, feature edges, chart coordinates and periodic metadata.
 
+## Cut a gyroid into grains
+
+![Gyroid sheet with a triangular mesh colored by grain.](assets/laguerre-gyroid.png)
+
+The image uses 100 weighted sites in a unit cube. The sheet intersects 92 of
+their cells. The example below uses just three sites so you can select the
+interface between the first two.
+
+Use `partition_laguerre` to split an existing nonperiodic Tet4 solid. Each grain
+contains the points where its site minimizes squared distance minus weight.
+Omit the weights for Voronoi cells, or pass squared radii from a sphere packing.
+
+```python
+import meshers
+import numpy as np
+
+sheet = meshers.generate("gyroid", band=(-0.1, 0.1), cells=24, threads=1)
+centers = np.array([[0.25, 0.4, 0.5], [0.75, 0.6, 0.5], [0.35, 0.8, 0.2]])
+radii = np.array([0.12, 0.19, 0.08])
+grains = meshers.partition_laguerre(sheet, centers, radii**2)
+first_grain = grains.tetrahedra[grains.regions == 0]
+contact = grains.interfaces[(grains.interface_regions == [0, 1]).all(axis=1)]
+```
+
+Adjacent grains share node IDs. The normal of each interface triangle points
+toward the higher site ID. Exterior triangles inherit the original boundary
+tags. A site outside the solid can have an empty grain.
+
+The default cut preserves the input triangles by subdividing them. A plane
+passing close to a vertex can leave thin tetrahedra. Set
+`max_surface_displacement=0` to improve the interior with a fixed exterior.
+A positive distance also allows short edges on the exterior to collapse
+and nodes to move along local tangent planes. The limit bounds cumulative
+vertex travel in physical units. Nodes shared by grains stay on their bisectors.
+Check grain volumes and element quality again after this step. The original
+mesh's quality threshold applies only to the input. Periodic pairs, mapped
+coordinates, constraint masks and Tet10 elements are unsupported.
+
 ## Map and pair the ends
 
 | Geometry | What to supply | What the solver receives |

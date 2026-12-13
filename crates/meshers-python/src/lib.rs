@@ -1,6 +1,7 @@
 mod cad;
 mod compiled;
 mod intersection;
+mod laguerre;
 #[cfg(feature = "experimental-surfaces")]
 mod surface;
 use meshers_core::{
@@ -979,6 +980,30 @@ fn face_components(tetrahedra: PyReadonlyArray2<'_, i64>) -> PyResult<usize> {
     Ok(components)
 }
 
+fn indices<const N: usize>(
+    array: PyReadonlyArray2<'_, i64>,
+    nodes: usize,
+) -> PyResult<Vec<[usize; N]>> {
+    let view = array.as_array();
+    if view.ncols() != N || view.iter().any(|&v| v < 0 || v as usize >= nodes) {
+        return Err(PyValueError::new_err("invalid linear connectivity"));
+    }
+    Ok(view
+        .rows()
+        .into_iter()
+        .map(|row| std::array::from_fn(|i| row[i] as usize))
+        .collect())
+}
+fn array<const N: usize>(rows: Vec<[usize; N]>) -> Array2<i64> {
+    Array2::from_shape_vec(
+        (rows.len(), N),
+        rows.into_flattened()
+            .into_iter()
+            .map(|v| v as i64)
+            .collect(),
+    )
+    .unwrap()
+}
 /// Number the unique edges of a linear mesh in VTK Tet10/Tri6 order.
 #[pyfunction]
 fn edge_nodes<'py>(
@@ -987,30 +1012,6 @@ fn edge_nodes<'py>(
     cells: PyReadonlyArray2<'py, i64>,
     faces: PyReadonlyArray2<'py, i64>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    fn indices<const N: usize>(
-        array: PyReadonlyArray2<'_, i64>,
-        nodes: usize,
-    ) -> PyResult<Vec<[usize; N]>> {
-        let view = array.as_array();
-        if view.ncols() != N || view.iter().any(|&v| v < 0 || v as usize >= nodes) {
-            return Err(PyValueError::new_err("invalid linear connectivity"));
-        }
-        Ok(view
-            .rows()
-            .into_iter()
-            .map(|row| std::array::from_fn(|i| row[i] as usize))
-            .collect())
-    }
-    fn array<const N: usize>(rows: Vec<[usize; N]>) -> Array2<i64> {
-        Array2::from_shape_vec(
-            (rows.len(), N),
-            rows.into_flattened()
-                .into_iter()
-                .map(|v| v as i64)
-                .collect(),
-        )
-        .unwrap()
-    }
     let cells = indices(cells, nodes)?;
     let faces = indices(faces, nodes)?;
     let (ends, tets, surface) = py
@@ -1090,6 +1091,7 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cad::mesh_cad_revolution, m)?)?;
     m.add_function(wrap_pyfunction!(face_components, m)?)?;
     m.add_function(wrap_pyfunction!(edge_nodes, m)?)?;
+    m.add_function(wrap_pyfunction!(laguerre::partition_laguerre, m)?)?;
     m.add_function(wrap_pyfunction!(quadratic_volumes, m)?)?;
     m.add_function(wrap_pyfunction!(_periodic_affine_traces, m)?)?;
     m.add_class::<compiled::CompiledField>()?;

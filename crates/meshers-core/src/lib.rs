@@ -14,6 +14,7 @@ pub mod fields;
 pub mod fourier;
 mod geometry;
 pub mod implicit;
+pub mod laguerre;
 pub mod patch_remesh;
 #[cfg(feature = "experimental-quads")]
 pub mod quads;

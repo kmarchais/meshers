@@ -14,6 +14,21 @@ class _GeometryArrays(TypedDict):
     tetrahedra: NDArray[np.int64]
     surface: NDArray[np.int64]
 
+class _Partition(_GeometryArrays):
+    surface_parents: NDArray[np.uintp]
+    regions: NDArray[np.uint32]
+    interfaces: NDArray[np.int64]
+    interface_regions: NDArray[np.uint32]
+
+def partition_laguerre(
+    points: NDArray[np.float64],
+    cells: NDArray[np.int64],
+    faces: NDArray[np.int64],
+    sites: NDArray[np.float64],
+    weights: NDArray[np.float64],
+    improvement: tuple[NDArray[np.uint32], float] | None,
+) -> _Partition: ...
+
 class _PeriodicArrays(_GeometryArrays):
     periodic_pairs: list[NDArray[np.int64]]
 

@@ -10,6 +10,10 @@ The default wheel exposes volume meshing, field compilation and cancellation. `F
 
 ::: meshers.adapt_intersection
 
+::: meshers.partition_laguerre
+
+::: meshers.Partition
+
 ::: meshers.Mesh
 
 ::: meshers.compile_field
