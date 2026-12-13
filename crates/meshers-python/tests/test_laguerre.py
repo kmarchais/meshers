@@ -196,7 +196,9 @@ def test_quality_target():
     np.testing.assert_array_equal(result.points, exact.points)
     np.testing.assert_array_equal(result.surface, exact.surface)
     np.testing.assert_allclose(
-        check_partition(result, sites, 0), before["grain_volumes"], atol=1e-13,
+        check_partition(result, sites, 0),
+        before["grain_volumes"],
+        atol=1e-13,
     )
     with pytest.raises(meshers.MeshingError, match="worst cell"):
         meshers.partition_laguerre(cube(), sites, quality_target=1)

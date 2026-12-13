@@ -13,6 +13,10 @@ fn coordinates(input: PyReadonlyArray2<'_, f64>) -> PyResult<Vec<Point>> {
     Ok(a.rows().into_iter().map(|p| [p[0], p[1], p[2]]).collect())
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "borrow NumPy arrays separately at the Python boundary"
+)]
 #[pyfunction]
 pub(super) fn partition_laguerre<'py>(
     py: Python<'py>,

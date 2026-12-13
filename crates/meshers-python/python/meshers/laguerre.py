@@ -82,7 +82,7 @@ def _images(
     return axes, centers, power
 
 
-def partition_laguerre(  # ruff: ignore[too-many-parameters] - keep independent controls keyword-only.
+def partition_laguerre(  # ruff: ignore[too-many-arguments] - keep independent controls keyword-only.
     mesh: Mesh,
     sites: ArrayLike,
     weights: ArrayLike | None = None,
