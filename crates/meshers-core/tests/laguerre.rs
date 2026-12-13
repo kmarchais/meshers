@@ -77,3 +77,12 @@ fn rejects_invalid_inputs() {
     assert!(partition(&POINTS, &TET, &FACES[..3], &sites, &[0.; 2]).is_err());
     assert!(partition(&POINTS, &[[0, 2, 1, 3]], &FACES, &sites, &[0.; 2]).is_err());
 }
+
+#[test]
+fn distant_empty_site_does_not_remove_a_thin_grain() {
+    // The bisector x = 0.01 cuts off a tetrahedron of linear scale 0.99.
+    let sites = [POINTS[0], POINTS[1], [1e6, 0., 0.]];
+    let m = partition(&POINTS, &TET, &FACES, &sites, &[0., 0.98, 0.]).unwrap();
+    assert!((volume6(&m, 1) - 0.99_f64.powi(3)).abs() < 1e-14);
+    assert_eq!(volume6(&m, 2), 0.);
+}
