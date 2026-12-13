@@ -152,11 +152,13 @@ def test_periodic_slab(weight, budget):
     volumes = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) / 6
     assert np.all(volumes > 0)
     np.testing.assert_allclose(
-        np.bincount(m.regions, weights=volumes), [0.5 + 2 * weight, 0.5 - 2 * weight],
+        np.bincount(m.regions, weights=volumes),
+        [0.5 + 2 * weight, 0.5 - 2 * weight],
     )
     a, b, c = np.moveaxis(m.points[m.interfaces], 1, 0)
     np.testing.assert_allclose(
-        a[:, 0], np.where(np.cross(b - a, c - a)[:, 0] > 0, 0.35 + weight, 0.85 - weight),
+        a[:, 0],
+        np.where(np.cross(b - a, c - a)[:, 0] > 0, 0.35 + weight, 0.85 - weight),
     )
     assert np.all(m.interface_regions == [0, 1])
     assert [len(v) for v in m.periodic_pairs] == [4, 0, 0]
@@ -176,5 +178,7 @@ def test_periodic_gyroid():
     delta = m.points[:, None] - sites
     power = np.sum((delta - np.rint(delta)) ** 2, axis=2)
     np.testing.assert_allclose(
-        power[m.tetrahedra, m.regions[:, None]], power.min(axis=1)[m.tetrahedra], atol=1e-12,
+        power[m.tetrahedra, m.regions[:, None]],
+        power.min(axis=1)[m.tetrahedra],
+        atol=1e-12,
     )
