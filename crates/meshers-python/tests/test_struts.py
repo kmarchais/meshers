@@ -62,3 +62,29 @@ def test_invalid_fields():
         field.values(np.ones((2, 4)))
     with pytest.raises(ValueError, match="gradient"):
         meshers.generate(field, gradient=lambda x, y, z: (x, y, z))
+
+
+def test_taper():
+    edges = [[[0, 0, 0], [1, 0, 0]]]
+    field = meshers.StrutField(edges, [[0.1, 0.3]])
+    expected = np.sqrt(1 - 0.2**2)
+    np.testing.assert_allclose(field.values([[0.5, 0.2, 0]]), [0.2 * expected - 0.2])
+    np.testing.assert_allclose(field.gradient(0.5, 0.2, 0), [-0.2, expected, 0])
+    np.testing.assert_allclose(field.values([[1.25, 0, 0]]), [-0.05])
+    with pytest.raises(ValueError, match="radii"):
+        meshers.StrutField(edges, [[0.1, -0.1]])
+
+
+def test_taper_blend_and_images():
+    segments = np.array([[[0, 0, 0], [0, 1, 0]], [[0, 0, 0], [0, 0, 1]]])
+    shift = np.array([1, 0, 0])
+    radii = [[0.1, 0.3], [0.12, 0.08]]
+    field = meshers.StrutField(
+        np.concatenate([segments, segments + shift]), radii * 2, blend=0.1,
+    )
+    point = np.array([0.0, 0.09, 0.07])
+    np.testing.assert_allclose(field.values([point]), field.values([point + shift]))
+    step = np.eye(3) * 1e-6
+    diff = (field.values(point + step) - field.values(point - step)) / 2e-6
+    np.testing.assert_allclose(field.gradient(*point), diff, atol=1e-8)
+    np.testing.assert_array_equal(field.values(point + step), field.values(point + step))
