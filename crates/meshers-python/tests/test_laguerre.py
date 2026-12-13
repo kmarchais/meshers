@@ -192,7 +192,7 @@ def test_quality_target():
     assert after["below_threshold"] < before["below_threshold"]
     assert after["minimum_signed_volume"] > 0
     assert after["minimum_mean_ratio"] >= before["minimum_mean_ratio"]
-    assert len(result.tetrahedra) > len(exact.tetrahedra)
+    assert not np.array_equal(result.tetrahedra, exact.tetrahedra)
     np.testing.assert_array_equal(result.points, exact.points)
     np.testing.assert_array_equal(result.surface, exact.surface)
     np.testing.assert_allclose(
@@ -204,3 +204,50 @@ def test_quality_target():
         meshers.partition_laguerre(cube(), sites, quality_target=1)
     with pytest.raises(ValueError, match="mean ratio"):
         meshers.partition_laguerre(cube(), sites, quality_target=0)
+
+
+def test_schwarz_p_meets_quality_target():
+    seed = meshers.generate("schwarz_p", band=(-0.2, 0.2), cells=24, threads=1)
+    sites = np.random.default_rng(123).random((15, 3))
+    m = meshers.partition_laguerre(
+        seed,
+        sites,
+        max_surface_displacement=0.01,
+        quality_target=0.2,
+        require_target=True,
+    )
+    report = m.quality(0.2)
+    assert report["below_threshold"] == 0
+    assert report["minimum_mean_ratio"] >= 0.2
+    assert report["minimum_signed_volume"] > 0
+    check_partition(m, sites, 0)
+
+
+def test_periodic_gyroid_quality_improvement():
+    seed = meshers.generate("gyroid", band=(-0.25, 0.25), cells=16, periodic=(True,) * 3, threads=1)
+    sites = np.random.default_rng(42).random((5, 3))
+    exact = meshers.partition_laguerre(seed, sites)
+    m = meshers.partition_laguerre(
+        seed,
+        sites,
+        max_surface_displacement=0.01,
+        quality_target=0.2,
+        require_target=False,
+    )
+    before, after = exact.quality(0.2), m.quality(0.2)
+    assert after["below_threshold"] < before["below_threshold"] / 5
+    assert after["minimum_mean_ratio"] > before["minimum_mean_ratio"]
+    assert after["minimum_signed_volume"] > 0
+    for k, pairs in enumerate(m.periodic_pairs):
+        assert len(pairs) > len(seed.periodic_pairs[k])
+        image = dict(pairs)
+        low = {tuple(sorted(image[i] for i in f)) for f in m.surface if all(i in image for i in f)}
+        high = {tuple(sorted(f)) for f in m.surface if np.all(m.points[f, k] == 1)}
+        assert low == high
+    delta = m.points[:, None] - sites
+    power = np.sum((delta - np.rint(delta)) ** 2, axis=2)
+    np.testing.assert_allclose(
+        power[m.tetrahedra, m.regions[:, None]],
+        power.min(axis=1)[m.tetrahedra],
+        atol=1e-12,
+    )

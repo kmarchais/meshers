@@ -42,11 +42,17 @@ pub(super) fn partition_laguerre<'py>(
             }
             let mut partition =
                 laguerre::partition_images(&points, &cells, &faces, &sites, &weights, periodic)?;
-            if let Some((tags, budget)) = options {
-                partition.improve(&tags, budget)?;
-            }
-            if let Some(target) = target {
-                partition.improve_diagonals(target)?;
+            match (options, target) {
+                (Some((tags, budget)), Some(target)) => {
+                    partition.improve_targeted(&tags, budget, target)?;
+                }
+                (Some((tags, budget)), None) => {
+                    partition.improve(&tags, budget)?;
+                }
+                (None, Some(target)) => {
+                    partition.improve_diagonals(target)?;
+                }
+                (None, None) => {}
             }
             let pairs = partition.periodic_pairs()?;
             for id in &mut partition.regions {

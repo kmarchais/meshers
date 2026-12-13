@@ -101,9 +101,12 @@ def partition_laguerre(  # ruff: ignore[too-many-arguments] - keep independent c
         sites: Distinct Cartesian centers with shape (N, 3).
         weights: One power weight per site. Use squared radii for sphere
             packings. Omitting weights gives the ordinary Voronoi diagram.
-        quality_target: Try interior face swaps below this Tet4 mean ratio
-            in (0, 1]. Swaps can increase the element count. Without a travel
-            budget all coordinates and grain boundaries remain fixed.
+        quality_target: Target minimum Tet4 mean ratio in (0, 1]. Without a
+            travel budget, applies point-preserving interior edge removals,
+            planar two-grain interface flips, and 2-3 face swaps while keeping
+            all coordinates, grain volumes, and exterior faces fixed. Combined
+            with ``max_surface_displacement``, also applies constrained
+            smoothing, contractions, and targeted interior/interface bisection.
         require_target: Raise MeshingError on a missed target. Set False to
             inspect the best effort with Partition.quality(target).
         periodic: Repeat sites along selected bounding-box axes. Defaults to
