@@ -23,7 +23,7 @@ The [Microgen F-rep workflow](.github/workflows/frep.yml) checks four cases afte
 
 ## Build and test
 
-Use Python 3.11+, uv, Rust 1.95+ and a C++17 compiler. Set up the [Open CASCADE SDK](crates/meshers-cad/README.md) for CAD and the Python extension. Run these commands from the repository root.
+Use Python 3.11+, uv, Rust 1.95+ and a C++17 compiler. Set up the [Open CASCADE SDK](crates/meshers-cad/README.md) for CAD and the Python extension. The documentation build also needs Node.js 22 or later and the Rust WebAssembly target. Run these commands from the repository root.
 
 ```sh
 uv sync --locked --all-packages --group docs
@@ -33,6 +33,7 @@ uv run ty check
 uv run pytest crates/meshers-python/tests tools/tests
 cargo fmt --all -- --check
 cargo test --locked --workspace --release
+rustup target add wasm32-unknown-unknown
 uv run --group docs python tools/build_docs.py
 ```
 

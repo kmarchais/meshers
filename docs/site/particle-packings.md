@@ -1,10 +1,24 @@
+---
+icon: lucide/group
+---
+
 # Particle packings and file export
 
-A particle packing is a set of solid particles: spheres, and rigid copies of shapes given as sampled level sets. Meshers treats the set as one field, the minimum of the particle fields, so overlapping or touching particles form one continuous solid. You can mesh the particles, the space between them, or their surface, then label each cell with its particle and write the result to a standard file.
+What should fill the mesh? These sections show the same three overlapping spheres. The colored area is the part you keep.
 
-The examples use the [C interface](c-api.md). The same types are in the Rust module `meshers_core::fields`.
+<div class="study-strip">
+  <figure><img src="assets/playground/solid.svg" alt="Three disks forming one connected region"><figcaption><strong>Particles</strong>Merge overlapping volumes into one solid.</figcaption></figure>
+  <figure><img src="assets/playground/pores.svg" alt="The same three disks cut out of a filled box"><figcaption><strong>Pores</strong>Keep the space around the particles.</figcaption></figure>
+  <figure><img src="assets/playground/regions.svg" alt="Three labeled regions meet on shared faces"><figcaption><strong>Regions</strong>Give each particle an ID to mark internal interfaces.</figcaption></figure>
+</div>
 
-## Build the field
+Assign each cell to the particle with the lowest field value at its center. Adjacent cells with different IDs share an interface. Give two particles the same ID to remove the interface between them.
+
+[Use the C interface](c-api.md) · [Rust API](api/rust.md)
+
+## C examples
+
+<details markdown="block"><summary>Place spheres, sampled shapes and periodic copies</summary>
 
 ```c
 const double centers[] = {0.30, 0.5, 0.5, 0.50, 0.5, 0.5, 0.70, 0.5, 0.5};
@@ -27,7 +41,9 @@ For a periodic box, call `meshers_particles_set_periodic` with the box and one f
 
 Evaluation goes through a spatial index, so its cost does not grow with the number of particles. The index looks no further than a distance called the reach. The field is exactly `min(f, reach)`, where `f` is the minimum over all particles: the surface and everything closer to it than the reach are exact, and further away the value is the reach. The reach is the largest bounding radius of a particle.
 
-## Mesh the particles or the space between them
+</details>
+
+<details markdown="block"><summary>Choose a phase or extract the surface</summary>
 
 ```c
 meshers_volume_options options;
@@ -47,7 +63,9 @@ Where two particles overlap, their union has a sharp concave crease. The mesh ro
 
 `meshers_generate_surface` gives the closed triangle surface of the same solid. Set `min_length` and `max_length` to the same value for uniform triangles, or pass a size field to refine locally.
 
-## Label the regions
+</details>
+
+<details markdown="block"><summary>Read region IDs and orient interface faces</summary>
 
 ```c
 meshers_mesh_label_regions(solid, field);
@@ -64,6 +82,8 @@ On a periodic mesh, a cell face on one side of a seam and the face on the opposi
 The corners of each interface face are ordered so that its normal points from the first region of the pair into the second.
 
 A mesh of the space between particles gets `MESHERS_NO_ID` in every cell.
+
+</details>
 
 ## Write files
 
