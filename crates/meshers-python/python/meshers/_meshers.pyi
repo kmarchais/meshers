@@ -73,7 +73,7 @@ class CancelledError(RuntimeError):
     """The operation was interrupted by its cancellation token."""
 
 def generate(
-    field: str | Field | CompiledField | StrutField,
+    field: str | Field | CompiledField | ParticleField | StrutField,
     gradient: Field | None,
     bounds: Sequence[Sequence[float]],
     cells: Sequence[int],
@@ -100,11 +100,12 @@ def generate(
 class StrutField:
     """A network of round segments evaluated in native float64.
 
-    Pass an (N, 2, 3) array of endpoint coordinates, a positive radius
-    and an optional nonnegative junction blend width. Supply periodic
+    Pass an (N, 2, 3) array of endpoint coordinates, a positive scalar radius or
+    (N, 2) endpoint radii for linearly swept balls, and an optional nonnegative blend width.
+    Supply periodic
     copies that intersect the sampling band when meshing a repeating box.
     """
-    def __init__(self, segments: ArrayLike, radius: float, *, blend: float = 0.0) -> None: ...
+    def __init__(self, segments: ArrayLike, radius: ArrayLike, *, blend: float = 0.0) -> None: ...
     def values(self, points: ArrayLike) -> NDArray[np.float64]:
         """Evaluate the field for an (N, 3) array of positions."""
     def gradient(self, x: float, y: float, z: float) -> list[float]:
@@ -280,3 +281,53 @@ def generate_cad_surface(
     max_triangles: int,
     bridge_path: Path,
 ) -> _NativeCadSurface: ...
+
+NO_PARTICLE: int
+
+class ParticleBuilder:
+    """Collect spheres and sampled shapes with optional repeated clump IDs."""
+    def add_spheres(
+        self,
+        centers: ArrayLike,
+        radii: ArrayLike,
+        ids: ArrayLike | None = None,
+    ) -> None: ...
+    def add_shape(
+        self,
+        samples: NDArray[np.float64],
+        origin: ArrayLike,
+        spacing: ArrayLike,
+    ) -> int: ...
+    def add_instances(
+        self,
+        shape: int,
+        rotations: ArrayLike,
+        translations: ArrayLike,
+        ids: ArrayLike | None = None,
+    ) -> None: ...
+    def set_periodic(self, bounds: ArrayLike, periodic: Sequence[bool]) -> None: ...
+    def build(self) -> ParticleField: ...
+
+class ParticleField:
+    """Immutable native field. Samples beyond reach return NO_PARTICLE."""
+    @property
+    def reach(self) -> float: ...
+    def __len__(self) -> int: ...
+    def nearest(self, points: ArrayLike) -> tuple[list[float], list[int]]: ...
+    def gradient(self, point: ArrayLike) -> list[float]: ...
+
+class _PatchResult(TypedDict):
+    points: NDArray[np.float64]
+    triangles: NDArray[np.int64]
+    patches: NDArray[np.uint32]
+    diagnostics: dict[str, float | int | None]
+
+def remesh_patches(
+    points: ArrayLike,
+    triangles: ArrayLike,
+    patches: ArrayLike,
+    length: float,
+    *,
+    iterations: int = 10,
+    feature_angle: float = 0.0,
+) -> _PatchResult: ...

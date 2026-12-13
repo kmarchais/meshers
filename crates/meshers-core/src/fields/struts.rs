@@ -7,7 +7,7 @@ use crate::{
     sub,
 };
 
-/// Negative inside a network of equal-radius capsules. For signed capsule
+/// Negative inside a network of round, optionally tapered segments. For signed capsule
 /// distances d and blend width b, use b - sqrt(sum(max(b-d, 0)^2)) wherever
 /// a term contributes. A lone strut retains its radius. Outside the blend
 /// use the minimum distance, capped at max(radius, b).
@@ -19,6 +19,7 @@ pub struct StrutField {
     segments: Vec<[Point; 2]>,
     tree: Tree,
     radius: f64,
+    radii: Vec<[f64; 2]>,
     blend: f64,
     reach2: f64,
 }
@@ -26,6 +27,24 @@ pub struct StrutField {
 impl StrutField {
     /// Build the spatial index once for all sampling and optimization passes.
     pub fn new(segments: Vec<[Point; 2]>, radius: f64, blend: f64) -> Result<Self, MeshingError> {
+        let radii = vec![[radius; 2]; segments.len()];
+        Self::graded(segments, radii, blend)
+    }
+
+    /// Each segment sweeps a ball whose radius varies linearly between endpoints.
+    pub fn graded(
+        segments: Vec<[Point; 2]>,
+        radii: Vec<[f64; 2]>,
+        blend: f64,
+    ) -> Result<Self, MeshingError> {
+        if radii.len() != segments.len()
+            || radii.iter().flatten().any(|r| !r.is_finite() || *r <= 0.)
+        {
+            return Err(MeshingError::InvalidOptions(
+                "expected two positive finite radii per segment".into(),
+            ));
+        }
+        let radius = radii.iter().flatten().copied().fold(0., f64::max);
         let reach2 = (radius + radius.max(blend)).powi(2);
         if !radius.is_finite()
             || radius <= 0.
@@ -61,6 +80,7 @@ impl StrutField {
             segments,
             tree: Tree::new(&boxes),
             radius,
+            radii,
             blend,
             reach2,
         })
@@ -78,13 +98,33 @@ impl StrutField {
         let mut sum = 0.;
         let mut weighted = [0.; 3];
         self.tree.visit_near(p, self.reach2, |i| {
-            let v = sub(p, closest_on_segment(p, self.segments[i]));
+            let [ra, rb] = self.radii[i];
+            let [a, b] = self.segments[i];
+            let (center, radius) = if ra == rb {
+                (closest_on_segment(p, [a, b]), ra)
+            } else {
+                // Minimise |p-a-t d| - ra - t dr. When |dr| >= |d|,
+                // the larger endpoint ball contains the whole sweep.
+                let d = sub(b, a);
+                let l2 = dot(d, d);
+                let dr = rb - ra;
+                let t = if dr * dr >= l2 {
+                    if dr > 0. { 1. } else { 0. }
+                } else {
+                    let v = sub(p, a);
+                    let axis = dot(v, d) / l2;
+                    let perp = sub(v, d.map(|x| axis * x));
+                    (axis + dr * (dot(perp, perp) / l2 / (l2 - dr * dr)).sqrt()).clamp(0., 1.)
+                };
+                (crate::lerp(a, b, t), ra + t * dr)
+            };
+            let v = sub(p, center);
             let d2 = dot(v, v);
             if d2 >= self.reach2 {
                 return;
             }
             let length = d2.sqrt();
-            let d = length - self.radius;
+            let d = length - radius;
             let unit = if length > 0. {
                 v.map(|x| x / length)
             } else {
