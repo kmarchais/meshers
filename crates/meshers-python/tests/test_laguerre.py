@@ -152,11 +152,13 @@ def test_periodic_slab(weight, budget):
     volumes = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) / 6
     assert np.all(volumes > 0)
     np.testing.assert_allclose(
-        np.bincount(m.regions, weights=volumes), [0.5 + 2 * weight, 0.5 - 2 * weight],
+        np.bincount(m.regions, weights=volumes),
+        [0.5 + 2 * weight, 0.5 - 2 * weight],
     )
     a, b, c = np.moveaxis(m.points[m.interfaces], 1, 0)
     np.testing.assert_allclose(
-        a[:, 0], np.where(np.cross(b - a, c - a)[:, 0] > 0, 0.35 + weight, 0.85 - weight),
+        a[:, 0],
+        np.where(np.cross(b - a, c - a)[:, 0] > 0, 0.35 + weight, 0.85 - weight),
     )
     assert np.all(m.interface_regions == [0, 1])
     assert [len(v) for v in m.periodic_pairs] == [4, 0, 0]
@@ -176,5 +178,27 @@ def test_periodic_gyroid():
     delta = m.points[:, None] - sites
     power = np.sum((delta - np.rint(delta)) ** 2, axis=2)
     np.testing.assert_allclose(
-        power[m.tetrahedra, m.regions[:, None]], power.min(axis=1)[m.tetrahedra], atol=1e-12,
+        power[m.tetrahedra, m.regions[:, None]],
+        power.min(axis=1)[m.tetrahedra],
+        atol=1e-12,
     )
+
+
+def test_quality_target():
+    sites = np.random.default_rng(42).random((14, 3))
+    exact = meshers.partition_laguerre(cube(), sites)
+    result = meshers.partition_laguerre(cube(), sites, quality_target=0.2, require_target=False)
+    before, after = exact.quality(), result.quality()
+    assert after["below_threshold"] < before["below_threshold"]
+    assert after["minimum_signed_volume"] > 0
+    assert after["minimum_mean_ratio"] >= before["minimum_mean_ratio"]
+    assert len(result.tetrahedra) > len(exact.tetrahedra)
+    np.testing.assert_array_equal(result.points, exact.points)
+    np.testing.assert_array_equal(result.surface, exact.surface)
+    np.testing.assert_allclose(
+        check_partition(result, sites, 0), before["grain_volumes"], atol=1e-13,
+    )
+    with pytest.raises(meshers.MeshingError, match="worst cell"):
+        meshers.partition_laguerre(cube(), sites, quality_target=1)
+    with pytest.raises(ValueError, match="mean ratio"):
+        meshers.partition_laguerre(cube(), sites, quality_target=0)

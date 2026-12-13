@@ -355,3 +355,85 @@ impl Partition {
         next
     }
 }
+
+impl Partition {
+    /// Replace two same-grain tetrahedra by three around a new interior
+    /// diagonal only when every replacement beats the old local minimum.
+    /// No vertex or cavity boundary changes.
+    pub fn improve_diagonals(&mut self, target: f64) -> Result<(), MeshingError> {
+        use std::collections::{HashMap, HashSet};
+        if !(target > 0. && target <= 1.) {
+            return Err(invalid("expected a mean ratio in (0, 1]"));
+        }
+        let mut edges = HashSet::new();
+        for t in &self.tetrahedra {
+            for (i, &u) in t.iter().enumerate() {
+                for &v in &t[..i] {
+                    edges.insert((u.min(v), u.max(v)));
+                }
+            }
+        }
+        let xyz = |t: [usize; 4]| t.map(|i| self.points[i]);
+        for _ in 0..4 {
+            let mut open = HashMap::<[usize; 3], (usize, usize)>::new();
+            let mut used = vec![false; self.tetrahedra.len()];
+            let start = used.len();
+            for i in 0..start {
+                let t = self.tetrahedra[i];
+                for k in 0..4 {
+                    let u = t[k];
+                    let face = std::array::from_fn(|j| t[(k + j + 1) % 4]);
+                    let key = crate::face_key(face);
+                    let Some((j, v)) = open.remove(&key) else {
+                        open.insert(key, (i, u));
+                        continue;
+                    };
+                    if used[j]
+                        || self.regions[i] != self.regions[j]
+                        || edges.contains(&(u.min(v), u.max(v)))
+                    {
+                        continue;
+                    }
+                    let worst = quality(xyz(t)).min(quality(xyz(self.tetrahedra[j])));
+                    if worst >= target {
+                        continue;
+                    }
+                    let [a, b, c] = face;
+                    let mut next = [[u, v, a, b], [u, v, b, c], [u, v, c, a]];
+                    // A convex cavity has consistent winding around the new edge.
+                    if determinant(xyz(next[0])) < 0. {
+                        for cell in &mut next {
+                            cell.swap(0, 1);
+                        }
+                    }
+                    if next
+                        .iter()
+                        .any(|&cell| determinant(xyz(cell)) <= 0. || quality(xyz(cell)) <= worst)
+                    {
+                        continue;
+                    }
+                    // A better local minimum alone can still increase the
+                    // number of elements below the requested threshold.
+                    let poor = |cell: &&[usize; 4]| quality(xyz(**cell)) < target;
+                    if next.iter().filter(poor).count()
+                        >= [t, self.tetrahedra[j]].iter().filter(poor).count()
+                    {
+                        continue;
+                    }
+                    self.tetrahedra[i] = next[0];
+                    self.tetrahedra[j] = next[1];
+                    self.tetrahedra.push(next[2]);
+                    self.regions.push(self.regions[i]);
+                    edges.insert((u.min(v), u.max(v)));
+                    used[i] = true;
+                    used[j] = true;
+                    break;
+                }
+            }
+            if self.tetrahedra.len() == start {
+                break;
+            }
+        }
+        self.check()
+    }
+}

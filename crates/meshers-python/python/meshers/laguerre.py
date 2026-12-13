@@ -3,7 +3,7 @@
 """Conforming Voronoi and Laguerre partitions of linear tetrahedral solids."""
 
 from dataclasses import dataclass
-from itertools import product
+from itertools import combinations, product
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -30,12 +30,65 @@ class Partition:
     interface_regions: NDArray[np.uint32]
     periodic_pairs: tuple[NDArray[np.int64], ...] = ()
 
+    def quality(self, threshold: float = 0.2) -> dict:
+        """Measure signed volumes and mean ratios on the returned connectivity.
 
-def partition_laguerre(
+        Returns:
+            Worst element ID, ratio distribution, count below threshold,
+            minimum signed cell volume and total and per-site volumes.
+        """
+        x = self.points[self.tetrahedra]
+        volumes = np.linalg.det(x[:, 1:] - x[:, :1]) / 6
+        edges = sum(np.sum((x[:, i] - x[:, j]) ** 2, axis=1) for i, j in combinations(range(4), 2))
+        ratios = 12 * np.cbrt(3 * volumes) ** 2 / edges
+        worst = int(np.argmin(ratios))
+        return {
+            "minimum_mean_ratio": float(ratios[worst]),
+            "worst_cell": worst,
+            "below_threshold": int(np.count_nonzero(ratios < threshold)),
+            "percentile_1": float(np.percentile(ratios, 1)),
+            "median": float(np.median(ratios)),
+            "minimum_signed_volume": float(volumes.min()),
+            "volume": float(volumes.sum()),
+            "grain_volumes": np.bincount(self.regions, weights=volumes),
+        }
+
+
+def _images(
+    mesh: Mesh,
+    periodic: tuple[bool, bool, bool] | None,
+    centers: np.ndarray,
+    power: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    axes = np.asarray(
+        periodic
+        if periodic is not None
+        else [bool(len(v)) for v in mesh.periodic_pairs] or [False] * 3,
+    )
+    if axes.shape != (3,) or axes.dtype != np.bool_:
+        msg = "Expected three boolean periodic flags"
+        raise ValueError(msg)
+    if axes.any():
+        lo = mesh.points.min(axis=0)
+        length = np.ptp(mesh.points, axis=0)
+        if np.any(length[axes] <= 0):
+            msg = "Expected positive periodic lengths"
+            raise ValueError(msg)
+        centers = centers.copy()
+        centers[:, axes] = lo[axes] + (centers[:, axes] - lo[axes]) % length[axes]
+        shifts = list(product(*[(-1, 0, 1) if flag else (0,) for flag in axes]))
+        centers = np.concatenate([centers + length * shift for shift in shifts])
+        power = np.tile(power, len(shifts))
+    return axes, centers, power
+
+
+def partition_laguerre(  # ruff: ignore[too-many-parameters] - keep independent controls keyword-only.
     mesh: Mesh,
     sites: ArrayLike,
     weights: ArrayLike | None = None,
     *,
+    quality_target: float | None = None,
+    require_target: bool = True,
     periodic: tuple[bool, bool, bool] | None = None,
     max_surface_displacement: float | None = None,
 ) -> Partition:
@@ -48,6 +101,11 @@ def partition_laguerre(
         sites: Distinct Cartesian centers with shape (N, 3).
         weights: One power weight per site. Use squared radii for sphere
             packings. Omitting weights gives the ordinary Voronoi diagram.
+        quality_target: Try interior face swaps below this Tet4 mean ratio
+            in (0, 1]. Swaps can increase the element count. Without a travel
+            budget all coordinates and grain boundaries remain fixed.
+        require_target: Raise MeshingError on a missed target. Set False to
+            inspect the best effort with Partition.quality(target).
         periodic: Repeat sites along selected bounding-box axes. Defaults to
             axes with paired input nodes. Opposite caps must match. Seam
             vertices stay fixed during improvement. The returned pairs run
@@ -64,6 +122,7 @@ def partition_laguerre(
         grain keeps its index and has no corresponding tetrahedra.
 
     Raises:
+        MeshingError: A geometric check or required quality target failed.
         ValueError: Invalid inputs or unsupported mesh metadata.
     """
     if len(mesh.periodic_pairs) not in {0, 3}:
@@ -83,26 +142,8 @@ def partition_laguerre(
     if power.shape != (len(centers),):
         msg = "Expected one weight per site"
         raise ValueError(msg)
-    axes = np.asarray(
-        periodic
-        if periodic is not None
-        else [bool(len(v)) for v in mesh.periodic_pairs] or [False] * 3,
-    )
-    if axes.shape != (3,) or axes.dtype != np.bool_:
-        msg = "Expected three boolean periodic flags"
-        raise ValueError(msg)
     count = len(centers)
-    if axes.any():
-        lo = mesh.points.min(axis=0)
-        length = np.ptp(mesh.points, axis=0)
-        if np.any(length[axes] <= 0):
-            msg = "Expected positive periodic lengths"
-            raise ValueError(msg)
-        centers = centers.copy()
-        centers[:, axes] = lo[axes] + (centers[:, axes] - lo[axes]) % length[axes]
-        shifts = list(product(*[(-1, 0, 1) if flag else (0,) for flag in axes]))
-        centers = np.concatenate([centers + length * shift for shift in shifts])
-        power = np.tile(power, len(shifts))
+    axes, centers, power = _images(mesh, periodic, centers, power)
     improvement = None
     if max_surface_displacement is not None:
         improvement = (np.asarray(mesh.boundary_tags, dtype=np.uint32), max_surface_displacement)
@@ -112,10 +153,10 @@ def partition_laguerre(
         mesh.surface,
         centers,
         power,
-        ((bool(axes[0]), bool(axes[1]), bool(axes[2])), count),
+        ((bool(axes[0]), bool(axes[1]), bool(axes[2])), count, quality_target),
         improvement,
     )
-    return Partition(
+    partition = Partition(
         points=result["points"],
         tetrahedra=result["tetrahedra"],
         surface=result["surface"],
@@ -125,3 +166,13 @@ def partition_laguerre(
         interface_regions=result["interface_regions"],
         periodic_pairs=tuple(result["periodic_pairs"]),
     )
+
+    if quality_target is not None and require_target:
+        report = partition.quality(quality_target)
+        if report["below_threshold"]:
+            msg = (
+                f"{report['below_threshold']} cells below mean ratio {quality_target}, "
+                f"worst cell {report['worst_cell']} has {report['minimum_mean_ratio']}"
+            )
+            raise _meshers.MeshingError(msg)
+    return partition
