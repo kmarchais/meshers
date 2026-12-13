@@ -85,9 +85,9 @@ TopoDS_Solid sew_solid(Solid& solid, bool cavities, double& seconds) {
     return TopoDS::Solid(fix.Shape());
 }
 
-Solid read_solid(const char* path, bool iges, bool cavities, double& sew_seconds) {
+Solid validate_solid(const TopoDS_Shape& shape, bool iges, bool cavities, double& sew_seconds) {
     Solid solid;
-    solid.original = iges ? read<IGESControl_Reader>(path) : read<STEPControl_Reader>(path);
+    solid.original = shape;
     if (solid.original.IsNull())
         throw std::runtime_error("Expected one solid");
     ShapeMap faces, oriented, shells;
@@ -156,18 +156,36 @@ MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* met
         const Options o{method,c->size,c->chord_tolerance,c->rim_growth,c->tip_spacing,
                         c->tip_growth,c->budget,c->axial_layers,c->order};
         double seconds = -1.;
-        const auto s = read_solid(path, iges != 0, o.method == "orthogonal", seconds);
+        const auto shape = iges ? read<IGESControl_Reader>(path) : read<STEPControl_Reader>(path);
         std::ostringstream out;
         out.imbue(std::locale::classic());
         out << std::setprecision(std::numeric_limits<double>::max_digits10);
         out << "{\"data\":";
-        if (o.method == "revolution") revolution(out,s,o);
-        else if (o.method == "polyhedral" || o.method == "orthogonal" || o.method == "mapped" || o.method == "mapped-hex8")
-            planar(out,s,o);
-        else prism(out,s,o);
-        if (seconds >= 0)
-            out << ",\"repair\":{\"algorithm\":\"BRepBuilderAPI_Sewing\",\"tolerance_mm\":" << LINEAR_MM
-                << ",\"sew\":true,\"analyze_degenerate\":true,\"cut_free_edges\":true,\"non_manifold\":false,\"perform_seconds\":" << seconds << '}';
+        if (o.method == "assembly") {
+            std::vector<TopoDS_Shape> parts;
+            collect_parts(shape, parts);
+            if (parts.size() < 2)
+                throw std::runtime_error("Expected at least two explicit solid bodies");
+            auto box = o;
+            box.method = "orthogonal";
+            out << '[';
+            for (size_t i = 0; i < parts.size(); ++i) {
+                if (parts[i].ShapeType() != TopAbs_SOLID)
+                    throw std::runtime_error("Assembly requires explicit solids without loose faces or shells");
+                if (i) out << ',';
+                planar(out, validate_solid(parts[i], iges != 0, false, seconds), box);
+            }
+            out << ']';
+        } else {
+            const auto s = validate_solid(shape, iges != 0, o.method == "orthogonal", seconds);
+            if (o.method == "revolution") revolution(out,s,o);
+            else if (o.method == "polyhedral" || o.method == "orthogonal" || o.method == "mapped" || o.method == "mapped-hex8")
+                planar(out,s,o);
+            else prism(out,s,o);
+            if (seconds >= 0)
+                out << ",\"repair\":{\"algorithm\":\"BRepBuilderAPI_Sewing\",\"tolerance_mm\":" << LINEAR_MM
+                    << ",\"sew\":true,\"analyze_degenerate\":true,\"cut_free_edges\":true,\"non_manifold\":false,\"perform_seconds\":" << seconds << '}';
+        }
         out << '}';
         *result = copy(out.str().c_str());
         return *result ? 0 : 1;

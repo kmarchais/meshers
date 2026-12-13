@@ -138,6 +138,10 @@ fn c_path(path: &Path) -> Result<CString, String> {
 }
 
 pub(crate) fn read(path: &Path, o: &Options) -> Result<Import, String> {
+    read_method(path, o, false)
+}
+
+pub(crate) fn read_method(path: &Path, o: &Options, assembly: bool) -> Result<Import, String> {
     let ext = path
         .extension()
         .and_then(|v| v.to_str())
@@ -159,7 +163,12 @@ pub(crate) fn read(path: &Path, o: &Options) -> Result<Import, String> {
         _ => return Err("expected a STEP or IGES file".into()),
     };
     let path = c_path(path)?;
-    let method = CString::new(o.method.as_ref()).expect("static method name");
+    let method = CString::new(if assembly {
+        "assembly"
+    } else {
+        o.method.as_ref()
+    })
+    .expect("static method name");
     let (tip_spacing, tip_growth) = o.reentrant_sizing.unwrap_or_default();
     let controls = Controls {
         size: o.size,

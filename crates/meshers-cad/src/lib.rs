@@ -16,11 +16,13 @@
 //! }
 //! # Ok::<(), String>(())
 //! ```
+mod assembly;
 mod grid;
 #[allow(unsafe_code)] // OCCT calls are isolated in this module.
 mod native;
 mod surface;
 mod sweep;
+pub use assembly::{Assembly, generate_assembly};
 
 pub mod recovery;
 

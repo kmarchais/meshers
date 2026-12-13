@@ -172,3 +172,44 @@ def test_orthogonal_l_shaped_coplanar_trim(tmp_path):
             facet_tags.setdefault(tuple(sorted((u, v))), set()).add(tag)
     expected = sorted(edge for edge, tags in facet_tags.items() if len(tags) > 1)
     np.testing.assert_array_equal(mesh.feature_edges, expected)
+
+
+def _assembly(ocp, offset):
+    compound = ocp.TopoDS.TopoDS_Compound()
+    builder = ocp.BRep.BRep_Builder()
+    builder.MakeCompound(compound)
+    for origin in [(0, 0, 0), offset]:
+        builder.Add(compound, _box(ocp, origin, (2, 1, 1)))
+    return compound
+
+
+@pytest.mark.parametrize("suffix", [".step", ".iges"])
+def test_assembly(tmp_path, suffix):
+    ocp = pytest.importorskip("OCP")
+    path = tmp_path / ("pair" + suffix)
+    _write(_assembly(ocp, (2, 0, 0)), path, ocp)
+    m = meshers.generate_assembly(path, size=0.5)
+    xyz = m["points"][m["tetrahedra"]]
+    volumes = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) / 6
+    assert np.all(volumes > 0)
+    np.testing.assert_allclose(np.bincount(m["solid_ids"], weights=volumes), [2, 2])
+    assert len(m["interfaces"]) == 8
+    assert np.all(m["interface_solids"] == [0, 1])
+    assert set(m["boundary_tags"]) | set(m["interface_tags"].flat) == set(range(1, 13))
+    a, b, c = np.moveaxis(m["points"][m["interfaces"]], 1, 0)
+    assert np.all(np.cross(b - a, c - a)[:, 0] > 0)
+    faces = m["tetrahedra"][:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3)
+    keys, counts = np.unique(np.sort(faces, axis=1), axis=0, return_counts=True)
+    assert np.all(counts <= 2)
+    assert set(map(tuple, keys[counts == 1])) == set(map(tuple, np.sort(m["surface"], axis=1)))
+    with pytest.raises(ValueError, match="one solid"):
+        meshers.generate_cad(path, size=0.5)
+
+
+@pytest.mark.parametrize("offset", [(1, 0, 0), (2, 0.5, 0)])
+def test_assembly_rejects_bad_contact(tmp_path, offset):
+    ocp = pytest.importorskip("OCP")
+    path = tmp_path / "unsupported.step"
+    _write(_assembly(ocp, offset), path, ocp)
+    with pytest.raises(ValueError, match=r"Overlapping|full face"):
+        meshers.generate_assembly(path, size=0.5)

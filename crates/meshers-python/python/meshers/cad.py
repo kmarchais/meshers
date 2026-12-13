@@ -301,3 +301,19 @@ def generate_cad_surface(  # ruff: ignore[too-many-arguments] - public CAD surfa
         result["face_tags"],
         json.loads(result["diagnostics"]),
     )
+
+
+def generate_assembly(path: str | Path, *, size: float, max_tetrahedra: int = 2_000_000) -> dict:
+    """Mesh axis-aligned STEP or IGES boxes in millimetres with linear tetrahedra.
+
+    Bodies must be explicit solids, separated or touching over a full face.
+    Contacts require exactly matching coordinates. Loose IGES faces, partial
+    contacts, overlaps, edge-only contacts and rotated boxes are unsupported.
+
+    Returns:
+        Arrays of points, tetrahedra, zero-based solid_ids in transfer order,
+        surface, boundary_tags, interfaces, interface_solids and interface_tags.
+        Face tags equal six times the solid ID plus the one-based local face
+        index. Interface normals point from lower to higher solid ID.
+    """
+    return _meshers.generate_assembly(Path(path), size, max_tetrahedra, _BRIDGE_PATH)
