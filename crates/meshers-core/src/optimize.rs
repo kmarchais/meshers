@@ -489,6 +489,7 @@ fn proposal(
 ) -> Point {
     let (members, _, faces) = group;
     let original = mesh.points[members[0]];
+    let locked = geometry.locked(original);
     let value = geometry.value(original);
     let level = projection_level(value, !faces.is_empty(), threshold, geometry);
     let (old_min, old_cost, grad, face_cache) =
@@ -550,12 +551,16 @@ fn proposal(
         // Interior vertices have zero surface penalty and no wall curvature,
         // so the analytic tetrahedron quality gradient is exact.
         let wall_normal = level.map(|_| geometry.gradient(original));
-        let projected_grad = project_direction(grad, geometry.locked(original), wall_normal);
+        let projected_grad = project_direction(grad, locked, wall_normal);
         [-projected_grad[0], -projected_grad[1], -projected_grad[2]]
     } else {
         // Wall vertices differentiate the exact projected cost including
         // surface-gradient denominator variation and curved wall projection.
         std::array::from_fn(|a| {
+            // Both finite differences project to the same point on a locked axis.
+            if locked[a] {
+                return 0.;
+            }
             let mut lo = original;
             let mut hi = original;
             lo[a] -= h * 0.002;
@@ -690,6 +695,15 @@ struct FaceCache {
     unmoved_residual: f64,
 }
 
+// Assign shared incident edges a slot once per proposal. A trial then
+// evaluates each moved midpoint on first use, in the original face order.
+// Higher valence falls back to evaluating the remaining edges directly.
+const EDGE_SLOTS: usize = 32;
+struct TrialFace {
+    fixed: FaceCache,
+    slots: [usize; 3],
+}
+
 fn evaluate_with_grad(
     mesh: &Mesh,
     group: &Group,
@@ -697,7 +711,7 @@ fn evaluate_with_grad(
     h: f64,
     surface_weight: f64,
     geometry: &impl crate::geometry::Geometry,
-) -> (f64, f64, Point, Vec<FaceCache>) {
+) -> (f64, f64, Point, Vec<TrialFace>) {
     let (members, cells, faces) = group;
     let det_min = h * h * h * 1e-8;
     let mut worst = 1_f64;
@@ -733,6 +747,9 @@ fn evaluate_with_grad(
     let mut cache = Vec::new();
     if surface_weight > 0. && !faces.is_empty() {
         cache.reserve(faces.len());
+        let mut keys = [[0; 2]; EDGE_SLOTS];
+        let mut used = 0;
+        let mut residuals = [0.; EDGE_SLOTS];
         let band = geometry.band();
         let denom_scale = h * h * 0.3 / geometry.optimizer_length();
         for f in faces {
@@ -756,19 +773,39 @@ fn evaluate_with_grad(
             let err_c = res_c * inv_denom;
             cost += surface_weight * err_c * err_c;
             let mut unmoved_residual = 0.;
-            for (a, b, tag) in [(0usize, 1usize, 2u8), (1, 2, 0), (2, 0, 1)] {
-                let mid: Point = std::array::from_fn(|k| (p[a][k] + p[b][k]) * 0.5);
-                let v = geometry.value(mid);
-                let residual = if band { v.abs() - threshold } else { v };
-                if tag == unmoved_edge {
-                    unmoved_residual = residual;
-                }
+            let mut slots = [EDGE_SLOTS; 3];
+            for (a, b, tag) in [(0usize, 1usize, 2usize), (1, 2, 0), (2, 0, 1)] {
+                let key = [f[a].min(f[b]), f[a].max(f[b])];
+                let eval = || {
+                    let mid = std::array::from_fn(|k| (p[a][k] + p[b][k]) * 0.5);
+                    let v = geometry.value(mid);
+                    if band { v.abs() - threshold } else { v }
+                };
+                let residual = if tag == unmoved_edge {
+                    unmoved_residual = eval();
+                    unmoved_residual
+                } else if let Some(slot) = keys[..used].iter().position(|&e| e == key) {
+                    slots[tag] = slot;
+                    residuals[slot]
+                } else {
+                    let value = eval();
+                    if used < EDGE_SLOTS {
+                        slots[tag] = used;
+                        keys[used] = key;
+                        residuals[used] = value;
+                        used += 1;
+                    }
+                    value
+                };
                 let err = residual * inv_denom;
                 cost += surface_weight * err * err;
             }
-            cache.push(FaceCache {
-                unmoved_edge,
-                unmoved_residual,
+            cache.push(TrialFace {
+                fixed: FaceCache {
+                    unmoved_edge: unmoved_edge as u8,
+                    unmoved_residual,
+                },
+                slots,
             });
         }
     }
@@ -785,7 +822,7 @@ fn evaluate_bounded(
     candidate: Point,
     min_floor: f64,
     cost_cap: f64,
-    face_cache: Option<&[FaceCache]>,
+    face_cache: Option<&[TrialFace]>,
     geometry: &impl crate::geometry::Geometry,
 ) -> (f64, f64) {
     let (members, cells, faces) = group;
@@ -821,6 +858,7 @@ fn evaluate_bounded(
     if surface_weight > 0. && !faces.is_empty() {
         let band = geometry.band();
         let denom_scale = h * h * 0.3 / geometry.optimizer_length();
+        let mut residuals = [None; EDGE_SLOTS];
         for (fi, f) in faces.iter().enumerate() {
             let p = f.map(|i| {
                 if group_contains(members, i) {
@@ -842,11 +880,17 @@ fn evaluate_bounded(
                     (2usize, 0usize, 1u8),
                 ];
                 for (a, b, tag) in edges {
-                    let res = if fc.unmoved_edge == tag {
-                        fc.unmoved_residual
+                    let res = if fc.fixed.unmoved_edge == tag {
+                        fc.fixed.unmoved_residual
                     } else {
-                        let mid = std::array::from_fn(|k| (p[a][k] + p[b][k]) * 0.5);
-                        geometry.residual(mid, threshold)
+                        let eval = || {
+                            let mid = std::array::from_fn(|k| (p[a][k] + p[b][k]) * 0.5);
+                            geometry.residual(mid, threshold)
+                        };
+                        match residuals.get_mut(fc.slots[usize::from(tag)]) {
+                            Some(slot) => *slot.get_or_insert_with(eval),
+                            None => eval(),
+                        }
                     };
                     let err = res * inv_denom;
                     cost += surface_weight * err * err;
@@ -926,6 +970,43 @@ mod gpu_acceptance_tests {
         }
     }
 
+    #[test]
+    fn cached_wall_cost_matches_direct_evaluation_beyond_slot_capacity() {
+        let geometry = SlantedPlane { batched: false };
+        let n = EDGE_SLOTS + 8;
+        let mut points = vec![[0.5; 3]];
+        for i in 0..n {
+            let (s, c) = (std::f64::consts::TAU * i as f64 / n as f64).sin_cos();
+            points.push([0.5 + 0.3 * c, 0.5 + 0.3 * s, 0.2]);
+        }
+        let mesh = Mesh {
+            points,
+            tets: vec![],
+            surface: vec![],
+        };
+        let faces = (0..n).map(|i| [0, i + 1, 1 + (i + 1) % n]).collect();
+        let group = (vec![0], vec![], faces);
+        let (_, initial, _, cache) = evaluate_with_grad(&mesh, &group, 0., 1., 3., &geometry);
+        for p in [mesh.points[0], [0.2, 0.3, 0.4], [0.7, 0.4, 0.3]] {
+            let direct = evaluate(&mesh, &group, 0., 1., 3., p, &geometry);
+            if p == mesh.points[0] {
+                assert_eq!(initial.to_bits(), direct.1.to_bits());
+            }
+            let trial = evaluate_bounded(
+                &mesh,
+                &group,
+                0.,
+                1.,
+                3.,
+                p,
+                0.,
+                f64::INFINITY,
+                Some(&cache),
+                &geometry,
+            );
+            assert_eq!(trial.1.to_bits(), direct.1.to_bits());
+        }
+    }
     #[test]
     fn off_field_wall_vertex_keeps_its_boundary_constraint() {
         use crate::geometry::Geometry;
