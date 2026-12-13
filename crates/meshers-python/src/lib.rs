@@ -3,6 +3,7 @@ mod compiled;
 mod fields;
 mod intersection;
 mod laguerre;
+mod particles;
 #[cfg(feature = "experimental-surfaces")]
 mod surface;
 use meshers_core::{
@@ -47,6 +48,7 @@ impl CancellationToken {
 
 enum Native {
     Builtin(String),
+    Particles(Arc<meshers_core::fields::ParticleSet>),
     Struts(Arc<meshers_core::fields::StrutField>),
 }
 
@@ -71,6 +73,7 @@ fn native_value(field: &Native, p: Point) -> f64 {
     let name = match field {
         Native::Builtin(name) => name.as_str(),
         Native::Struts(struts) => return struts.sample(p).0,
+        Native::Particles(field) => return field.value(p),
     };
     let [x, y, z] = p.map(|v| TAU * v);
     match name {
@@ -88,6 +91,7 @@ fn native_gradient(field: &Native, p: Point) -> Point {
     let name = match field {
         Native::Builtin(name) => name.as_str(),
         Native::Struts(struts) => return struts.sample(p).1,
+        Native::Particles(field) => return field.gradient(p).unwrap_or_default(),
     };
     let [x, y, z] = p.map(|v| TAU * v);
     let [sx, sy, sz] = [x.sin(), y.sin(), z.sin()];
@@ -107,6 +111,7 @@ fn native_value_and_gradient(field: &Native, p: Point) -> (f64, Point) {
     let name = match field {
         Native::Builtin(name) => name.as_str(),
         Native::Struts(struts) => return struts.sample(p),
+        Native::Particles(field) => return (field.value(p), field.gradient(p).unwrap_or_default()),
     };
     let [x, y, z] = p.map(|v| TAU * v);
     let [sx, sy, sz] = [x.sin(), y.sin(), z.sin()];
@@ -495,7 +500,14 @@ fn make_field(
             "supply the gradient to compile_field, not generate",
         ));
     }
-    let native = if let Ok(struts) = field.extract::<PyRef<'_, fields::StrutField>>(py) {
+    let native = if let Ok(particles) = field.extract::<PyRef<'_, particles::ParticleField>>(py) {
+        if gradient.is_some() {
+            return Err(PyValueError::new_err(
+                "ParticleField already supplies its gradient",
+            ));
+        }
+        Some(Native::Particles(particles.0.clone()))
+    } else if let Ok(struts) = field.extract::<PyRef<'_, fields::StrutField>>(py) {
         if gradient.is_some() {
             return Err(PyValueError::new_err(
                 "StrutField already supplies its gradient",
@@ -1129,6 +1141,10 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(quadratic_volumes, m)?)?;
     m.add_function(wrap_pyfunction!(_periodic_affine_traces, m)?)?;
     m.add_class::<fields::StrutField>()?;
+    m.add_class::<particles::ParticleBuilder>()?;
+    m.add_class::<particles::ParticleField>()?;
+    m.add("NO_PARTICLE", meshers_core::fields::NO_PARTICLE)?;
+    m.add_function(wrap_pyfunction!(particles::remesh_patches, m)?)?;
     m.add_class::<compiled::CompiledField>()?;
     m.add_function(wrap_pyfunction!(compiled::compile_graph, m)?)?;
     m.add_function(wrap_pyfunction!(generate, m)?)?;

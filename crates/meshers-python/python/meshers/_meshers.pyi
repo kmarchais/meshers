@@ -71,7 +71,7 @@ class CancelledError(RuntimeError):
     """The operation was interrupted by its cancellation token."""
 
 def generate(
-    field: str | Field | CompiledField | StrutField,
+    field: str | Field | CompiledField | ParticleField | StrutField,
     gradient: Field | None,
     bounds: Sequence[Sequence[float]],
     cells: Sequence[int],
@@ -279,3 +279,53 @@ def generate_cad_surface(
     max_triangles: int,
     bridge_path: Path,
 ) -> _NativeCadSurface: ...
+
+NO_PARTICLE: int
+
+class ParticleBuilder:
+    """Collect spheres and sampled shapes with optional repeated clump IDs."""
+    def add_spheres(
+        self,
+        centers: ArrayLike,
+        radii: ArrayLike,
+        ids: ArrayLike | None = None,
+    ) -> None: ...
+    def add_shape(
+        self,
+        samples: NDArray[np.float64],
+        origin: ArrayLike,
+        spacing: ArrayLike,
+    ) -> int: ...
+    def add_instances(
+        self,
+        shape: int,
+        rotations: ArrayLike,
+        translations: ArrayLike,
+        ids: ArrayLike | None = None,
+    ) -> None: ...
+    def set_periodic(self, bounds: ArrayLike, periodic: Sequence[bool]) -> None: ...
+    def build(self) -> ParticleField: ...
+
+class ParticleField:
+    """Immutable native field. Samples beyond reach return NO_PARTICLE."""
+    @property
+    def reach(self) -> float: ...
+    def __len__(self) -> int: ...
+    def nearest(self, points: ArrayLike) -> tuple[list[float], list[int]]: ...
+    def gradient(self, point: ArrayLike) -> list[float]: ...
+
+class _PatchResult(TypedDict):
+    points: NDArray[np.float64]
+    triangles: NDArray[np.int64]
+    patches: NDArray[np.uint32]
+    diagnostics: dict[str, float | int | None]
+
+def remesh_patches(
+    points: ArrayLike,
+    triangles: ArrayLike,
+    patches: ArrayLike,
+    length: float,
+    *,
+    iterations: int = 10,
+    feature_angle: float = 0.0,
+) -> _PatchResult: ...
