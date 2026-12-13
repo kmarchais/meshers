@@ -1181,11 +1181,20 @@ pub fn mesh_prism_assembly(
 
     let mut bodies = Vec::with_capacity(profiles.len());
     let mut raw_z = Vec::with_capacity(profiles.len() * 2);
-    for p in profiles {
+    for (p, &count) in profiles.iter().zip(face_counts) {
+        if p.segments.len() != p.side_tags.len()
+            || p.side_tags
+                .iter()
+                .chain(&p.cap_tags)
+                .any(|&tag| tag == 0 || tag as usize > count)
+        {
+            return Err("Invalid CAD prism face tags".into());
+        }
         let (len, _) = sweep_length_and_orientation(p.origin, p.u, p.v, p.sweep, size, true)?;
         let dir = p.sweep.map(|x| x / len);
         let align = dot(dir, w);
-        if align.abs() < 1. - 1e-8 {
+        let lateral = norm(cross(p.sweep, w));
+        if align.abs() < 1. - 1e-8 || lateral > TOL {
             return Err("Prism assembly solids must share one parallel sweep axis".into());
         }
         let z0 = dot(crate::sub(p.origin, origin), w);
@@ -1204,9 +1213,12 @@ pub fn mesh_prism_assembly(
             .map(|&[x, y]| {
                 let world: Point = std::array::from_fn(|k| p.origin[k] + x * p.u[k] + y * p.v[k]);
                 let rel = crate::sub(world, origin);
-                [dot(rel, u), dot(rel, v)]
+                if (dot(rel, w) - z0).hypot(lateral) > TOL {
+                    return Err("Prism cap exceeds shared sweep axis tolerance");
+                }
+                Ok([dot(rel, u), dot(rel, v)])
             })
-            .collect();
+            .collect::<Result<_, _>>()?;
         let mut raw_segments = Vec::with_capacity(p.segments.len());
         let mut pip_segments = Vec::with_capacity(p.segments.len());
         for (&[a, b], &tag) in p.segments.iter().zip(&p.side_tags) {
@@ -1260,9 +1272,10 @@ pub fn mesh_prism_assembly(
         for &(pa, pb, tag) in &body.raw_segments {
             let ia = intern(&mut merged_xy, pa);
             let ib = intern(&mut merged_xy, pb);
-            if ia != ib {
-                list.push((ia, ib, tag));
+            if ia == ib {
+                return Err("Prism boundary segment collapsed within tolerance".into());
             }
+            list.push((ia, ib, tag));
         }
         body_edges.push(list);
     }
@@ -1351,7 +1364,11 @@ pub fn mesh_prism_assembly(
         .windows(2)
         .map(|z| axial_layers(z[1] - z[0], size))
         .collect();
-    let total_layers: usize = slab_layers.iter().sum();
+    let total_layers = slab_layers
+        .iter()
+        .copied()
+        .try_fold(0usize, usize::checked_add)
+        .ok_or("Assembly exceeds max_tetrahedra")?;
     let max_triangles = max_tetrahedra / 3 / total_layers.max(1);
     if max_triangles == 0 {
         return Err("Assembly exceeds max_tetrahedra".into());
@@ -1559,6 +1576,17 @@ pub fn mesh_prism_assembly(
     for (_, face, tag) in skin.into_values() {
         result.surface.push(face);
         result.boundary_tags.push(tag);
+    }
+    let represented: std::collections::HashSet<_> = result
+        .boundary_tags
+        .iter()
+        .chain(result.interface_tags.iter().flatten())
+        .copied()
+        .collect();
+    if represented.len() != total_faces as usize
+        || result.interface_solids.iter().any(|ids| ids[0] == ids[1])
+    {
+        return Err("Invalid or missing prism assembly face labels".into());
     }
     Ok(result)
 }

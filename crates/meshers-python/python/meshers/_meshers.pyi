@@ -248,6 +248,7 @@ class _NativeCadResult(TypedDict):
     constraint_names: list[str]
     diagnostics: str
 
+def generate_assembly(path: Path, size: float, max_tetrahedra: int, bridge_path: Path) -> dict: ...
 def generate_cad(
     path: Path,
     method: str,
@@ -278,4 +279,3 @@ def generate_cad_surface(
     max_triangles: int,
     bridge_path: Path,
 ) -> _NativeCadSurface: ...
-def generate_assembly(path: Path, size: float, max_tetrahedra: int, bridge_path: Path) -> dict: ...
