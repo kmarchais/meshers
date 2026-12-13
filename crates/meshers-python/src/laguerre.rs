@@ -25,7 +25,7 @@ pub(super) fn partition_laguerre<'py>(
     faces: PyReadonlyArray2<'py, i64>,
     sites: PyReadonlyArray2<'py, f64>,
     weights: PyReadonlyArray1<'py, f64>,
-    images: ([bool; 3], usize),
+    images: ([bool; 3], usize, Option<f64>),
     improvement: Option<(PyReadonlyArray1<'py, u32>, f64)>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let points = coordinates(points)?;
@@ -36,14 +36,23 @@ pub(super) fn partition_laguerre<'py>(
     let options = improvement.map(|(tags, budget)| (tags.as_array().to_vec(), budget));
     let (mesh, interfaces, pairs) = py
         .detach(|| {
-            let (periodic, count) = images;
+            let (periodic, count, target) = images;
             if count == 0 || count > sites.len() {
                 return Err(MeshingError::InvalidOptions("invalid site count".into()));
             }
             let mut partition =
                 laguerre::partition_images(&points, &cells, &faces, &sites, &weights, periodic)?;
-            if let Some((tags, budget)) = options {
-                partition.improve(&tags, budget)?;
+            match (options, target) {
+                (Some((tags, budget)), Some(target)) => {
+                    partition.improve_targeted(&tags, budget, target)?;
+                }
+                (Some((tags, budget)), None) => {
+                    partition.improve(&tags, budget)?;
+                }
+                (None, Some(target)) => {
+                    partition.improve_diagonals(target)?;
+                }
+                (None, None) => {}
             }
             let pairs = partition.periodic_pairs()?;
             for id in &mut partition.regions {

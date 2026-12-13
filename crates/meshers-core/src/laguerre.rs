@@ -6,8 +6,8 @@ mod improve;
 
 type Face = [usize; 3];
 
-/// A conforming nonperiodic Tet4 partition. Region IDs index the input sites.
-#[derive(Debug)]
+/// A conforming Tet4 partition. Region IDs index the input sites.
+#[derive(Clone, Debug)]
 pub struct Partition {
     pub points: Vec<Point>,
     pub tetrahedra: Vec<Tet>,
@@ -431,6 +431,10 @@ impl Partition {
             })
             .collect();
         for (t, &owner) in self.tetrahedra.iter().zip(&self.regions) {
+            let volume6 = determinant(t.map(|i| self.points[i]));
+            if !volume6.is_finite() || volume6 <= 0. {
+                return Err(failed("nonpositive or nonfinite partition volume"));
+            }
             if t.iter()
                 .any(|&i| self.power(owner as usize, self.points[i]) > minima[i] + 4. * self.eps)
             {
