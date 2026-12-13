@@ -40,12 +40,7 @@ pub(super) fn generate_surface<'py>(
         bounds,
         levels: band,
     };
-    let bracket = linear
-        && matches!(f.native, Some(crate::Native::Struts(_)))
-        && adaptive.is_none()
-        && smoothing_iterations == 0
-        && polish_passes == 0
-        && improvement_rounds == 0;
+    let bracket = matches!(f.native, Some(crate::Native::Struts(_))) && adaptive.is_none();
     let result = py.detach(|| {
         let start = std::time::Instant::now();
         let mut mesh = triangles::extract_grid(&geometry, cells, linear)?;
@@ -64,6 +59,17 @@ pub(super) fn generate_surface<'py>(
                 fast,
             };
             stats = Some(remesh::adapt(&mut mesh, &geometry, &options)?);
+        } else if improvement_rounds > 0
+            && (periodic.is_some_and(|axes| axes.contains(&true))
+                || linear
+                || mesh.faces.len() > 200_000)
+        {
+            triangles::clean_periodic(
+                &mut mesh,
+                &geometry,
+                periodic.unwrap_or_default(),
+                improvement_rounds.max(6),
+            )?;
         } else {
             triangles::smooth(&mut mesh, &geometry, smoothing_iterations)?;
             triangles::improve(&mut mesh, &geometry, improvement_rounds)?;

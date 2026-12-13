@@ -91,9 +91,9 @@ Use `method="auto"` to try the native methods. Unsupported solids raise `ValueEr
 
 Standard wheels now include direct triangle extraction for implicit fields and struts. Check `meshers.SURFACE_MESHING_AVAILABLE` when supporting older wheels.
 
-Pass `periodic=(True, False, False)` to check the x caps and return matching node pairs. A mismatch after smoothing or adaptation fails the call. Supply independent wall samples with `reference_points` to check for missing features, including at the seam. The reverse check excludes box caps. Both distance checks are sampled. They cannot certify the entire surface or rule out self-intersections.
+Pass `periodic=(True, False, False)` to check the x caps and return matching node pairs. Setting `quality=True` collapses sliver edges, flips poor patch-interior edges, and smooths remaining poor vertices while editing periodic seam edges in lockstep so opposite caps remain exact translations. Supply independent wall samples with `reference_points` to check for missing features, including at the seam. The reverse check excludes box caps. Both distance checks are sampled. They cannot certify the entire surface or rule out self-intersections.
 
-For elongated strut networks, choose counts proportional to the box lengths. With linear interpolation and no smoothing or adaptation, the strut check brackets a wall crossing from every triangle vertex, edge midpoint and centroid on the wall. The distance to the far end of each bracket bounds the distance to a crossing. Other paths use a local field and gradient estimate. The `bracketed_wall_check` diagnostic identifies the path.
+For elongated strut networks, choose counts proportional to the box lengths. For native `StrutField` inputs without adaptive remeshing, the wall check brackets a witnessed sign change from every triangle vertex, edge midpoint and centroid on the wall. The distance to the far end of each bracket bounds the distance to a crossing. Other paths use a local field and gradient estimate. The `bracketed_wall_check` diagnostic identifies the path.
 
 ```python
 field = meshers.StrutField(segments, radius=0.019, blend=0.032)
@@ -103,6 +103,7 @@ skin = meshers.generate_surface(
     cells=(384, 128, 128),
     periodic=(False, True, True),
     linear=True,
+    quality=True,
     geometry_tolerance=0.01,
 )
 ```

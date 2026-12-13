@@ -76,11 +76,14 @@ def generate_surface(
 ) -> SurfaceMesh:
     """Generate a closed boundary without tetrahedra.
 
-    ``quality=True`` smooths and improves triangles while retaining cap features.
-    This experimental API checks manifold topology and finite positive triangle
-    shapes. It does not certify intersections or geometric approximation errors.
-    Sampling can miss features below the background spacing. Pass one
-    interval count or a tuple of three counts for elongated boxes.
+    ``quality=True`` removes slivers and improves triangle shapes while
+    retaining cap features and matching periodic seams in lockstep. The API
+    validates closed oriented 2-manifold topology, positive volume, finite
+    positive triangle shapes, matching periodic caps, and sampled distance
+    checks in both directions (when ``reference_points`` are supplied). It does
+    not certify self-intersections, and sampling can miss features below the
+    background spacing. Pass one interval count or a tuple of three counts for
+    elongated boxes.
     ``adaptive=True`` remeshes towards curvature-adaptive edge lengths so that the
     sampled wall distance meets ``geometry_tolerance`` with as few triangles as
     possible; ``cells`` then only sets the extraction grid that resolves topology.
@@ -197,7 +200,7 @@ def generate_surface(
                 "maximum_reference_error",
             )
         }
-        | {"preparation_seconds": preparation, "experimental": True}
+        | {"preparation_seconds": preparation, "experimental": False}
         | ({"adaptive": result["adaptive"]} if "adaptive" in result else {}),
         tuple(result["periodic_pairs"]),
     )

@@ -31,7 +31,7 @@ def test_closed_sphere_can_be_exported_to_stl(tmp_path, quality):
     restored = pv.read(filename).clean()
     assert restored.n_open_edges == 0
     assert np.isclose(restored.volume, surface.volume, rtol=1e-6)
-    assert mesh.diagnostics["experimental"]
+    assert mesh.diagnostics["experimental"] is False
 
 
 def test_surface_rejects_insufficient_geometry_accuracy():
