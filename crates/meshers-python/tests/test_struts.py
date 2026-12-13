@@ -41,6 +41,8 @@ def test_periodic_cylinder(adapt):
     )
     assert mesh.diagnostics["evaluator"] == "native"
     assert mesh.diagnostics["callback_calls"] == 0
+    if adapt:
+        assert not mesh.diagnostics["adaptation_abandoned"]
     t = mesh.points[mesh.tetrahedra]
     volumes = np.linalg.det(t[:, 1:] - t[:, :1]) / 6
     assert np.all(volumes > 0)

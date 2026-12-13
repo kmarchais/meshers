@@ -74,6 +74,7 @@ impl StrutField {
         }
         let mut nearest = self.radius.max(self.blend);
         let mut normal = [0.; 3];
+        let mut contributors = 0_u32;
         let mut sum = 0.;
         let mut weighted = [0.; 3];
         self.tree.visit_near(p, self.reach2, |i| {
@@ -94,6 +95,7 @@ impl StrutField {
                 normal = unit;
             }
             if self.blend > 0. && d < self.blend {
+                contributors += 1;
                 let w = self.blend - d;
                 sum += w * w;
                 for k in 0..3 {
@@ -101,7 +103,9 @@ impl StrutField {
                 }
             }
         });
-        if sum > 0. {
+        // A single contribution is exactly the capsule. Subtracting the
+        // blend twice can lose the entire radius at large width ratios.
+        if contributors > 1 && sum > 0. {
             let root = sum.sqrt();
             (self.blend - root, weighted.map(|x| x / root))
         } else {
@@ -111,6 +115,16 @@ impl StrutField {
 }
 
 impl ScalarField for StrutField {
+    fn lipschitz_bound(&self) -> Option<f64> {
+        // A minimum of capsule distances is 1-Lipschitz. The blend takes
+        // the Euclidean norm of at most N such clamped distances.
+        Some(if self.blend == 0. {
+            1.
+        } else {
+            (self.segments.len() as f64).sqrt()
+        })
+    }
+
     fn value(&self, p: Point) -> f64 {
         self.sample(p).0
     }

@@ -221,6 +221,13 @@ impl Field {
     }
 }
 impl ScalarField for Field {
+    fn lipschitz_bound(&self) -> Option<f64> {
+        match &self.native {
+            Some(Native::Struts(field)) => field.lipschitz_bound(),
+            _ => None,
+        }
+    }
+
     fn value(&self, p: Point) -> f64 {
         if let Some((_, kernel, _)) = self.compiled {
             if self.check_fast().is_err() {

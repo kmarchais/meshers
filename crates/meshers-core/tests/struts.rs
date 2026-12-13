@@ -7,6 +7,7 @@ const Y: [[f64; 3]; 2] = [[0., -1., 0.], [0., 1., 0.]];
 fn radius_caps_and_saturation() {
     for blend in [0., 0.05, 0.2] {
         let field = StrutField::new(vec![X], 0.1, blend).unwrap();
+        assert_eq!(field.lipschitz_bound(), Some(1.));
         assert!(field.value([f64::NAN, 0., 0.]).is_nan());
         assert!(field.value([0.3, 0.1, 0.]).abs() < 1e-14);
         assert!(field.value([1.1, 0., 0.]).abs() < 1e-14);
@@ -26,6 +27,7 @@ fn junction_uses_all_contributors_across_tree_leaves() {
         segments.push([[0., 0., -z], [1., 1., -z]]);
     }
     let field = StrutField::new(segments, 0.1, 0.04).unwrap();
+    assert_eq!(field.lipschitz_bound(), Some(32_f64.sqrt()));
     let (value, gradient) = field.sample([0., 0., 0.1]);
     let root = 2_f64.sqrt();
     assert!((value - 0.04 * (1. - root)).abs() < 1e-14);
@@ -48,4 +50,10 @@ fn invalid_networks_are_rejected() {
     assert!(StrutField::new(vec![], 1., 0.).is_err());
     assert!(StrutField::new(vec![[[0.; 3]; 2]], 1., 0.).is_err());
     assert!(StrutField::new(vec![[[f64::NAN; 3], X[1]]], 1., 0.).is_err());
+}
+
+#[test]
+fn isolated_strut_keeps_its_radius_at_large_blend_widths() {
+    let field = StrutField::new(vec![X], 1., 1e16).unwrap();
+    assert_eq!(field.sample([0., 0.5, 0.]), (-0.5, [0., 1., 0.]));
 }
