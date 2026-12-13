@@ -463,7 +463,9 @@ typedef enum meshers_format {
 } meshers_format;
 
 /* path is UTF-8. Regions, boundary tags and interfaces are written as the sets
- * or tags of the format when it has them. With MESHERS_FORMAT_AUTO, another
+ * or tags of the format when it has them. VTU stores each nonempty axis as
+ * periodic_x, periodic_y or periodic_z field data in meshers_mesh_periodic_pairs
+ * order (two zero-based node IDs per tuple). With MESHERS_FORMAT_AUTO, another
  * extension returns MESHERS_UNSUPPORTED. */
 MESHERS_API meshers_status meshers_mesh_write(const meshers_mesh *mesh, const char *path,
                                               uint32_t format);

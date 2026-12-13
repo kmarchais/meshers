@@ -4,7 +4,11 @@ use std::io::Write;
 
 const INDENT: &str = "          ";
 
-pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> {
+pub(crate) fn write<W: Write>(
+    mesh: &Mesh,
+    writer: &mut W,
+    pairs: [&[[u32; 2]]; 3],
+) -> Result<(), Error> {
     mesh.midpoints()?;
     let nodes = mesh.cell_type.nodes();
     // VTK cell types: triangle, tetrahedron, quadratic tetrahedron. The node
@@ -21,7 +25,10 @@ pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> 
         "<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\">"
     )?;
     writeln!(writer, "  <UnstructuredGrid>")?;
-    if !mesh.boundary.is_empty() || !mesh.interfaces.is_empty() {
+    if !mesh.boundary.is_empty()
+        || !mesh.interfaces.is_empty()
+        || pairs.iter().any(|p| !p.is_empty())
+    {
         writeln!(writer, "    <FieldData>")?;
         if !mesh.boundary.is_empty() {
             writeln!(
@@ -42,6 +49,25 @@ pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> 
             )?;
             for ([a, b, c], [lo, hi]) in mesh.interfaces.iter().zip(&mesh.interface_regions) {
                 writeln!(writer, "{INDENT}{a} {b} {c} {lo} {hi}")?;
+            }
+            writeln!(writer, "      </DataArray>")?;
+        }
+        for (axis, nodes) in ["x", "y", "z"].into_iter().zip(pairs) {
+            if nodes.is_empty() {
+                continue;
+            }
+            writeln!(
+                writer,
+                r#"      <DataArray type="UInt32" Name="periodic_{axis}" NumberOfComponents="2" NumberOfTuples="{}" format="ascii">"#,
+                nodes.len()
+            )?;
+            for &[source, target] in nodes {
+                if source.max(target) as usize >= mesh.points.len() {
+                    return Err(Error::InvalidMesh(
+                        "periodic node index out of range".into(),
+                    ));
+                }
+                writeln!(writer, "{INDENT}{source} {target}")?;
             }
             writeln!(writer, "      </DataArray>")?;
         }
