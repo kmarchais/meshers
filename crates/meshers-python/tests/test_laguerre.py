@@ -136,3 +136,45 @@ def test_invalid_partition():
             replace(box, tetrahedra=np.zeros((1, 10), dtype=np.int64)),
             box.points,
         )
+
+
+@pytest.mark.parametrize("weight", [0.0, 0.05])
+@pytest.mark.parametrize("budget", [None, 0.01])
+def test_periodic_slab(weight, budget):
+    m = meshers.partition_laguerre(
+        cube(),
+        [[0.1, 0.5, 0.5], [0.6, 0.5, 0.5]],
+        [weight, 0],
+        periodic=(True, False, False),
+        max_surface_displacement=budget,
+    )
+    xyz = m.points[m.tetrahedra]
+    volumes = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) / 6
+    assert np.all(volumes > 0)
+    np.testing.assert_allclose(
+        np.bincount(m.regions, weights=volumes), [0.5 + 2 * weight, 0.5 - 2 * weight],
+    )
+    a, b, c = np.moveaxis(m.points[m.interfaces], 1, 0)
+    np.testing.assert_allclose(
+        a[:, 0], np.where(np.cross(b - a, c - a)[:, 0] > 0, 0.35 + weight, 0.85 - weight),
+    )
+    assert np.all(m.interface_regions == [0, 1])
+    assert [len(v) for v in m.periodic_pairs] == [4, 0, 0]
+    assert set(m.boundary_tags) == set(range(1, 7))
+
+
+def test_periodic_gyroid():
+    seed = meshers.generate("gyroid", band=(-0.25, 0.25), cells=16, periodic=(True,) * 3, threads=1)
+    sites = np.random.default_rng(42).random((5, 3))
+    m = meshers.partition_laguerre(seed, sites)
+    for k, pairs in enumerate(m.periodic_pairs):
+        assert len(pairs) > len(seed.periodic_pairs[k])
+        image = dict(pairs)
+        low = {tuple(sorted(image[i] for i in f)) for f in m.surface if all(i in image for i in f)}
+        high = {tuple(sorted(f)) for f in m.surface if np.all(m.points[f, k] == 1)}
+        assert low == high
+    delta = m.points[:, None] - sites
+    power = np.sum((delta - np.rint(delta)) ** 2, axis=2)
+    np.testing.assert_allclose(
+        power[m.tetrahedra, m.regions[:, None]], power.min(axis=1)[m.tetrahedra], atol=1e-12,
+    )

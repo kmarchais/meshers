@@ -3,6 +3,7 @@
 """Conforming Voronoi and Laguerre partitions of linear tetrahedral solids."""
 
 from dataclasses import dataclass
+from itertools import product
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -27,6 +28,7 @@ class Partition:
     regions: NDArray[np.uint32]
     interfaces: NDArray[np.int64]
     interface_regions: NDArray[np.uint32]
+    periodic_pairs: tuple[NDArray[np.int64], ...] = ()
 
 
 def partition_laguerre(
@@ -34,9 +36,10 @@ def partition_laguerre(
     sites: ArrayLike,
     weights: ArrayLike | None = None,
     *,
+    periodic: tuple[bool, bool, bool] | None = None,
     max_surface_displacement: float | None = None,
 ) -> Partition:
-    """Cut a nonperiodic Tet4 mesh into grains with shared triangle faces.
+    """Cut a Tet4 mesh into grains with shared triangle faces.
 
     A failed geometric consistency check raises ``MeshingError``.
 
@@ -45,6 +48,11 @@ def partition_laguerre(
         sites: Distinct Cartesian centers with shape (N, 3).
         weights: One power weight per site. Use squared radii for sphere
             packings. Omitting weights gives the ordinary Voronoi diagram.
+        periodic: Repeat sites along selected bounding-box axes. Defaults to
+            axes with paired input nodes. Opposite caps must match. Seam
+            vertices stay fixed during improvement. The returned pairs run
+            from low to high. An interface on a seam uses the lower region's
+            outward face and its paired copy remains on the exterior skin.
         max_surface_displacement: Leave unset for an exact subdivision. Pass
             zero to improve interior elements while fixing all exterior nodes.
             A positive value bounds cumulative exterior vertex travel in
@@ -58,8 +66,8 @@ def partition_laguerre(
     Raises:
         ValueError: Invalid inputs or unsupported mesh metadata.
     """
-    if any(len(pairs) for pairs in mesh.periodic_pairs):
-        msg = "Laguerre partitions require a nonperiodic mesh"
+    if len(mesh.periodic_pairs) not in {0, 3}:
+        msg = "Expected three pair arrays or an empty tuple for a nonperiodic mesh"
         raise ValueError(msg)
     if mesh.parameters is not None or mesh.constraint_masks is not None:
         msg = "Mapped coordinates and constraint masks are unsupported"
@@ -75,6 +83,26 @@ def partition_laguerre(
     if power.shape != (len(centers),):
         msg = "Expected one weight per site"
         raise ValueError(msg)
+    axes = np.asarray(
+        periodic
+        if periodic is not None
+        else [bool(len(v)) for v in mesh.periodic_pairs] or [False] * 3,
+    )
+    if axes.shape != (3,) or axes.dtype != np.bool_:
+        msg = "Expected three boolean periodic flags"
+        raise ValueError(msg)
+    count = len(centers)
+    if axes.any():
+        lo = mesh.points.min(axis=0)
+        length = np.ptp(mesh.points, axis=0)
+        if np.any(length[axes] <= 0):
+            msg = "Expected positive periodic lengths"
+            raise ValueError(msg)
+        centers = centers.copy()
+        centers[:, axes] = lo[axes] + (centers[:, axes] - lo[axes]) % length[axes]
+        shifts = list(product(*[(-1, 0, 1) if flag else (0,) for flag in axes]))
+        centers = np.concatenate([centers + length * shift for shift in shifts])
+        power = np.tile(power, len(shifts))
     improvement = None
     if max_surface_displacement is not None:
         improvement = (np.asarray(mesh.boundary_tags, dtype=np.uint32), max_surface_displacement)
@@ -84,6 +112,7 @@ def partition_laguerre(
         mesh.surface,
         centers,
         power,
+        ((bool(axes[0]), bool(axes[1]), bool(axes[2])), count),
         improvement,
     )
     return Partition(
@@ -94,4 +123,5 @@ def partition_laguerre(
         regions=result["regions"],
         interfaces=result["interfaces"],
         interface_regions=result["interface_regions"],
+        periodic_pairs=tuple(result["periodic_pairs"]),
     )
