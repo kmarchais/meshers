@@ -4,7 +4,6 @@ mod fields;
 mod intersection;
 mod laguerre;
 mod particles;
-#[cfg(feature = "experimental-surfaces")]
 mod surface;
 use meshers_core::{
     MeshingError, Point,
@@ -1150,9 +1149,9 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(generate, m)?)?;
     m.add_function(wrap_pyfunction!(intersection::generate_intersection, m)?)?;
     m.add_function(wrap_pyfunction!(intersection::adapt_intersection, m)?)?;
+    m.add_function(wrap_pyfunction!(surface::generate_surface, m)?)?;
     #[cfg(feature = "experimental-surfaces")]
     {
-        m.add_function(wrap_pyfunction!(surface::generate_surface, m)?)?;
         m.add("_LINEAR_OBSERVATIONS", true)?;
     }
     m.add_class::<CancellationToken>()?;
