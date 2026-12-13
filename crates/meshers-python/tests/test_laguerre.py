@@ -165,6 +165,16 @@ def test_periodic_slab(weight, budget):
     assert set(m.boundary_tags) == set(range(1, 7))
 
 
+def test_unused_point_cannot_change_period():
+    box = cube()
+    mesh = replace(box, points=np.vstack((box.points, [10, 0.5, 0.5])))
+    sites = [[0.1, 0.5, 0.5], [0.6, 0.5, 0.5]]
+    with pytest.raises(ValueError, match="all points"):
+        meshers.partition_laguerre(mesh, sites, periodic=(True, False, False))
+    ordinary = meshers.partition_laguerre(mesh, sites)
+    np.testing.assert_array_equal(ordinary.regions, meshers.partition_laguerre(box, sites).regions)
+
+
 def test_periodic_gyroid():
     seed = meshers.generate("gyroid", band=(-0.25, 0.25), cells=16, periodic=(True,) * 3, threads=1)
     sites = np.random.default_rng(42).random((5, 3))

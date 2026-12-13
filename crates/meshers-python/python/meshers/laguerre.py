@@ -110,7 +110,8 @@ def partition_laguerre(  # ruff: ignore[too-many-arguments] - keep independent c
         require_target: Raise MeshingError on a missed target. Set False to
             inspect the best effort with Partition.quality(target).
         periodic: Repeat sites along selected bounding-box axes. Defaults to
-            axes with paired input nodes. Opposite caps must match. Seam
+            axes with paired input nodes. Every input point must belong to a
+            tetrahedron and opposite caps must match. Seam
             vertices stay fixed during improvement. The returned pairs run
             from low to high. An interface on a seam uses the lower region's
             outward face and its paired copy remains on the exterior skin.
