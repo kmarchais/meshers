@@ -12,7 +12,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import _meshers
-from ._meshers import CompiledField, MeshingError, StrutField
+from ._meshers import CompiledField, MeshingError, ParticleField, StrutField
 from ._options import MeshingOptions
 from .expression import LegacyCompileOption, TraceError, compile_field, resolve_compile_option
 from .intersection import (
@@ -44,14 +44,14 @@ def _check_components(mesh: Mesh, expected_components: int | None) -> Mesh:
 
 
 def _prepare_volume_field(
-    field: str | Field | CompiledField | StrutField,
+    field: str | Field | CompiledField | ParticleField | StrutField,
     gradient: Field | None,
     *,
     compile_expression: bool,
-) -> tuple[str | Field | CompiledField | StrutField, Field | None, str]:
+) -> tuple[str | Field | CompiledField | ParticleField | StrutField, Field | None, str]:
     evaluator = (
         "native"
-        if isinstance(field, (str, StrutField))
+        if isinstance(field, (str, ParticleField, StrutField))
         else "compiled"
         if isinstance(field, CompiledField)
         else "python"
@@ -144,11 +144,11 @@ class _VolumeRoute:
 
     def constraints(
         self,
-        field: str | Field | CompiledField | StrutField,
+        field: str | Field | CompiledField | ParticleField | StrutField,
         bounds: npt.NDArray[np.float64],
         options: _VolumeOptions,
     ) -> tuple[dict[str, Callable | CompiledField | str] | None, _NativeConstraints]:
-        if isinstance(field, StrutField):
+        if isinstance(field, (ParticleField, StrutField)):
             return None, {}
         scalar_mode = (
             self.order != 1,
@@ -199,7 +199,7 @@ def _adaptation(
 
 
 def generate(
-    field: str | Field | CompiledField | StrutField,
+    field: str | Field | CompiledField | ParticleField | StrutField,
     *,
     bounds: Sequence[float] = (0.0, 1.0, 0.0, 1.0, 0.0, 1.0),
     cells: int | Sequence[int] = 24,
@@ -213,7 +213,7 @@ def generate(
     `CancelledError`.
 
     Args:
-        field: A StrutField, pointwise function of physical x, y, z coordinates or a built-in
+        field: A ParticleField, StrutField, pointwise function of x, y, z or a built-in
             name: ``gyroid``, ``schwarz_p``, ``schwarz_d``. Built-ins have period 1.
         bounds: ``(xmin, xmax, ymin, ymax, zmin, zmax)`` in physical units.
         cells: Background lattice intervals, 4..128 per axis. An int applies to all axes.
