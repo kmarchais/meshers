@@ -32,6 +32,7 @@ class SurfaceMesh:
 class _SurfaceOptions(MeshingOptions, total=False):
     """Options for triangle extraction and adaptive remeshing."""
 
+    linear: bool
     periodic: tuple[bool, bool, bool]
     reference_points: np.ndarray
     gradient: Callable | None
@@ -68,7 +69,7 @@ def generate_surface(
     field: Callable | _meshers.CompiledField | _meshers.StrutField,
     *,
     bounds: Sequence[float] = (0.0, 1.0, 0.0, 1.0, 0.0, 1.0),
-    cells: int = 24,
+    cells: int | tuple[int, int, int] = 24,
     band: Sequence[float] | None = None,
     geometry_tolerance: float | None = None,
     **options: Unpack[_SurfaceOptions],
@@ -78,7 +79,8 @@ def generate_surface(
     ``quality=True`` smooths and improves triangles while retaining cap features.
     This experimental API checks manifold topology and finite positive triangle
     shapes. It does not certify intersections or geometric approximation errors.
-    Sampling can miss features below the background spacing.
+    Sampling can miss features below the background spacing. Pass one
+    interval count or a tuple of three counts for elongated boxes.
     ``adaptive=True`` remeshes towards curvature-adaptive edge lengths so that the
     sampled wall distance meets ``geometry_tolerance`` with as few triangles as
     possible; ``cells`` then only sets the extraction grid that resolves topology.
@@ -94,6 +96,9 @@ def generate_surface(
     topology and finite triangle checks still run. Diagnostics mark that omission.
 
     Other Parameters:
+        linear: Interpolate field values linearly on crossing edges. Use
+            this for nonsmooth junctions where fitting each root independently
+            can invert a triangle. Geometry checks still apply.
         periodic: Validate matching translated cap triangles on selected axes.
         reference_points: Independent (N, 3) wall samples. Their maximum
             distance to wall triangles, excluding caps, must also meet the
@@ -151,7 +156,7 @@ def generate_surface(
         field,
         gradient,
         [domain[::2].tolist(), domain[1::2].tolist()],
-        cells,
+        (cells,) * 3 if isinstance(cells, (int, np.integer)) else cells,
         list(band) if band is not None else [-np.inf, 0.0],
         *quality_passes,
         options.get("batch_size", 4096),
@@ -160,6 +165,7 @@ def generate_surface(
         _remeshing(options, tolerance, extent),
         options.get("periodic"),
         reference,
+        options.get("linear", False),
     )
     labels = np.asarray(result["labels"])
     if tolerance > 0 and result["maximum_sampled_surface_error"] > tolerance:
@@ -187,6 +193,7 @@ def generate_surface(
                 "volume",
                 "maximum_sampled_surface_error",
                 "geometry_checked",
+                "bracketed_wall_check",
                 "maximum_reference_error",
             )
         }

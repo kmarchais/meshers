@@ -11,6 +11,11 @@ pub struct TriangleMesh {
 }
 
 impl TriangleMesh {
+    /// Align unambiguous translated images before validating the final mesh.
+    pub fn align_caps(&mut self, bounds: [Point; 2], axes: [bool; 3]) {
+        crate::implicit::weld_periodic_images(&mut self.points, bounds, axes);
+    }
+
     /// Require identical translated cap triangles on selected axes.
     pub fn pairs(&self, bounds: [Point; 2], axes: [bool; 3]) -> Result<[Vec<[usize; 2]>; 3]> {
         crate::implicit::periodic_pairs(&self.points, &self.faces, bounds, axes)
@@ -137,6 +142,76 @@ fn closed_oriented_manifold(faces: &[[usize; 3]], mut directed: Vec<[usize; 2]>,
 type Result<T> = std::result::Result<T, MeshingError>;
 /// Physical distance estimate at vertices, mid-edges and facet interiors.
 pub fn sampled_error<F: ScalarField>(mesh: &TriangleMesh, band: &Band<'_, F>) -> Result<f64> {
+    measure_wall(mesh, band, None)
+}
+
+/// For a continuous strut field, bound each sampled distance by a witnessed
+/// sign change. A small gradient at a junction can make a Newton estimate
+/// arbitrarily large even when the wall crosses the same sampling cube.
+pub fn bracketed_error<F: ScalarField>(
+    mesh: &TriangleMesh,
+    band: &Band<'_, F>,
+    cells: [usize; 3],
+) -> Result<f64> {
+    let step = std::array::from_fn(|k| (band.bounds[1][k] - band.bounds[0][k]) / cells[k] as f64);
+    measure_wall(mesh, band, Some(step))
+}
+
+fn crossing<F: ScalarField>(
+    band: &Band<'_, F>,
+    p: Point,
+    level: f64,
+    value: f64,
+    step: Point,
+) -> f64 {
+    if value == 0. {
+        return 0.;
+    }
+    let [lo, hi] = band.bounds;
+    let opposite = |q| {
+        let v = band.field.value(q) - level;
+        v.is_finite() && (v == 0. || v.is_sign_positive() != value.is_sign_positive())
+    };
+    let g = band.gradient(p);
+    let scale = 1.25 * value / dot(g, g);
+    let mut end = std::array::from_fn(|k| (p[k] - scale * g[k]).clamp(lo[k], hi[k]));
+    let distance = |q| crate::norm(sub(q, p));
+    let small = step.into_iter().fold(f64::INFINITY, f64::min) * 0.5;
+    if scale.is_finite() && distance(end) <= small && opposite(end) {
+        return distance(end);
+    }
+    let base: Point = std::array::from_fn(|k| lo[k] + ((p[k] - lo[k]) / step[k]).floor() * step[k]);
+    let mut best = f64::INFINITY;
+    for mask in 0..8 {
+        let q = std::array::from_fn(|k| {
+            (base[k] + if mask & (1 << k) == 0 { 0. } else { step[k] }).clamp(lo[k], hi[k])
+        });
+        let d = distance(q);
+        if d < best && opposite(q) {
+            end = q;
+            best = d;
+        }
+    }
+    if !best.is_finite() {
+        return f64::NAN;
+    }
+    let mut start = p;
+    for _ in 0..10 {
+        let mid = crate::lerp(start, end, 0.5);
+        if opposite(mid) {
+            end = mid;
+        } else {
+            start = mid;
+        }
+    }
+    distance(end)
+}
+
+fn measure_wall<F: ScalarField>(
+    mesh: &TriangleMesh,
+    band: &Band<'_, F>,
+    step: Option<Point>,
+) -> Result<f64> {
     use rayon::prelude::*;
     band.field.check().map_err(MeshingError::GenerationFailed)?;
     // NaN marks a nonfinite distance; `f64::max` would drop it, so reduce explicitly.
@@ -165,12 +240,15 @@ pub fn sampled_error<F: ScalarField>(mesh: &TriangleMesh, band: &Band<'_, F>) ->
                 std::array::from_fn(|a| (p[1][a] + p[2][a]) * 0.5),
                 std::array::from_fn(|a| (p[2][a] + p[0][a]) * 0.5),
             ] {
-                let residual = (band.field.value(sample) - level).abs();
-                let gradient = crate::norm(band.gradient(sample));
-                let distance = if residual == 0. {
+                let value = band.field.value(sample) - level;
+                let distance = if !value.is_finite() {
+                    return f64::NAN;
+                } else if value == 0. {
                     0.
+                } else if let Some(step) = step {
+                    crossing(band, sample, level, value, step)
                 } else {
-                    residual / gradient
+                    value.abs() / crate::norm(band.gradient(sample))
                 };
                 if !distance.is_finite() {
                     return f64::NAN;
@@ -211,7 +289,8 @@ enum Root {
 /// independently and the vertex numbering does not depend on scheduling.
 struct Lattice<'a, 'b, F: ScalarField> {
     band: &'a Band<'b, F>,
-    n: usize,
+    n: [usize; 3],
+    linear: bool,
     offsets: [usize; 7],
     grid: Vec<Point>,
     values: Vec<f64>,
@@ -241,6 +320,13 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
         }
         if va.signum() == vb.signum() {
             return Err(fail("No bracket on surface edge"));
+        }
+        if self.linear {
+            return Ok(Root::Point(crate::lerp(
+                self.grid[a],
+                self.grid[b],
+                va / (va - vb),
+            )));
         }
         let mut lo = 0.;
         let mut hi = 1.;
@@ -413,15 +499,16 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
 
     /// Triangles of one slab of cubes.
     fn slab(&self, z: usize) -> Result<Faces> {
-        let (n, cells) = (self.n, self.n - 1);
-        let stride = [1, n, n * n];
+        let n = self.n;
+        let cells = n.map(|v| v - 1);
+        let stride = [1, n[0], n[0] * n[1]];
         let h: Point = std::array::from_fn(|k| {
-            (self.band.bounds[1][k] - self.band.bounds[0][k]) / cells as f64
+            (self.band.bounds[1][k] - self.band.bounds[0][k]) / cells[k] as f64
         });
         let mut out = Vec::new();
-        for y in 0..cells {
-            for x in 0..cells {
-                let base = x + n * (y + n * z);
+        for y in 0..cells[1] {
+            for x in 0..cells[0] {
+                let base = x + n[0] * (y + n[1] * z);
                 for perm in [
                     [0, 1, 2],
                     [0, 2, 1],
@@ -434,7 +521,7 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
                         base,
                         base + stride[perm[0]],
                         base + stride[perm[0]] + stride[perm[1]],
-                        base + 1 + n + n * n,
+                        base + 1 + stride[1] + stride[2],
                     ];
                     for label in 0..2 {
                         let level = self.level(label);
@@ -464,7 +551,11 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
                         self.polygon(ids, label, normal, &mut out)?;
                     }
                     // Only cubes touching the box can hold cap faces.
-                    if ![x, y, z].iter().any(|&c| c == 0 || c == cells - 1) {
+                    if ![x, y, z]
+                        .iter()
+                        .enumerate()
+                        .any(|(k, &c)| c == 0 || c == cells[k] - 1)
+                    {
                         continue;
                     }
                     for omit in 0..4 {
@@ -474,10 +565,10 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
                         }
                         for label in 2..8 {
                             let axis = (label - 2) / 2;
-                            let boundary_index = if (label - 2) % 2 == 0 { 0 } else { cells };
+                            let boundary_index = if (label - 2) % 2 == 0 { 0 } else { cells[axis] };
                             if face
                                 .iter()
-                                .all(|&i| (i / stride[axis]) % n == boundary_index)
+                                .all(|&i| (i / stride[axis]) % n[axis] == boundary_index)
                             {
                                 self.cap(face, label as u8, &mut out)?;
                             }
@@ -491,21 +582,34 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
 }
 
 pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<TriangleMesh> {
+    extract_grid(band, [cells; 3], false)
+}
+
+/// Direct extraction with independent interval counts. Linear interpolation
+/// retains the affine cut in each sampling tetrahedron for nonsmooth fields.
+pub fn extract_grid<F: ScalarField>(
+    band: &Band<'_, F>,
+    cells: [usize; 3],
+    linear: bool,
+) -> Result<TriangleMesh> {
     use rayon::prelude::*;
     band.validate()?;
-    if !(4..=128).contains(&cells) {
+    if cells.iter().any(|n| !(4..=512).contains(n))
+        || cells.iter().product::<usize>() > 3 * 128_usize.pow(3)
+    {
         return Err(MeshingError::InvalidOptions(
-            "Surface cells must be in 4..=128".into(),
+            "Surface cells must be in 4..=512 per axis with at most 6291456 boxes".into(),
         ));
     }
-    let n = cells + 1;
-    let index = |i: usize| [i % n, (i / n) % n, i / (n * n)];
-    let grid: Vec<Point> = (0..n * n * n)
+    let n = cells.map(|v| v + 1);
+    let count = n.iter().product::<usize>();
+    let index = |i: usize| [i % n[0], (i / n[0]) % n[1], i / (n[0] * n[1])];
+    let grid: Vec<Point> = (0..count)
         .map(|i| {
             let c = index(i);
             std::array::from_fn(|k| {
                 band.bounds[0][k]
-                    + (band.bounds[1][k] - band.bounds[0][k]) * c[k] as f64 / cells as f64
+                    + (band.bounds[1][k] - band.bounds[0][k]) * c[k] as f64 / cells[k] as f64
             })
         })
         .collect();
@@ -540,10 +644,11 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
             }
         }
     }
-    let offsets = STEPS.map(|s| s[0] + n * s[1] + n * n * s[2]);
+    let offsets = STEPS.map(|s| s[0] + n[0] * s[1] + n[0] * n[1] * s[2]);
     let mut lattice = Lattice {
         band,
         n,
+        linear,
         offsets,
         grid,
         values,
@@ -553,7 +658,7 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
         points: Vec::new(),
     };
     let level = |label: u8| band.levels[if label == 0 { 1 } else { 0 }];
-    lattice.keys = (0..n * n * n)
+    lattice.keys = (0..count)
         .into_par_iter()
         .flat_map_iter(|a| {
             let c = index(a);
@@ -561,7 +666,7 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
             STEPS
                 .iter()
                 .enumerate()
-                .filter(move |(_, s)| (0..3).all(|k| c[k] + s[k] < n))
+                .filter(move |(_, s)| (0..3).all(|k| c[k] + s[k] < n[k]))
                 .flat_map(move |(d, _)| {
                     let b = a + offsets[d];
                     (0..2u8).filter_map(move |label| {
@@ -580,10 +685,13 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
     band.field.check().map_err(MeshingError::GenerationFailed)?;
     // Nodes become vertices when a cap keeps them or they lie exactly on a level.
     // Unused ones are dropped after triangulation.
-    lattice.node_vertex = vec![usize::MAX; n * n * n];
-    for id in 0..n * n * n {
+    lattice.node_vertex = vec![usize::MAX; count];
+    for id in 0..count {
         let v = lattice.values[id];
-        let on_box = index(id).iter().any(|&c| c == 0 || c == cells);
+        let on_box = index(id)
+            .iter()
+            .enumerate()
+            .any(|(k, &c)| c == 0 || c == cells[k]);
         let inside = v >= band.levels[0] && v <= band.levels[1];
         if (on_box && inside) || band.levels.iter().any(|&l| l.is_finite() && v == l) {
             lattice.node_vertex[id] = lattice.points.len();
@@ -600,7 +708,7 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
             }
         })
         .collect();
-    let slabs = (0..cells)
+    let slabs = (0..cells[2])
         .into_par_iter()
         .map(|z| lattice.slab(z))
         .collect::<Result<Vec<_>>>()?;

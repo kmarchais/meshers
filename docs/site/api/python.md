@@ -93,6 +93,20 @@ Standard wheels now include direct triangle extraction for implicit fields and s
 
 Pass `periodic=(True, False, False)` to check the x caps and return matching node pairs. A mismatch after smoothing or adaptation fails the call. Supply independent wall samples with `reference_points` to check for missing features, including at the seam. The reverse check excludes box caps. Both distance checks are sampled. They cannot certify the entire surface or rule out self-intersections.
 
+For elongated strut networks, choose counts proportional to the box lengths. With linear interpolation and no smoothing or adaptation, the strut check brackets a wall crossing from every triangle vertex, edge midpoint and centroid on the wall. The distance to the far end of each bracket bounds the distance to a crossing. Other paths use a local field and gradient estimate. The `bracketed_wall_check` diagnostic identifies the path.
+
+```python
+field = meshers.StrutField(segments, radius=0.019, blend=0.032)
+skin = meshers.generate_surface(
+    field,
+    bounds=(-1.5, 1.5, -0.5, 0.5, -0.5, 0.5),
+    cells=(384, 128, 128),
+    periodic=(False, True, True),
+    linear=True,
+    geometry_tolerance=0.01,
+)
+```
+
 ::: meshers.surface.generate_surface
 
 ::: meshers.surface.SurfaceMesh

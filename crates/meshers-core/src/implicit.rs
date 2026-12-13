@@ -1127,7 +1127,7 @@ pub(crate) fn periodic_pairs<const N: usize>(
 /// the source, and every later operation moves images alike, so this finds
 /// nothing to do on the meshes of the periodic bench. It runs once, before
 /// the final checks, for inputs that reach them some other way.
-fn weld_periodic_images(points: &mut [Point], bounds: [Point; 2], periodic: [bool; 3]) {
+pub(crate) fn weld_periodic_images(points: &mut [Point], bounds: [Point; 2], periodic: [bool; 3]) {
     // Allow for rounding in the projection on the opposite face.
     const REACH: f64 = 1e-9;
     let [lo, hi] = bounds;

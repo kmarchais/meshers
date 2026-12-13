@@ -28,3 +28,21 @@ def test_strut_wall_and_caps():
     assert np.all(counts == 2)
     with pytest.raises(meshers.MeshingError, match="Reference wall"):
         meshers.generate_surface(field, cells=24, reference_points=np.array([[0, 0.5, 0.5]]))
+
+
+def test_rectangular_linear_grid():
+    field = meshers.StrutField([[[-1, 0.5, 0.5], [4, 0.5, 0.5]]], 0.18)
+    mesh = meshers.generate_surface(
+        field,
+        bounds=(0, 3, 0, 1, 0, 1),
+        cells=(72, 24, 24),
+        periodic=(True, False, False),
+        linear=True,
+    )
+    assert mesh.diagnostics["bracketed_wall_check"]
+    low, high = mesh.periodic_pairs[0].T
+    assert len(low) > 0
+    np.testing.assert_allclose(mesh.points[low] + [3, 0, 0], mesh.points[high])
+    assert mesh.diagnostics["volume"] == pytest.approx(3 * np.pi * 0.18**2, rel=0.02)
+    with pytest.raises(ValueError, match="Surface cells"):
+        meshers.generate_surface(field, cells=(512, 512, 512))
