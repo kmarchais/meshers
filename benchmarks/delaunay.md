@@ -1,5 +1,7 @@
 # Delaunay conflict search
 
+For the periodic solver case, see [parallel Delaunay and CUDA on the Schwarz P solver mesh](schwarz-delaunay/README.md).
+
 11 December 2026. Intel Core i7-12700H, 20 logical processors, 31.7 GiB physical RAM, Windows 11 Pro x86-64 build 26300, Rust 1.99.1, release profile.
 
 ```sh
