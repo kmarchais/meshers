@@ -206,7 +206,7 @@ impl Triangulation {
         let sites: Vec<_> = (0..p.len()).filter(|v| !first.contains(v)).collect();
         let (initial, rest) = sites.split_at(BOOTSTRAP.min(sites.len()));
         for &i in initial {
-            let patch = hull.plan(&p, i, hints.get(i))?;
+            let patch = hull.plan(&p, i, hints)?;
             hull.commit(patch, budget)?;
         }
         let pool = rayon::ThreadPoolBuilder::new()
@@ -231,15 +231,7 @@ impl Triangulation {
                 .collect();
             let requests: Vec<_> = batch
                 .iter()
-                .map(|&i| {
-                    let start = hints
-                        .get(i)
-                        .and_then(|&v| hull.incident.get(v))
-                        .copied()
-                        .filter(|&id| hull.cells[id].born != INF && !hull.cells[id].exterior())
-                        .unwrap_or(hull.hint);
-                    [index(i), index(start)]
-                })
+                .map(|&i| [index(i), index(hull.start_slot(i, hints))])
                 .collect();
             let results = &mut rows[..batch.len()];
             results.fill([0; 65]);
@@ -256,7 +248,7 @@ impl Triangulation {
                         {
                             return (true, Ok(patch));
                         }
-                        (false, hull.plan(&p, i, hints.get(i)))
+                        (false, hull.plan(&p, i, hints))
                     })
                     .collect()
             });
@@ -268,7 +260,7 @@ impl Triangulation {
                     }
                     _ => {
                         stats.stale += 1;
-                        hull.plan(&p, i, hints.get(i))?
+                        hull.plan(&p, i, hints)?
                     }
                 };
                 stats.retries += usize::from(!device);
@@ -305,7 +297,7 @@ impl Triangulation {
         let bootstrap = engine.bootstrap_sites().unwrap_or(BOOTSTRAP);
         let (initial, rest) = sites.split_at(bootstrap.min(sites.len()));
         for &i in initial {
-            let patch = hull.plan(&p, i, hints.get(i))?;
+            let patch = hull.plan(&p, i, hints)?;
             hull.commit(patch, budget)?;
         }
         let init_cells: Vec<[u32; 8]> = hull
@@ -421,20 +413,20 @@ impl Triangulation {
                     let plans: Vec<_> = pool.install(|| {
                         batch
                             .par_iter()
-                            .map(|&i| hull.plan(&p, i as usize, hints.get(i as usize)))
+                            .map(|&i| hull.plan(&p, i as usize, hints))
                             .collect()
                     });
                     for (&i, proposal) in batch.iter().zip(plans) {
                         let patch = match proposal {
                             Ok(patch) if !hull.stale(&patch, snapshot) => patch,
-                            _ => hull.plan(&p, i as usize, hints.get(i as usize))?,
+                            _ => hull.plan(&p, i as usize, hints)?,
                         };
                         hull.commit(patch, budget)?;
                     }
                 }
             } else {
                 for &i in deferred {
-                    let patch = hull.plan(&p, i as usize, hints.get(i as usize))?;
+                    let patch = hull.plan(&p, i as usize, hints)?;
                     hull.commit(patch, budget)?;
                 }
             }
@@ -683,7 +675,7 @@ mod tests {
             };
             let split = rest_sites.len() / 2;
             for &s in &rest_sites[..split] {
-                let patch = hull.plan(&self.points, s as usize, None)?;
+                let patch = hull.plan(&self.points, s as usize, &[])?;
                 hull.commit(patch, self.budget)?;
             }
             let mut dead = 0usize;
@@ -751,7 +743,7 @@ mod tests {
         for split in [4, 6, 8, points.len()] {
             let mut hull = Hull::new(seed(&p).unwrap(), p.len()).unwrap();
             for i in 4..split {
-                hull.commit(hull.plan(&p, i, None).unwrap(), 256).unwrap();
+                hull.commit(hull.plan(&p, i, &[]).unwrap(), 256).unwrap();
             }
             // Simulate the download, including a dead slot for reuse.
             hull.free.push(hull.cells.len());
@@ -763,7 +755,7 @@ mod tests {
             }
             let first_repair = hull.next;
             for i in split..p.len() {
-                hull.commit(hull.plan(&p, i, None).unwrap(), 256).unwrap();
+                hull.commit(hull.plan(&p, i, &[]).unwrap(), 256).unwrap();
             }
             let result = hull.finish_resident(&points, first_repair).unwrap();
             let reference = hull.finish(&points);
