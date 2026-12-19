@@ -779,6 +779,10 @@ static_assert(wave_target(192 * 8000, 4096, 100, 9000) == 4096);
 static_assert(wave_target(192 * 8000, 16384, 100, 9000) == 8000);
 static_assert(wave_target(192 * 1000, 16384, 100, 9000) == 6400);
 
+#ifdef MESHERS_CAPTURE_CONFLICTS
+#include "../conflicts/capture.cuh"
+#endif
+
 API int run_resident_waves(ResidentDevice* d,
                      const Cell* init_cells, U init_count,
                      const U* rest_sites, U rest_count,
@@ -827,6 +831,9 @@ API int run_resident_waves(ResidentDevice* d,
     U feedback = 0;
     U* retry_in = d->retry_a;
     U* retry_out = d->retry_b;
+#ifdef MESHERS_CAPTURE_CONFLICTS
+    ConflictCapture capture;
+#endif
 
     while (pos < rest_count || retry_count > 0) {
         const U target = wave_target(h_state.num_cells, d->max_wave, sm_count, feedback);
@@ -869,7 +876,13 @@ API int run_resident_waves(ResidentDevice* d,
             d->state, d->staged, d->dead_slots, retry_out, d->deferred);
         CHECK(cudaGetLastError());
         CHECK(cudaEventRecord(d->ev_end));
+#ifdef MESHERS_CAPTURE_CONFLICTS
+        const auto previous = h_state;
+#endif
         CHECK(cudaMemcpy(&h_state, d->state, sizeof(WaveCounters), cudaMemcpyDeviceToHost));
+#ifdef MESHERS_CAPTURE_CONFLICTS
+        CHECK(capture.write(d, waves, wave_len, previous.num_cells, h_state.conflicts - previous.conflicts));
+#endif
         CHECK(cudaEventElapsedTime(&dt, d->ev_begin, d->ev_end));
         kernel_ms += dt;
 
