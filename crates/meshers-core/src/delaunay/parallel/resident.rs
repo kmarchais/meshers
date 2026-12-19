@@ -52,6 +52,11 @@ pub struct ResidentReport {
 /// Each cell is encoded as `[v0, v1, v2, v3, n0, n1, n2, n3]` with `u32::MAX`
 /// denoting the infinite vertex (in `v[3]`) or a dead slot (in `v[0]`).
 pub trait ResidentEngine {
+    /// Override the number of ordered CPU insertions after the four seed vertices.
+    fn bootstrap_sites(&self) -> Option<usize> {
+        None
+    }
+
     /// Run wave-parallel insertions on the device starting from `init_cells`.
     /// Writes the resulting cell table into `out_cells[..run.num_cells]` and
     /// any sites requiring exact CPU predicates into `out_deferred[..run.deferred]`.
@@ -297,7 +302,8 @@ impl Triangulation {
         let first = seed(&p)?;
         let mut hull = Hull::new(first, p.len())?;
         let sites: Vec<_> = (0..p.len()).filter(|v| !first.contains(v)).collect();
-        let (initial, rest) = sites.split_at(BOOTSTRAP.min(sites.len()));
+        let bootstrap = engine.bootstrap_sites().unwrap_or(BOOTSTRAP);
+        let (initial, rest) = sites.split_at(bootstrap.min(sites.len()));
         for &i in initial {
             let patch = hull.plan(&p, i, hints.get(i))?;
             hull.commit(patch, budget)?;
@@ -327,7 +333,11 @@ impl Triangulation {
         let run = engine.run_waves(&init_cells, &rest_sites, &mut out_cells, &mut out_deferred)?;
         let t2 = Instant::now();
 
-        if run.num_cells == 0 || run.num_cells > capacity || run.deferred > rest_sites.len() {
+        if run.num_cells == 0
+            || run.num_cells > capacity
+            || run.deferred > rest_sites.len()
+            || run.committed != rest_sites.len() - run.deferred
+        {
             return Err("invalid resident engine output dimensions".into());
         }
 
@@ -610,9 +620,14 @@ mod tests {
     struct MockResident {
         points: Vec<Site>,
         budget: usize,
+        bootstrap: Option<usize>,
     }
 
     impl ResidentEngine for MockResident {
+        fn bootstrap_sites(&self) -> Option<usize> {
+            self.bootstrap
+        }
+
         fn run_waves(
             &mut self,
             init_cells: &[[u32; 8]],
@@ -774,14 +789,20 @@ mod tests {
         let mut engine = MockResident {
             points: points.iter().copied().map(coord).collect(),
             budget: 50_000,
+            bootstrap: None,
         };
-        let (res, report) =
-            Triangulation::accelerated_resident(&points, 4, 50_000, &[], &mut engine).unwrap();
-        assert_eq!(report.waves, 2);
-        assert!(report.gpu_committed > 0 && report.cpu_fallback > 0);
-        let hull_faces = verify_delaunay(&points, res.cells()).unwrap();
-        assert_eq!(hull_faces, cpu.hull.len());
-        assert_eq!(res.cells().len(), cpu.cells().len());
+        for size in [None, Some(BOOTSTRAP + 32), Some(usize::MAX)] {
+            engine.bootstrap = size;
+            let (res, report) =
+                Triangulation::accelerated_resident(&points, 4, 50_000, &[], &mut engine).unwrap();
+            let remaining = (points.len() - 4).saturating_sub(size.unwrap_or(BOOTSTRAP));
+            assert_eq!(report.waves, 2);
+            assert_eq!(report.gpu_committed, remaining / 2);
+            assert_eq!(report.cpu_fallback, remaining - remaining / 2);
+            let hull_faces = verify_delaunay(&points, res.cells()).unwrap();
+            assert_eq!(hull_faces, cpu.hull.len());
+            assert_eq!(res.cells().len(), cpu.cells().len());
+        }
     }
 
     #[test]

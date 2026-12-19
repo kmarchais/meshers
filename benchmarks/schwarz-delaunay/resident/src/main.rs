@@ -73,17 +73,53 @@ fn write(path: &Path, tets: &[Tet]) {
     std::fs::write(path, bytes).unwrap();
 }
 
+fn schedule(args: &[String]) -> Result<device::Schedule, String> {
+    let mut policy = device::Schedule::default();
+    for pair in args.chunks(2) {
+        let [flag, value] = pair else {
+            return Err("missing schedule option value".into());
+        };
+        match flag.as_str() {
+            "--bootstrap" => {
+                policy.bootstrap = Some(value.parse().map_err(|_| "invalid bootstrap site count")?);
+            }
+            "--retry-percent" => {
+                policy.retry_percent = value
+                    .parse()
+                    .ok()
+                    .filter(|&p| p < 100)
+                    .ok_or("retry percent must be 0..99")?;
+            }
+            _ => return Err(format!("unknown schedule option {flag}")),
+        }
+    }
+    Ok(policy)
+}
+
 fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().collect();
     let dir = Path::new(&args[1]);
     let mode = &args[2];
     let threads: usize = args[3].parse().unwrap();
     let width: usize = args[4].parse().unwrap();
+    if args.get(5).is_some_and(|s| s != "audit" && s != "skip") {
+        return Err("expected audit or skip before schedule options".into());
+    }
+    if args.len() > 6 && !matches!(mode.as_str(), "cuda" | "cuda-regions") {
+        return Err("schedule options require a resident CUDA mode".into());
+    }
+    let policy = schedule(args.get(6..).unwrap_or_default())?;
     let p: Vec<Point> = regions::read(&dir.join("points.bin"))
         .into_iter()
         .map(|v| v.map(f64::from_bits))
         .collect();
     assert!(p.len() < (1 << 28) && p.iter().flatten().all(|x| x.abs() < 16.));
+    if policy
+        .bootstrap
+        .is_some_and(|n| n >= p.len().saturating_sub(4))
+    {
+        return Err("bootstrap must leave at least one site for CUDA".into());
+    }
     let old: Vec<Tet> = regions::read(&dir.join("tets.bin"))
         .into_iter()
         .map(|v| v.map(|i| usize::try_from(i).unwrap()))
@@ -106,15 +142,23 @@ fn main() -> Result<(), String> {
     let hull = match mode.as_str() {
         "cuda" | "cuda-regions" => {
             let max_wave = width.max(4096);
-            let mut device = device::ResidentGpu::new(&sites, &hints, max_wave, capacity)?;
+            let retry_percent = policy.retry_percent;
+            let mut device = device::ResidentGpu::new(&sites, &hints, max_wave, capacity, policy)?;
             let init = start.elapsed().as_secs_f64();
             let (hull, report) = device::range(c"Resident fill", || {
                 Triangulation::accelerated_resident(&sites, threads, capacity, &hints, &mut device)
             })?;
-            assert!(report.gpu_committed > 0);
+            if report.gpu_committed == 0 {
+                return Err("no sites committed on the GPU".into());
+            }
             gpu = json!({
                 "init": init,
                 "max_wave": max_wave,
+                "bootstrap_sites": sites.len() - 4 - report.gpu_committed - report.cpu_fallback,
+                "retry_percent": retry_percent,
+                "small_waves": device.small_waves,
+                "peak_wave": device.peak_wave,
+                "sm_count": device.sm_count,
                 "report": report,
                 "kernel_ms": device.kernel_ms,
                 "transfer_ms": device.transfer_ms,
@@ -189,4 +233,29 @@ fn main() -> Result<(), String> {
         "hull_faces":delaunay_hull_faces,"removed":removed,"added":out.len()+removed-old.len(),"metrics":metrics})
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scheduling_is_opt_in_and_rejects_bad_options() {
+        let parse =
+            |s: &str| schedule(&s.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
+        let default = parse("").unwrap();
+        assert_eq!(default.bootstrap, None);
+        assert_eq!(default.retry_percent, 0);
+        let both = parse("--bootstrap 8192 --retry-percent 65").unwrap();
+        assert_eq!(both.bootstrap, Some(8192));
+        assert_eq!(both.retry_percent, 65);
+        for invalid in [
+            "--retry-percent 100",
+            "--bootstrap -1",
+            "--bootstrap",
+            "--unknown 1",
+        ] {
+            assert!(parse(invalid).is_err());
+        }
+    }
 }
