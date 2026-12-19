@@ -1,6 +1,8 @@
 use meshers_core::{Point, Tet, determinant, quality};
 use std::{fs, path::Path};
 
+pub(super) const MIN_GAIN: f64 = 1e-12;
+
 fn root(parent: &mut [usize], mut i: usize) -> usize {
     while parent[i] != i {
         parent[i] = parent[parent[i]];
@@ -86,7 +88,7 @@ pub(super) fn select_with_sort(
     }
     let take = |i: usize| {
         let [before, after] = worst[ids[i]];
-        ids[i] != ids[old.len() + new.len()] && after.is_finite() && after > before + 1e-12
+        ids[i] != ids[old.len() + new.len()] && after.is_finite() && after > before + MIN_GAIN
     };
     let mut out: Vec<_> = old
         .iter()

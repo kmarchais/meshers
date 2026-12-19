@@ -3,12 +3,12 @@
 mod device;
 #[path = "../../../../crates/meshers-core/examples/schwarz_delaunay/regions.rs"]
 mod regions;
+mod selection;
 use meshers_core::{
     Point, Tet,
     delaunay::{Triangulation, verify_delaunay},
     determinant, quality,
 };
-use rayon::prelude::*;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Instant;
@@ -104,7 +104,7 @@ fn main() -> Result<(), String> {
     let mut gpu = Value::Null;
     let start = Instant::now();
     let hull = match mode.as_str() {
-        "cuda" => {
+        "cuda" | "cuda-regions" => {
             let max_wave = width.max(4096);
             let mut device = device::ResidentGpu::new(&sites, &hints, max_wave, capacity)?;
             let init = start.elapsed().as_secs_f64();
@@ -141,24 +141,34 @@ fn main() -> Result<(), String> {
     let new: Vec<_> = device::range(c"Restore node IDs", || {
         raw_hull.iter().map(|t| t.map(|i| order[i])).collect()
     });
-    let (out, removed) = device::range(c"Region selection", || {
-        if threads == 1 {
-            return regions::select(&p, &old, &new);
-        }
-        regions::select_with_sort(&p, &old, &new, |faces| {
-            device::range(c"Sort faces", || {
-                // Use the same worker budget as the fill, independent of global Rayon settings.
-                rayon::ThreadPoolBuilder::new()
-                    .num_threads(threads)
-                    .build()
-                    .expect("region worker pool")
-                    .install(|| faces.par_sort_unstable_by_key(|r| r.0));
-            });
-        })
-    });
+    let use_device = mode == "cuda-regions";
+    let select_start = Instant::now();
+    let (out, removed, selection_stats) = if use_device {
+        device::range(c"CUDA region selection", || {
+            selection::cuda(&p, &old, &new, threads)
+        })?
+    } else {
+        let (cells, count) = device::range(c"Region selection", || {
+            selection::cpu(&p, &old, &new, threads)
+        });
+        (cells, count, Value::Null)
+    };
+    let selection_seconds = select_start.elapsed().as_secs_f64();
     let seconds = start.elapsed().as_secs_f64();
     assert!(removed > 0);
     let do_audit = args.get(5).is_some_and(|s| s == "audit");
+    // Compare selectors on this exact hull. Separate CUDA fills can differ in cell order.
+    let reference_seconds = if do_audit && use_device {
+        let check = Instant::now();
+        let (expected, count) = selection::cpu(&p, &old, &new, threads);
+        let elapsed = check.elapsed().as_secs_f64();
+        if removed != count || out != expected {
+            return Err("GPU region selection differs from CPU on the same hull".into());
+        }
+        Some(elapsed)
+    } else {
+        None
+    };
     let delaunay_hull_faces = if do_audit {
         Some(verify_delaunay(&sites, &raw_hull)?)
     } else {
@@ -173,7 +183,9 @@ fn main() -> Result<(), String> {
     write(&dir.join("out.bin"), &out);
     println!(
         "{}",
-        json!({"workers":threads,"fill":fill,"pass":seconds,"gpu":gpu,"hull_tets":new.len(),
+        json!({"workers":threads,"fill":fill,"pass":seconds,"gpu":gpu,
+        "selection_seconds":selection_seconds,"selection_gpu":selection_stats,
+        "selector_reference_seconds":reference_seconds,"hull_tets":new.len(),
         "hull_faces":delaunay_hull_faces,"removed":removed,"added":out.len()+removed-old.len(),"metrics":metrics})
     );
     Ok(())
