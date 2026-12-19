@@ -33,6 +33,11 @@ jobs:
       - run: cargo clippy --locked -p meshers-core --features experimental-quads --all-targets -- -D warnings
       - run: cargo test --locked --release -p meshers-core
       - run: cargo test --locked --release -p meshers-core --features experimental-quads
+      - name: Test Delaunay cavity adapters and region selection without CUDA
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --locked -p meshers-core --features experimental-cavities --lib delaunay::
+          cargo test --locked -p meshers-core --example schwarz_delaunay
       - name: Verify Rust crate packaging
         if: runner.os == 'Linux'
         run: cargo package --locked -p meshers-core
