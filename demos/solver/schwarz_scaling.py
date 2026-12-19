@@ -191,8 +191,14 @@ def trial(folder: Path, mode: str, width: int, *, audit: bool) -> dict:
     Raises:
         RuntimeError: Meshing or verification failed.
     """
-    backend = "cpu" if mode in {"serial", "parallel"} else mode
-    workers = 1 if mode == "serial" else WORKERS
+    if mode == "serial":
+        backend, workers = "cpu", 1
+    elif mode == "parallel":
+        backend, workers = "cpu", WORKERS
+    elif mode.startswith("parallel") and mode[8:].isdigit():
+        backend, workers = "cpu", int(mode[8:])
+    else:
+        backend, workers = mode, WORKERS
     exe = "resident.exe" if sys.platform == "win32" else "resident"
     cmd = [
         str(ROOT / "target" / "release" / exe),
@@ -257,6 +263,7 @@ def compare(
     case: str,
     n: int,
     progress: Callable[[float, str], None] = lambda _fraction, _label: None,
+    modes: list[str] | None = None,
 ) -> None:
     """Warm each method once. Reverse the order on alternate rounds.
 
@@ -266,33 +273,51 @@ def compare(
     progress(0.0, "native cell and seams")
     record = prepare(folder, case, n)
     width = record["width"]
+    cuda_wave = min(65536, max(4096, record["nodes"] // 16))
     native = trial(folder, "native", width, audit=True)
-    record.update(native=native, hardware=hardware_snapshot(), runs=[])
-    modes = ["serial", "parallel", "cuda"]
+    record.update(native=native, cuda_wave=cuda_wave, hardware=hardware_snapshot(), runs=[])
+    active_modes = (
+        list(modes) if modes is not None else ["serial", "parallel", "parallel16", "cuda"]
+    )
     reference = None
+    reference_hull_faces = None
+    total_steps = len(active_modes) * (REPEATS + 1)
     for repeat in range(REPEATS + 1):
-        for j, mode in enumerate(modes):
-            progress(0.08 + 0.92 * (3 * repeat + j) / (3 * (REPEATS + 1)), f"{mode} round {repeat}")
-            result = trial(folder, mode, width, audit=repeat == 0)
+        for j, mode in enumerate(active_modes):
+            progress(
+                0.08 + 0.92 * (len(active_modes) * repeat + j) / total_steps,
+                f"{mode} round {repeat}",
+            )
+            run_width = cuda_wave if mode == "cuda" else width
+            result = trial(folder, mode, run_width, audit=(repeat == 0 or mode == "cuda"))
             result.update(repeat=repeat)
             record["runs"].append(result)
             (folder / "results.json").write_text(
                 json.dumps(record, indent=2, allow_nan=False) + "\n",
             )
-            fingerprint = (result["hull_sha256"], result["output_sha256"])
-            if reference is None:
-                reference = fingerprint
-            if reference != fingerprint:
-                msg = "Delaunay connectivity mismatch"
-                raise ValueError(msg)
+            if mode != "cuda":
+                fingerprint = (result["hull_sha256"], result["output_sha256"])
+                if reference is None:
+                    reference = fingerprint
+                if reference != fingerprint:
+                    msg = "Delaunay connectivity mismatch"
+                    raise ValueError(msg)
+            if result.get("hull_faces") is not None:
+                if reference_hull_faces is None:
+                    reference_hull_faces = result["hull_faces"]
+                elif result["hull_faces"] != reference_hull_faces:
+                    msg = "convex hull boundary triangle count mismatch"
+                    raise ValueError(msg)
             metrics = result["metrics"]
             if metrics and (
-                metrics["min"] + 1e-12 < native["min"]
+                metrics["boundary"] != native["boundary"]
+                or metrics["below02"] != 0
+                or metrics["min"] + 1e-12 < native["min"]
                 or abs(metrics["volume"] / native["volume"] - 1) > VOLUME_TOLERANCE
             ):
-                msg = "minimum quality or volume regression"
+                msg = "minimum quality, boundary or volume regression"
                 raise ValueError(msg)
-        modes.reverse()
+        active_modes.reverse()
     _check_caps(folder, n)
     progress(1.0, "verified")
 
@@ -301,7 +326,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("case", choices=("schwarz_native", "gyroid_adaptive"))
-    parser.add_argument("n", type=int, choices=(1, 2, 3))
+    parser.add_argument("n", type=int, choices=(1, 2, 3, 4))
+    parser.add_argument(
+        "--modes",
+        default="serial,parallel,parallel16,cuda",
+        help="Comma-separated modes (e.g. serial,parallel,parallel16,cuda)",
+    )
     args = parser.parse_args()
-    compare(args.folder, args.case, args.n)
+    compare(args.folder, args.case, args.n, modes=args.modes.split(","))
     sys.stdout.write("Verified all runs.\n")

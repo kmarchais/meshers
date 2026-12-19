@@ -3,16 +3,20 @@
 mod device;
 #[path = "../../../../crates/meshers-core/examples/schwarz_delaunay/regions.rs"]
 mod regions;
-use meshers_core::{Point, Tet, delaunay::Triangulation, determinant, quality};
+use meshers_core::{
+    Point, Tet,
+    delaunay::{Triangulation, verify_delaunay},
+    determinant, quality,
+};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Instant;
 
-fn face([a, b, c]: [usize; 3]) -> u64 {
-    let mut f = [a as u64, b as u64, c as u64];
+fn face([a, b, c]: [usize; 3]) -> ([u32; 3], bool) {
+    let mut f = [a as u32, b as u32, c as u32];
     f.sort_unstable();
     let reverse = (a > b) ^ (b > c) ^ (a > c);
-    (((f[0] << 42) | (f[1] << 21) | f[2]) << 1) | u64::from(reverse)
+    (f, reverse)
 }
 
 fn audit(p: &[Point], cells: &[Tet], dir: &Path) -> Value {
@@ -34,10 +38,10 @@ fn audit(p: &[Point], cells: &[Tet], dir: &Path) -> Value {
     assert!(used.iter().all(|&b| b));
     faces.sort_unstable();
     let mut skin = Vec::new();
-    for group in faces.chunk_by(|x, y| x >> 1 == y >> 1) {
+    for group in faces.chunk_by(|x, y| x.0 == y.0) {
         match group {
             [f] => skin.push(*f),
-            [a, b] if a ^ b == 1 => {}
+            [(_, r1), (_, r2)] if r1 != r2 => {}
             _ => panic!("invalid oriented incidence"),
         }
     }
@@ -78,7 +82,7 @@ fn main() -> Result<(), String> {
         .into_iter()
         .map(|v| v.map(f64::from_bits))
         .collect();
-    assert!(p.len() < (1 << 21) && p.iter().flatten().all(|x| x.abs() < 8.));
+    assert!(p.len() < (1 << 28) && p.iter().flatten().all(|x| x.abs() < 16.));
     let old: Vec<Tet> = regions::read(&dir.join("tets.bin"))
         .into_iter()
         .map(|v| v.map(|i| usize::try_from(i).unwrap()))
@@ -100,6 +104,29 @@ fn main() -> Result<(), String> {
     let start = Instant::now();
     let hull = match mode.as_str() {
         "cuda" => {
+            let max_wave = width.max(4096);
+            let mut device = device::ResidentGpu::new(&sites, &hints, max_wave, capacity)?;
+            let init = start.elapsed().as_secs_f64();
+            let (hull, report) = Triangulation::accelerated_resident(
+                &sites,
+                threads,
+                capacity,
+                &hints,
+                &mut device,
+            )?;
+            assert!(report.gpu_committed > 0);
+            gpu = json!({
+                "init": init,
+                "max_wave": max_wave,
+                "report": report,
+                "kernel_ms": device.kernel_ms,
+                "transfer_ms": device.transfer_ms,
+                "rejected": device.rejected,
+                "allocated_bytes": device.allocated_bytes,
+            });
+            hull
+        }
+        "cuda-search" => {
             let mut device = device::Device::new(&sites, width, capacity)?;
             let init = start.elapsed().as_secs_f64();
             let (hull, stats) =
@@ -113,15 +140,18 @@ fn main() -> Result<(), String> {
         _ => return Err("unknown mode".into()),
     };
     let fill = start.elapsed().as_secs_f64();
-    let new: Vec<_> = hull
-        .into_cells()
-        .into_iter()
-        .map(|t| t.map(|i| order[i]))
-        .collect();
+    let raw_hull = hull.into_cells();
+    let new: Vec<_> = raw_hull.iter().map(|t| t.map(|i| order[i])).collect();
     let (out, removed) = regions::select(&p, &old, &new);
     let seconds = start.elapsed().as_secs_f64();
     assert!(removed > 0);
-    let metrics = if args.get(5).is_some_and(|s| s == "audit") {
+    let do_audit = args.get(5).is_some_and(|s| s == "audit");
+    let delaunay_hull_faces = if do_audit {
+        Some(verify_delaunay(&sites, &raw_hull)?)
+    } else {
+        None
+    };
+    let metrics = if do_audit {
         audit(&p, &out, dir)
     } else {
         Value::Null
@@ -131,7 +161,7 @@ fn main() -> Result<(), String> {
     println!(
         "{}",
         json!({"workers":threads,"fill":fill,"pass":seconds,"gpu":gpu,"hull_tets":new.len(),
-        "removed":removed,"added":out.len()+removed-old.len(),"metrics":metrics})
+        "hull_faces":delaunay_hull_faces,"removed":removed,"added":out.len()+removed-old.len(),"metrics":metrics})
     );
     Ok(())
 }

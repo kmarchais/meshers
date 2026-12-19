@@ -1,5 +1,23 @@
-use meshers_core::{Point, delaunay::CavityEngine};
+use meshers_core::{
+    Point,
+    delaunay::{CavityEngine, ResidentEngine, ResidentRun},
+};
 use std::ffi::c_void;
+
+#[repr(C)]
+#[derive(Default)]
+struct CResidentStats {
+    num_cells: u32,
+    deferred_count: u32,
+    waves: u32,
+    committed: u32,
+    conflicts: u32,
+    total_dead: u32,
+    rejected: [u32; 5],
+    kernel_ms: f32,
+    transfer_ms: f32,
+    allocated_bytes: u64,
+}
 
 unsafe extern "C" {
     fn create_device(
@@ -18,6 +36,27 @@ unsafe extern "C" {
         count: u32,
         output: *mut [u32; 65],
         ms: *mut f32,
+    ) -> i32;
+    fn create_resident(
+        dst: *mut *mut c_void,
+        xyz: *const Point,
+        count: u32,
+        hints: *const u32,
+        capacity: u32,
+        max_wave: u32,
+    ) -> i32;
+    fn release_resident(device: *mut c_void);
+    fn run_resident(
+        device: *mut c_void,
+        init_cells: *const [u32; 8],
+        init_count: u32,
+        rest_sites: *const u32,
+        rest_count: u32,
+        out_cells: *mut [u32; 8],
+        out_cells_cap: u32,
+        out_deferred: *mut u32,
+        out_deferred_cap: u32,
+        stats_out: *mut CResidentStats,
     ) -> i32;
 }
 
@@ -90,5 +129,102 @@ impl CavityEngine for Device {
             }
         }
         Ok(())
+    }
+}
+
+pub struct ResidentGpu {
+    raw: *mut c_void,
+    pub kernel_ms: f64,
+    pub transfer_ms: f64,
+    pub rejected: [usize; 5],
+    pub allocated_bytes: u64,
+}
+
+impl Drop for ResidentGpu {
+    fn drop(&mut self) {
+        // SAFETY: sole owner, also valid after partial initialization.
+        unsafe { release_resident(self.raw) }
+    }
+}
+
+impl ResidentGpu {
+    pub fn new(
+        p: &[Point],
+        hints: &[usize],
+        max_wave: usize,
+        capacity: usize,
+    ) -> Result<Self, String> {
+        let h: Vec<u32> = if hints.len() == p.len() {
+            hints
+                .iter()
+                .map(|&v| u32::try_from(v).unwrap_or(u32::MAX))
+                .collect()
+        } else {
+            vec![u32::MAX; p.len()]
+        };
+        let mut d = Self {
+            raw: std::ptr::null_mut(),
+            kernel_ms: 0.,
+            transfer_ms: 0.,
+            rejected: [0; 5],
+            allocated_bytes: 0,
+        };
+        // SAFETY: p and h are contiguous and synchronously copied on the device.
+        let code = unsafe {
+            create_resident(
+                &mut d.raw,
+                p.as_ptr(),
+                p.len().try_into().unwrap(),
+                h.as_ptr(),
+                capacity.try_into().unwrap(),
+                max_wave.try_into().unwrap(),
+            )
+        };
+        if code != 0 {
+            return Err(format!("CUDA resident initialization failed: {code}"));
+        }
+        Ok(d)
+    }
+}
+
+impl ResidentEngine for ResidentGpu {
+    fn run_waves(
+        &mut self,
+        init_cells: &[[u32; 8]],
+        rest_sites: &[u32],
+        out_cells: &mut [[u32; 8]],
+        out_deferred: &mut [u32],
+    ) -> Result<ResidentRun, String> {
+        let mut cstats = CResidentStats::default();
+        // SAFETY: layouts match C++ static layout; all slices remain live until return.
+        let code = unsafe {
+            run_resident(
+                self.raw,
+                init_cells.as_ptr(),
+                init_cells.len().try_into().unwrap(),
+                rest_sites.as_ptr(),
+                rest_sites.len().try_into().unwrap(),
+                out_cells.as_mut_ptr(),
+                out_cells.len().try_into().unwrap(),
+                out_deferred.as_mut_ptr(),
+                out_deferred.len().try_into().unwrap(),
+                &mut cstats,
+            )
+        };
+        if code != 0 {
+            return Err(format!("CUDA resident waves failed: {code}"));
+        }
+        self.kernel_ms = f64::from(cstats.kernel_ms);
+        self.transfer_ms = f64::from(cstats.transfer_ms);
+        self.rejected = cstats.rejected.map(|v| v as usize);
+        self.allocated_bytes = cstats.allocated_bytes;
+        Ok(ResidentRun {
+            num_cells: cstats.num_cells as usize,
+            deferred: cstats.deferred_count as usize,
+            waves: cstats.waves as usize,
+            committed: cstats.committed as usize,
+            conflicts: cstats.conflicts as usize,
+            dead: cstats.total_dead as usize,
+        })
     }
 }

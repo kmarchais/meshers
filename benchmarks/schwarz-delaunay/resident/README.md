@@ -1,6 +1,86 @@
-# Resident CUDA cavity search on periodic microstructures
+# Resident CUDA Bowyer-Watson on periodic microstructures
 
-## Measurements on 19 December 2026
+## GPU-resident replacement, stitching and commit (19 December 2026)
+
+Moving replacement tetrahedron construction, internal adjacency stitching
+(via edge-fan walks on the read-only snapshot), slot allocation and
+conflict-free wave commits onto the GPU made CUDA faster than **both 4 and 16
+CPU workers** starting around **500K nodes**.
+
+On **Schwarz P × 27** (1,075,150 nodes, 5.13M tets), Delaunay hull fill
+dropped from **14.57 s** (discovery-only CUDA) to **3.53 s** — **6.63× faster
+than serial**, **2.75× faster than 4 CPU workers** and **1.51× faster than 16
+CPU workers**. On **Schwarz P × 64** (2,528,801 nodes, 12.15M tets, 16.31M
+hull tets), hull fill dropped to **9.07 s** vs **60.92 s** (serial), **24.94 s**
+(4 workers) and **13.39 s** (16 workers).
+
+### Delaunay hull fill (seconds, median and range of 3 timed runs)
+
+| Input | Nodes | Native Tet4 | Serial (1w) | CPU (4w) | CPU (16w) | CUDA resident | vs 4w / 16w |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| [Schwarz P × 1](2026-12-19-commit/schwarz_native-1.json) | 42,320 | 189,873 | 0.320 (0.316–0.369) | 0.240 (0.228–0.245) | **0.171** (0.167–0.176) | 0.646 (0.642–0.660) | 0.37× / 0.26× |
+| [Gyroid × 8](2026-12-19-commit/gyroid_adaptive-2.json) | 72,321 | 278,904 | 0.633 (0.626–0.655) | 0.424 (0.418–0.428) | **0.285** (0.277–0.290) | 0.845 (0.840–0.862) | 0.50× / 0.34× |
+| [Schwarz P × 8](2026-12-19-commit/schwarz_native-2.json) | 323,513 | 1,518,984 | 4.376 (4.256–4.682) | 2.164 (2.143–2.207) | **1.319** (1.294–1.358) | 1.422 (1.418–1.432) | **1.52×** / 0.93× |
+| [Gyroid × 64](2026-12-19-commit/gyroid_adaptive-4.json) | 566,289 | 2,231,232 | 10.649 (10.519–11.005) | 4.511 (4.468–4.678) | 2.474 (2.445–2.516) | **1.998** (1.997–2.045) | **2.26× / 1.24×** |
+| [Schwarz P × 27](2026-12-19-commit/schwarz_native-3.json) | 1,075,150 | 5,126,571 | 23.442 (22.805–24.923) | 9.723 (9.645–9.765) | 5.350 (5.252–5.513) | **3.534** (3.448–3.537) | **2.75× / 1.51×** |
+| [Schwarz P × 64](2026-12-19-commit/schwarz_native-4.json) | 2,528,801 | 12,151,872 | 60.920 (60.675–64.288) | 24.939 (24.718–26.697) | 13.387 (13.361–13.997) | **9.071** (9.029–9.099) | **2.75× / 1.48×** |
+
+### Full pass including single-threaded `regions::select` (seconds)
+
+| Input | Serial (1w) | CPU (4w) | CPU (16w) | CUDA resident |
+| --- | ---: | ---: | ---: | ---: |
+| Schwarz P × 1 | 0.485 (0.473–0.540) | 0.409 (0.387–0.416) | **0.340** (0.339–0.341) | 0.828 (0.818–0.831) |
+| Gyroid × 8 | 0.943 (0.923–0.967) | 0.727 (0.714–0.744) | **0.596** (0.579–0.605) | 1.158 (1.149–1.175) |
+| Schwarz P × 8 | 6.568 (6.507–7.034) | 4.193 (4.065–4.195) | **2.950** (2.937–3.017) | 3.161 (3.073–3.175) |
+| Gyroid × 64 | 14.729 (14.433–15.193) | 8.516 (8.451–8.841) | 6.597 (6.458–6.607) | **5.936** (5.931–6.088) |
+| Schwarz P × 27 | 31.732 (31.322–33.699) | 18.067 (17.818–18.121) | 14.108 (14.078–14.411) | **12.837** (12.642–13.138) |
+| Schwarz P × 64 | 82.782 (81.965–85.927) | 46.349 (45.771–48.826) | 34.858 (34.740–35.371) | **33.224** (32.889–33.388) |
+
+### Stage breakdown and GPU commit coverage
+
+| Input | Waves | GPU committed | CPU fallback | Kernels (s) | Transfers (s) | Reconstruct (s) | Fallback (s) | VRAM (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Schwarz P × 1 | 145 | 40,268 (100.00%) | 0 | 0.502 | 0.002 | 0.005 | 0.000 | 27.9 |
+| Gyroid × 8 | 177 | 70,269 (100.00%) | 0 | 0.672 | 0.004 | 0.011 | 0.000 | 42.5 |
+| Schwarz P × 8 | 254 | 321,461 (100.00%) | 0 | 1.054 | 0.017 | 0.045 | 0.000 | 190.2 |
+| Gyroid × 64 | 283 | 564,235 (99.9996%) | 2 | 1.296 | 0.035 | 0.094 | 0.000 | 332.9 |
+| Schwarz P × 27 | 317 | 1,073,090 (99.9993%) | 8 | 1.973 | 0.059 | 0.177 | 0.000 | 628.7 |
+| Schwarz P × 64 | 364 | 2,526,566 (99.993%) | 183 | 4.698 | 0.118 | 0.465 | 0.144 | 1294.1 |
+
+Across all 4.59M GPU insertions, **zero** sites failed orientation, stitching
+or uncertain-predicate checks; all 193 fallbacks were walk-step limits (189)
+or cavity sizes above 96 cells (4). On **Schwarz P × 64**, GPU kernels plus
+transfers took **4.84 s** of the **9.07 s** hull fill; **3.44 s** (38%) was
+single-threaded CPU `validate()` (`BTreeSet`) and `Hull::finish()` (sorting
+16.31M tets and building the `BTreeMap` shell), and another **~24.1 s** in
+the full pass was single-threaded CPU `regions::select`.
+
+### Verification and returned mesh
+
+Every CUDA run (warm-up and all timed trials, outside the timed interval)
+passed both `verify_delaunay` (exact `robust::orient3d` and bidirectional
+`robust::insphere <= 0` across every interior face — over 32M interior faces
+on Schwarz P × 64) and the full solid audit (node coverage, positive physical
+determinants, manifold interior incidence, exact oriented `skin.bin` match,
+volume tolerance `1e-9` and minimum quality preservation), followed by
+periodic cap translation and opposite-normal checks.
+
+| Input | Native → final Tet4 | Hull Tet4 (hull faces) | Minimum | First percentile | Median | Rel. volume change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Schwarz P × 1 | 189,873 → 189,896 | 254,761 (14,608) | 0.3849 | 0.5393 → 0.5470 | 0.7524 → 0.7625 | 4.2e-15 |
+| Gyroid × 8 | 278,904 → 278,706 | 491,026 (11,936) | 0.2550 | 0.5030 → 0.5107 | 0.7302 → 0.7371 | 8.4e-15 |
+| Schwarz P × 8 | 1,518,984 → 1,519,160 | 2,038,248 (58,432) | 0.3849 | 0.5393 → 0.5476 | 0.7524 → 0.7630 | 2.9e-14 |
+| Gyroid × 64 | 2,231,232 → 2,229,708 | 3,940,068 (47,744) | 0.2550 | 0.5030 → 0.5110 | 0.7302 → 0.7372 | 4.5e-14 |
+| Schwarz P × 27 | 5,126,571 → 5,127,156 | 6,879,267 (131,472) | 0.3849 | 0.5393 → 0.5479 | 0.7524 → 0.7631 | 1.6e-13 |
+| Schwarz P × 64 | 12,151,872 → 12,153,248 | 16,306,624 (233,728) | 0.3849 | 0.5393 → 0.5480 | 0.7524 → 0.7632 | 2.1e-13 |
+
+Returned element counts, convex-hull face counts and quality distributions
+matched the serial control on all six cases. Host working-set peak stayed
+within ~120 MiB of CPU (6,553 MiB vs 6,444 MiB on Schwarz P × 64).
+
+---
+
+## Previous measurement: discovery-only CUDA (19 December 2026)
 
 Four CPU workers finished first in all twelve timed comparisons. On Schwarz P,
 CUDA went from **3.03×** the four-worker time at 42,320 nodes to **1.25×**
@@ -188,9 +268,9 @@ cargo build --locked --release --manifest-path "$src/Cargo.toml" --target-dir ta
 $wheel = (Get-ChildItem target/wheels/meshers-*.whl | Select-Object -First 1).FullName
 $env:OPENBLAS_NUM_THREADS = $env:MKL_NUM_THREADS = $env:OMP_NUM_THREADS = $env:RAYON_NUM_THREADS = "1"
 foreach ($case in "schwarz_native", "gyroid_adaptive") {
-    $sizes = if ($case -eq "schwarz_native") { 1,2,3 } else { 2 }
+    $sizes = if ($case -eq "schwarz_native") { 1,2,3,4 } else { 2,4 }
     foreach ($n in $sizes) {
-        uv run --no-project --python 3.12 --with $wheel --with fedoo==1.0.0b2 --with pyvista --with psutil python demos/solver/schwarz_scaling.py "target/resident/$case-$n" $case $n
+        uv run --no-project --python 3.12 --with $wheel --with fedoo==1.0.0b2 --with pyvista --with psutil python demos/solver/schwarz_scaling.py "target/resident-commit/$case-$n" $case $n
     }
 }
 ```
