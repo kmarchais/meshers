@@ -1,5 +1,10 @@
 # Resident CUDA Bowyer-Watson on periodic microstructures
 
+The [GPU scheduling study](2026-12-19-graph/README.md) runs the full
+adaptive wave loop in a conditional CUDA graph. Pass `--scheduler gpu`
+after `audit` or `skip` with `cuda` or `cuda-regions`. The default is
+`--scheduler host`. Rebuild both the executable and CUDA library.
+
 The [CubeCL comparison](../conflicts/README.md) replays integer conflict
 detection on seven waves from Schwarz P and gyroid. It measures the cost
 of waiting for each wave separately from batched throughput.
