@@ -54,11 +54,17 @@ Rust callers can construct `meshers_core::agent::Session` with a typed `Bundle` 
 Use a positive gamma or dihedral floor for a shape problem. The cavity search optimizes gamma. The session separately checks the requested minimum, counts remaining violations and reports any quality trade-off. A size objective bisects complete interior edge stars while keeping every oriented patch face fixed. Size means the cube root of cell volume in model units. An optional positive cell field in length units replaces the constant target.
 
 ```python
-report = session.call("repair", options={
-    "region": {"picked": True, "rings": 2},
-    "objective": "size", "target": 0.1,
-    "max_cells": 500, "max_edits": 8, "search_budget": 500,
-})
+report = session.call(
+    "repair",
+    options={
+        "region": {"picked": True, "rings": 2},
+        "objective": "size",
+        "target": 0.1,
+        "max_cells": 500,
+        "max_edits": 8,
+        "search_budget": 500,
+    },
+)
 token = report["proposal"]
 candidate = session.call("candidate", proposal=token)
 # Pass the candidate to the host solver before accepting.

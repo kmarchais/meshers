@@ -145,7 +145,11 @@ def register(
 
 
 def _register_repair(
-    host: Host, session: Session, *, edits: bool, solve: Callable[[dict], dict] | None,
+    host: Host,
+    session: Session,
+    *,
+    edits: bool,
+    solve: Callable[[dict], dict] | None,
 ) -> None:
     """Keep proposals available to read-only hosts, leaving commits to the owner."""
 
