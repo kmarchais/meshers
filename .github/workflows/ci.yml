@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 env:
@@ -12,16 +13,61 @@ env:
   RUST_BACKTRACE: 1
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  # An unrelated label must not cancel the checks already running on the PR.
+  group: CI-${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Reuse the short Linux job so selecting the matrix costs no extra runner.
+  optional-bindings:
+    name: Experimental surfaces and wide constraints
+    if: &requested github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.matrix.outputs.scope }}
+      os: ${{ steps.matrix.outputs.os }}
+      bindings: ${{ steps.matrix.outputs.bindings }}
+    defaults:
+      run:
+        working-directory: crates/meshers-python
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Find the merge base without downloading historical benchmark blobs.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          filter: blob:none
+      - uses: astral-sh/setup-uv@v6
+      - name: Select tests for this change
+        id: matrix
+        working-directory: .
+        run: uv run --no-project python -m tools.ci_matrix
+      - uses: dtolnay/rust-toolchain@stable
+        if: &code steps.matrix.outputs.scope != 'docs'
+      - uses: actions/setup-python@v5
+        if: *code
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/occt-sdk
+        if: *code
+      - name: Test experimental surfaces and wide constraints
+        if: *code
+        run: |
+          uv pip install --system maturin
+          maturin build --locked --release --auditwheel skip --features experimental-surfaces,wide-constraints --out dist
+          uv pip install --system --only-binary :all: dist/*.whl "meshers[test]"
+          python -c "import meshers; assert meshers.SURFACE_MESHING_AVAILABLE and meshers.MAX_CONSTRAINTS == 32"
+          python -m pytest -q tests/test_surface.py tests/test_adaptive.py tests/test_intersection.py::test_high_constraint_bits_and_planar_intersections
+
+  # A failure in the optional tests should not suppress independent checks.
   cpu-core:
     name: CPU core (${{ matrix.os }})
+    needs: optional-bindings
+    if: &test-code >-
+      !cancelled() && (needs.optional-bindings.outputs.scope == 'pr' || needs.optional-bindings.outputs.scope == 'full')
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.optional-bindings.outputs.os) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -48,10 +94,12 @@ jobs:
 
   c-interface:
     name: C interface and file formats (${{ matrix.os }})
+    needs: optional-bindings
+    if: *test-code
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.optional-bindings.outputs.os) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -94,11 +142,12 @@ jobs:
 
   python-bindings:
     name: Python bindings (${{ matrix.os }}, ${{ matrix.python }})
+    needs: optional-bindings
+    if: *test-code
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ['3.11', '3.15']
+        include: ${{ fromJSON(needs.optional-bindings.outputs.bindings) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -213,28 +262,33 @@ jobs:
           name: wheel-${{ matrix.os }}-${{ matrix.python }}
           path: crates/meshers-python/dist/*.whl
 
-  optional-bindings:
-    name: Experimental surfaces and wide constraints
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: crates/meshers-python
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - uses: astral-sh/setup-uv@v6
-      - uses: ./.github/actions/occt-sdk
-      - run: uv pip install --system maturin
-      - run: maturin build --locked --release --auditwheel skip --features experimental-surfaces,wide-constraints --out dist
-      - run: 'uv pip install --system --only-binary :all: dist/*.whl "meshers[test]"'
-      - run: python -c "import meshers; assert meshers.SURFACE_MESHING_AVAILABLE and meshers.MAX_CONSTRAINTS == 32"
-      - run: python -m pytest -q tests/test_surface.py tests/test_adaptive.py tests/test_intersection.py::test_high_constraint_bits_and_planar_intersections
+  # Push and manual runs keep their own workflow identities for PyPI publishing.
+  coverage:
+    needs: optional-bindings
+    if: &test-pr >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      (needs.optional-bindings.outputs.scope == 'pr' || needs.optional-bindings.outputs.scope == 'full')
+    uses: ./.github/workflows/coverage.yml
+
+  performance:
+    needs: optional-bindings
+    if: *test-pr
+    uses: ./.github/workflows/performance.yml
+
+  frep:
+    needs: optional-bindings
+    if: *test-pr
+    uses: ./.github/workflows/frep.yml
+
+  release:
+    needs: optional-bindings
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' && needs.optional-bindings.outputs.scope == 'full'
+    uses: ./.github/workflows/release.yml
 
   quality-and-docs:
     name: Python quality and documentation
+    if: *requested
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
