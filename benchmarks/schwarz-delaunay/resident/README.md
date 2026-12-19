@@ -1,5 +1,10 @@
 # Resident CUDA Bowyer-Watson on periodic microstructures
 
+The [point location study](2026-12-19-location/README.md) replays CPU
+repairs on four saved Schwarz P hulls. When a nearby vertex is still
+waiting for insertion, following its own hint avoided all four linear
+scans in the captures.
+
 The [wave scheduling experiment](2026-12-19-waves/README.md) compares a
 larger CPU bootstrap and retry feedback, separately and together. The
 standalone executable accepts `--bootstrap` and `--retry-percent` after
