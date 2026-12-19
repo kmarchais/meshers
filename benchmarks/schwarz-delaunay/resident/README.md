@@ -1,5 +1,9 @@
 # Resident CUDA Bowyer-Watson on periodic microstructures
 
+The [CubeCL comparison](../conflicts/README.md) replays integer conflict
+detection on seven waves from Schwarz P and gyroid. It measures the cost
+of waiting for each wave separately from batched throughput.
+
 The [point location study](2026-12-19-location/README.md) replays CPU
 repairs on four saved Schwarz P hulls. When a nearby vertex is still
 waiting for insertion, following its own hint avoided all four linear
