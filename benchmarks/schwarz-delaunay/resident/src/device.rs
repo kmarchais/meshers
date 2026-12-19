@@ -214,7 +214,7 @@ impl ResidentEngine for ResidentGpu {
     ) -> Result<ResidentRun, String> {
         let mut cstats = CResidentStats::default();
         // SAFETY: layouts match C++ static layout; all slices remain live until return.
-        let code = unsafe {
+        let code = range(c"Resident waves", || unsafe {
             run_resident(
                 self.raw,
                 init_cells.as_ptr(),
@@ -227,7 +227,7 @@ impl ResidentEngine for ResidentGpu {
                 out_deferred.len().try_into().unwrap(),
                 &mut cstats,
             )
-        };
+        });
         if code != 0 {
             return Err(format!("CUDA resident waves failed: {code}"));
         }

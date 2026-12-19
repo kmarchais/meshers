@@ -1,6 +1,6 @@
 //! Experimental trusted accelerator interface. Geometric decisions outside
 //! the device filter (including the infinite hull) always use CPU predicates.
-use super::{Cell, Hull, INF, Patch, Site, Triangulation, coord, faces, seed, validate};
+use super::{Cell, Hull, INF, Patch, Shell, Site, Triangulation, coord, faces, seed, validate};
 use crate::Point;
 use rayon::prelude::*;
 use serde::Serialize;
@@ -28,10 +28,12 @@ pub struct ResidentReport {
     pub gpu_conflicts: usize,
     pub gpu_dead: usize,
     pub cpu_fallback: usize,
+    pub validation_seconds: f64,
     pub bootstrap_seconds: f64,
     pub device_seconds: f64,
     pub reconstruct_seconds: f64,
     pub fallback_seconds: f64,
+    pub finish_seconds: f64,
 }
 
 /// A trusted device engine that performs cavity discovery, conflict resolution,
@@ -94,6 +96,48 @@ fn encode(id: usize, c: &Cell) -> [u32; 9] {
 }
 
 impl Hull {
+    // Reconstruction assigns birth numbers in slot order. CPU repairs can
+    // reuse any slot, but their birth numbers all follow the downloaded ones.
+    fn finish_resident(
+        &self,
+        points: &[Point],
+        first_repair: usize,
+    ) -> Result<Triangulation, String> {
+        let mut hull = Shell::new();
+        let mut cells = Vec::with_capacity(self.finite);
+        let mut repaired = Vec::new();
+        for (slot, cell) in self.cells.iter().enumerate() {
+            if cell.born == INF {
+                continue;
+            }
+            if cell.exterior() {
+                // Visit one link per boundary triangle instead of four per
+                // finite cell. Keep the finite face's original vertex cycle.
+                let inner = &self.cells[cell.neighbours[0]];
+                if inner.born == INF || inner.exterior() {
+                    return Err("invalid finite neighbour of hull face".into());
+                }
+                let side = inner
+                    .neighbours
+                    .iter()
+                    .position(|&n| n == slot)
+                    .ok_or("broken hull face link")?;
+                super::super::toggle(&mut hull, faces(inner.nodes)[side]);
+            } else if cell.born < first_repair {
+                cells.push(cell.nodes);
+            } else {
+                repaired.push((cell.born, cell.nodes));
+            }
+        }
+        repaired.sort_unstable_by_key(|item| item.0);
+        cells.extend(repaired.into_iter().map(|(_, t)| t));
+        Ok(Triangulation {
+            points: points.to_vec(),
+            cells,
+            hull,
+        })
+    }
+
     fn decode(&self, p: &[Site], i: usize, row: &[u32; 65]) -> Result<Patch, String> {
         let mut removed = Vec::new();
         let mut front = Vec::new();
@@ -236,6 +280,7 @@ impl Triangulation {
         hints: &[usize],
         engine: &mut impl ResidentEngine,
     ) -> Result<(Self, ResidentReport), String> {
+        let start = Instant::now();
         validate(points, threads, budget, 0)?;
         if points.len() >= LIMIT {
             return Err("invalid accelerator dimensions".into());
@@ -378,6 +423,9 @@ impl Triangulation {
             }
         }
         let t4 = Instant::now();
+        let result = hull.finish_resident(points, next)?;
+        drop(hull);
+        let t5 = Instant::now();
 
         let report = ResidentReport {
             waves: run.waves,
@@ -385,12 +433,14 @@ impl Triangulation {
             gpu_conflicts: run.conflicts,
             gpu_dead: run.dead,
             cpu_fallback: run.deferred,
+            validation_seconds: (t0 - start).as_secs_f64(),
             bootstrap_seconds: (t1 - t0).as_secs_f64(),
             device_seconds: (t2 - t1).as_secs_f64(),
             reconstruct_seconds: (t3 - t2).as_secs_f64(),
             fallback_seconds: (t4 - t3).as_secs_f64(),
+            finish_seconds: (t5 - t4).as_secs_f64(),
         };
-        Ok((hull.finish(points), report))
+        Ok((result, report))
     }
 }
 
@@ -638,6 +688,45 @@ mod tests {
                 conflicts: 1,
                 dead,
             })
+        }
+    }
+
+    #[test]
+    fn resident_finish_preserves_cell_order_and_boundary_cycles() {
+        let points = [
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [0., 1., 0.],
+            [0., 0., 1.],
+            [0.2, 0.1, 0.3],
+            [0.35, 0.27, 0.11],
+            [0.26, 0.04, 0.2],
+            [1.5, 0.8, 0.6],
+            [-0.12, 0.4, 0.15],
+        ];
+        let p = points.map(coord);
+        for split in [4, 6, 8, points.len()] {
+            let mut hull = Hull::new(seed(&p).unwrap(), p.len()).unwrap();
+            for i in 4..split {
+                hull.commit(hull.plan(&p, i, None).unwrap(), 256).unwrap();
+            }
+            // Simulate the download, including a dead slot for reuse.
+            hull.free.push(hull.cells.len());
+            hull.cells.push(Cell::new([INF; 4]));
+            hull.next = 0;
+            for c in hull.cells.iter_mut().filter(|c| c.born != INF) {
+                c.born = hull.next;
+                hull.next += 1;
+            }
+            let first_repair = hull.next;
+            for i in split..p.len() {
+                hull.commit(hull.plan(&p, i, None).unwrap(), 256).unwrap();
+            }
+            let result = hull.finish_resident(&points, first_repair).unwrap();
+            let reference = hull.finish(&points);
+            assert_eq!(result.cells, reference.cells);
+            assert_eq!(result.hull, reference.hull);
+            assert_eq!(result.points, reference.points);
         }
     }
 
