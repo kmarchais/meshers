@@ -129,6 +129,7 @@ site. Run it explicitly after building the CUDA benchmark.
 ```powershell
 $src = "benchmarks/schwarz-delaunay/resident"
 cargo test --locked --release --manifest-path "$src/Cargo.toml" --target-dir target graph_scheduler_matches_cpu -- --ignored
+if ($LASTEXITCODE) { throw "Graph scheduler test failed" }
 ```
 
 ## Configuration and reproduction
@@ -159,7 +160,9 @@ $app = "target/release/resident.exe"
 foreach ($scheduler in "host", "gpu") {
     $options = @("--scheduler", $scheduler, "--bootstrap", 16384, "--retry-percent", 75)
     & $app target/resident-commit/schwarz_native-4 cuda-regions 4 65536 audit @options
+    if ($LASTEXITCODE) { throw "Schwarz P audit failed with the $scheduler scheduler" }
     & $app target/resident-commit/gyroid_adaptive-4 cuda-regions 4 35393 audit @options
+    if ($LASTEXITCODE) { throw "Gyroid audit failed with the $scheduler scheduler" }
 }
 ```
 

@@ -280,16 +280,22 @@ mod tests {
                 retry_percent,
                 device: true,
             };
-            let mut engine = device::ResidentGpu::new(&sites, &[], 513, capacity, policy).unwrap();
+            let rest = sites.len() - 4 - bootstrap;
+            let cap = if rest <= 1 { 1 } else { 513 };
+            let mut engine = device::ResidentGpu::new(&sites, &[], cap, capacity, policy).unwrap();
             let (hull, report) =
                 Triangulation::accelerated_resident(&sites, 1, capacity, &[], &mut engine).unwrap();
-            let rest = sites.len() - 4 - bootstrap;
             assert_eq!(report.gpu_committed + report.cpu_fallback, rest);
             if rest <= 1 {
                 assert_eq!(report.waves, rest);
             } else {
                 assert!(report.gpu_conflicts > 0 && report.gpu_committed > 0);
-                assert_eq!(engine.peak_wave, if retry_percent == 0 { 256 } else { 513 });
+                let expected_peak = if retry_percent == 0 {
+                    256
+                } else {
+                    (64 * engine.sm_count).clamp(256, 513)
+                };
+                assert_eq!(engine.peak_wave, expected_peak);
             }
             assert_eq!(canonical(hull), expected);
         }

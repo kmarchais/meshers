@@ -753,14 +753,16 @@ API void release_resident(ResidentDevice* d) { delete d; }
 
 API int create_resident(ResidentDevice** dst, const double3* sites, U num_sites,
                         const U* hints, U capacity, U max_wave) {
-    if (!num_sites || !capacity || !max_wave) return cudaErrorInvalidValue;
+    if (!num_sites || !capacity || !max_wave || max_wave > outside / 40u)
+        return cudaErrorInvalidValue;
     ResidentDevice* d = *dst = new (std::nothrow) ResidentDevice;
     if (!d) return cudaErrorMemoryAllocation;
     d->num_sites = num_sites;
     d->capacity = capacity;
     d->max_wave = max_wave;
-    d->staged_cap = max_wave * 40u;
-    d->dead_cap = max_wave * 8u;
+    // A wave of one must still fit a complete patch or it can retry forever.
+    d->staged_cap = std::max(MAX_NEW, max_wave * 40u);
+    d->dead_cap = std::max(MAX_CAVITY, max_wave * 8u);
     auto alloc = [&](auto** ptr, std::size_t bytes) -> cudaError_t {
         d->allocated_bytes += bytes;
         return cudaMalloc(ptr, bytes);
