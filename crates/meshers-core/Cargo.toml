@@ -20,6 +20,7 @@ spade = "2.15.1"
 unsafe_code = "forbid"
 
 [features]
+experimental-cavities = []
 wide-constraints = []
 experimental-quads = []
 

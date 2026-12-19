@@ -6,6 +6,9 @@ use rayon::prelude::*;
 use robust::{Coord3D, insphere, orient3d};
 use std::collections::HashMap;
 
+#[cfg(feature = "experimental-cavities")]
+pub(super) mod resident;
+
 type Site = Coord3D<f64>;
 const INF: usize = usize::MAX;
 
@@ -176,6 +179,16 @@ impl Hull {
                 }
             }
         }
+        Self::replacement(p, i, removed, front)
+    }
+
+    fn replacement(
+        p: &[Site],
+        i: usize,
+        removed: Vec<usize>,
+        mut front: Vec<(Face, Face, (usize, usize))>,
+    ) -> Result<Patch, String> {
+        let x = p[i];
         // Match the reference's lexicographic boundary face order.
         front.sort_unstable_by_key(|f| f.0);
         let mut cells = Vec::with_capacity(front.len());
@@ -218,6 +231,15 @@ impl Hull {
     }
 
     fn commit(&mut self, patch: Patch, budget: usize) -> Result<(), String> {
+        self.commit_tracking(patch, budget, |_| {})
+    }
+
+    fn commit_tracking(
+        &mut self,
+        patch: Patch,
+        budget: usize,
+        mut changed: impl FnMut(usize),
+    ) -> Result<(), String> {
         // Most insertions fit even before reclaiming the cavity. Near the
         // limit, count only finite cells and reject before changing any links.
         if self.finite + patch.cells.len() > budget {
@@ -251,6 +273,8 @@ impl Hull {
                 *n = if j == base { outside } else { ids[*n] };
             }
             self.cells[outside].neighbours[side] = slot;
+            changed(slot);
+            changed(outside);
             if !cell.exterior() {
                 self.finite += 1;
                 self.hint = slot;

@@ -1,5 +1,8 @@
 # Parallel Delaunay on the Schwarz P solver mesh
 
+The [larger periodic study](resident/README.md) moves cavity construction and
+conflict detection to CUDA and tests up to 27 joined Schwarz P cells.
+
 ## Measurements on 18 December 2026
 
 A separate instrumented build of the four-worker algorithm at `91526657`
