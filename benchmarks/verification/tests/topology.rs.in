@@ -52,6 +52,8 @@ fn label(index: usize) -> (s: u8)
     let table: [u8; 4] = @table@;
     table[index]
 }
+
+@boundary@
 }
 
 fn main() {}

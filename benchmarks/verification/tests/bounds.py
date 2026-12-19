@@ -67,6 +67,32 @@ v rnd= {sphere("f")};
 """
 
 
+def quadrature_entry(point, axis):
+    """Model the six potentially nonzero terms of one Jacobian entry.
+
+    Returns:
+        The Gappa input for a fixed quadrature point and derivative.
+    """
+    # Node zero vanishes after translation. Only vertex axis and edges
+    # incident to zero or axis contribute. Keep the Rust accumulation order.
+    edges = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]
+    bary = ["1/4"] * 4 if point == 4 else ["1/2" if i == point else "1/6" for i in range(4)]
+    dl = [-1, 0, 0, 0]
+    dl[axis] = 1
+    coeffs = [f"(4*({bary[axis]})-1)"]
+    coeffs.extend(
+        f"(4*(({bary[j]})*({dl[i]})+({bary[i]})*({dl[j]})))" for i, j in edges if dl[i] or dl[j]
+    )
+    exact = "+".join(f"x{i}*{c}" for i, c in enumerate(coeffs))
+    rounded = "+".join(f"a{i}*{c}" for i, c in enumerate(coeffs))
+    inputs = " /\\ ".join(f"x{i} in [-1,1] /\\ |a{i}-x{i}| <= 1b-53" for i in range(6))
+    return f"""@rnd = float<ieee_64,ne>;
+exact = {exact};
+computed rnd= {rounded};
+{{ {inputs} -> exact in [-11,11] /\\ |computed-exact| <= 1b-44 }}
+"""
+
+
 def run(text):
     return execute(
         ["gappa", "-Eno-auto-dichotomy", "-Bcoq"],
@@ -85,20 +111,37 @@ def certify(stem, case):
         msg = f"{stem}: {result.stderr}"
         raise RuntimeError(msg)
     proof = stem.with_suffix(".v")
-    if "Lemma l1 : s1 -> False." not in result.stdout or any(
-        word in result.stdout for word in ("Admitted.", "Axiom ", "Hypothesis ")
+    certificate = result.stdout
+    if stem.name == "TetVolume":
+        # Gappa emits the division rewrite as a premise. Prove it in Coq:
+        # x / z - y / z = (x - y) / z by distributivity over the reciprocal.
+        certificate = "Require Import Reals.\n" + certificate.replace(
+            "Hypothesis a1 : r1 = r46.",
+            "Lemma a1 : r1 = r46. Proof. symmetry. apply Rmult_minus_distr_r. Qed.",
+        )
+    if "Lemma l1 : s1 -> False." not in certificate or any(
+        word in certificate for word in ("Admitted.", "Axiom ", "Hypothesis ")
     ):
-        msg = "Missing or incomplete certificate"
+        msg = f"{stem}: Missing or incomplete certificate"
         raise RuntimeError(msg)
-    proof.write_text(result.stdout)
+    proof.write_text(certificate)
     execute(["coqc", proof], check=True, timeout=180)
 
 
 def check(directory, workers=1, progress=None):
     directory.mkdir(exist_ok=True)
+    for point in range(5):
+        for axis in (1, 2, 3):
+            certify(directory / f"Entry{point}_{axis}", quadrature_entry(point, axis))
+    tet = Path(__file__).parent / "tet10"
     for name in ("Corner", "Midpoint", "Row"):
-        source = Path(__file__).parent / "tet10" / f"{name}.g"
-        certify(directory / f"Tet{name}", source.read_text())
+        certify(directory / f"Tet{name}", (tet / f"{name}.g").read_text())
+    volume = (tet / "Volume.g").read_text()
+    certify(directory / "TetVolume", volume)
+    failure = run(volume.replace("rnd(0.45)", "rnd(0.4)", 1))
+    if not failure.returncode or "measured / 6" not in failure.stderr:
+        msg = f"Unexpected volume control: {failure.stderr}"
+        raise AssertionError(msg)
     certify(directory / "Mixed", mixed())
     for hi, exponent in SPHERE_BOUNDS:
         certify(directory / f"Sphere_{exponent}", mixed(hi, exponent))

@@ -24,6 +24,12 @@ fn main() {
         });
         print!("{} {}", accepted, local::reference(normalized));
         if let Some(local) = element {
+            // The local axes are already scaled, so a second normalization is identity.
+            print!(
+                " {} {}",
+                signed_volume(&local.nodes),
+                signed_volume(&original)
+            );
             for x in local.nodes.iter().flatten() {
                 print!(" {x}");
             }
