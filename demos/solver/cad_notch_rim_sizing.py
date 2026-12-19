@@ -50,6 +50,15 @@ def _worker(case: dict, references: Path, holdout: Path, levels: list[int]) -> d
         reference_levels=levels,
     )
     reference = json.loads((references / f"ref-{levels[-1]}.json").read_text())
+    return assess(row, reference)
+
+
+def assess(row: dict, reference: dict) -> dict:
+    """Apply the same geometry and solution checks to every route.
+
+    Returns:
+        The measurements and every target that passed.
+    """
     row["energy_error"] = abs(row["energy_Nmm"] / reference["energy_Nmm"] - 1)
     row["wall_moment_error"] = abs(row["hoop_MPa"] / reference["hoop_MPa"] - 1)
     row["volume_error"] = abs(row["volume_mm3"] / (384 - 4.5 * np.pi) - 1)

@@ -71,3 +71,16 @@ The region includes every allowed change. Ask for more rings explicitly if the f
 A successful preview supersedes the last one. `compare` returns the before and after measures. `patch` gives the host removed cell offsets, moved node offsets and coordinates, added points and replacement connectivity. `candidate` exports the proposed revision. Apply refuses remaining violations unless the caller explicitly sets `accept_partial`. Edits invalidate analysis, selections and derived fields. Undo restores the prior data with a fresh revision.
 
 Registration leaves acceptance to the host unless it sets `edits=True`. The standalone example enables apply and undo with `--output` and writes the final session to an unused path at shutdown. The original bundle stays intact. See the [elasticity control](../demos/solver/agent_elasticity.py) for a fresh solve with the original body force, material and prescribed displacements.
+
+## Split a feature edge
+
+Use the solver node IDs in the inspection response. A split includes every tetrahedron incident to the edge. For a seam, set `coupled=True` to include translated images in the same proposal. The budget counts all replacement cells. Overlapping edge stars require separate previews.
+
+```python
+report = session.call("split", edges=[[a, b]], max_cells=80, coupled=True)
+candidate = session.call("candidate", proposal=report["proposal"])
+```
+
+By default the midpoint stays on the straight edge. For cylindrical CAD supports, the host may specify `cylinders` as a list of records with a face `tag`, `origin`, axis direction `axis`, `radius` and a distance `tolerance` in mesh units. The [notch replay](../demos/solver/agent_rim.py) checks the fitted rim against the CAD surfaces and re-solves the candidate. A projection changes both geometry and resolution. A signed volume and orientation check alone cannot certify clearance to distant surfaces.
+
+For a Laguerre partition, `bundle` retains the cell regions. Call `interfaces` on the new revision to retrieve shared triangles oriented from lower to higher material ID. A projected edge cannot cross an internal interface. For a standalone tagged triangle skin, use `register_surface(host, surface, preview)` with points, triangles and patch labels. The host preview callback receives the full remeshed skin. Replacing the skin of an existing volume would require a separate conforming volume update.

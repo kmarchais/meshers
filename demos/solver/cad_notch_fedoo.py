@@ -27,8 +27,9 @@ from benchmarks.cad.metrics import triangle_quality
 from demos.solver.cad_tube_quadratic import _TRI_BARY, _TRI_WEIGHTS  # ruff: ignore[import-private-name] - Use the same surface quadrature as the reference solver.
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
+    from meshers import Mesh
     from OCP.gp import gp_Cylinder, gp_Pln
 
 LEVELS = {
@@ -370,6 +371,7 @@ def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
     extent_mm: float = 3,
     rim_growth: float | None = None,
     reference_levels: Sequence[int] = HEX_LEVELS[-2:],
+    edit: Callable[[Mesh, list], Mesh] | None = None,
 ) -> dict:
     """Compare a Fedoo Tet4 solution with curved hexahedral reference fields.
 
@@ -400,6 +402,15 @@ def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
         generation: float,
         bounds: dict[int, tuple[float, float]] | None,
     ) -> dict:
+        if edit is not None:
+            start = perf_counter()
+            candidate = edit(
+                transfer.plate.meshers.Mesh(points, cells, faces, tags, (), {}),
+                supports,
+            )
+            points, cells = candidate.points, candidate.tetrahedra
+            faces, tags = candidate.surface, candidate.boundary_tags
+            generation += perf_counter() - start
         u, sigma, row = _fedoo(points, cells, faces, tags, supports)
         sample_u, sample_sigma = _sample_tet(points, cells, u, sigma, xyz)
         forward, reverse, _ = transfer.plate._boundary_geometry(  # ruff: ignore[private-member-access] - Use the plate study's tagged boundary audit.

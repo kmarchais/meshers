@@ -23,17 +23,19 @@ pub struct Repair {
     pub size_field: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub(super) struct Patch {
     pub(super) token: u64,
     pub(super) report: Value,
     // Indexed in the base revision. Only edited nodes and replaced cells
     // are recorded, even when the allowed neighborhood is much larger.
-    removed: Vec<usize>,
-    moved: Vec<(usize, Point)>,
-    added: Vec<Point>,
-    cells: Vec<Tet>,
-    materials: Vec<u32>,
+    pub(super) removed: Vec<usize>,
+    pub(super) moved: Vec<(usize, Point)>,
+    pub(super) added: Vec<Point>,
+    pub(super) cells: Vec<Tet>,
+    pub(super) materials: Vec<u32>,
+    pub(super) split_faces: Vec<(usize, [Face; 2])>,
+    pub(super) new_pairs: Vec<(usize, [usize; 2])>,
 }
 
 fn shell(tets: &[Tet]) -> Result<BTreeMap<Face, u8>> {
@@ -280,11 +282,12 @@ impl Session {
             added,
             materials: vec![mat; replacements.len()],
             cells: replacements,
+            ..Patch::default()
         });
         Ok(report)
     }
 
-    fn next_token(&mut self) -> Result<u64> {
+    pub(super) fn next_token(&mut self) -> Result<u64> {
         self.serial = self.serial.checked_add(1).ok_or("proposal ID overflow")?;
         Ok(self.serial)
     }
@@ -323,6 +326,14 @@ impl Session {
             data.cells.push(t);
             data.cell_ids.push(id);
             data.materials.push(mat);
+        }
+        for &(k, [first, second]) in &patch.split_faces {
+            data.faces[k] = first;
+            data.faces.push(second);
+            data.tags.push(data.tags[k]);
+        }
+        for &(axis, pair) in &patch.new_pairs {
+            data.pairs[axis].push(pair);
         }
         Ok(data)
     }
