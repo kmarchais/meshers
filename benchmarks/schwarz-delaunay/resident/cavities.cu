@@ -1,6 +1,7 @@
 // A resident, read-only snapshot for each batch. Rust publishes changes between
 // batches, including both ends of every modified adjacency link.
 #include <cuda_runtime.h>
+#include <cuda/std/algorithm>
 #include <nvtx3/nvToolsExt.h>
 #include <cooperative_groups.h>
 #include <cooperative_groups/scan.h>
@@ -316,9 +317,19 @@ __global__ void init_incident_kernel(const Cell* cells, U num_cells, U* incident
     }
 }
 
-__global__ void fill_wave_kernel(const U* retry_in, U retry_count, U take_retry,
-                                 const U* remaining, U pos, U take_fresh,
-                                 U* wave, U* retry_out) {
+struct WaveLaunch {
+    U count, stamp, num_cells;
+    U* retry_out;
+};
+
+// Specialize the same kernels for host launch arguments or a graph's
+// device-resident arguments. The claim and staging rules stay identical.
+__device__ WaveLaunch wave_args(WaveLaunch args) { return args; }
+__device__ WaveLaunch wave_args(const WaveLaunch* args) { return *args; }
+
+__device__ void fill_site(const U* retry_in, U retry_count, U take_retry,
+                          const U* remaining, U pos, U take_fresh,
+                          U* wave, U* retry_out) {
     const U i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < take_retry) {
         wave[i] = retry_in[i];
@@ -330,6 +341,12 @@ __global__ void fill_wave_kernel(const U* retry_in, U retry_count, U take_retry,
     if (i < leftover) {
         retry_out[i] = retry_in[take_retry + i];
     }
+}
+
+__global__ void fill_wave_kernel(const U* retry_in, U retry_count, U take_retry,
+                                 const U* remaining, U pos, U take_fresh,
+                                 U* wave, U* retry_out) {
+    fill_site(retry_in, retry_count, take_retry, remaining, pos, take_fresh, wave, retry_out);
 }
 
 __device__ U discover_resident(const double3* p, const Cell* mesh, const U* incident,
@@ -394,16 +411,17 @@ __device__ U discover_resident(const double3* p, const Cell* mesh, const U* inci
     return 0;
 }
 
+template<class Args>
 __global__ void claim_resident(const double3* p, const Cell* mesh, const U* incident,
                                const U* hints, const U* wave, ResidentPlan* out, U* owner,
-                               U num_sites, U num_cells, const U* fallback_hint,
-                               U count, U stamp) {
+                               U num_sites, const U* fallback_hint, Args args) {
     const U i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= count) return;
+    const WaveLaunch launch = wave_args(args);
+    if (i >= launch.count) return;
     // Scan private scratch while growing the cavity. Publish only the live
     // records so the inner membership loop doesn't traverse global plans.
     ResidentPlan plan;
-    const U error = discover_resident(p, mesh, incident, hints, num_sites, num_cells,
+    const U error = discover_resident(p, mesh, incident, hints, num_sites, launch.num_cells,
                                       *fallback_hint, wave[i], plan);
     if (error) {
         out[i].count = 0;
@@ -411,20 +429,23 @@ __global__ void claim_resident(const double3* p, const Cell* mesh, const U* inci
         return;
     }
     out[i].count = plan.count;
-    const U my_stamp = stamp - i;
+    const U my_stamp = launch.stamp - i;
     for (U j = 0; j < plan.count; ++j) {
         out[i].record[j] = plan.record[j];
         atomicMax(owner + (plan.record[j] & mask), my_stamp);
     }
 }
 
+template<class Args>
 __global__ void resolve_and_stage(const double3* p, const Cell* mesh, const U* wave,
                                   const ResidentPlan* plans, const U* owner,
-                                  U count, U stamp, U cell_cap, U staged_cap, U dead_cap,
+                                  Args args, U cell_cap, U staged_cap, U dead_cap,
                                   WaveCounters* state, Staged* staged, U* dead_slots,
-                                  U* retry_out, U* deferred_cpu) {
+                                  U* deferred_cpu) {
     const U i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= count) return;
+    const WaveLaunch launch = wave_args(args);
+    if (i >= launch.count) return;
+    U* retry_out = launch.retry_out;
     const U site = wave[i];
     const ResidentPlan& plan = plans[i];
     if (plan.count == 0) {
@@ -435,7 +456,7 @@ __global__ void resolve_and_stage(const double3* p, const Cell* mesh, const U* w
         return;
     }
 
-    const U my_stamp = stamp - i;
+    const U my_stamp = launch.stamp - i;
     const U n_rem = plan.count;
     for (U j = 0; j < n_rem; ++j) {
         const U rec = plan.record[j], id = rec & mask;
@@ -667,10 +688,8 @@ __global__ void resolve_and_stage(const double3* p, const Cell* mesh, const U* w
     atomicAdd(&state->committed, 1);
 }
 
-__global__ void commit_staged_kernel(Cell* cells, U* incident, U* fallback_hint,
-                                     const Staged* staged, U count) {
-    const U k = blockIdx.x * blockDim.x + threadIdx.x;
-    if (k >= count) return;
+__device__ void commit_cell(Cell* cells, U* incident, U* fallback_hint,
+                            const Staged* staged, U k) {
     const Staged s = staged[k];
     if (s.slot == outside) return;
     cells[s.slot] = s.cell;
@@ -681,15 +700,25 @@ __global__ void commit_staged_kernel(Cell* cells, U* incident, U* fallback_hint,
     }
 }
 
-__global__ void mark_dead_kernel(Cell* cells, const U* dead_slots, U count) {
+__global__ void commit_staged_kernel(Cell* cells, U* incident, U* fallback_hint,
+                                     const Staged* staged, U count) {
     const U k = blockIdx.x * blockDim.x + threadIdx.x;
-    if (k >= count) return;
+    if (k < count) commit_cell(cells, incident, fallback_hint, staged, k);
+}
+
+__device__ void mark_dead(Cell* cells, const U* dead_slots, U k) {
     const U slot = dead_slots[k];
     if (slot == outside) return;
     cells[slot].v[0] = outside;
     cells[slot].v[3] = outside;
 }
 
+__global__ void mark_dead_kernel(Cell* cells, const U* dead_slots, U count) {
+    const U k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k < count) mark_dead(cells, dead_slots, k);
+}
+
+struct WaveLoop;
 struct ResidentDevice {
     double3* sites{};
     Cell* cells{};
@@ -705,6 +734,7 @@ struct ResidentDevice {
     Staged* staged{};
     U* dead_slots{};
     WaveCounters* state{};
+    WaveLoop* loop{};
     U* fallback_hint{};
     U num_sites{}, capacity{}, max_wave{}, staged_cap{}, dead_cap{};
     std::uint64_t allocated_bytes{};
@@ -714,6 +744,7 @@ struct ResidentDevice {
         cudaFree(hints); cudaFree(remaining); cudaFree(wave); cudaFree(retry_a);
         cudaFree(retry_b); cudaFree(deferred); cudaFree(plans); cudaFree(staged);
         cudaFree(dead_slots); cudaFree(state); cudaFree(fallback_hint);
+        if (loop) cudaFree(loop);
         cudaEventDestroy(ev_begin); cudaEventDestroy(ev_end);
     }
 };
@@ -760,12 +791,14 @@ API int create_resident(ResidentDevice** dst, const double3* sites, U num_sites,
 
 // The old size rule is a floor. While a wave still has few warps per SM,
 // trade some additional conflicts for more simultaneous insertions.
-constexpr U wave_target(U cells, U limit, U sm_count, U feedback) {
-    const U original = std::max(256u, cells / 192u);
-    return std::min(limit, std::max(original, std::min(feedback, 64u * sm_count)));
+__host__ __device__ constexpr U wave_target(U cells, U limit, U sm_count, U feedback) {
+    using cuda::std::min;
+    using cuda::std::max;
+    const U original = max(256u, cells / 192u);
+    return min(limit, max(original, min(feedback, 64u * sm_count)));
 }
 
-constexpr U adjust_wave(U width, U retries, U percent) {
+__host__ __device__ constexpr U adjust_wave(U width, U retries, U percent) {
     if (!percent) return 0;
     const auto rate = std::uint64_t(retries) * 100;
     if (rate > std::uint64_t(width) * (percent + 3)) return width - width / 8;
@@ -778,6 +811,8 @@ static_assert(adjust_wave(400, 260, 60) == 350 && adjust_wave(400, 0, 0) == 0);
 static_assert(wave_target(192 * 8000, 4096, 100, 9000) == 4096);
 static_assert(wave_target(192 * 8000, 16384, 100, 9000) == 8000);
 static_assert(wave_target(192 * 1000, 16384, 100, 9000) == 6400);
+
+#include "wave_graph.cuh"
 
 #ifdef MESHERS_CAPTURE_CONFLICTS
 #include "../conflicts/capture.cuh"
@@ -835,7 +870,11 @@ API int run_resident_waves(ResidentDevice* d,
     ConflictCapture capture;
 #endif
 
-    while (pos < rest_count || retry_count > 0) {
+    if (d->loop && rest_count) {
+        CHECK(run_wave_graph(d, rest_count, retry_percent, *stats_out, h_state, kernel_ms));
+        waves = stats_out->waves;
+    }
+    while (!d->loop && (pos < rest_count || retry_count > 0)) {
         const U target = wave_target(h_state.num_cells, d->max_wave, sm_count, feedback);
         const U take_retry = std::min(retry_count, target);
         const U take_fresh = std::min(rest_count - pos, target - take_retry);
@@ -865,15 +904,16 @@ API int run_resident_waves(ResidentDevice* d,
             retry_in, retry_count, take_retry, d->remaining, pos, take_fresh, d->wave, retry_out);
         CHECK(cudaGetLastError());
 
+        const WaveLaunch launch{wave_len, stamp, h_state.num_cells, retry_out};
         claim_resident<<<wave_blocks, wave_block>>>(
             d->sites, d->cells, d->incident, d->hints, d->wave, d->plans, d->owners,
-            d->num_sites, h_state.num_cells, d->fallback_hint, wave_len, stamp);
+            d->num_sites, d->fallback_hint, launch);
         CHECK(cudaGetLastError());
 
         resolve_and_stage<<<wave_blocks, wave_block>>>(
-            d->sites, d->cells, d->wave, d->plans, d->owners, wave_len, stamp,
+            d->sites, d->cells, d->wave, d->plans, d->owners, launch,
             d->capacity, d->staged_cap, d->dead_cap,
-            d->state, d->staged, d->dead_slots, retry_out, d->deferred);
+            d->state, d->staged, d->dead_slots, d->deferred);
         CHECK(cudaGetLastError());
         CHECK(cudaEventRecord(d->ev_end));
 #ifdef MESHERS_CAPTURE_CONFLICTS

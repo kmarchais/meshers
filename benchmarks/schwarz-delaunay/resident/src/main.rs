@@ -80,6 +80,13 @@ fn schedule(args: &[String]) -> Result<device::Schedule, String> {
             return Err("missing schedule option value".into());
         };
         match flag.as_str() {
+            "--scheduler" => {
+                policy.device = match value.as_str() {
+                    "host" => false,
+                    "gpu" => true,
+                    _ => return Err("scheduler must be host or gpu".into()),
+                };
+            }
             "--bootstrap" => {
                 policy.bootstrap = Some(value.parse().map_err(|_| "invalid bootstrap site count")?);
             }
@@ -143,6 +150,7 @@ fn main() -> Result<(), String> {
         "cuda" | "cuda-regions" => {
             let max_wave = width.max(4096);
             let retry_percent = policy.retry_percent;
+            let scheduler = if policy.device { "gpu" } else { "host" };
             let mut device = device::ResidentGpu::new(&sites, &hints, max_wave, capacity, policy)?;
             let init = start.elapsed().as_secs_f64();
             let (hull, report) = device::range(c"Resident fill", || {
@@ -156,6 +164,7 @@ fn main() -> Result<(), String> {
                 "max_wave": max_wave,
                 "bootstrap_sites": sites.len() - 4 - report.gpu_committed - report.cpu_fallback,
                 "retry_percent": retry_percent,
+                "scheduler": scheduler,
                 "small_waves": device.small_waves,
                 "peak_wave": device.peak_wave,
                 "sm_count": device.sm_count,
@@ -240,16 +249,68 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires a CUDA device with conditional graph support"]
+    fn graph_scheduler_matches_cpu_through_retries_and_short_tails() {
+        // Integer coordinates with no structured lattice ties. Compare the
+        // connectivity independently of slot allocation and tet ordering.
+        let mut seed = 9187_u64;
+        let sites: Vec<Point> = (0..4096)
+            .map(|_| {
+                std::array::from_fn(|_| {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    f64::from((seed >> 32) as u32)
+                })
+            })
+            .collect();
+        let capacity = 12 * sites.len();
+        let canonical = |hull: Triangulation| {
+            let mut cells = hull.into_cells();
+            verify_delaunay(&sites, &cells).unwrap();
+            for tet in &mut cells {
+                tet.sort_unstable();
+            }
+            cells.sort_unstable();
+            cells
+        };
+        let expected = canonical(Triangulation::parallel_for_carving(&sites, 1, capacity).unwrap());
+        // An odd cap exercises the partial warp in both discovery kernels.
+        for (bootstrap, retry_percent) in [(1024, 0), (1024, 99), (4091, 75), (4092, 75)] {
+            let policy = device::Schedule {
+                bootstrap: Some(bootstrap),
+                retry_percent,
+                device: true,
+            };
+            let mut engine = device::ResidentGpu::new(&sites, &[], 513, capacity, policy).unwrap();
+            let (hull, report) =
+                Triangulation::accelerated_resident(&sites, 1, capacity, &[], &mut engine).unwrap();
+            let rest = sites.len() - 4 - bootstrap;
+            assert_eq!(report.gpu_committed + report.cpu_fallback, rest);
+            if rest <= 1 {
+                assert_eq!(report.waves, rest);
+            } else {
+                assert!(report.gpu_conflicts > 0 && report.gpu_committed > 0);
+                assert_eq!(engine.peak_wave, if retry_percent == 0 { 256 } else { 513 });
+            }
+            assert_eq!(canonical(hull), expected);
+        }
+    }
+
+    #[test]
     fn scheduling_is_opt_in_and_rejects_bad_options() {
         let parse =
             |s: &str| schedule(&s.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
         let default = parse("").unwrap();
         assert_eq!(default.bootstrap, None);
         assert_eq!(default.retry_percent, 0);
+        assert!(!default.device);
+        assert!(!parse("--scheduler host").unwrap().device);
+        assert!(parse("--scheduler gpu --retry-percent 0").unwrap().device);
         let both = parse("--bootstrap 8192 --retry-percent 65").unwrap();
         assert_eq!(both.bootstrap, Some(8192));
         assert_eq!(both.retry_percent, 65);
         for invalid in [
+            "--scheduler unknown",
+            "--scheduler",
             "--retry-percent 100",
             "--bootstrap -1",
             "--bootstrap",
