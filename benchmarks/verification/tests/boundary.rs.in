@@ -1,0 +1,87 @@
+type Entries = Seq<(Face, Face)>;
+
+// Keys come from sorting the vertices of each face. Sorting by key puts
+// equal keys in a single run. Only adjacency matters to the scan.
+spec fn linked(xs: Entries, k: int) -> bool {
+    0 <= k && k + 1 < xs.len() && xs[k].0 == xs[k + 1].0
+}
+
+spec fn valid_at(xs: Entries, k: int) -> bool {
+    linked(xs, k) ==> !linked(xs, k + 1)
+        && increasing(xs[k].1) != increasing(xs[k + 1].1)
+}
+
+// The sort guarantees that all entries between equal keys have that key.
+spec fn grouped(xs: Entries) -> bool {
+    forall|a: int, b: int, c: int| 0 <= a < b < c < xs.len()
+        && (#[trigger] xs[a]).0 == (#[trigger] xs[c]).0 ==> (#[trigger] xs[b]).0 == xs[a].0
+}
+
+spec fn unique(xs: Entries, k: int) -> bool {
+    forall|m: int| 0 <= m < xs.len() && m != k ==> (#[trigger] xs[m]).0 != xs[k].0
+}
+
+proof fn singleton(xs: Entries, k: int)
+    requires grouped(xs), 0 <= k < xs.len(),
+    ensures unique(xs, k) == (!linked(xs, k - 1) && !linked(xs, k)),
+{
+    if !linked(xs, k - 1) && !linked(xs, k) {
+        assert forall|m: int| 0 <= m < xs.len() && m != k implies
+            (#[trigger] xs[m]).0 != xs[k].0 by {
+            if m < k { assert(xs[k - 1].0 != xs[k].0); }
+            else { assert(xs[k + 1].0 != xs[k].0); }
+        }
+    }
+}
+
+// Keep the original oriented face iff its key occurs once in the entire input.
+spec fn skin(xs: Entries, n: int) -> Seq<Face>
+    decreases n,
+{
+    if n <= 0 {
+        Seq::empty()
+    } else if !unique(xs, n - 1) {
+        skin(xs, n - 1)
+    } else {
+        skin(xs, n - 1).push(xs[n - 1].1)
+    }
+}
+
+#[verifier::loop_isolation(false)]
+fn scan(faces: Vec<(Face, Face)>) -> (r: Result<Vec<Face>, u8>)
+    requires
+        grouped(faces@),
+        forall|k: int| 0 <= k < faces.len() ==> {
+            let f = #[trigger] faces@[k].1;
+            f[0] != f[1] && f[1] != f[2] && f[0] != f[2]
+        },
+    ensures
+        r.is_ok() == (forall|k: int| 0 <= k < faces.len() ==> valid_at(faces@, k)),
+        r.is_ok() ==> r.unwrap()@ == skin(faces@, faces.len() as int),
+        r == Err(1) ==> exists|k: int| #[trigger] linked(faces@, k) && !valid_at(faces@, k)
+            && !linked(faces@, k + 1),
+        r == Err(2) ==> exists|k: int| #[trigger] linked(faces@, k) && linked(faces@, k + 1),
+{
+    reveal_with_fuel(skin, 3);
+    @scan@
+    Ok(surface)
+}
+// annotate
+    while i < faces.len()
+    invariant
+        i <= faces.len(),
+        !linked(faces@, i - 1),
+        forall|k: int| 0 <= k < i ==> valid_at(faces@, k),
+        surface@ == skin(faces@, i as int),
+    decreases faces.len() - i,
+// annotate
+        while j < faces.len() && faces[j].0 == faces[i].0
+            invariant
+                i < j <= faces.len(),
+                forall|k: int| i <= k < j ==> (#[trigger] faces@[k]).0 == faces@[i as int].0,
+            decreases faces.len() - j,
+// annotate
+        proof {
+            singleton(faces@, i as int);
+            if j - i == 2 { singleton(faces@, i + 1); }
+        }

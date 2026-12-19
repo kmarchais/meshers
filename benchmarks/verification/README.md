@@ -25,6 +25,16 @@ Elevation and fitting now use the same local coordinates for the sampled ratio a
 
 The test driver compiles the current Rust helpers and compares their decisions with a second evaluation using exact rational subtraction and division by each axis maximum, rounded once. It checks the input error premise against exact differences for every coordinate. A digest forces review when that arithmetic changes. Gappa and Coq check the three numerical inequalities. The scaling argument, shape-function coefficients and induction above connect them to the code. This is a sufficient condition for local orientation, with no claim about global intersections or solver accuracy.
 
+### Integrated volume
+
+The five-point rule integrates the cubic determinant exactly in real arithmetic. The Rust implementation evaluates it in binary64. For each of the five points and three derivative directions, [the entry generator](tests/bounds.py) keeps the Rust summation order. Translation removes node zero. Only one other vertex and five edges can contribute to an entry. Each certificate includes rounding of the 1/6 coordinates, gradient coefficients, products and sums. With the same coordinate assumptions as above, the exact entry has magnitude at most 11 and the error is at most 2⁻⁴⁴.
+
+The row certificate then gives a determinant error of at most 2⁻³². Each exact determinant has magnitude at most 6 × 11³. [The volume certificate](tests/tet10/Volume.g) covers both rounded weights, the five products, sequential addition and division by six. The resulting **absolute error is at most 2⁻³³ in normalized volume units**. This gives no relative accuracy guarantee for a nearly flat cell. Restoring the combined exponent multiplies the bound by the same power of two when scaling is exact. Overflow and rounding into the subnormal range lie outside this certificate.
+
+Gappa emits the rewrite `x/6 − y/6 = (x − y)/6` as a hypothesis. The [certificate driver](tests/bounds.py) turns it into a lemma that Coq proves by distributivity over the reciprocal. The driver rejects certificates with any remaining hypotheses.
+
+The [independent integral](tests/tet10.py) converts the original nodes to exact rationals and constructs a quadratic Bernstein control net. Each Jacobian row is affine in the four barycentric coordinates. Expanding its determinant gives 64 terms. For each triple of barycentric indices, the integral is the product of the factorials of their multiplicities divided by 6!. This check uses neither the quadrature nodes nor the weights. The replay compares the normalized Rust volume with the integral, then checks exponent restoration separately.
+
 ## Delaunay signs
 
 The inputs are integer grid coordinates after the resident study rounds physical coordinates multiplied by 2⁴⁰. Each input and each difference must have magnitude at most 2⁵³. Translation in binary64 is then exact. The largest absolute difference s is either zero or in [1, 2⁵³]. For zero all determinants vanish. Exact axis-aligned coplanarity has a separate zero return in the orientation filter.
@@ -48,13 +58,16 @@ The models assume round-to-nearest ties-to-even in source order without contract
 
 The Verus harness reads the current Rust bodies of `tet_faces`, Delaunay `faces` and `face_parity`. The first two must implement the alternating oriented boundary of a tetrahedron, in opposite face index orders. The third must agree with the increasing cycles of three distinct indices. Swapping two indices must reverse parity. The harness also reads the Abaqus side table and checks the inverse map from solver side to omitted corner.
 
-The wrapper moves the Delaunay argument destructuring into the function and adds contracts. The Abaqus proof covers the lookup. File writing, mesh-wide connectivity and the caller's choice of corner remain outside the proof. Four mutations reverse each kind of face, break parity or swap two side numbers. Each must fail its postcondition.
+The [boundary proof](tests/boundary.rs.in) checks the loop extracted from the Rust boundary function. It assumes equal keys occur in one contiguous run and every face has three distinct indices. The scan terminates, stays in bounds and succeeds exactly when each run contains one face or two faces of opposite winding. On success it returns every singleton in scan order with its original orientation. Each error requires a witness of a bad pair or a run of at least three. Four new mutation checks change the returned winding, invert the parity test, accept a nonmanifold face or prevent the loop from advancing.
+
+The wrapper moves the Delaunay argument destructuring into the function, tags the two boundary errors and adds proof annotations. A digest flags changes to key construction, face collection and sorting, which remain outside the proof. The [differential test](tests/boundary_check.rs) runs those steps too. It compares the full Rust function with a separate ordered map using alternating vertex omission and cyclic orientation. The Abaqus proof covers only the lookup. The proofs do not establish that tetrahedra have positive physical volume, that they never overlap or that an exported file carries the intended labels.
 
 ## Checks on the pinned build
 
 The Linux checks ran on Ubuntu 26.04.1 x86-64, Ryzen 7 7730U, 16 logical CPUs and 31,715,784 KiB of reported RAM. We used six proof workers, Rust 1.100.1, Verus 0.2026.12.13.c2ee748, GCC 15.2, Python 3.12.16, uv 0.13.6, Gappa 1.6.0 and Coq 8.20.1 with the Gappa 1.7.0 and Flocq 4.2.1 libraries.
 
-- Verus verified five functions and rejected four mutations. Coq checked 166 certificates across 159 grid intervals, four FP32 bounds and three Tet10 bounds. Gappa could not establish either deliberately weakened filter.
+- Verus verified eight items and rejected eight mutations. The complete Rust boundary function agreed with the independent oracle on all 1,742,521 ordered lists of up to three tetrahedra on five node IDs. The test also covers 125 face keys and a 512-cell mesh.
+- Coq checked 182 certificates across 159 grid intervals, four FP32 bounds and 19 Tet10 bounds. Gappa could not establish either deliberately weakened filter or the volume bound after changing a quadrature weight from 0.45 to 0.4.
 - The scalar C++ replay used `-O2 -ffp-contract=off`. All accepted signs agreed with the independent oracle. The raw FP64 orientation determinant gave 382 wrong signs on the 2,753 controls. The FP64 filter deferred 1,157 orientation calls and 183 in-sphere calls.
 - The normalized checker passed all 44 analytical and rejection cases. The original helper rejected 14 valid extreme-scale cases and accepted the two invalid maps above. Both checks passed every one of the 7,398 cells returned by the periodic gyroid fixture, including its 4,960 curved edges. It uses a 10³ grid over [−0.5, 0.5]³, band [−0.55, 0.55], geometric tolerance 0.1, one optimization pass and one worker.
 - The debug test profile passed 127 core tests, one Schwarz example test and 21 I/O tests. The existing ignored wedge research test needs an external seed and output location. On Windows, all ten quadratic tests passed in release mode.
