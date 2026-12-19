@@ -4,10 +4,20 @@ use super::{Cell, Hull, INF, Patch, Shell, Site, Triangulation, coord, faces, se
 use crate::Point;
 use rayon::prelude::*;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::time::Instant;
 
 const LIMIT: usize = 1 << 28;
 const BOOTSTRAP: usize = 2048;
+
+fn validate_resident(points: &[Point], threads: usize, budget: usize) -> Result<(), String> {
+    if points.len() >= LIMIT {
+        return Err("invalid accelerator dimensions".into());
+    }
+    // Only membership matters. No hash iteration order enters the insertion order.
+    let mut unique = HashSet::with_capacity(points.len());
+    super::super::validate_with(points, threads, budget, 0, |key| unique.insert(key))
+}
 
 /// Device-side counters returned by one full GPU-resident wave run.
 #[derive(Default, Clone, Copy, Debug)]
@@ -281,10 +291,7 @@ impl Triangulation {
         engine: &mut impl ResidentEngine,
     ) -> Result<(Self, ResidentReport), String> {
         let start = Instant::now();
-        validate(points, threads, budget, 0)?;
-        if points.len() >= LIMIT {
-            return Err("invalid accelerator dimensions".into());
-        }
+        validate_resident(points, threads, budget)?;
         let t0 = Instant::now();
         let p: Vec<_> = points.iter().copied().map(coord).collect();
         let first = seed(&p)?;
@@ -688,6 +695,27 @@ mod tests {
                 conflicts: 1,
                 dead,
             })
+        }
+    }
+
+    #[test]
+    fn resident_validation_matches_coordinate_and_duplicate_checks() {
+        let mut points = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+        for last in [
+            [0., 0., 1.],
+            [-0., 0., 0.],
+            [1., 0., 0.],
+            [1., 0., 1e-30],
+            [1., 0., 1e-31],
+            [1e31, 0., 0.],
+            [f64::NAN, 1., 1.],
+            [0., f64::INFINITY, 0.],
+        ] {
+            points[3] = last;
+            assert_eq!(
+                validate_resident(&points, 4, 100),
+                validate(&points, 4, 100, 0)
+            );
         }
     }
 

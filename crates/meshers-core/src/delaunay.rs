@@ -127,17 +127,27 @@ impl Triangulation {
 }
 
 fn validate(points: &[Point], threads: usize, max_tets: usize, count: usize) -> Result<(), String> {
+    let mut unique = BTreeSet::new();
+    validate_with(points, threads, max_tets, count, |key| unique.insert(key))
+}
+
+fn validate_with(
+    points: &[Point],
+    threads: usize,
+    max_tets: usize,
+    count: usize,
+    mut insert: impl FnMut([u64; 3]) -> bool,
+) -> Result<(), String> {
     if points.len() < 4 || !(1..=256).contains(&threads) || max_tets == 0 || count > max_tets {
         return Err("need four points, 1..=256 workers and a positive cell budget".into());
     }
-    let mut unique = BTreeSet::new();
     for &p in points {
         if p.iter()
             .any(|&v| !v.is_finite() || v.abs() > 1e30 || (v != 0. && v.abs() < 1e-30))
         {
             return Err("nonfinite or extreme coordinates".into());
         }
-        if !unique.insert(p.map(|v| if v == 0. { 0 } else { v.to_bits() })) {
+        if !insert(p.map(|v| if v == 0. { 0 } else { v.to_bits() })) {
             return Err("duplicate vertex".into());
         }
     }
