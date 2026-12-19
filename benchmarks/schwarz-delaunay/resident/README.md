@@ -25,6 +25,8 @@ engine at `08bfc763` and compares it with the version at `a1f70a61`.
 The older timings below used a serial face sort. The current CPU selector
 sorts with the same worker budget as the fill.
 
+The [revision map](revisions.md) identifies the source for each experiment.
+
 ## GPU-resident replacement, stitching and commit (19 December 2026)
 
 Moving replacement tetrahedron construction, internal adjacency stitching
