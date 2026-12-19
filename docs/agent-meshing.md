@@ -90,6 +90,29 @@ Registration leaves acceptance to the host unless it sets `edits=True`. The stan
 
 To compare physical responses in an embedded application, pass `solve=your_solver` to `register`. A call to `compare(proposal, rerun=True)` passes the original and candidate bundles to that callback. Return a compact summary at the same physical probes each time. Use the candidate's new node and cell IDs when binding the fresh result.
 
+## Give an agent a bad mesh
+
+The [exercise generator](../demos/solver/agent_defects.py) writes a bundle with a selection. Use the same input for different agents. Give each run a fresh output path.
+
+```sh
+uv run python demos/solver/agent_defects.py input.json --case batch
+uv run --with 'mcp>=1.12,<2' python crates/meshers-python/examples/agent_server.py input.json --output result.json
+```
+
+Use the second command as the client's stdio server command. Try this prompt.
+
+> Find all tetrahedra with gamma below 0.35. Fix only the current selection. Keep the patch boundary, labels and mesh counts fixed. Use at most nine edits and no extra rings. Compare the preview before applying. If the target is unreachable, keep the original and explain why.
+
+| Case | What to expect |
+| --- | --- |
+| `single` | One displaced node on either side of a cube. Move only the left one. |
+| `batch` | Nine displaced nodes on each side. Repair the 216 selected tetrahedra in one proposal. Leave the 72 poor cells on the right alone. |
+| `plate` | An eight-cell pick by a bore in the [STEP plate](../benchmarks/cad/fixtures/plate.step). Reconnecting four cells meets the target without moving any nodes. |
+| `locked` | The displaced node is protected. Refuse the edit. |
+| `clean` | Only the unselected side needs repair. Leave the mesh alone. |
+
+After the server exits, run `uv run python demos/solver/agent_defects.py input.json --check result.json`. The checker uses the original pick, compares untouched cells by solver ID and measures the replacement patch. The locked and clean cases require an unchanged snapshot and revision. Gamma measures shape. The exercise makes no claim about solution accuracy.
+
 ## Split a feature edge
 
 Use the solver node IDs in the inspection response. A split includes every tetrahedron incident to the edge. For a seam, set `coupled=True` to include translated images in the same proposal. The budget counts all replacement cells. Overlapping edge stars require separate previews.
