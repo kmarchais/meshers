@@ -66,6 +66,7 @@ unsafe extern "C" {
         max_wave: u32,
     ) -> i32;
     fn release_resident(device: *mut c_void);
+    fn enable_device_schedule(device: *mut c_void) -> i32;
     fn run_resident_waves(
         device: *mut c_void,
         init_cells: *const [u32; 8],
@@ -157,6 +158,7 @@ impl CavityEngine for Device {
 pub struct Schedule {
     pub bootstrap: Option<usize>,
     pub retry_percent: u32,
+    pub device: bool,
 }
 
 pub struct ResidentGpu {
@@ -218,6 +220,13 @@ impl ResidentGpu {
         };
         if code != 0 {
             return Err(format!("CUDA resident initialization failed: {code}"));
+        }
+        if d.schedule.device {
+            // SAFETY: the initialized resident allocation remains owned by d.
+            let code = unsafe { enable_device_schedule(d.raw) };
+            if code != 0 {
+                return Err(format!("CUDA device scheduler unavailable: {code}"));
+            }
         }
         Ok(d)
     }

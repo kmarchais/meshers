@@ -21,6 +21,7 @@ rebuild can have a different binary digest.
 | `50ebfe74` | `04cdfa33` | Second hint for a pending neighbour |
 | `4cddca1a` | `a2c0c6dd` | CPU repair replay |
 | `7e3786dd` | `f45a1909` | Live repair runs and conflict capture baseline |
+| `bff814d4` | `9d05d852` | CubeCL replay and host-scheduled graph control |
 
 The initial cell-visit counts in the [single-cell study](../README.md)
 used separate instrumentation on `91526657`. Those counts are historical.

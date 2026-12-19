@@ -1,0 +1,140 @@
+[
+  {
+    "scheduler": "gpu",
+    "max_wave": 4096,
+    "bootstrap_sites": 2048,
+    "retry_percent": 0,
+    "peak_wave": 1353,
+    "small_waves": 147,
+    "cpu_fallback": 0,
+    "gpu_committed": 40268,
+    "gpu_conflicts": 33366,
+    "waves": 147,
+    "hull_tets": 254761,
+    "metrics": {
+      "below02": 0,
+      "boundary": 33656,
+      "median": 0.7625106391323,
+      "min": 0.384899498740568,
+      "nodes": 42320,
+      "p01": 0.5469735443382164,
+      "tet4": 189896,
+      "volume": 0.5000000051522646
+    }
+  },
+  {
+    "scheduler": "gpu",
+    "max_wave": 4096,
+    "bootstrap_sites": 16384,
+    "retry_percent": 75,
+    "peak_wave": 2944,
+    "small_waves": 22,
+    "cpu_fallback": 0,
+    "gpu_committed": 25932,
+    "gpu_conflicts": 55782,
+    "waves": 49,
+    "hull_tets": 254761,
+    "metrics": {
+      "below02": 0,
+      "boundary": 33656,
+      "median": 0.7625106391323,
+      "min": 0.384899498740568,
+      "nodes": 42320,
+      "p01": 0.5469735443382164,
+      "tet4": 189896,
+      "volume": 0.5000000051522645
+    }
+  },
+  {
+    "scheduler": "gpu",
+    "max_wave": 4096,
+    "bootstrap_sites": 42315,
+    "retry_percent": 75,
+    "peak_wave": 1,
+    "small_waves": 1,
+    "cpu_fallback": 0,
+    "gpu_committed": 1,
+    "gpu_conflicts": 0,
+    "waves": 1,
+    "hull_tets": 254761,
+    "metrics": {
+      "below02": 0,
+      "boundary": 33656,
+      "median": 0.7625106391323,
+      "min": 0.384899498740568,
+      "nodes": 42320,
+      "p01": 0.5469735443382164,
+      "tet4": 189896,
+      "volume": 0.5000000051522646
+    }
+  },
+  {
+    "scheduler": "gpu",
+    "max_wave": 4096,
+    "bootstrap_sites": 2048,
+    "retry_percent": 10,
+    "peak_wave": 1358,
+    "small_waves": 147,
+    "cpu_fallback": 0,
+    "gpu_committed": 40268,
+    "gpu_conflicts": 33335,
+    "waves": 147,
+    "hull_tets": 254761,
+    "metrics": {
+      "below02": 0,
+      "boundary": 33656,
+      "median": 0.7625106391323,
+      "min": 0.384899498740568,
+      "nodes": 42320,
+      "p01": 0.5469735443382164,
+      "tet4": 189896,
+      "volume": 0.5000000051522646
+    }
+  },
+  {
+    "scheduler": "gpu",
+    "max_wave": 4096,
+    "bootstrap_sites": 2048,
+    "retry_percent": 99,
+    "peak_wave": 2944,
+    "small_waves": 27,
+    "cpu_fallback": 0,
+    "gpu_committed": 40268,
+    "gpu_conflicts": 216966,
+    "waves": 112,
+    "hull_tets": 254761,
+    "metrics": {
+      "below02": 0,
+      "boundary": 33656,
+      "median": 0.7625106391323,
+      "min": 0.384899498740568,
+      "nodes": 42320,
+      "p01": 0.5469735443382164,
+      "tet4": 189896,
+      "volume": 0.5000000051522646
+    }
+  },
+  {
+    "scheduler": "host",
+    "max_wave": 4096,
+    "bootstrap_sites": 2048,
+    "retry_percent": 0,
+    "peak_wave": 1348,
+    "small_waves": 147,
+    "cpu_fallback": 0,
+    "gpu_committed": 40268,
+    "gpu_conflicts": 33456,
+    "waves": 147,
+    "hull_tets": 254761,
+    "metrics": {
+      "below02": 0,
+      "boundary": 33656,
+      "median": 0.7625106391323,
+      "min": 0.384899498740568,
+      "nodes": 42320,
+      "p01": 0.5469735443382164,
+      "tet4": 189896,
+      "volume": 0.5000000051522645
+    }
+  }
+]
