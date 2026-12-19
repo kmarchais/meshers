@@ -131,12 +131,14 @@ def _rim_quality(  # ruff: ignore[too-many-arguments] - mesh and derived Tet4 qu
     }
 
 
-def _fedoo(  # ruff: ignore[too-many-locals] - Assembly, solve and boundary audits share the same timed Fedoo problem.
+def _fedoo(  # ruff: ignore[too-many-locals, too-many-arguments] - Export optional reactions from the same timed problem without changing the existing solver return type.
     points: np.ndarray,
     cells: np.ndarray,
     faces: np.ndarray,
     tags: np.ndarray,
     supports: list[gp_Pln | gp_Cylinder],
+    *,
+    reactions: list | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict]:
     start = perf_counter()
     fd.ModelingSpace("3D")
@@ -183,7 +185,13 @@ def _fedoo(  # ruff: ignore[too-many-locals] - Assembly, solve and boundary audi
         raise ValueError(message)
     sigma = assembly.sv["Stress"].to_tensor().transpose(2, 0, 1)
     matrix = problem.get_A()
-    energy = float(u.T.ravel() @ (matrix @ u.T.ravel()) / 2)
+    internal = matrix @ u.T.ravel()
+    energy = float(u.T.ravel() @ internal / 2)
+    if reactions is not None:
+        # All loading in this study is prescribed displacement.
+        reactions.extend(
+            zip(fixed.tolist(), internal.reshape(3, -1).T[fixed].tolist(), strict=True),
+        )
     return (
         u,
         sigma,

@@ -231,6 +231,7 @@ def measure(  # ruff: ignore[too-many-arguments, too-many-locals] - The transfer
     row["pipeline_s"] = perf_counter() - start
     if edit is not None:
         row["repair_s"] = repair
+        row["edit"] = mesh.diagnostics
     if solve is stress.solve_mesh:
         reference = BORE_REFERENCE if shape == "bore" else REFERENCE
         stress._assess(row, json.loads(reference.read_text())["reference"])  # ruff: ignore[private-member-access] - Apply the original stress reference budget.

@@ -110,6 +110,20 @@ def test_generate():
     assert generate_session("gyroid", 8, 0.1, 100000).call("inspect")["cells"] > 0
 
 
+def test_tangential_stress_on_free_wall(model):
+    # A large hoop stress can coexist with exactly zero wall traction.
+    model["faces"] = Session(model).call("snapshot")["faces"]
+    model["tags"] = [1 if all(model["points"][i][0] == 0 for i in f) else 2 for f in model["faces"]]
+    model["analysis"]["stress"] = [
+        [i, np.diag([0, value, 0]).tolist()] for i, value in [(14, 3), (99, 1)]
+    ]
+    session = Session(model)
+    report = session.call("evaluate", metric="traction")
+    assert report["covered"] == 2
+    assert report["rms"] == 0
+    assert session.call("find", metric="traction", range=[0.1, None])["matched"] == 0
+
+
 def repair_options(**options: object):
     return {
         "region": {"ids": [0], "rings": 1},
@@ -153,6 +167,11 @@ def test_local_repair_and_undo():
     session.call("apply", proposal=token, accept_partial=True)
     assert session.call("snapshot") == preview
     assert preview["fields"] == {}
+    for metric in ("size_ratio", {"neighbor_max": "size"}, "gamma"):
+        assert session.call("values", metric=metric) == Session(preview).call(
+            "values",
+            metric=metric,
+        )
     with pytest.raises(ValueError, match="stale"):
         session.call("undo", revision=0)
     session.call("undo")
