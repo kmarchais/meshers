@@ -184,8 +184,12 @@ def _workflow(
         study.solve_admitted(grid, geo, row)
 
 
-def run(folder: Path, mode: str, library: Path) -> None:
-    """Audit the exported mesh before handing it to the study solver."""
+def run(folder: Path, mode: str, library: Path) -> int:
+    """Audit the exported mesh before handing it to the study solver.
+
+    Returns:
+        Zero only when the mesh passes both geometry and energy checks.
+    """
     folder.mkdir(exist_ok=True, parents=True)
     study.vtkSMPTools.SetBackend("Sequential")
     baseline = json.loads(study.BASELINE.read_bytes())
@@ -211,6 +215,7 @@ def run(folder: Path, mode: str, library: Path) -> None:
         row["peak_bytes"] = getattr(psutil.Process().memory_info(), "peak_wset", None)
         (folder / "result.json").write_text(json.dumps(row, indent=2, allow_nan=False) + "\n")
         sys.stdout.write(f"{mode} {row['status']} {row['workflow_seconds']:.3f} s\n")
+    return int(row["status"] != "within-reference-target")
 
 
 def replay(folder: Path, library: Path) -> None:
@@ -257,4 +262,4 @@ if __name__ == "__main__":
     if args.mode == "replay":
         replay(args.folder, args.library)
     else:
-        run(args.folder, args.mode, args.library)
+        raise SystemExit(run(args.folder, args.mode, args.library))

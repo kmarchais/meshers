@@ -269,16 +269,24 @@ The example targets the RTX 5090 on Windows.
 $src = "benchmarks/schwarz-delaunay/resident"
 New-Item -ItemType Directory -Force target/release
 $env:CAVITY_LIB_DIR = (Resolve-Path target/release).Path
-Push-Location target/release
-nvcc -Xcompiler=/Zc:preprocessor -std=c++20 -O3 --fmad=false -arch=sm_120 --shared "../../$src/cavities.cu" -o cavities.dll
-Pop-Location
+Push-Location target/release -ErrorAction Stop
+try {
+    nvcc -Xcompiler=/Zc:preprocessor -std=c++20 -O3 --fmad=false -arch=sm_120 --shared "../../$src/cavities.cu" -o cavities.dll
+    if ($LASTEXITCODE) { throw "CUDA cavity build failed" }
+} finally {
+    Pop-Location
+}
 cargo build --locked --release --manifest-path "$src/Cargo.toml" --target-dir target
-$wheel = (Get-ChildItem target/wheels/meshers-*.whl | Select-Object -First 1).FullName
+if ($LASTEXITCODE) { throw "Resident benchmark build failed" }
+$wheels = @(Get-ChildItem target/wheels/meshers-*.whl)
+if ($wheels.Count -ne 1) { throw "Select one release wheel from this checkout" }
+$wheel = $wheels[0].FullName
 $env:OPENBLAS_NUM_THREADS = $env:MKL_NUM_THREADS = $env:OMP_NUM_THREADS = $env:RAYON_NUM_THREADS = "1"
 foreach ($case in "schwarz_native", "gyroid_adaptive") {
     $sizes = if ($case -eq "schwarz_native") { 1,2,3,4 } else { 2,4 }
     foreach ($n in $sizes) {
         uv run --no-project --python 3.12 --with $wheel --with fedoo==1.0.0b2 --with pyvista --with psutil python demos/solver/schwarz_scaling.py "target/resident-commit/$case-$n" $case $n
+        if ($LASTEXITCODE) { throw "Resident study failed for $case at size $n" }
     }
 }
 ```
