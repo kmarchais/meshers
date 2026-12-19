@@ -51,25 +51,92 @@ the SHA-256 digests of the ordered hull and selected tetrahedra matched
 the capture. The control median increased by 0.13 ms. Its ranges overlap,
 so three runs are too few to resolve that difference.
 
-## Live CUDA runs
+## Fresh CUDA fills on the RTX 3070 Ti Laptop GPU
 
-The interleaved full-pass comparison is queued for Schwarz P × 64
-and the held-out gyroid × 64. Both runs use a 16,384-site bootstrap
-and a 75% retry target. The replay results above describe CPU repairs
-only. Live pass times and independent mesh audits are pending.
+The full pass and repair columns show medians and ranges. Each build
+ran three times on each input. We used Schwarz P to identify the slow
+searches and kept gyroid as a separate check.
 
-The captured input has 2,528,801 sites. We used the
-[frozen Schwarz P input](../2026-12-19-hull/README.md), tiled four times
-per axis, with shuffle seed 3179 and double precision. The hull uses
-a 2⁻⁴⁰ grid. The GPU selector operates on the original coordinates.
-The driver requests four workers and limits numerical libraries to one
-thread. We kept the CUDA schedule defaults unchanged.
+| Input | Build | Median hull (s) | Pass (s) | CPU repairs (ms) | Peak host (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [Schwarz P × 64](schwarz_native-4.json) | Before | 7.649 | 8.927 (8.862 to 9.435) | 75.49 (5.14 to 616.98) | 5,054 |
+| [Schwarz P × 64](schwarz_native-4.json) | After | 7.535 | 8.774 (8.585 to 8.789) | 6.62 (4.95 to 7.97) | 5,053 |
+| [Gyroid × 64](gyroid_adaptive-4.json) | Before | 2.780 | 3.013 (3.002 to 3.040) | 0.09 (0.00 to 0.17) | 1,261 |
+| [Gyroid × 64](gyroid_adaptive-4.json) | After | 2.798 | 3.084 (2.426 to 3.139) | 0.46 (0.15 to 0.46) | 1,261 |
 
-We ran on 19 December 2026 with a Core Ultra 9 285K, 24 logical CPUs,
-68,062,457,856 bytes of RAM, Windows 11 Pro x86-64 build 26200 and an
-RTX 5090 with 32 GB and driver 621.40. Both builds used Rust 1.99.1
-release with thin LTO, MSVC 14.44 and the same CUDA 13.5.37 library
-built for sm_120 with fused multiply-add disabled.
+On Schwarz P, the median repair time fell from 75.49 ms to 6.62 ms.
+The old build spent 5.14, 75.49 and 616.98 ms in repairs. All three
+updated runs finished repairs in under 8 ms. The median full pass fell
+by 154 ms (1.7%). The GPU deferred 167 to 366 sites per fill. Other
+stages varied too, including a 134 ms difference in median region
+selection time. The paired replays above isolate the lookup change.
+Three fresh fills cannot establish a typical tail latency or attribute
+the whole pass difference to that change.
+
+On gyroid, the updated median was 71 ms slower (2.3%). The pass ranges
+overlap. CUDA deferred at most 15 sites, and repairs took less than
+0.5 ms in every run. The fastest updated pass includes just 170 ms of
+CUDA initialization, compared with 723 to 755 ms in the other five
+runs. We kept it. There is no evidence here of a speedup on gyroid.
+
+We interleaved the release builds, reversing the order each round.
+We started with the original on Schwarz P and the update on gyroid.
+Each run generated a fresh GPU hull. We set the CPU bootstrap to 16,384
+sites after the four seed vertices, the retry target to 75% and the
+worker count to four. The defaults remain 2,048 and no feedback.
+The hull timer includes initialization, validation, bootstrap, CUDA,
+reconstruction, repairs and assembly.
+The pass also restores node IDs and selects regions. File I/O, hint
+generation and audits are outside both timers. The last column reports
+the highest process working set across three runs, including audits.
+
+## Checks and scope
+
+| Input | Nodes | Hull Tet4 | Final Tet4 | Exterior faces | Min MMG | p01 | Median | Max. relative volume change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Schwarz P × 64 | 2,528,801 | 16,306,624 | 12,153,248 | 1,485,536 | 0.3849 | 0.5480 | 0.7632 | 2.12e-13 |
+| Gyroid × 64 | 566,289 | 3,940,068 | 2,229,708 | 748,192 | 0.2550 | 0.5110 | 0.7372 | 4.46e-14 |
+
+Every timed run used the GPU selector. An untimed CPU selection on the
+same hull matched the ordered tetrahedra and the count of removed cells.
+Different GPU fills can change cell order. Sorting the four node IDs
+within each tetrahedron and then sorting the rows gave the same SHA-256
+digest as the [earlier reference](../2026-12-19-regions/README.md)
+for each input. GPU commits, deferred points, the bootstrap and four
+seed vertices accounted for every site.
+
+On a separate 42,320-node Schwarz P cell we also checked the updated
+build with the default schedule and the study schedule. Both produced
+189,896 tetrahedra and passed the hull and solid checks.
+
+We compared [fixed inputs](../2026-12-19-hull/README.md) with shuffle
+seed 3179, four repeats along each axis and double precision. The hull
+audit checks site coverage, positive orientation, face incidence and
+local Delaunay predicates on the 2⁻⁴⁰ grid. The solid audit uses physical
+coordinates and checks every node, cell orientation, face incidence and
+the entire oriented exterior. We checked cap labels and opposite periodic
+triangles against the frozen pairs. We required relative volume change
+at most 1e-9, minimum MMG quality within 1e-12 of the native minimum or
+higher, and no score below 0.2. These fixed-node runs do not measure
+analytic surface error or FEA accuracy.
+
+## Machines and builds
+
+Both measurements ran on 19 December 2026. Compare builds within each
+experiment. The live fills used a different machine from the fixed-hull
+replays. In particular, the GPU wave controller caps feedback at 64
+sites per streaming multiprocessor.
+
+| Measurement | CPU | Logical CPUs | RAM (bytes) | Windows 11 Pro x86-64 build | GPU | SMs | Driver | CUDA |
+| --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
+| Fixed-hull replay | Core Ultra 9 285K | 24 | 68,062,457,856 | 26200 | RTX 5090, 32 GB | 170 | 621.40 | 13.5.37, sm_120 |
+| Live fills | Core i7-12700H | 20 | 34,070,847,488 | 26300 | RTX 3070 Ti Laptop, 8 GB | 46 | 591.44 | 13.4.59, sm_86 |
+
+We used Rust 1.99.1 release with thin LTO and MSVC 14.44. The two
+revisions on each machine shared a CUDA library built with fused
+multiply-add disabled. The laptop ran on mains power with Ultimate
+Performance active. We verified the power source and plan before and
+after each timed process.
 
 ## Reproduction
 
@@ -83,7 +150,8 @@ cargo test --locked -p meshers-core --features experimental-cavities --lib pendi
 ```
 
 For live runs, follow the [build and input instructions](../README.md#replay)
-at each revision. Use the same library and one numerical thread outside
+at each revision. Set `-arch=sm_86` for the laptop. Both builds should
+use the same CUDA library and one numerical thread outside
 explicit worker pools. Save each run's output before the next invocation.
 
 ```powershell
