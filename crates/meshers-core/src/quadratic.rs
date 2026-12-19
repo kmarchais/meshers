@@ -10,9 +10,11 @@
 use crate::{Mesh, Point, geometry::Geometry, norm};
 use std::collections::{HashMap, HashSet};
 mod fit;
+mod local;
 mod positivity;
 pub use fit::FitStats;
 pub(crate) use fit::improve;
+use local::Local;
 
 /// VTK / fedoo / Gmsh-compatible mid-edge order after the four vertices.
 pub const EDGES: [[usize; 2]; 6] = [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]];
@@ -111,7 +113,10 @@ fn jacobian(x: &[Point; 10], l: [f64; 4]) -> f64 {
 /// This integral does not certify positivity of the Jacobian everywhere.
 #[must_use]
 pub fn signed_volume(x: &[Point; 10]) -> f64 {
-    let relative = x.map(|p| crate::sub(p, x[0]));
+    let Some(local) = Local::new(x) else {
+        return f64::NAN;
+    };
+    let relative = local.nodes;
     let mut integral = -0.8 * jacobian(&relative, [0.25; 4]);
     // Expose all five fixed gradients to constant folding.
     let a = 1. / 6.;
@@ -119,7 +124,7 @@ pub fn signed_volume(x: &[Point; 10]) -> f64 {
     integral += 0.45 * jacobian(&relative, [a, 0.5, a, a]);
     integral += 0.45 * jacobian(&relative, [a, a, 0.5, a]);
     integral += 0.45 * jacobian(&relative, [a, a, a, 0.5]);
-    integral / 6.
+    local.physical_volume(integral / 6.)
 }
 
 fn project(
@@ -219,21 +224,10 @@ pub(crate) fn elevate_with<K: Eq + std::hash::Hash>(
             if (4..10).all(|n| !curved[q[n] - mesh.points.len()]) {
                 continue;
             }
-            let x = points_of(q, mid);
-            let x = x.map(|p| crate::sub(p, x[0]));
-            let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-            for &l in &sample {
-                let d = jacobian(&x, l);
-                low = low.min(d);
-                high = high.max(d);
-            }
-            let ratio = if high > 0. {
-                low / high
-            } else {
-                f64::NEG_INFINITY
-            };
+            let local = Local::new(&points_of(q, mid)).ok_or("nonfinite quadratic node")?;
+            let ratio = local.sampled_ratio(&sample);
             minimum_ratio = minimum_ratio.min(ratio);
-            if !ratio.is_finite() || ratio <= 1e-3 || !positivity::positive(&x) {
+            if ratio <= 1e-3 || !local.positive() {
                 for &node in &q[4..] {
                     let e = node - mesh.points.len();
                     if curved[e] {

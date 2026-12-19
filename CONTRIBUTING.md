@@ -6,6 +6,7 @@ Start with a mesh that fails a check or a profile that shows where time or memor
 
 | Change | What to compare |
 | --- | --- |
+| Tet10 Jacobians, Delaunay filters or face ordering | Run the [numerical and topology checks](benchmarks/verification/README.md#replay). Review the arithmetic assumptions before updating a source digest. |
 | Implicit meshing or adaptation | Run the [seven regression fixtures](docs/site/performance.md#pull-request-gates). Inspect wall and cap errors, volume, element counts and the poorest elements alongside time and peak memory. |
 | CPU scheduling | Compare the old and new defaults with a serial run and explicit worker counts on the same input. Follow the [CPU scaling study](benchmarks/cpu-scaling.md). The regression fixtures pass `threads=1` to `meshers.generate`, so they cannot validate automatic selection. |
 | CAD meshing | Use the same [STEP or IGES fixtures](benchmarks/cad/README.md) and physical units. Check face tags, signed volume and distances to the original CAD surfaces. Include unsupported shapes and budget failures. |

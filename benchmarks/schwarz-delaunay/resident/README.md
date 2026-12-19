@@ -258,6 +258,11 @@ on retries. Physical coordinates stay unchanged. This filter and the packed
 indices are specific to this experiment. The opt-in engine is a trusted
 numerical adapter. The ordinary library build has no CUDA dependency.
 
+The optional `MESHERS_FP32_ORIENTATION` build adds a binary32 orientation
+test with a double-precision fallback. In-sphere stays in double precision.
+The [paired trials and build instructions](../../verification/resident.md)
+explain why the default remains FP64.
+
 ## Input and verification
 
 The [driver](../../../demos/solver/schwarz_scaling.py) builds one native
