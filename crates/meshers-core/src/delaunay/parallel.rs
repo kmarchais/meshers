@@ -240,6 +240,19 @@ impl Hull {
         budget: usize,
         mut changed: impl FnMut(usize),
     ) -> Result<(), String> {
+        // Most insertions fit even before reclaiming the cavity. Near the
+        // limit, count only finite cells and reject before changing any links.
+        if self.finite + patch.cells.len() > budget {
+            let removed = patch
+                .removed
+                .iter()
+                .filter(|&&id| !self.cells[id].exterior())
+                .count();
+            let added = patch.cells.iter().filter(|cell| !cell.exterior()).count();
+            if self.finite - removed + added > budget {
+                return Err("Delaunay cell budget exceeded".into());
+            }
+        }
         for id in patch.removed {
             self.finite -= usize::from(!self.cells[id].exterior());
             self.cells[id].born = INF;
@@ -274,9 +287,6 @@ impl Hull {
             cell.born = self.next;
             self.next += 1;
             self.cells[slot] = cell;
-        }
-        if self.finite > budget {
-            return Err("Delaunay cell budget exceeded".into());
         }
         Ok(())
     }
@@ -322,7 +332,7 @@ pub fn generate_parallel(
 
 impl Triangulation {
     /// Build the initial convex hull for tagged boundary recovery. Later Steiner
-    /// batches can use [Self::insert_for_carving] without renumbering cells.
+    /// batches can use [Self::insert_for_carving] without renumbering vertices.
     /// The caller must check retained cells on final coordinates after carving.
     ///
     /// # Errors
@@ -388,5 +398,29 @@ impl Triangulation {
             }
         }
         Ok(hull.finish(points))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn over_budget_patch_leaves_the_hull_untouched() {
+        let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [0.25; 3]];
+        let p = points.map(coord);
+        let mut hull = Hull::new(seed(&p).unwrap(), p.len()).unwrap();
+        let patch = hull.plan(&p, 4, None).unwrap();
+        assert_eq!(
+            hull.commit(patch, 1).unwrap_err(),
+            "Delaunay cell budget exceeded"
+        );
+        assert_eq!(hull.finite, 1);
+        assert_eq!(hull.cells.len(), 5);
+        assert_eq!(hull.next, 5);
+        assert!(hull.free.is_empty());
+        let retry = hull.plan(&p, 4, None).unwrap();
+        hull.commit(retry, 4).unwrap();
+        assert_eq!(hull.finite, 4);
     }
 }
