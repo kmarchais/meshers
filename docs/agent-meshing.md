@@ -23,6 +23,8 @@ uv run --with 'mcp>=1.12,<2' python crates/meshers-python/examples/agent_server.
 
 The operator chooses the input file at startup. The example also exposes a bounded unit-cell generation preview. No tool accepts code or arbitrary file paths. Keep large arrays in the host. A query returns up to 16 ascending samples and a search returns up to eight regions per page. Use `offset` to skip earlier entries. Each find replaces the previous handles. Regions grow across shared faces, including matched periodic faces. Find splits groups at material interfaces.
 
+Hosts without a generation tool can call `register_generation(server, preview)`. The callback receives a new session for each accepted recipe. Inspect, query or export it independently. The standalone server takes `--generated-output` to save the last generated mesh separately at shutdown.
+
 ## Bundle version 1
 
 The smallest input below uses one positively oriented cell. Connectivity, boundary faces, locked nodes and each axis of periodic pairs index the point array from zero. The optional unique `node_ids` and `cell_ids` map offsets to solver IDs. Picks and solver fields use those IDs. Without maps, IDs equal offsets.

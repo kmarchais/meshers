@@ -7,7 +7,7 @@ from copy import deepcopy
 import numpy as np
 import pytest
 from meshers import generate, partition_laguerre
-from meshers.agent import Session, bundle, generate_session, register, register_surface
+from meshers.agent import Session, bundle, register, register_generation, register_surface
 
 
 @pytest.fixture
@@ -107,7 +107,17 @@ def test_result_integrity(model):
 
 
 def test_generate():
-    assert generate_session("gyroid", 8, 0.1, 100000).call("inspect")["cells"] > 0
+    class Host:
+        @staticmethod
+        def add_tool(fn) -> None:
+            tools[fn.__name__] = fn
+
+    tools = {}
+    previews = []
+    register_generation(Host(), previews.append)
+    result = tools["generate"]("gyroid", 8, 0.1, 100000)
+    assert previews[0].call("inspect") == result["report"]
+    assert previews[0].call("evaluate", metric="size")["covered"] > 0
 
 
 def test_tangential_stress_on_free_wall(model):

@@ -276,6 +276,26 @@ def generate_session(recipe: str, cells: int, tolerance: float, limit: int) -> S
     return Session(bundle(mesh, "unit cell"))
 
 
+def register_generation(host: Host, preview: Callable[[Session], None]) -> None:
+    """Offer bounded generation and let the host retain an independent session."""
+
+    def generate(recipe: str, cells: int, tolerance: float, limit: int) -> dict:
+        """Preview a new gyroid or schwarz_p unit cell, keeping the open mesh intact.
+
+        Returns:
+            Reproducible recipe and quality report.
+        """
+        candidate = generate_session(recipe, cells, tolerance, limit)
+        report = candidate.call("inspect")
+        preview(candidate)
+        return {
+            "recipe": {"recipe": recipe, "cells": cells, "tolerance": tolerance, "limit": limit},
+            "report": report,
+        }
+
+    host.add_tool(generate)
+
+
 def register_surface(host: Host, surface: dict, preview: Callable[[dict], None]) -> None:
     """Offer whole-surface remeshing separately from volume repair."""
 
