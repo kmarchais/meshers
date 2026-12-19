@@ -1,0 +1,66 @@
+// Copyright (c) 2026 Kevin Marchais
+// Trusted test inputs only. The stage-zero compiler does not check contracts.
+// Each record is three little-endian u32 node IDs followed by a skin flag.
+use os::read;
+
+fn node(buf: &[u8; 13], i: usize) -> u32 {
+    (buf[i] as u32) | ((buf[i + 1] as u32) << 8)
+        | ((buf[i + 2] as u32) << 16) | ((buf[i + 3] as u32) << 24)
+}
+
+// Cell faces cancel across an interface. A skin face must agree with the
+// single incident cell. Two skin faces can never justify one another.
+fn compatible(skin: bool, odd: bool, other_skin: bool, other_odd: bool) -> bool {
+    if skin && other_skin {
+        return false;
+    }
+    (skin != other_skin) == (odd == other_odd)
+}
+
+fn main() -> u8 {
+    let mut buf = [0u8; 13];
+    let mut x = 0u32;
+    let mut y = 0u32;
+    let mut z = 0u32;
+    let mut first_skin = false;
+    let mut first_odd = false;
+    let mut count = 0u8;
+    loop {
+        let mut i = 0usize;
+        while i < 13 {
+            // The Linux read is bounded by the remaining capacity.
+            let n = unsafe { read(0, &mut buf[i] as *mut u8, 13 - i) };
+            if n < 0 { return 1; }
+            if n == 0 {
+                if i != 0 { return 1; }
+                if count != 2 { return 2; }
+                return 0;
+            }
+            i += n as usize;
+        }
+        let mut a = node(&buf, 0);
+        let mut b = node(&buf, 4);
+        let mut c = node(&buf, 8);
+        if buf[12] > 1 { return 1; }
+        let skin = buf[12] == 1;
+        let mut odd = false;
+        if a > b { let t = a; a = b; b = t; odd = !odd; }
+        if b > c { let t = b; b = c; c = t; odd = !odd; }
+        if a > b { let t = a; a = b; b = t; odd = !odd; }
+        if a == b || b == c { return 3; }
+        if count != 0 && a == x && b == y && c == z {
+            if count == 2 { return 4; }
+            if !compatible(first_skin, first_odd, skin, odd) { return 5; }
+            count = 2;
+        } else {
+            if count == 1 { return 2; }
+            if a < x || (a == x && (b < y || (b == y && c < z))) { return 6; }
+            x = a;
+            y = b;
+            z = c;
+            first_skin = skin;
+            first_odd = odd;
+            count = 1;
+        }
+    }
+}

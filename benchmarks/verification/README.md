@@ -62,6 +62,8 @@ The [boundary proof](tests/boundary.rs.in) checks the loop extracted from the Ru
 
 The wrapper moves the Delaunay argument destructuring into the function, tags the two boundary errors and adds proof annotations. A digest flags changes to key construction, face collection and sorting, which remain outside the proof. The [differential test](tests/boundary_check.rs) runs those steps too. It compares the full Rust function with a separate ordered map using alternating vertex omission and cyclic orientation. The Abaqus proof covers only the lookup. The proofs do not establish that tetrahedra have positive physical volume, that they never overlap or that an exported file carries the intended labels.
 
+The [Rattle experiment](rattle/README.md) checks face incidence independently on the reported surface and the cell faces. It runs separately from CI.
+
 ## Checks on the pinned build
 
 The Linux checks ran on Ubuntu 26.04.1 x86-64, Ryzen 7 7730U, 16 logical CPUs and 31,715,784 KiB of reported RAM. We used six proof workers, Rust 1.100.1, Verus 0.2026.12.13.c2ee748, GCC 15.2, Python 3.12.16, uv 0.13.6, Gappa 1.6.0 and Coq 8.20.1 with the Gappa 1.7.0 and Flocq 4.2.1 libraries.

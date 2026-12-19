@@ -1,0 +1,51 @@
+-- The four bits are skin membership and winding parity for two
+-- incidences of the same unordered triangle. This is a separate model.
+from std.Bool use Bool, beq, false, not, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+abbrev compatible : Bool → Bool → Bool → Bool → Bool
+compatible s p t q = not (s && t) && beq (not (beq s t)) (beq p q)
+
+-- Independent specification. Interior faces have opposite orientations.
+-- A skin triangle must match the outward face of exactly one cell.
+abbrev valid : Bool → Bool → Bool → Bool → Bool
+valid false p false q = not (beq p q)
+valid true p false q = beq p q
+valid false p true q = beq p q
+valid true _ true _ = false
+
+agree : (b : Bool) → beq true b ≡ b
+agree true = refl
+agree false = refl
+
+disagree : (b : Bool) → beq false b ≡ not b
+disagree true = refl
+disagree false = refl
+
+pair-correct : (s p t q : Bool) → compatible s p t q ≡ valid s p t q
+pair-correct false p false q = disagree (beq p q)
+pair-correct true p false q = agree (beq p q)
+pair-correct false p true q = agree (beq p q)
+pair-correct true p true q = refl
+
+abbrev Face : Type 0
+Face = Bool × Bool
+
+abbrev group : List Face → Bool
+group [] = false
+group (_ ∷ []) = false
+group (a ∷ b ∷ []) = compatible a.0 a.1 b.0 b.1
+group (_ ∷ _ ∷ _ ∷ _) = false
+
+abbrev required : List Face → Bool
+required [] = false
+required (_ ∷ []) = false
+required (a ∷ b ∷ []) = valid a.0 a.1 b.0 b.1
+required (_ ∷ _ ∷ _ ∷ _) = false
+
+group-correct : (faces : List Face) → group faces ≡ required faces
+group-correct [] = refl
+group-correct (_ ∷ []) = refl
+group-correct (a ∷ b ∷ []) = pair-correct a.0 a.1 b.0 b.1
+group-correct (_ ∷ _ ∷ _ ∷ _) = refl
