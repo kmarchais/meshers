@@ -64,7 +64,8 @@ def assess(row: dict, reference: dict) -> dict:
     row["volume_error"] = abs(row["volume_mm3"] / (384 - 4.5 * np.pi) - 1)
     fields = row["regions"]
     valid = (
-        row["energy_error"] <= ENERGY_LIMIT
+        row.get("rim_on_cad", True)
+        and row["energy_error"] <= ENERGY_LIMIT
         and row["volume_error"] <= VOLUME_LIMIT
         and max(row["forward_mm"], row["reverse_mm"]) <= DISTANCE_LIMIT_MM
         and row["feature_tag_pairs"] == NOTCH_FACE_ADJACENCIES

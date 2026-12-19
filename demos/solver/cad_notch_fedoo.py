@@ -101,6 +101,7 @@ def _rim_quality(  # ruff: ignore[too-many-arguments] - mesh and derived Tet4 qu
     supports: list,
     *,
     tet_quality: np.ndarray,
+    require_cad: bool = True,
 ) -> dict:
     (wall,) = [
         tag
@@ -114,13 +115,16 @@ def _rim_quality(  # ruff: ignore[too-many-arguments] - mesh and derived Tet4 qu
     ]
     rim = np.intersect1d(faces[tags == wall], faces[np.isin(tags, caps)])
     radial = np.hypot(points[rim, 0] - 4, points[rim, 1])
-    np.testing.assert_allclose(radial, 1.5, atol=1e-8, rtol=0)
+    if require_cad:
+        np.testing.assert_allclose(radial, 1.5, atol=1e-8, rtol=0)
     on_rim = np.zeros(len(points), dtype=bool)
     on_rim[rim] = True
     tet = tet_quality[on_rim[cells].any(axis=1)]
     tri = faces[on_rim[faces].any(axis=1)]
     return {
         "rim_nodes": len(rim),
+        "rim_on_cad": bool(np.allclose(radial, 1.5, atol=1e-8, rtol=0)),
+        "rim_vertex_error_mm": float(np.max(np.abs(radial - 1.5))),
         "rim_tet4": len(tet),
         "rim_tri3": len(tri),
         "rim_tet_min_p05_median": np.quantile(tet, [0, 0.05, 0.5]).tolist(),
@@ -453,7 +457,18 @@ def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
             squared = sum(np.sum((p[:, a] - p[:, b]) ** 2, axis=1) for a, b in edges)
             quality = 72 * np.sqrt(3) * volume / squared**1.5
             row["tet_min_p05_median"] = np.quantile(quality, [0, 0.05, 0.5]).tolist()
-            row.update(_rim_quality(points, cells, faces, tags, supports, tet_quality=quality))
+            # Retain off-CAD experimental controls in the report as failed cases.
+            row.update(
+                _rim_quality(
+                    points,
+                    cells,
+                    faces,
+                    tags,
+                    supports,
+                    tet_quality=quality,
+                    require_cad=edit is None,
+                ),
+            )
         return dict(
             **row,
             cells=len(cells),
