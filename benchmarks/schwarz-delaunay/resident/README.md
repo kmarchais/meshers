@@ -1,5 +1,9 @@
 # Resident CUDA Bowyer-Watson on periodic microstructures
 
+The [hull construction profile](2026-12-19-hull/README.md) separates
+CUDA waves from CPU validation, reconstruction, repairs and final assembly.
+It compares two host changes using the same CUDA binary throughout.
+
 Use `cuda-regions` to run face matching, connected components, quality
 comparison and stable output compaction on the GPU. The [region selection
 study](2026-12-19-regions/README.md) compares it with `cuda`, which uses
