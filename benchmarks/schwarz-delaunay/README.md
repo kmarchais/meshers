@@ -139,11 +139,16 @@ to one. The Delaunay worker pool explicitly requests one or four workers.
 
 ```powershell
 cargo build --locked --release --example schwarz_delaunay
+if ($LASTEXITCODE) { throw "Delaunay example build failed" }
 New-Item -ItemType Directory -Force target/schwarz
 nvcc -std=c++20 -O3 -arch=sm_120 --shared benchmarks/schwarz-delaunay/hints.cu -o target/schwarz/hints.dll
-$wheel = (Get-ChildItem target/wheels/meshers-*.whl | Select-Object -First 1).FullName
+if ($LASTEXITCODE) { throw "CUDA hint build failed" }
+$wheels = @(Get-ChildItem target/wheels/meshers-*.whl)
+if ($wheels.Count -ne 1) { throw "Select one release wheel from this checkout" }
+$wheel = $wheels[0].FullName
 foreach ($mode in 'native', 'parallel', 'cuda', 'replay') {
     $folder = if ($mode -eq 'replay') { 'native' } else { $mode }
     uv run --no-project --python 3.12 --with $wheel --with fedoo==1.0.0b2 --with pyvista --with psutil python demos/solver/schwarz_delaunay.py "target/schwarz/$folder" $mode
+    if ($LASTEXITCODE) { throw "Schwarz P study failed in $mode mode" }
 }
 ```

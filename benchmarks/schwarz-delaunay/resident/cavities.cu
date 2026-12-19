@@ -199,7 +199,7 @@ API int search_device(Device* d,const Update* updates,U n,const Query* q,U count
 // Discovery, conflict resolution, replacement construction, internal face
 // stitching (via edge-fan walk on the read-only snapshot), slot allocation,
 // and adjacency commits all run on the GPU across waves. Only sites hitting
-// uncertain predicates, cavity overflow (>64), or stalled walks defer to CPU.
+// uncertain predicates, cavity overflow, or stalled walks defer to CPU.
 // ---------------------------------------------------------------------------
 
 constexpr U MAX_CAVITY = 96;
@@ -310,11 +310,9 @@ __global__ void init_incident_kernel(const Cell* cells, U num_cells, U* incident
     if (i >= num_cells) return;
     const Cell c = cells[i];
     if (c.v[0] != outside && c.v[3] != outside) {
-        incident[c.v[0]] = i;
-        incident[c.v[1]] = i;
-        incident[c.v[2]] = i;
-        incident[c.v[3]] = i;
-        *fallback_hint = i;
+        // Several cells can share a vertex. Any finite cell is a valid hint.
+        for (U v : c.v) atomicExch(incident + v, i);
+        atomicExch(fallback_hint, i);
     }
 }
 
@@ -678,11 +676,8 @@ __global__ void commit_staged_kernel(Cell* cells, U* incident, U* fallback_hint,
     cells[s.slot] = s.cell;
     cells[s.outside_cell].next[s.outside_side] = s.slot;
     if (s.cell.v[3] != outside) {
-        incident[s.cell.v[0]] = s.slot;
-        incident[s.cell.v[1]] = s.slot;
-        incident[s.cell.v[2]] = s.slot;
-        incident[s.cell.v[3]] = s.slot;
-        if ((k & 255u) == 0u) *fallback_hint = s.slot;
+        for (U v : s.cell.v) atomicExch(incident + v, s.slot);
+        if ((k & 255u) == 0u) atomicExch(fallback_hint, s.slot);
     }
 }
 

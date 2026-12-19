@@ -402,6 +402,9 @@ impl Triangulation {
 
         // Finish any deferred sites on CPU with exact adaptive predicates.
         let deferred = &out_deferred[..run.deferred];
+        if deferred.iter().any(|&i| i as usize >= p.len()) {
+            return Err("out-of-range deferred site".into());
+        }
         if !deferred.is_empty() {
             if threads > 1 && deferred.len() > 32 {
                 let pool = rayon::ThreadPoolBuilder::new()
@@ -453,15 +456,65 @@ impl Triangulation {
     }
 }
 
-/// Verify in O(T log T) that `tets` forms a valid, conforming, positively
-/// oriented, locally (hence globally) Delaunay triangulation of all `points`
-/// using exact adaptive `robust::orient3d` and `robust::insphere` predicates.
-/// Returns the number of convex-hull boundary triangles.
+// Pair directed edges, check the dihedral angles and walk the surface.
+// A local in-sphere test alone cannot detect an extra component or a dent.
+fn check_hull(p: &[Site], shell: &[[usize; 3]]) -> Result<(), String> {
+    if shell.len() < 4 {
+        return Err("missing Delaunay boundary".into());
+    }
+    let mut edges = Vec::with_capacity(shell.len() * 3);
+    let mut boundary = vec![false; p.len()];
+    for (id, face) in shell.iter().enumerate() {
+        for side in 0..3 {
+            let a = face[side];
+            let b = face[(side + 1) % 3];
+            boundary[a] = true;
+            edges.push(([a.min(b), a.max(b)], id, side));
+        }
+    }
+    edges.sort_unstable_by_key(|e| e.0);
+    let mut adjacent = vec![[0; 3]; shell.len()];
+    for group in edges.chunk_by(|x, y| x.0 == y.0) {
+        let &[(_, i, u), (_, j, v)] = group else {
+            return Err("non-manifold hull edge".into());
+        };
+        if shell[i][u] == shell[j][v] {
+            return Err("inconsistent hull orientation".into());
+        }
+        let [a, b, c] = shell[i];
+        let d = shell[j][(v + 2) % 3];
+        if robust::orient3d(p[a], p[b], p[c], p[d]) < 0. {
+            return Err("non-convex Delaunay boundary".into());
+        }
+        adjacent[i][u] = j;
+        adjacent[j][v] = i;
+    }
+    let mut visited = vec![false; shell.len()];
+    let mut stack = vec![0];
+    while let Some(i) = stack.pop() {
+        if !std::mem::replace(&mut visited[i], true) {
+            stack.extend(adjacent[i]);
+        }
+    }
+    if visited.contains(&false) {
+        return Err("disconnected Delaunay boundary".into());
+    }
+    // On a closed triangulated sphere, E = 3F/2 and V - E + F = 2.
+    if boundary.iter().filter(|&&b| b).count() != shell.len() / 2 + 2 {
+        return Err("invalid Delaunay boundary topology".into());
+    }
+    Ok(())
+}
+
+/// Check point coverage, positive orientation, paired interior faces, local
+/// Delaunay predicates and a single closed, locally convex hull in O(T log T).
+/// Returns the number of boundary triangles.
 ///
 /// # Errors
 /// Returns a descriptive error if any orientation, conformity, coverage,
 /// or local Delaunay check fails.
 pub fn verify_delaunay(points: &[Point], tets: &[[usize; 4]]) -> Result<usize, String> {
+    validate(points, 1, 1, 0)?;
     let p: Vec<_> = points.iter().copied().map(coord).collect();
     let mut used = vec![false; points.len()];
     let mut half_faces = Vec::with_capacity(tets.len() * 4);
@@ -487,10 +540,15 @@ pub fn verify_delaunay(points: &[Point], tets: &[[usize; 4]]) -> Result<usize, S
         return Err("missing input point in triangulation".into());
     }
     half_faces.sort_unstable_by_key(|r| r.0);
-    let mut hull_faces = 0usize;
+    let mut shell = Vec::new();
     for group in half_faces.chunk_by(|a, b| a.0 == b.0) {
         match group {
-            [_] => hull_faces += 1,
+            &[(mut face, _, _, reversed)] => {
+                if reversed {
+                    face.swap(0, 1);
+                }
+                shell.push(face);
+            }
             &[(_, t1, opp1, r1), (_, t2, opp2, r2)] => {
                 if r1 == r2 {
                     return Err("duplicate face with same orientation".into());
@@ -511,7 +569,8 @@ pub fn verify_delaunay(points: &[Point], tets: &[[usize; 4]]) -> Result<usize, S
             _ => return Err("non-manifold face incidence in Delaunay hull".into()),
         }
     }
-    Ok(hull_faces)
+    check_hull(&p, &shell)?;
+    Ok(shell.len())
 }
 
 #[cfg(test)]
@@ -795,6 +854,38 @@ mod tests {
             assert_eq!(hull_faces, cpu.hull.len());
             assert_eq!(res.cells().len(), cpu.cells().len());
         }
+    }
+
+    #[test]
+    fn hull_audit_rejects_bad_coordinates_and_separate_shells() {
+        let mut points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+        let mut both = points.to_vec();
+        both.extend(points.map(|[x, y, z]| [x + 3., y, z]));
+        let tets = [[0, 1, 2, 3], [4, 5, 6, 7]];
+        assert_eq!(verify_delaunay(&points, &tets[..1]).unwrap(), 4);
+        assert_eq!(
+            verify_delaunay(&both, &tets).unwrap_err(),
+            "disconnected Delaunay boundary"
+        );
+        assert!(verify_delaunay(&[], &[]).is_err());
+        points[1][0] = f64::NAN;
+        assert!(verify_delaunay(&points, &tets[..1]).is_err());
+    }
+
+    #[test]
+    fn hull_audit_rejects_a_concave_pair_with_an_empty_circumsphere() {
+        let points = [
+            [0.; 3],
+            [1., 0., 0.],
+            [0., 1., 0.],
+            [0., 0., 1.],
+            [2., 2., -1.],
+        ];
+        let pair = [[0, 1, 2, 3], [0, 2, 1, 4]];
+        assert_eq!(
+            verify_delaunay(&points, &pair).unwrap_err(),
+            "non-convex Delaunay boundary"
+        );
     }
 
     #[test]
