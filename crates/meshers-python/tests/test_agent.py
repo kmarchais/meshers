@@ -107,3 +107,127 @@ def test_result_integrity(model):
 
 def test_generate():
     assert generate_session("gyroid", 8, 0.1, 100000).call("inspect")["cells"] > 0
+
+
+def repair_options(**options: object):
+    return {
+        "region": {"ids": [0], "rings": 1},
+        "objective": "gamma",
+        "target": 0.35,
+        "max_cells": 16,
+        "max_edits": 1,
+        "search_budget": 500,
+        **options,
+    }
+
+
+def star():
+    return {
+        "version": 1,
+        "revision": 0,
+        "length_unit": "mm",
+        "points": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.01, 0.01, 0.01], [0, 0, -1]],
+        "cells": [[0, 1, 2, 4], [0, 3, 1, 4], [0, 2, 3, 4], [1, 3, 2, 4], [1, 0, 2, 5]],
+        "materials": [1, 1, 1, 1, 2],
+        "fields": {"target": {"unit": "mm", "values": [0.05] * 5}},
+    }
+
+
+def test_local_repair_and_undo():
+    session = Session(star())
+    before = session.call("snapshot")
+    options = repair_options(region={"ids": [0, 1, 2, 3]})
+    first = session.call("repair", options=options)
+    report = session.call("repair", options=options)
+    assert session.call("snapshot") == before
+    assert report["moved_nodes"] == 1
+    assert report["after"]["gamma"] > report["before"]["gamma"]
+    with pytest.raises(ValueError, match="superseded"):
+        session.call("apply", proposal=first["proposal"])
+    token = report["proposal"]
+    preview = session.call("candidate", proposal=token)
+    assert preview["points"][:4] == before["points"][:4]
+    assert preview["cells"] == before["cells"]
+    assert session.call("compare", proposal=token) == report
+    session.call("apply", proposal=token, accept_partial=True)
+    assert session.call("snapshot") == preview
+    assert preview["fields"] == {}
+    with pytest.raises(ValueError, match="stale"):
+        session.call("undo", revision=0)
+    session.call("undo")
+    assert session.call("snapshot") == {**before, "revision": 2}
+
+
+def test_fixed_shell_refine():
+    session = Session(star())
+    before = session.call("snapshot")
+    options = repair_options(region={"node": 4}, objective="size", size_field="target")
+    report = session.call("repair", options=options)
+    assert report["added_nodes"] == 1
+    token = report["proposal"]
+    with pytest.raises(ValueError, match="partial"):
+        session.call("apply", proposal=token)
+    session.call("apply", proposal=token, accept_partial=True)
+    after = session.call("snapshot")
+    assert after["faces"] == before["faces"]
+    i = after["cell_ids"].index(4)
+    assert after["materials"][i] == 2
+    assert after["cells"][i] == before["cells"][4]
+    xyz = np.array(after["points"])[after["cells"]]
+    v = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) / 6
+    assert np.all(v > 0)
+    assert v.sum() == pytest.approx(1 / 3)
+    assert np.allclose(session.call("values", metric="size")["values"], np.cbrt(v))
+    session.call("undo")
+    assert session.call("snapshot") == {**before, "revision": 2}
+
+
+def test_no_scope_creep():
+    session = Session(star())
+    before = session.call("snapshot")
+    with pytest.raises(ValueError, match="material"):
+        session.call("repair", options=repair_options())
+    with pytest.raises(ValueError, match="no admissible"):
+        session.call("repair", options=repair_options(region={"ids": [0]}))
+    with pytest.raises(ValueError, match="budget"):
+        session.call("repair", options=repair_options(max_cells=1))
+    assert session.call("snapshot") == before
+
+
+def test_reconnect():
+    s = 3**0.5 / 2
+    model = {
+        "version": 1,
+        "revision": 8,
+        "length_unit": "mm",
+        "points": [[1, 0, 0], [-0.5, s, 0], [-0.5, -s, 0], [0, 0, 0.25], [0, 0, -0.25]],
+        "cells": [[0, 1, 2, 3], [1, 0, 2, 4]],
+    }
+    session = Session(model)
+    result = session.call("repair", options=repair_options())
+    assert result["removed_cells"] == 2
+    assert result["added_cells"] == 3
+    assert result["after"]["violations"] == 0
+    session.call("apply", proposal=result["proposal"])
+    assert session.call("inspect")["cells"] == 3
+
+
+def test_host_transactions():
+    class Host:
+        @staticmethod
+        def add_tool(fn) -> None:
+            tools[fn.__name__] = fn
+
+    tools = {}
+    session = Session(star())
+    register(Host(), session)
+    assert "apply" not in tools
+    register(Host(), session, edits=True, solve=lambda model: {"revision": model["revision"]})
+    report = tools["repair"]({"node": 4}, "gamma", 0.35, 12)
+    assert tools["compare"](report["proposal"]) == report
+    assert tools["compare"](report["proposal"], rerun=True)["solver_check"]["after"] == {
+        "revision": 1,
+    }
+    tools["apply"](report["proposal"], 0, accept_partial=True)
+    assert tools["inspect"]()["revision"] == 1
+    assert tools["undo"](1)["revision"] == 2

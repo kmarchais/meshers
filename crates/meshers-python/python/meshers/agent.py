@@ -82,11 +82,20 @@ class Session:
             msg = "Expected integer revision"
             raise TypeError(msg)
         request = json.dumps(dict(parameters, op=operation), allow_nan=False)
-        return json.loads(self.native.call(revision, request))
+        response = json.loads(self.native.call(revision, request))
+        if operation in {"apply", "undo"}:
+            self.revision = response["revision"]
+        return response
 
 
-def register(host: Host, session: Session) -> None:
-    """Expose inspection on an existing session without transferring the full mesh."""
+def register(
+    host: Host,
+    session: Session,
+    *,
+    edits: bool = False,
+    solve: Callable[[dict], dict] | None = None,
+) -> None:
+    """Expose inspection and previews. Only register apply and undo on explicit opt-in."""
 
     def inspect(region: dict | None = None) -> dict:
         """Compare cells with face neighbors.
@@ -132,6 +141,91 @@ def register(host: Host, session: Session) -> None:
 
     for fn in (inspect, evaluate, find):
         host.add_tool(fn)
+    _register_repair(host, session, edits=edits, solve=solve)
+
+
+def _register_repair(
+    host: Host, session: Session, *, edits: bool, solve: Callable[[dict], dict] | None,
+) -> None:
+    """Keep proposals available to read-only hosts, leaving commits to the owner."""
+
+    def repair(  # ruff: ignore[too-many-arguments] - Keep the objective and each budget explicit in the tool schema.
+        region: dict,
+        objective: str,
+        target: float,
+        max_cells: int,
+        *,
+        max_edits: int = 1,
+        search_budget: int = 500,
+        size_field: str | None = None,
+    ) -> dict:
+        """Preview a fixed-shell edit on a selected patch.
+
+        Use gamma or dihedral (degrees) for minimum shape, size for maximum
+        cube root of volume. Set rings on the region to allow a wider patch.
+
+        Returns:
+            Proposal number, actual search method, patch scores and remaining violations.
+        """
+        return session.call(
+            "repair",
+            options={
+                "region": region,
+                "objective": objective,
+                "target": target,
+                "max_cells": max_cells,
+                "max_edits": max_edits,
+                "search_budget": search_budget,
+                "size_field": size_field,
+            },
+        )
+
+    def compare(proposal: int, *, rerun: bool = False) -> dict:
+        """Check candidate results against the base patch.
+
+        Returns:
+            Scores and remaining violations. If requested, also return fresh results
+            from the same host solver on the original and candidate snapshots.
+
+        Raises:
+            ValueError: The host has no solver configured.
+        """
+        report = session.call("compare", proposal=proposal)
+        if rerun:
+            if solve is None:
+                msg = "The host has no solver configured"
+                raise ValueError(msg)
+            before = session.call("snapshot", revision=report["revision"])
+            after = session.call("candidate", proposal=proposal, revision=report["revision"])
+            report["solver_check"] = {"before": solve(before), "after": solve(after)}
+        return report
+
+    def apply(proposal: int, revision: int, *, accept_partial: bool = False) -> dict:
+        """Accept a preview, invalidating solver data.
+
+        Returns:
+            New revision of the session.
+        """
+        return session.call(
+            "apply",
+            proposal=proposal,
+            revision=revision,
+            accept_partial=accept_partial,
+        )
+
+    def undo(revision: int) -> dict:
+        """Restore the previous snapshot once.
+
+        Returns:
+            New revision of the restored model.
+        """
+        return session.call("undo", revision=revision)
+
+    host.add_tool(repair)
+    host.add_tool(compare)
+    if edits:
+        host.add_tool(apply)
+        host.add_tool(undo)
 
 
 def generate_session(recipe: str, cells: int, tolerance: float, limit: int) -> Session:

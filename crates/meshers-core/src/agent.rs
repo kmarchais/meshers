@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 type Face = [usize; 3];
+mod repair;
+pub use repair::{Objective, Repair};
 #[cfg(test)]
 mod tests;
 type Result<T> = std::result::Result<T, String>;
@@ -108,6 +110,24 @@ pub enum Metric {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     Snapshot,
+    Repair {
+        options: Repair,
+    },
+    Compare {
+        proposal: u64,
+    },
+    Patch {
+        proposal: u64,
+    },
+    Candidate {
+        proposal: u64,
+    },
+    Apply {
+        proposal: u64,
+        #[serde(default)]
+        accept_partial: bool,
+    },
+    Undo,
     /// Full arrays for local visualization. Never exposed as an MCP tool.
     Values {
         metric: Metric,
@@ -146,6 +166,9 @@ pub struct Session {
     face_traction: Vec<Option<f64>>,
     groups: Vec<Vec<usize>>,
     query: u64,
+    proposal: Option<repair::Patch>,
+    previous: Option<Bundle>,
+    serial: u64,
 }
 
 fn index(ids: &mut Vec<u64>, len: usize) -> Result<HashMap<u64, usize>> {
@@ -289,6 +312,9 @@ impl Session {
             face_traction: vec![],
             groups: vec![],
             query: 0,
+            proposal: None,
+            previous: None,
+            serial: 0,
         };
         session.load_results()?;
         Ok(session)
@@ -667,6 +693,15 @@ impl Session {
         }
         match request {
             Request::Snapshot => Ok(json!(self.mesh)),
+            Request::Repair { options } => self.propose(options),
+            Request::Compare { proposal } => Ok(self.patch(proposal)?.report.clone()),
+            Request::Patch { proposal } => Ok(json!(self.patch(proposal)?)),
+            Request::Candidate { proposal } => Ok(json!(self.candidate(proposal)?)),
+            Request::Apply {
+                proposal,
+                accept_partial,
+            } => self.apply(proposal, accept_partial),
+            Request::Undo => self.undo(),
             Request::Values { metric } => Ok(json!({"unit":self.unit(&metric,0)?,
                 "values":(0..self.mesh.cells.len()).map(|i|self.sample(i,&metric)).collect::<Vec<_>>()})),
             Request::FaceTraction => Ok(
