@@ -116,17 +116,19 @@ capture DLL next to a copy of the resident executable. Choose the
 architecture for your device. This example uses the laptop.
 
 ```powershell
-$src = (Resolve-Path benchmarks/schwarz-delaunay/resident).Path
-$out = (New-Item -ItemType Directory -Force target/conflict-capture).FullName
-Copy-Item target/release/resident.exe $out
-Push-Location $out
-nvcc -Xcompiler=/Zc:preprocessor -std=c++20 -O3 --fmad=false -arch=sm_86 -DMESHERS_CAPTURE_CONFLICTS --shared "$src/cavities.cu" "$src/regions.cu" -o cavities.dll
-Pop-Location
+$src = (Resolve-Path benchmarks/schwarz-delaunay/resident -ErrorAction Stop).Path
+$out = (New-Item -ItemType Directory -Force target/conflict-capture -ErrorAction Stop).FullName
+Copy-Item target/release/resident.exe $out -ErrorAction Stop
+Push-Location $out -ErrorAction Stop
+try {
+    nvcc -Xcompiler=/Zc:preprocessor -std=c++20 -O3 --fmad=false -arch=sm_86 -DMESHERS_CAPTURE_CONFLICTS --shared "$src/cavities.cu" "$src/regions.cu" -o cavities.dll
+    if ($LASTEXITCODE) { throw "Conflict capture build failed" }
+} finally { Pop-Location }
 foreach ($case in "schwarz_native-4", "gyroid_adaptive-4") {
-    $inputDir = (Resolve-Path "target/resident-commit/$case").Path
+    $inputDir = (Resolve-Path "target/resident-commit/$case" -ErrorAction Stop).Path
     $cap = if ($case -eq "schwarz_native-4") { 65536 } else { 35393 }
     $dir = New-Item -ItemType Directory "$out/$case" -ErrorAction Stop
-    Push-Location $dir.FullName
+    Push-Location $dir.FullName -ErrorAction Stop
     try {
         & "$out/resident.exe" $inputDir cuda-regions 4 $cap audit --bootstrap 16384 --retry-percent 75
         if ($LASTEXITCODE) { throw "Capture failed" }
@@ -147,6 +149,7 @@ benchmark if you need the same compiler.
 ```powershell
 $find = "from importlib.metadata import distribution; d=distribution('nvidia-cuda-nvrtc'); print(next(d.locate_file(f).parent for f in d.files if f.name=='nvrtc64_130_0.dll'))"
 $nvrtc = uv run --no-project --python 3.14 --with nvidia-cuda-nvrtc==13.1.115 python -c $find
+if ($LASTEXITCODE -or !$nvrtc) { throw "NVRTC lookup failed" }
 $env:PATH = "$nvrtc;$env:PATH"
 ```
 
@@ -157,10 +160,13 @@ JSON lines. The raw data records the process order for all three passes.
 ```powershell
 $bench = "benchmarks/schwarz-delaunay/conflicts"
 cargo test --locked --release --manifest-path "$bench/Cargo.toml"
+if ($LASTEXITCODE) { throw "Conflict tests failed" }
 cargo build --locked --release --manifest-path "$bench/Cargo.toml" --target-dir "$bench/target"
+if ($LASTEXITCODE) { throw "Conflict benchmark build failed" }
 $exe = "$bench/target/release/conflicts.exe"
 & $exe
-$study = Get-Content "$bench/2026-12-19.json" -Raw | ConvertFrom-Json
+if ($LASTEXITCODE) { throw "GPU fixture failed" }
+$study = Get-Content "$bench/2026-12-19.json" -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
 foreach ($pass in $study.replay.process_order) {
     foreach ($file in $pass) {
         & $exe "$out/$file"
