@@ -3,12 +3,12 @@
 mod device;
 #[path = "../../../../crates/meshers-core/examples/schwarz_delaunay/regions.rs"]
 mod regions;
+mod selection;
 use meshers_core::{
     Point, Tet,
     delaunay::{Triangulation, verify_delaunay},
     determinant, quality,
 };
-use rayon::prelude::*;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Instant;
@@ -73,17 +73,53 @@ fn write(path: &Path, tets: &[Tet]) {
     std::fs::write(path, bytes).unwrap();
 }
 
+fn schedule(args: &[String]) -> Result<device::Schedule, String> {
+    let mut policy = device::Schedule::default();
+    for pair in args.chunks(2) {
+        let [flag, value] = pair else {
+            return Err("missing schedule option value".into());
+        };
+        match flag.as_str() {
+            "--bootstrap" => {
+                policy.bootstrap = Some(value.parse().map_err(|_| "invalid bootstrap site count")?);
+            }
+            "--retry-percent" => {
+                policy.retry_percent = value
+                    .parse()
+                    .ok()
+                    .filter(|&p| p < 100)
+                    .ok_or("retry percent must be 0..99")?;
+            }
+            _ => return Err(format!("unknown schedule option {flag}")),
+        }
+    }
+    Ok(policy)
+}
+
 fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().collect();
     let dir = Path::new(&args[1]);
     let mode = &args[2];
     let threads: usize = args[3].parse().unwrap();
     let width: usize = args[4].parse().unwrap();
+    if args.get(5).is_some_and(|s| s != "audit" && s != "skip") {
+        return Err("expected audit or skip before schedule options".into());
+    }
+    if args.len() > 6 && !matches!(mode.as_str(), "cuda" | "cuda-regions") {
+        return Err("schedule options require a resident CUDA mode".into());
+    }
+    let policy = schedule(args.get(6..).unwrap_or_default())?;
     let p: Vec<Point> = regions::read(&dir.join("points.bin"))
         .into_iter()
         .map(|v| v.map(f64::from_bits))
         .collect();
     assert!(p.len() < (1 << 28) && p.iter().flatten().all(|x| x.abs() < 16.));
+    if policy
+        .bootstrap
+        .is_some_and(|n| n >= p.len().saturating_sub(4))
+    {
+        return Err("bootstrap must leave at least one site for CUDA".into());
+    }
     let old: Vec<Tet> = regions::read(&dir.join("tets.bin"))
         .into_iter()
         .map(|v| v.map(|i| usize::try_from(i).unwrap()))
@@ -104,17 +140,25 @@ fn main() -> Result<(), String> {
     let mut gpu = Value::Null;
     let start = Instant::now();
     let hull = match mode.as_str() {
-        "cuda" => {
+        "cuda" | "cuda-regions" => {
             let max_wave = width.max(4096);
-            let mut device = device::ResidentGpu::new(&sites, &hints, max_wave, capacity)?;
+            let retry_percent = policy.retry_percent;
+            let mut device = device::ResidentGpu::new(&sites, &hints, max_wave, capacity, policy)?;
             let init = start.elapsed().as_secs_f64();
             let (hull, report) = device::range(c"Resident fill", || {
                 Triangulation::accelerated_resident(&sites, threads, capacity, &hints, &mut device)
             })?;
-            assert!(report.gpu_committed > 0);
+            if report.gpu_committed == 0 {
+                return Err("no sites committed on the GPU".into());
+            }
             gpu = json!({
                 "init": init,
                 "max_wave": max_wave,
+                "bootstrap_sites": sites.len() - 4 - report.gpu_committed - report.cpu_fallback,
+                "retry_percent": retry_percent,
+                "small_waves": device.small_waves,
+                "peak_wave": device.peak_wave,
+                "sm_count": device.sm_count,
                 "report": report,
                 "kernel_ms": device.kernel_ms,
                 "transfer_ms": device.transfer_ms,
@@ -141,24 +185,34 @@ fn main() -> Result<(), String> {
     let new: Vec<_> = device::range(c"Restore node IDs", || {
         raw_hull.iter().map(|t| t.map(|i| order[i])).collect()
     });
-    let (out, removed) = device::range(c"Region selection", || {
-        if threads == 1 {
-            return regions::select(&p, &old, &new);
-        }
-        regions::select_with_sort(&p, &old, &new, |faces| {
-            device::range(c"Sort faces", || {
-                // Use the same worker budget as the fill, independent of global Rayon settings.
-                rayon::ThreadPoolBuilder::new()
-                    .num_threads(threads)
-                    .build()
-                    .expect("region worker pool")
-                    .install(|| faces.par_sort_unstable_by_key(|r| r.0));
-            });
-        })
-    });
+    let use_device = mode == "cuda-regions";
+    let select_start = Instant::now();
+    let (out, removed, selection_stats) = if use_device {
+        device::range(c"CUDA region selection", || {
+            selection::cuda(&p, &old, &new, threads)
+        })?
+    } else {
+        let (cells, count) = device::range(c"Region selection", || {
+            selection::cpu(&p, &old, &new, threads)
+        });
+        (cells, count, Value::Null)
+    };
+    let selection_seconds = select_start.elapsed().as_secs_f64();
     let seconds = start.elapsed().as_secs_f64();
     assert!(removed > 0);
     let do_audit = args.get(5).is_some_and(|s| s == "audit");
+    // Compare selectors on this exact hull. Separate CUDA fills can differ in cell order.
+    let reference_seconds = if do_audit && use_device {
+        let check = Instant::now();
+        let (expected, count) = selection::cpu(&p, &old, &new, threads);
+        let elapsed = check.elapsed().as_secs_f64();
+        if removed != count || out != expected {
+            return Err("GPU region selection differs from CPU on the same hull".into());
+        }
+        Some(elapsed)
+    } else {
+        None
+    };
     let delaunay_hull_faces = if do_audit {
         Some(verify_delaunay(&sites, &raw_hull)?)
     } else {
@@ -173,8 +227,35 @@ fn main() -> Result<(), String> {
     write(&dir.join("out.bin"), &out);
     println!(
         "{}",
-        json!({"workers":threads,"fill":fill,"pass":seconds,"gpu":gpu,"hull_tets":new.len(),
+        json!({"workers":threads,"fill":fill,"pass":seconds,"gpu":gpu,
+        "selection_seconds":selection_seconds,"selection_gpu":selection_stats,
+        "selector_reference_seconds":reference_seconds,"hull_tets":new.len(),
         "hull_faces":delaunay_hull_faces,"removed":removed,"added":out.len()+removed-old.len(),"metrics":metrics})
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scheduling_is_opt_in_and_rejects_bad_options() {
+        let parse =
+            |s: &str| schedule(&s.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
+        let default = parse("").unwrap();
+        assert_eq!(default.bootstrap, None);
+        assert_eq!(default.retry_percent, 0);
+        let both = parse("--bootstrap 8192 --retry-percent 65").unwrap();
+        assert_eq!(both.bootstrap, Some(8192));
+        assert_eq!(both.retry_percent, 65);
+        for invalid in [
+            "--retry-percent 100",
+            "--bootstrap -1",
+            "--bootstrap",
+            "--unknown 1",
+        ] {
+            assert!(parse(invalid).is_err());
+        }
+    }
 }

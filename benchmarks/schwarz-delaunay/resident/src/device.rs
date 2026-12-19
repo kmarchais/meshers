@@ -32,6 +32,9 @@ struct CResidentStats {
     kernel_ms: f32,
     transfer_ms: f32,
     allocated_bytes: u64,
+    small_waves: u32,
+    peak_wave: u32,
+    sm_count: u32,
 }
 
 unsafe extern "C" {
@@ -63,7 +66,7 @@ unsafe extern "C" {
         max_wave: u32,
     ) -> i32;
     fn release_resident(device: *mut c_void);
-    fn run_resident(
+    fn run_resident_waves(
         device: *mut c_void,
         init_cells: *const [u32; 8],
         init_count: u32,
@@ -73,6 +76,7 @@ unsafe extern "C" {
         out_cells_cap: u32,
         out_deferred: *mut u32,
         out_deferred_cap: u32,
+        retry_percent: u32,
         stats_out: *mut CResidentStats,
     ) -> i32;
 }
@@ -149,8 +153,18 @@ impl CavityEngine for Device {
     }
 }
 
+#[derive(Default)]
+pub struct Schedule {
+    pub bootstrap: Option<usize>,
+    pub retry_percent: u32,
+}
+
 pub struct ResidentGpu {
     raw: *mut c_void,
+    schedule: Schedule,
+    pub small_waves: u32,
+    pub peak_wave: u32,
+    pub sm_count: u32,
     pub kernel_ms: f64,
     pub transfer_ms: f64,
     pub rejected: [usize; 5],
@@ -170,6 +184,7 @@ impl ResidentGpu {
         hints: &[usize],
         max_wave: usize,
         capacity: usize,
+        schedule: Schedule,
     ) -> Result<Self, String> {
         let h: Vec<u32> = if hints.len() == p.len() {
             hints
@@ -181,6 +196,10 @@ impl ResidentGpu {
         };
         let mut d = Self {
             raw: std::ptr::null_mut(),
+            schedule,
+            small_waves: 0,
+            peak_wave: 0,
+            sm_count: 0,
             kernel_ms: 0.,
             transfer_ms: 0.,
             rejected: [0; 5],
@@ -205,6 +224,10 @@ impl ResidentGpu {
 }
 
 impl ResidentEngine for ResidentGpu {
+    fn bootstrap_sites(&self) -> Option<usize> {
+        self.schedule.bootstrap
+    }
+
     fn run_waves(
         &mut self,
         init_cells: &[[u32; 8]],
@@ -214,8 +237,8 @@ impl ResidentEngine for ResidentGpu {
     ) -> Result<ResidentRun, String> {
         let mut cstats = CResidentStats::default();
         // SAFETY: layouts match C++ static layout; all slices remain live until return.
-        let code = unsafe {
-            run_resident(
+        let code = range(c"Resident waves", || unsafe {
+            run_resident_waves(
                 self.raw,
                 init_cells.as_ptr(),
                 init_cells.len().try_into().unwrap(),
@@ -225,9 +248,10 @@ impl ResidentEngine for ResidentGpu {
                 out_cells.len().try_into().unwrap(),
                 out_deferred.as_mut_ptr(),
                 out_deferred.len().try_into().unwrap(),
+                self.schedule.retry_percent,
                 &mut cstats,
             )
-        };
+        });
         if code != 0 {
             return Err(format!("CUDA resident waves failed: {code}"));
         }
@@ -235,6 +259,9 @@ impl ResidentEngine for ResidentGpu {
         self.transfer_ms = f64::from(cstats.transfer_ms);
         self.rejected = cstats.rejected.map(|v| v as usize);
         self.allocated_bytes = cstats.allocated_bytes;
+        self.small_waves = cstats.small_waves;
+        self.peak_wave = cstats.peak_wave;
+        self.sm_count = cstats.sm_count;
         Ok(ResidentRun {
             num_cells: cstats.num_cells as usize,
             deferred: cstats.deferred_count as usize,

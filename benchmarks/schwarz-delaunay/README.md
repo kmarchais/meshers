@@ -1,7 +1,8 @@
 # Parallel Delaunay on the Schwarz P solver mesh
 
 The [larger periodic study](resident/README.md) moves cavity construction and
-conflict detection to CUDA and tests up to 27 joined Schwarz P cells.
+conflict detection to CUDA and tests up to 64 joined Schwarz P cells.
+See the [revision map](resident/revisions.md) to replay the recorded builds.
 
 ## Measurements on 18 December 2026
 

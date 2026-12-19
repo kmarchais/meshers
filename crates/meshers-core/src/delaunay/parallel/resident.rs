@@ -1,13 +1,23 @@
 //! Experimental trusted accelerator interface. Geometric decisions outside
 //! the device filter (including the infinite hull) always use CPU predicates.
-use super::{Cell, Hull, INF, Patch, Site, Triangulation, coord, faces, seed, validate};
+use super::{Cell, Hull, INF, Patch, Shell, Site, Triangulation, coord, faces, seed, validate};
 use crate::Point;
 use rayon::prelude::*;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::time::Instant;
 
 const LIMIT: usize = 1 << 28;
 const BOOTSTRAP: usize = 2048;
+
+fn validate_resident(points: &[Point], threads: usize, budget: usize) -> Result<(), String> {
+    if points.len() >= LIMIT {
+        return Err("invalid accelerator dimensions".into());
+    }
+    // Only membership matters. No hash iteration order enters the insertion order.
+    let mut unique = HashSet::with_capacity(points.len());
+    super::super::validate_with(points, threads, budget, 0, |key| unique.insert(key))
+}
 
 /// Device-side counters returned by one full GPU-resident wave run.
 #[derive(Default, Clone, Copy, Debug)]
@@ -28,10 +38,12 @@ pub struct ResidentReport {
     pub gpu_conflicts: usize,
     pub gpu_dead: usize,
     pub cpu_fallback: usize,
+    pub validation_seconds: f64,
     pub bootstrap_seconds: f64,
     pub device_seconds: f64,
     pub reconstruct_seconds: f64,
     pub fallback_seconds: f64,
+    pub finish_seconds: f64,
 }
 
 /// A trusted device engine that performs cavity discovery, conflict resolution,
@@ -40,6 +52,11 @@ pub struct ResidentReport {
 /// Each cell is encoded as `[v0, v1, v2, v3, n0, n1, n2, n3]` with `u32::MAX`
 /// denoting the infinite vertex (in `v[3]`) or a dead slot (in `v[0]`).
 pub trait ResidentEngine {
+    /// Override the number of ordered CPU insertions after the four seed vertices.
+    fn bootstrap_sites(&self) -> Option<usize> {
+        None
+    }
+
     /// Run wave-parallel insertions on the device starting from `init_cells`.
     /// Writes the resulting cell table into `out_cells[..run.num_cells]` and
     /// any sites requiring exact CPU predicates into `out_deferred[..run.deferred]`.
@@ -94,6 +111,48 @@ fn encode(id: usize, c: &Cell) -> [u32; 9] {
 }
 
 impl Hull {
+    // Reconstruction assigns birth numbers in slot order. CPU repairs can
+    // reuse any slot, but their birth numbers all follow the downloaded ones.
+    fn finish_resident(
+        &self,
+        points: &[Point],
+        first_repair: usize,
+    ) -> Result<Triangulation, String> {
+        let mut hull = Shell::new();
+        let mut cells = Vec::with_capacity(self.finite);
+        let mut repaired = Vec::new();
+        for (slot, cell) in self.cells.iter().enumerate() {
+            if cell.born == INF {
+                continue;
+            }
+            if cell.exterior() {
+                // Visit one link per boundary triangle instead of four per
+                // finite cell. Keep the finite face's original vertex cycle.
+                let inner = &self.cells[cell.neighbours[0]];
+                if inner.born == INF || inner.exterior() {
+                    return Err("invalid finite neighbour of hull face".into());
+                }
+                let side = inner
+                    .neighbours
+                    .iter()
+                    .position(|&n| n == slot)
+                    .ok_or("broken hull face link")?;
+                super::super::toggle(&mut hull, faces(inner.nodes)[side]);
+            } else if cell.born < first_repair {
+                cells.push(cell.nodes);
+            } else {
+                repaired.push((cell.born, cell.nodes));
+            }
+        }
+        repaired.sort_unstable_by_key(|item| item.0);
+        cells.extend(repaired.into_iter().map(|(_, t)| t));
+        Ok(Triangulation {
+            points: points.to_vec(),
+            cells,
+            hull,
+        })
+    }
+
     fn decode(&self, p: &[Site], i: usize, row: &[u32; 65]) -> Result<Patch, String> {
         let mut removed = Vec::new();
         let mut front = Vec::new();
@@ -147,7 +206,7 @@ impl Triangulation {
         let sites: Vec<_> = (0..p.len()).filter(|v| !first.contains(v)).collect();
         let (initial, rest) = sites.split_at(BOOTSTRAP.min(sites.len()));
         for &i in initial {
-            let patch = hull.plan(&p, i, hints.get(i))?;
+            let patch = hull.plan(&p, i, hints)?;
             hull.commit(patch, budget)?;
         }
         let pool = rayon::ThreadPoolBuilder::new()
@@ -172,15 +231,7 @@ impl Triangulation {
                 .collect();
             let requests: Vec<_> = batch
                 .iter()
-                .map(|&i| {
-                    let start = hints
-                        .get(i)
-                        .and_then(|&v| hull.incident.get(v))
-                        .copied()
-                        .filter(|&id| hull.cells[id].born != INF && !hull.cells[id].exterior())
-                        .unwrap_or(hull.hint);
-                    [index(i), index(start)]
-                })
+                .map(|&i| [index(i), index(hull.start_slot(i, hints))])
                 .collect();
             let results = &mut rows[..batch.len()];
             results.fill([0; 65]);
@@ -197,7 +248,7 @@ impl Triangulation {
                         {
                             return (true, Ok(patch));
                         }
-                        (false, hull.plan(&p, i, hints.get(i)))
+                        (false, hull.plan(&p, i, hints))
                     })
                     .collect()
             });
@@ -209,7 +260,7 @@ impl Triangulation {
                     }
                     _ => {
                         stats.stale += 1;
-                        hull.plan(&p, i, hints.get(i))?
+                        hull.plan(&p, i, hints)?
                     }
                 };
                 stats.retries += usize::from(!device);
@@ -236,18 +287,17 @@ impl Triangulation {
         hints: &[usize],
         engine: &mut impl ResidentEngine,
     ) -> Result<(Self, ResidentReport), String> {
-        validate(points, threads, budget, 0)?;
-        if points.len() >= LIMIT {
-            return Err("invalid accelerator dimensions".into());
-        }
+        let start = Instant::now();
+        validate_resident(points, threads, budget)?;
         let t0 = Instant::now();
         let p: Vec<_> = points.iter().copied().map(coord).collect();
         let first = seed(&p)?;
         let mut hull = Hull::new(first, p.len())?;
         let sites: Vec<_> = (0..p.len()).filter(|v| !first.contains(v)).collect();
-        let (initial, rest) = sites.split_at(BOOTSTRAP.min(sites.len()));
+        let bootstrap = engine.bootstrap_sites().unwrap_or(BOOTSTRAP);
+        let (initial, rest) = sites.split_at(bootstrap.min(sites.len()));
         for &i in initial {
-            let patch = hull.plan(&p, i, hints.get(i))?;
+            let patch = hull.plan(&p, i, hints)?;
             hull.commit(patch, budget)?;
         }
         let init_cells: Vec<[u32; 8]> = hull
@@ -275,7 +325,11 @@ impl Triangulation {
         let run = engine.run_waves(&init_cells, &rest_sites, &mut out_cells, &mut out_deferred)?;
         let t2 = Instant::now();
 
-        if run.num_cells == 0 || run.num_cells > capacity || run.deferred > rest_sites.len() {
+        if run.num_cells == 0
+            || run.num_cells > capacity
+            || run.deferred > rest_sites.len()
+            || run.committed != rest_sites.len() - run.deferred
+        {
             return Err("invalid resident engine output dimensions".into());
         }
 
@@ -362,25 +416,28 @@ impl Triangulation {
                     let plans: Vec<_> = pool.install(|| {
                         batch
                             .par_iter()
-                            .map(|&i| hull.plan(&p, i as usize, hints.get(i as usize)))
+                            .map(|&i| hull.plan(&p, i as usize, hints))
                             .collect()
                     });
                     for (&i, proposal) in batch.iter().zip(plans) {
                         let patch = match proposal {
                             Ok(patch) if !hull.stale(&patch, snapshot) => patch,
-                            _ => hull.plan(&p, i as usize, hints.get(i as usize))?,
+                            _ => hull.plan(&p, i as usize, hints)?,
                         };
                         hull.commit(patch, budget)?;
                     }
                 }
             } else {
                 for &i in deferred {
-                    let patch = hull.plan(&p, i as usize, hints.get(i as usize))?;
+                    let patch = hull.plan(&p, i as usize, hints)?;
                     hull.commit(patch, budget)?;
                 }
             }
         }
         let t4 = Instant::now();
+        let result = hull.finish_resident(points, next)?;
+        drop(hull);
+        let t5 = Instant::now();
 
         let report = ResidentReport {
             waves: run.waves,
@@ -388,12 +445,14 @@ impl Triangulation {
             gpu_conflicts: run.conflicts,
             gpu_dead: run.dead,
             cpu_fallback: run.deferred,
+            validation_seconds: (t0 - start).as_secs_f64(),
             bootstrap_seconds: (t1 - t0).as_secs_f64(),
             device_seconds: (t2 - t1).as_secs_f64(),
             reconstruct_seconds: (t3 - t2).as_secs_f64(),
             fallback_seconds: (t4 - t3).as_secs_f64(),
+            finish_seconds: (t5 - t4).as_secs_f64(),
         };
-        Ok((hull.finish(points), report))
+        Ok((result, report))
     }
 }
 
@@ -612,9 +671,14 @@ mod tests {
     struct MockResident {
         points: Vec<Site>,
         budget: usize,
+        bootstrap: Option<usize>,
     }
 
     impl ResidentEngine for MockResident {
+        fn bootstrap_sites(&self) -> Option<usize> {
+            self.bootstrap
+        }
+
         fn run_waves(
             &mut self,
             init_cells: &[[u32; 8]],
@@ -670,7 +734,7 @@ mod tests {
             };
             let split = rest_sites.len() / 2;
             for &s in &rest_sites[..split] {
-                let patch = hull.plan(&self.points, s as usize, None)?;
+                let patch = hull.plan(&self.points, s as usize, &[])?;
                 hull.commit(patch, self.budget)?;
             }
             let mut dead = 0usize;
@@ -701,6 +765,66 @@ mod tests {
     }
 
     #[test]
+    fn resident_validation_matches_coordinate_and_duplicate_checks() {
+        let mut points = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+        for last in [
+            [0., 0., 1.],
+            [-0., 0., 0.],
+            [1., 0., 0.],
+            [1., 0., 1e-30],
+            [1., 0., 1e-31],
+            [1e31, 0., 0.],
+            [f64::NAN, 1., 1.],
+            [0., f64::INFINITY, 0.],
+        ] {
+            points[3] = last;
+            assert_eq!(
+                validate_resident(&points, 4, 100),
+                validate(&points, 4, 100, 0)
+            );
+        }
+    }
+
+    #[test]
+    fn resident_finish_preserves_cell_order_and_boundary_cycles() {
+        let points = [
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [0., 1., 0.],
+            [0., 0., 1.],
+            [0.2, 0.1, 0.3],
+            [0.35, 0.27, 0.11],
+            [0.26, 0.04, 0.2],
+            [1.5, 0.8, 0.6],
+            [-0.12, 0.4, 0.15],
+        ];
+        let p = points.map(coord);
+        for split in [4, 6, 8, points.len()] {
+            let mut hull = Hull::new(seed(&p).unwrap(), p.len()).unwrap();
+            for i in 4..split {
+                hull.commit(hull.plan(&p, i, &[]).unwrap(), 256).unwrap();
+            }
+            // Simulate the download, including a dead slot for reuse.
+            hull.free.push(hull.cells.len());
+            hull.cells.push(Cell::new([INF; 4]));
+            hull.next = 0;
+            for c in hull.cells.iter_mut().filter(|c| c.born != INF) {
+                c.born = hull.next;
+                hull.next += 1;
+            }
+            let first_repair = hull.next;
+            for i in split..p.len() {
+                hull.commit(hull.plan(&p, i, &[]).unwrap(), 256).unwrap();
+            }
+            let result = hull.finish_resident(&points, first_repair).unwrap();
+            let reference = hull.finish(&points);
+            assert_eq!(result.cells, reference.cells);
+            assert_eq!(result.hull, reference.hull);
+            assert_eq!(result.points, reference.points);
+        }
+    }
+
+    #[test]
     fn resident_reconstruction_and_cpu_fallback_pass_delaunay_audit() {
         let mut points: Vec<Point> = (0..8)
             .map(|i| std::array::from_fn(|j| f64::from((i >> j) & 1)))
@@ -716,14 +840,20 @@ mod tests {
         let mut engine = MockResident {
             points: points.iter().copied().map(coord).collect(),
             budget: 50_000,
+            bootstrap: None,
         };
-        let (res, report) =
-            Triangulation::accelerated_resident(&points, 4, 50_000, &[], &mut engine).unwrap();
-        assert_eq!(report.waves, 2);
-        assert!(report.gpu_committed > 0 && report.cpu_fallback > 0);
-        let hull_faces = verify_delaunay(&points, res.cells()).unwrap();
-        assert_eq!(hull_faces, cpu.hull.len());
-        assert_eq!(res.cells().len(), cpu.cells().len());
+        for size in [None, Some(BOOTSTRAP + 32), Some(usize::MAX)] {
+            engine.bootstrap = size;
+            let (res, report) =
+                Triangulation::accelerated_resident(&points, 4, 50_000, &[], &mut engine).unwrap();
+            let remaining = (points.len() - 4).saturating_sub(size.unwrap_or(BOOTSTRAP));
+            assert_eq!(report.waves, 2);
+            assert_eq!(report.gpu_committed, remaining / 2);
+            assert_eq!(report.cpu_fallback, remaining - remaining / 2);
+            let hull_faces = verify_delaunay(&points, res.cells()).unwrap();
+            assert_eq!(hull_faces, cpu.hull.len());
+            assert_eq!(res.cells().len(), cpu.cells().len());
+        }
     }
 
     #[test]

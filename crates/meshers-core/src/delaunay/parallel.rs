@@ -109,22 +109,31 @@ impl Hull {
         side < 0. || (side == 0. && self.conflict(self.cells[id].neighbours[0], p, x))
     }
 
-    fn locate(&self, p: &[Site], x: Site, hint: Option<&usize>) -> Result<usize, String> {
-        // Hints only affect the start of the walk. Never trust a stale slot
-        // or a site that has not been inserted in this snapshot yet.
-        let mut id = hint
-            .and_then(|&v| {
-                let &slot = self.incident.get(v)?;
-                let cell = &self.cells[slot];
-                (cell.born != INF && !cell.exterior() && cell.nodes.contains(&v)).then_some(slot)
-            })
-            .unwrap_or(self.hint);
+    fn start_slot(&self, mut site: usize, hints: &[usize]) -> usize {
+        // A nearby site can be waiting in the same speculative batch. Try its
+        // own hint once, checking both slots against this snapshot. Caller
+        // hints need not be acyclic or cover every site.
+        for _ in 0..2 {
+            let Some(&v) = hints.get(site) else { break };
+            let Some(&slot) = self.incident.get(v) else {
+                break;
+            };
+            let cell = &self.cells[slot];
+            if cell.born != INF && !cell.exterior() && cell.nodes.contains(&v) {
+                return slot;
+            }
+            site = v;
+        }
+        self.hint
+    }
+
+    fn walk(&self, p: &[Site], x: Site, mut id: usize) -> Option<usize> {
         // Bound the walk on degenerate inputs. A visible infinite cell or
         // any finite conflict is a valid seed for the connected cavity.
         for _ in 0..256 {
             let cell = &self.cells[id];
             if cell.exterior() || self.conflict(id, p, x) {
-                return Ok(id);
+                return Some(id);
             }
             let Some(j) = faces(cell.nodes)
                 .into_iter()
@@ -134,14 +143,18 @@ impl Hull {
             };
             id = cell.neighbours[j];
         }
-        (0..self.cells.len())
-            .find(|&i| self.cells[i].born != INF && self.conflict(i, p, x))
-            .ok_or_else(|| "empty insertion cavity".into())
+        None
     }
 
-    fn plan(&self, p: &[Site], i: usize, hint: Option<&usize>) -> Result<Patch, String> {
+    fn plan(&self, p: &[Site], i: usize, hints: &[usize]) -> Result<Patch, String> {
         let x = p[i];
-        let first = self.locate(p, x, hint)?;
+        let first = self
+            .walk(p, x, self.start_slot(i, hints))
+            .or_else(|| {
+                (0..self.cells.len())
+                    .find(|&id| self.cells[id].born != INF && self.conflict(id, p, x))
+            })
+            .ok_or("empty insertion cavity")?;
         let mut removed = vec![first];
         let mut seen = HashMap::<usize, bool, foldhash::fast::RandomState>::default();
         seen.insert(first, true);
@@ -347,7 +360,8 @@ impl Triangulation {
 
     /// Like [Self::parallel_for_carving], with an optional starting vertex
     /// per site for point location. Indices refer to the input point order.
-    /// Missing, out-of-range and not-yet-inserted hints use the usual walk.
+    /// If the suggested site is pending, try its hint once. Missing or
+    /// invalid hints fall back to the last finite insertion.
     /// Check retained cells on final coordinates after carving.
     ///
     /// # Errors
@@ -376,23 +390,19 @@ impl Triangulation {
         for batch in sites.chunks(threads * 4) {
             if let Some(pool) = &pool {
                 let snapshot = hull.next;
-                let plans: Vec<_> = pool.install(|| {
-                    batch
-                        .par_iter()
-                        .map(|&i| hull.plan(&p, i, hints.get(i)))
-                        .collect()
-                });
+                let plans: Vec<_> =
+                    pool.install(|| batch.par_iter().map(|&i| hull.plan(&p, i, hints)).collect());
                 for (&i, proposal) in batch.iter().zip(plans) {
                     // A speculative failure may disappear after earlier insertions.
                     let patch = match proposal {
                         Ok(patch) if !hull.stale(&patch, snapshot) => patch,
-                        _ => hull.plan(&p, i, hints.get(i))?,
+                        _ => hull.plan(&p, i, hints)?,
                     };
                     hull.commit(patch, max_tets)?;
                 }
             } else {
                 for &i in batch {
-                    let patch = hull.plan(&p, i, hints.get(i))?;
+                    let patch = hull.plan(&p, i, hints)?;
                     hull.commit(patch, max_tets)?;
                 }
             }
@@ -406,11 +416,55 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pending_neighbour_still_gives_a_local_walk() {
+        // The last insertion is more than 256 unit slabs from the query.
+        let mut p = Vec::new();
+        for x in 0..=260 {
+            for [y, z] in [[0., 0.], [1., 0.], [0., 1.], [1., 1.]] {
+                p.push(coord([f64::from(x), y, z]));
+            }
+        }
+        let pending = p.len();
+        let site = pending + 1;
+        p.extend([coord([0.2, 0.2, 0.2]), coord([0.3, 0.2, 0.2])]);
+        let first = seed(&p).unwrap();
+        let mut hull = Hull::new(first, p.len()).unwrap();
+        for i in (0..pending).filter(|v| !first.contains(v)) {
+            let patch = hull.plan(&p, i, &[]).unwrap();
+            hull.commit(patch, 4096).unwrap();
+        }
+
+        let mut hints = vec![INF; p.len()];
+        hints[site] = pending;
+        hints[pending] = 0;
+        assert!(hull.walk(&p, p[site], hull.hint).is_none());
+        let start = hull.start_slot(site, &hints);
+        assert_eq!(start, hull.incident[0]);
+        let hit = hull.walk(&p, p[site], start).unwrap();
+        assert!(hull.conflict(hit, &p, p[site]));
+
+        // With a cycle neither slot contains its requested vertex. The
+        // exhaustive search must still produce the same replacement.
+        let local = hull.plan(&p, site, &hints).unwrap();
+        hints[pending] = site;
+        assert_eq!(hull.start_slot(site, &hints), hull.hint);
+        let scanned = hull.plan(&p, site, &hints).unwrap();
+        assert_eq!(local.boundary, scanned.boundary);
+        assert!(
+            local
+                .cells
+                .iter()
+                .map(|c| c.nodes)
+                .eq(scanned.cells.iter().map(|c| c.nodes))
+        );
+    }
+
+    #[test]
     fn over_budget_patch_leaves_the_hull_untouched() {
         let points = [[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [0.25; 3]];
         let p = points.map(coord);
         let mut hull = Hull::new(seed(&p).unwrap(), p.len()).unwrap();
-        let patch = hull.plan(&p, 4, None).unwrap();
+        let patch = hull.plan(&p, 4, &[]).unwrap();
         assert_eq!(
             hull.commit(patch, 1).unwrap_err(),
             "Delaunay cell budget exceeded"
@@ -419,7 +473,7 @@ mod tests {
         assert_eq!(hull.cells.len(), 5);
         assert_eq!(hull.next, 5);
         assert!(hull.free.is_empty());
-        let retry = hull.plan(&p, 4, None).unwrap();
+        let retry = hull.plan(&p, 4, &[]).unwrap();
         hull.commit(retry, 4).unwrap();
         assert_eq!(hull.finite, 4);
     }

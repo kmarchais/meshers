@@ -237,6 +237,7 @@ struct ResidentStats {
     float kernel_ms;
     float transfer_ms;
     std::uint64_t allocated_bytes;
+    U small_waves, peak_wave, sm_count;
 };
 
 __device__ int orient_filtered(double3 pa, double3 pb, double3 pc, double3 x) {
@@ -757,16 +758,42 @@ API int create_resident(ResidentDevice** dst, const double3* sites, U num_sites,
     return cudaSuccess;
 }
 
-API int run_resident(ResidentDevice* d,
+// The old size rule is a floor. While a wave still has few warps per SM,
+// trade some additional conflicts for more simultaneous insertions.
+constexpr U wave_target(U cells, U limit, U sm_count, U feedback) {
+    const U original = std::max(256u, cells / 192u);
+    return std::min(limit, std::max(original, std::min(feedback, 64u * sm_count)));
+}
+
+constexpr U adjust_wave(U width, U retries, U percent) {
+    if (!percent) return 0;
+    const auto rate = std::uint64_t(retries) * 100;
+    if (rate > std::uint64_t(width) * (percent + 3)) return width - width / 8;
+    if (rate + 3ull * width < std::uint64_t(width) * percent) return width + width / 8;
+    return width;
+}
+
+static_assert(adjust_wave(400, 200, 60) == 450 && adjust_wave(400, 240, 60) == 400);
+static_assert(adjust_wave(400, 260, 60) == 350 && adjust_wave(400, 0, 0) == 0);
+static_assert(wave_target(192 * 8000, 4096, 100, 9000) == 4096);
+static_assert(wave_target(192 * 8000, 16384, 100, 9000) == 8000);
+static_assert(wave_target(192 * 1000, 16384, 100, 9000) == 6400);
+
+API int run_resident_waves(ResidentDevice* d,
                      const Cell* init_cells, U init_count,
                      const U* rest_sites, U rest_count,
                      Cell* out_cells, U out_cells_cap,
                      U* out_deferred, U out_deferred_cap,
-                     ResidentStats* stats_out) {
+                     U retry_percent, ResidentStats* stats_out) {
     if (!d || init_count == 0 || init_count > d->capacity ||
-        out_cells_cap < d->capacity || out_deferred_cap < rest_count) {
+        out_cells_cap < d->capacity || out_deferred_cap < rest_count || retry_percent >= 100) {
         return cudaErrorInvalidValue;
     }
+    int device = 0, sm_count = 0;
+    CHECK(cudaGetDevice(&device));
+    CHECK(cudaDeviceGetAttribute(&sm_count, cudaDevAttrMultiProcessorCount, device));
+    stats_out->sm_count = sm_count;
+    stats_out->small_waves = stats_out->peak_wave = 0;
     float transfer_ms = 0.0f;
     float kernel_ms = 0.0f;
     float dt = 0.0f;
@@ -797,11 +824,12 @@ API int run_resident(ResidentDevice* d,
     U retry_count = 0;
     U stamp = 0;
     U waves = 0;
+    U feedback = 0;
     U* retry_in = d->retry_a;
     U* retry_out = d->retry_b;
 
     while (pos < rest_count || retry_count > 0) {
-        const U target = std::max(256u, std::min(d->max_wave, h_state.num_cells / 192u));
+        const U target = wave_target(h_state.num_cells, d->max_wave, sm_count, feedback);
         const U take_retry = std::min(retry_count, target);
         const U take_fresh = std::min(rest_count - pos, target - take_retry);
         const U wave_len = take_retry + take_fresh;
@@ -822,6 +850,8 @@ API int run_resident(ResidentDevice* d,
         // Spread small waves across SMs, one warp per block.
         constexpr U wave_block = 32;
         const U wave_blocks = (wave_len + wave_block - 1) / wave_block;
+        stats_out->small_waves += wave_blocks <= stats_out->sm_count;
+        stats_out->peak_wave = std::max(stats_out->peak_wave, wave_len);
 
         CHECK(cudaEventRecord(d->ev_begin));
         fill_wave_kernel<<<(fill_threads + block - 1) / block, block>>>(
@@ -861,6 +891,9 @@ API int run_resident(ResidentDevice* d,
             kernel_ms += dt;
         }
 
+        // A shrinking wave can leave old retries in the queue. Only the
+        // sites attempted this wave contribute to its measured retry rate.
+        feedback = adjust_wave(wave_len, h_state.next_retry_count - leftover_retry, retry_percent);
         std::swap(retry_in, retry_out);
         pos += take_fresh;
         retry_count = h_state.next_retry_count;

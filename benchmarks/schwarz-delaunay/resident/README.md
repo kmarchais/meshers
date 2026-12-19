@@ -1,9 +1,31 @@
 # Resident CUDA Bowyer-Watson on periodic microstructures
 
+The [point location study](2026-12-19-location/README.md) replays CPU
+repairs on four saved Schwarz P hulls. When a nearby vertex is still
+waiting for insertion, following its own hint avoided all four linear
+scans in the captures.
+
+The [wave scheduling experiment](2026-12-19-waves/README.md) compares a
+larger CPU bootstrap and retry feedback, separately and together. The
+standalone executable accepts `--bootstrap` and `--retry-percent` after
+`audit` or `skip` for `cuda` and `cuda-regions`. Omitting both keeps the
+original 2,048 CPU insertions and cell-count schedule.
+
+The [hull construction profile](2026-12-19-hull/README.md) separates
+CUDA waves from CPU validation, reconstruction, repairs and final assembly.
+It compares two host changes using the same CUDA binary throughout.
+
+Use `cuda-regions` to run face matching, connected components, quality
+comparison and stable output compaction on the GPU. The [region selection
+study](2026-12-19-regions/README.md) compares it with `cuda`, which uses
+the same GPU hull algorithm and selects regions on the CPU.
+
 The [Nsight study](2026-12-19-nsight/README.md) profiles the GPU commit
-engine at `08bfc763` and compares it with the current benchmark. The older
-timings below used a serial face sort. The new benchmark sorts with the
-same CPU worker budget as the fill.
+engine at `08bfc763` and compares it with the version at `a1f70a61`.
+The older timings below used a serial face sort. The current CPU selector
+sorts with the same worker budget as the fill.
+
+The [revision map](revisions.md) identifies the source for each experiment.
 
 ## GPU-resident replacement, stitching and commit (19 December 2026)
 
@@ -244,8 +266,10 @@ The serial and parallel controls use the existing local Delaunay algorithm.
 The discovery-only route uses the node count divided by 512, rounded
 down and clamped to 128–2,048. The resident route uses a wave limit of
 the node count divided by 16, clamped to 4,096–65,536. Actual wave sizes
-grow with the number of tetrahedra. After filling the hull, all use the
-same [region selection](../../../crates/meshers-core/examples/schwarz_delaunay/regions.rs).
+grow with the number of tetrahedra by default. The [GPU selector](regions.cu) uses
+the same minimum quality gain as the [CPU selector](../../../crates/meshers-core/examples/schwarz_delaunay/regions.rs).
+In audit mode the driver replays the CPU decision on the exact same
+hull and checks every output cell in order after the timer stops.
 
 CPU controls must match the ordered serial hull and output. GPU commits can
 reorder cells, so the driver runs the local Delaunay and solid audits on
@@ -263,7 +287,9 @@ the analytic wall.
 Run from the repository root in an x64 Visual Studio developer shell with a
 local Meshers release wheel. Use one numerical thread for the native cell.
 Rust and SciPy request worker counts explicitly.
-The example targets the RTX 5090 on Windows.
+The example targets the RTX 5090 on Windows. The separate CUDA executable
+uses CUB from the CUDA toolkit. The command below exercises all five
+modes. Use `--modes cuda,cuda-regions` for the two GPU variants alone.
 
 ```powershell
 $src = "benchmarks/schwarz-delaunay/resident"
@@ -271,13 +297,15 @@ New-Item -ItemType Directory -Force target/release
 $env:CAVITY_LIB_DIR = (Resolve-Path target/release).Path
 Push-Location target/release -ErrorAction Stop
 try {
-    nvcc -Xcompiler=/Zc:preprocessor -std=c++20 -O3 --fmad=false -arch=sm_120 --shared "../../$src/cavities.cu" -o cavities.dll
+    nvcc -Xcompiler=/Zc:preprocessor -std=c++20 -O3 --fmad=false -arch=sm_120 --shared "../../$src/cavities.cu" "../../$src/regions.cu" -o cavities.dll
     if ($LASTEXITCODE) { throw "CUDA cavity build failed" }
 } finally {
     Pop-Location
 }
 cargo build --locked --release --manifest-path "$src/Cargo.toml" --target-dir target
 if ($LASTEXITCODE) { throw "Resident benchmark build failed" }
+cargo test --locked --release --manifest-path "$src/Cargo.toml" --target-dir target
+if ($LASTEXITCODE) { throw "Resident tests failed" }
 $wheels = @(Get-ChildItem target/wheels/meshers-*.whl)
 if ($wheels.Count -ne 1) { throw "Select one release wheel from this checkout" }
 $wheel = $wheels[0].FullName
@@ -285,7 +313,7 @@ $env:OPENBLAS_NUM_THREADS = $env:MKL_NUM_THREADS = $env:OMP_NUM_THREADS = $env:R
 foreach ($case in "schwarz_native", "gyroid_adaptive") {
     $sizes = if ($case -eq "schwarz_native") { 1,2,3,4 } else { 2,4 }
     foreach ($n in $sizes) {
-        uv run --no-project --python 3.12 --with $wheel --with fedoo==1.0.0b2 --with pyvista --with psutil python demos/solver/schwarz_scaling.py "target/resident-commit/$case-$n" $case $n
+        uv run --no-project --python 3.12 --with $wheel --with fedoo==1.0.0b2 --with pyvista --with psutil python demos/solver/schwarz_scaling.py "target/resident-commit/$case-$n" $case $n --modes serial,parallel,parallel16,cuda,cuda-regions
         if ($LASTEXITCODE) { throw "Resident study failed for $case at size $n" }
     }
 }

@@ -288,14 +288,15 @@ def compare(
                 0.08 + 0.92 * (len(active_modes) * repeat + j) / total_steps,
                 f"{mode} round {repeat}",
             )
-            run_width = cuda_wave if mode == "cuda" else width
-            result = trial(folder, mode, run_width, audit=(repeat == 0 or mode == "cuda"))
+            resident = mode in {"cuda", "cuda-regions"}
+            run_width = cuda_wave if resident else width
+            result = trial(folder, mode, run_width, audit=(repeat == 0 or resident))
             result.update(repeat=repeat)
             record["runs"].append(result)
             (folder / "results.json").write_text(
                 json.dumps(record, indent=2, allow_nan=False) + "\n",
             )
-            if mode != "cuda":
+            if not resident:
                 fingerprint = (result["hull_sha256"], result["output_sha256"])
                 if reference is None:
                     reference = fingerprint
@@ -330,7 +331,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--modes",
         default="serial,parallel,parallel16,cuda",
-        help="Comma-separated modes (e.g. serial,parallel,parallel16,cuda)",
+        help="Comma-separated modes (e.g. parallel16,cuda,cuda-regions)",
     )
     args = parser.parse_args()
     compare(args.folder, args.case, args.n, modes=args.modes.split(","))
