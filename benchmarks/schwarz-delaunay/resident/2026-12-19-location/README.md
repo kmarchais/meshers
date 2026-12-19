@@ -158,7 +158,9 @@ explicit worker pools. Save each run's output before the next invocation.
 $app = "target/release/resident.exe"
 $case = "target/resident-commit/schwarz_native-4"
 & $app $case cuda-regions 4 65536 audit --bootstrap 16384 --retry-percent 75
+if ($LASTEXITCODE) { throw "Schwarz P audit failed" }
 & $app target/resident-commit/gyroid_adaptive-4 cuda-regions 4 35393 audit --bootstrap 16384 --retry-percent 75
+if ($LASTEXITCODE) { throw "Gyroid audit failed" }
 ```
 
 For a paired replay, apply the [capture patch](replay.patch) in scratch
@@ -168,23 +170,34 @@ u32 counts (slots and deferred sites), deferred IDs, then eight u32
 values per cell slot. The roughly 530 MB files stay local. Independent
 CUDA runs can assign different slots. The example below captures a
 fresh hull with the old build and reuses it with both patched executables.
-Set `$before` and `$after` to their paths. Check the SHA-256 digests of
-both output files after capture and after each replay.
+Set `$before` and `$after` to their paths. The script compares both
+SHA-256 digests with the capture before reporting each replay time.
 
 ```powershell
 $case = "target/resident-commit/schwarz_native-4"
 $settings = @($case, "cuda-regions", 4, 65536, "skip", "--bootstrap", 16384, "--retry-percent", 75)
-$env:SAVE_WAVES = "target/snapshot.bin"
-& $before @settings
-Get-FileHash "$case/hull.bin", "$case/out.bin"
-Remove-Item Env:SAVE_WAVES
-$env:REPLAY_WAVES = "target/snapshot.bin"
-foreach ($exe in $before, $after) {
-    $run = & $exe @settings | ConvertFrom-Json
-    $run.gpu.report.fallback_seconds
-    Get-FileHash "$case/hull.bin", "$case/out.bin"
+$outputs = "$case/hull.bin", "$case/out.bin"
+$saved, $replayed = $env:SAVE_WAVES, $env:REPLAY_WAVES
+try {
+    $env:REPLAY_WAVES = $null
+    $env:SAVE_WAVES = "target/snapshot-$([guid]::NewGuid()).bin"
+    & $before @settings
+    if ($LASTEXITCODE -or !(Test-Path -LiteralPath $env:SAVE_WAVES -PathType Leaf)) {
+        throw "Hull capture failed"
+    }
+    $expected = (Get-FileHash -LiteralPath $outputs -ErrorAction Stop).Hash
+    $env:REPLAY_WAVES = $env:SAVE_WAVES
+    $env:SAVE_WAVES = $null
+    foreach ($exe in $before, $after) {
+        $json = & $exe @settings
+        if ($LASTEXITCODE) { throw "Hull replay failed for $exe" }
+        $actual = (Get-FileHash -LiteralPath $outputs -ErrorAction Stop).Hash
+        if (($actual -join ',') -ne ($expected -join ',')) { throw "Replay changed connectivity" }
+        ($json | ConvertFrom-Json -ErrorAction Stop).gpu.report.fallback_seconds
+    }
+} finally {
+    $env:SAVE_WAVES, $env:REPLAY_WAVES = $saved, $replayed
 }
-Remove-Item Env:REPLAY_WAVES
 ```
 
 Use the bootstrap and retry settings in the records to exercise the other
