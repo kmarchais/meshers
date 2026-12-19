@@ -1,5 +1,10 @@
 # Resident CUDA Bowyer-Watson on periodic microstructures
 
+The [Nsight study](2026-12-19-nsight/README.md) profiles the GPU commit
+engine at `08bfc763` and compares it with the current benchmark. The older
+timings below used a serial face sort. The new benchmark sorts with the
+same CPU worker budget as the fill.
+
 ## GPU-resident replacement, stitching and commit (19 December 2026)
 
 Moving replacement tetrahedron construction, internal adjacency stitching
@@ -193,7 +198,7 @@ The local wheel's SHA-256 was
 `d0c5dd64d2838518780e8fdd97d73a597ba42b8c869530a756bba9fc12ed0722`.
 Only this configuration was measured.
 
-## What runs on the GPU
+## Discovery-only implementation
 
 The [CUDA engine](cavities.cu) keeps the sites, tetrahedra, four reciprocal
 links per cell and a per-cell ownership stamp in device memory. The CPU
@@ -236,25 +241,28 @@ graded or random fields.
 All methods use the same shuffled node order (NumPy default generator, seed
 3179) and the same CPU k-d tree hints computed from growing prefixes.
 The serial and parallel controls use the existing local Delaunay algorithm.
-The GPU batch size is the number of nodes divided by 512, rounded down and
-clamped to 128–2,048. The CPU pool uses four workers for both parallel paths.
-After filling the hull, all use the same [region selection](../../../crates/meshers-core/examples/schwarz_delaunay/regions.rs).
+The discovery-only route uses the node count divided by 512, rounded
+down and clamped to 128–2,048. The resident route uses a wave limit of
+the node count divided by 16, clamped to 4,096–65,536. Actual wave sizes
+grow with the number of tetrahedra. After filling the hull, all use the
+same [region selection](../../../crates/meshers-core/examples/schwarz_delaunay/regions.rs).
 
-Reject an output if ordered hull or retained Tet4 connectivity differs from
-the serial control. Check every node is used, all determinants are positive,
+CPU controls must match the ordered serial hull and output. GPU commits can
+reorder cells, so the driver runs the local Delaunay and solid audits on
+every resident trial. Check every node is used, all determinants are positive,
 each interior face appears twice with opposite orientations and the oriented
 exterior equals the expected skin. Require both outer periodic node maps
 and translated coordinates to agree within 1e-12, no decrease in minimum
-MMG quality beyond 1e-12 and relative volume change at most 1e-9. Audit each
-method during warm-up, then compare SHA-256 digests of both arrays on every
-timed run. This test measures fixed-node meshing. It includes no stiffness
-solve or new measurement of distance to the analytic wall.
+MMG quality beyond 1e-12 and relative volume change at most 1e-9. The driver
+also records SHA-256 digests of both arrays. This test measures fixed-node
+meshing. It includes no stiffness solve or new measurement of distance to
+the analytic wall.
 
 ## Replay
 
 Run from the repository root in an x64 Visual Studio developer shell with a
 local Meshers release wheel. Use one numerical thread for the native cell.
-The four-worker Rust and SciPy pools request their counts explicitly.
+Rust and SciPy request worker counts explicitly.
 The example targets the RTX 5090 on Windows.
 
 ```powershell
@@ -262,7 +270,7 @@ $src = "benchmarks/schwarz-delaunay/resident"
 New-Item -ItemType Directory -Force target/release
 $env:CAVITY_LIB_DIR = (Resolve-Path target/release).Path
 Push-Location target/release
-nvcc -std=c++20 -O3 --fmad=false -arch=sm_120 --shared "../../$src/cavities.cu" -o cavities.dll
+nvcc -Xcompiler=/Zc:preprocessor -std=c++20 -O3 --fmad=false -arch=sm_120 --shared "../../$src/cavities.cu" -o cavities.dll
 Pop-Location
 cargo build --locked --release --manifest-path "$src/Cargo.toml" --target-dir target
 $wheel = (Get-ChildItem target/wheels/meshers-*.whl | Select-Object -First 1).FullName

@@ -1,6 +1,9 @@
 // A resident, read-only snapshot for each batch. Rust publishes changes between
 // batches, including both ends of every modified adjacency link.
 #include <cuda_runtime.h>
+#include <nvtx3/nvToolsExt.h>
+#include <cooperative_groups.h>
+#include <cooperative_groups/scan.h>
 #include <cstdint>
 #include <new>
 #include <algorithm>
@@ -145,6 +148,9 @@ struct Device {
 #endif
 #define CHECK(expr) do { auto status=(expr); if (status!=cudaSuccess) return status; } while(0)
 
+API void begin_range(const char* label) { nvtxRangePushA(label); }
+API void end_range() { nvtxRangePop(); }
+
 API void release_device(Device* d) { delete d; }
 API int create_device(Device** dst,const double3* sites,U n,U capacity,U width) {
     Device* d=*dst=new(std::nothrow) Device;
@@ -273,15 +279,29 @@ __device__ int conflict_cell(const double3* p, const Cell* mesh, U id, double3 x
                   sub(p[fin.v[2]], x), sub(p[fin.v[3]], x));
 }
 
-__device__ U atomic_alloc(U* counter, U n, U limit) {
+__device__ U reserve_slots(U* counter, U n, U limit) {
     if (n == 0) return 0;
-    U cur = *counter;
+    U cur = atomicAdd(counter, 0u);
     while (cur + n <= limit) {
         U prev = atomicCAS(counter, cur, cur + n);
         if (prev == cur) return cur;
         cur = prev;
     }
     return outside;
+}
+
+// Combine variable-size requests from the surviving lanes. If the combined
+// reservation does not fit, retry individually to preserve progress near capacity.
+__device__ U atomic_alloc(U* counter, U n, U limit) {
+    if (!n) return 0;
+    namespace cg = cooperative_groups;
+    const auto group = cg::coalesced_threads();
+    const U end = cg::inclusive_scan(group, n);
+    const U total = group.shfl(end, group.size() - 1);
+    U base = 0;
+    if (group.thread_rank() == 0) base = reserve_slots(counter, total, limit);
+    base = group.shfl(base, 0);
+    return base == outside ? reserve_slots(counter, n, limit) : base + (end - n);
 }
 
 __global__ void init_incident_kernel(const Cell* cells, U num_cells, U* incident, U* fallback_hint) {
@@ -381,16 +401,20 @@ __global__ void claim_resident(const double3* p, const Cell* mesh, const U* inci
                                U count, U stamp) {
     const U i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= count) return;
-    ResidentPlan& plan = out[i];
+    // Scan private scratch while growing the cavity. Publish only the live
+    // records so the inner membership loop doesn't traverse global plans.
+    ResidentPlan plan;
     const U error = discover_resident(p, mesh, incident, hints, num_sites, num_cells,
                                       *fallback_hint, wave[i], plan);
     if (error) {
-        plan.count = 0;
-        plan.record[0] = error;
+        out[i].count = 0;
+        out[i].record[0] = error;
         return;
     }
+    out[i].count = plan.count;
     const U my_stamp = stamp - i;
     for (U j = 0; j < plan.count; ++j) {
+        out[i].record[j] = plan.record[j];
         atomicMax(owner + (plan.record[j] & mask), my_stamp);
     }
 }
@@ -800,19 +824,21 @@ API int run_resident(ResidentDevice* d,
         CHECK(cudaMemcpy(d->state, &h_state, sizeof(WaveCounters), cudaMemcpyHostToDevice));
 
         const U fill_threads = std::max(wave_len, leftover_retry);
-        const U wave_blocks = (wave_len + block - 1) / block;
+        // Spread small waves across SMs, one warp per block.
+        constexpr U wave_block = 32;
+        const U wave_blocks = (wave_len + wave_block - 1) / wave_block;
 
         CHECK(cudaEventRecord(d->ev_begin));
         fill_wave_kernel<<<(fill_threads + block - 1) / block, block>>>(
             retry_in, retry_count, take_retry, d->remaining, pos, take_fresh, d->wave, retry_out);
         CHECK(cudaGetLastError());
 
-        claim_resident<<<wave_blocks, block>>>(
+        claim_resident<<<wave_blocks, wave_block>>>(
             d->sites, d->cells, d->incident, d->hints, d->wave, d->plans, d->owners,
             d->num_sites, h_state.num_cells, d->fallback_hint, wave_len, stamp);
         CHECK(cudaGetLastError());
 
-        resolve_and_stage<<<wave_blocks, block>>>(
+        resolve_and_stage<<<wave_blocks, wave_block>>>(
             d->sites, d->cells, d->wave, d->plans, d->owners, wave_len, stamp,
             d->capacity, d->staged_cap, d->dead_cap,
             d->state, d->staged, d->dead_slots, retry_out, d->deferred);

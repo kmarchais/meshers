@@ -8,6 +8,7 @@ use meshers_core::{
     delaunay::{Triangulation, verify_delaunay},
     determinant, quality,
 };
+use rayon::prelude::*;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Instant;
@@ -107,13 +108,9 @@ fn main() -> Result<(), String> {
             let max_wave = width.max(4096);
             let mut device = device::ResidentGpu::new(&sites, &hints, max_wave, capacity)?;
             let init = start.elapsed().as_secs_f64();
-            let (hull, report) = Triangulation::accelerated_resident(
-                &sites,
-                threads,
-                capacity,
-                &hints,
-                &mut device,
-            )?;
+            let (hull, report) = device::range(c"Resident fill", || {
+                Triangulation::accelerated_resident(&sites, threads, capacity, &hints, &mut device)
+            })?;
             assert!(report.gpu_committed > 0);
             gpu = json!({
                 "init": init,
@@ -141,8 +138,24 @@ fn main() -> Result<(), String> {
     };
     let fill = start.elapsed().as_secs_f64();
     let raw_hull = hull.into_cells();
-    let new: Vec<_> = raw_hull.iter().map(|t| t.map(|i| order[i])).collect();
-    let (out, removed) = regions::select(&p, &old, &new);
+    let new: Vec<_> = device::range(c"Restore node IDs", || {
+        raw_hull.iter().map(|t| t.map(|i| order[i])).collect()
+    });
+    let (out, removed) = device::range(c"Region selection", || {
+        if threads == 1 {
+            return regions::select(&p, &old, &new);
+        }
+        regions::select_with_sort(&p, &old, &new, |faces| {
+            device::range(c"Sort faces", || {
+                // Use the same worker budget as the fill, independent of global Rayon settings.
+                rayon::ThreadPoolBuilder::new()
+                    .num_threads(threads)
+                    .build()
+                    .expect("region worker pool")
+                    .install(|| faces.par_sort_unstable_by_key(|r| r.0));
+            });
+        })
+    });
     let seconds = start.elapsed().as_secs_f64();
     assert!(removed > 0);
     let do_audit = args.get(5).is_some_and(|s| s == "audit");

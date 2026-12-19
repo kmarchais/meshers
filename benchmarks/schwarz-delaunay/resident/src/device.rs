@@ -2,7 +2,22 @@ use meshers_core::{
     Point,
     delaunay::{CavityEngine, ResidentEngine, ResidentRun},
 };
-use std::ffi::c_void;
+use std::ffi::{CStr, c_char, c_void};
+
+/// NVTX ranges are thread-local. Keep the guard inside this call.
+pub fn range<T>(name: &CStr, f: impl FnOnce() -> T) -> T {
+    struct End;
+    impl Drop for End {
+        fn drop(&mut self) {
+            // SAFETY: matches the push below on the same thread.
+            unsafe { end_range() };
+        }
+    }
+    // SAFETY: NVTX reads the nul-terminated message during the call.
+    unsafe { begin_range(name.as_ptr()) };
+    let _end = End;
+    f()
+}
 
 #[repr(C)]
 #[derive(Default)]
@@ -20,6 +35,8 @@ struct CResidentStats {
 }
 
 unsafe extern "C" {
+    fn begin_range(name: *const c_char);
+    fn end_range();
     fn create_device(
         dst: *mut *mut c_void,
         xyz: *const Point,
