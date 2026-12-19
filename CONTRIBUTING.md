@@ -21,6 +21,14 @@ A fixed element count lets you compare throughput. To compare the cost of a phys
 
 The [Microgen F-rep workflow](.github/workflows/frep.yml) checks four cases after VTU export. Select **Run workflow** and choose **inventory** for the full set. Its artifact records geometry checks, rejected inputs and audit errors.
 
+## Choose CI coverage
+
+Pull requests to `main` normally run 11 jobs. Linux checks the Rust core, the C interface and Python 3.11 and 3.15. Windows and macOS run Python 3.11, including the geometry and solver checks. Coverage, performance, experimental bindings, the F-rep audit and the documentation build also run.
+
+Add the `full-ci` label to run all 33 jobs immediately and on later pushes. Use it for platform-specific code outside the [automatic triggers](tools/ci_matrix.py). Changes to packaging, the native CAD bridge, the C interface or CI itself select the full matrix automatically. This adds Windows and macOS Rust, C and Python 3.15 checks, plus builds and installation tests for the release wheels and source distribution.
+
+Documentation-only PRs run matrix selection and the quality and documentation job. Pushes to `main` keep the full suite and publish the documentation.
+
 ## Build and test
 
 Use Python 3.11+, uv, Rust 1.95+ and a C++17 compiler. Set up the [Open CASCADE SDK](crates/meshers-cad/README.md) for CAD and the Python extension. Run these commands from the repository root.
