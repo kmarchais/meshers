@@ -483,14 +483,14 @@ pub fn verify_delaunay(points: &[Point], tets: &[[usize; 4]]) -> Result<usize, S
     half_faces.sort_unstable_by_key(|r| r.0);
     let mut shell = Vec::new();
     for group in half_faces.chunk_by(|a, b| a.0 == b.0) {
-        match group {
-            &[(mut face, _, _, reversed)] => {
+        match *group {
+            [(mut face, _, _, reversed)] => {
                 if reversed {
                     face.swap(0, 1);
                 }
                 shell.push(face);
             }
-            &[(_, t1, opp1, r1), (_, t2, opp2, r2)] => {
+            [(_, t1, opp1, r1), (_, t2, opp2, r2)] => {
                 if r1 == r2 {
                     return Err("duplicate face with same orientation".into());
                 }
