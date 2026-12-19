@@ -15,23 +15,30 @@ fn join(parent: &mut [usize], i: usize, j: usize) {
     parent[a] = b;
 }
 
-fn components(old: &[Tet], new: &[Tet]) -> Vec<usize> {
+// Both study drivers bound vertex and cell counts. Store the orientation
+// in the low bit of the incident tet index to keep each face at 16 bytes.
+type Face = ([u32; 3], u32);
+
+fn components(old: &[Tet], new: &[Tet], sort: impl FnOnce(&mut [Face])) -> Vec<usize> {
     // Cancel common faces between the two meshes first. Else cross the
     // internal face in its own mesh. An unmatched face pins its whole region.
     let outside = old.len() + new.len();
+    assert!(outside <= (1 << 31));
     let mut parent: Vec<_> = (0..=outside).collect();
     let mut faces = Vec::with_capacity(4 * outside);
     for (id, &[a, b, c, d]) in old.iter().chain(new).enumerate() {
         for mut f in [[a, c, b], [a, b, d], [a, d, c], [b, c, d]] {
             let reversed = (f[0] > f[1]) ^ (f[0] > f[2]) ^ (f[1] > f[2]);
             f.sort_unstable();
-            faces.push((f, id, reversed));
+            faces.push((f.map(|v| v as u32), (id as u32) << 1 | u32::from(reversed)));
         }
     }
-    faces.sort_unstable_by_key(|r| r.0);
+    sort(&mut faces);
     for group in faces.chunk_by(|a, b| a.0 == b.0) {
         let mut sides = [[None; 2]; 2];
-        for &(_, id, rev) in group {
+        for &(_, packed) in group {
+            let id = (packed >> 1) as usize;
+            let rev = packed & 1 != 0;
             let slot = &mut sides[usize::from(id >= old.len())][usize::from(rev)];
             assert!(slot.replace(id).is_none(), "nonmanifold face");
         }
@@ -55,7 +62,17 @@ fn components(old: &[Tet], new: &[Tet]) -> Vec<usize> {
 }
 
 pub(super) fn select(p: &[Point], old: &[Tet], new: &[Tet]) -> (Vec<Tet>, usize) {
-    let ids = components(old, new);
+    select_with_sort(p, old, new, |faces| faces.sort_unstable_by_key(|r| r.0))
+}
+
+pub(super) fn select_with_sort(
+    p: &[Point],
+    old: &[Tet],
+    new: &[Tet],
+    sort: impl FnOnce(&mut [Face]),
+) -> (Vec<Tet>, usize) {
+    assert!(u32::try_from(p.len()).is_ok());
+    let ids = components(old, new, sort);
     let mut worst = vec![[f64::INFINITY; 2]; ids.len()];
     for (i, t) in old.iter().chain(new).enumerate() {
         let xyz = t.map(|v| p[v]);
@@ -119,6 +136,16 @@ mod tests {
         }
         let (improved, removed) = select(&points, &two, &three);
         assert_eq!(removed, 2);
+        // Equal keys can arrive in either order after the parallel sort.
+        // Permute the node IDs as well so this exercises both parity bits.
+        let mut permuted = points;
+        permuted.swap(0, 1);
+        let swap = |tet: Tet| tet.map(|v| if v < 2 { 1 - v } else { v });
+        let result = select_with_sort(&permuted, &two.map(swap), &three.map(swap), |faces| {
+            faces.reverse();
+            faces.sort_by_key(|r| r.0);
+        });
+        assert_eq!(result, (three.map(swap).to_vec(), 2));
         assert_eq!(improved, three);
         assert_eq!(select(&points, &three, &two).0, three);
         assert_eq!(select(&points, &two, &three[..2]).0, two);

@@ -145,6 +145,7 @@ name = "resident"
 version = "0.1.0"
 dependencies = [
  "meshers-core",
+ "rayon",
  "serde_json",
 ]
 
