@@ -1,5 +1,11 @@
 # Resident CUDA Bowyer-Watson on periodic microstructures
 
+The [wave scheduling experiment](2026-12-19-waves/README.md) compares a
+larger CPU bootstrap and retry feedback, separately and together. The
+standalone executable accepts `--bootstrap` and `--retry-percent` after
+`audit` or `skip` for `cuda` and `cuda-regions`. Omitting both keeps the
+original 2,048 CPU insertions and cell-count schedule.
+
 The [hull construction profile](2026-12-19-hull/README.md) separates
 CUDA waves from CPU validation, reconstruction, repairs and final assembly.
 It compares two host changes using the same CUDA binary throughout.
@@ -253,7 +259,7 @@ The serial and parallel controls use the existing local Delaunay algorithm.
 The discovery-only route uses the node count divided by 512, rounded
 down and clamped to 128–2,048. The resident route uses a wave limit of
 the node count divided by 16, clamped to 4,096–65,536. Actual wave sizes
-grow with the number of tetrahedra. The [GPU selector](regions.cu) uses
+grow with the number of tetrahedra by default. The [GPU selector](regions.cu) uses
 the same minimum quality gain as the [CPU selector](../../../crates/meshers-core/examples/schwarz_delaunay/regions.rs).
 In audit mode the driver replays the CPU decision on the exact same
 hull and checks every output cell in order after the timer stops.
