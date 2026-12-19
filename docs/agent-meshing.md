@@ -66,7 +66,7 @@ session.call("apply", revision=report["revision"], proposal=token)
 session.call("undo")
 ```
 
-The region includes every allowed change. Ask for more rings explicitly if the fixed boundary prevents a repair. Search budget counts states per cavity. The limits are 512 edits and 100,000 cells or states. A preview measures only the selected patch. The session evaluates neighboring metrics on demand. Applying a change builds a fresh connectivity index and retains one undo snapshot. Untouched cells keep external IDs even if dense offsets change.
+The region includes every allowed change. Ask for more rings explicitly if the fixed boundary prevents a repair. Search budget counts states per cavity. The limits are 512 edits and 100,000 cells or states. A preview measures only the selected patch. The session evaluates neighboring metrics on demand. Apply retains one undo snapshot and rebuilds the connectivity index only for topology changes. Untouched cells keep external IDs even if dense offsets change.
 
 A successful preview supersedes the last one. `compare` returns the before and after measures. `patch` gives the host removed cell offsets, moved node offsets and coordinates, added points and replacement connectivity. `candidate` exports the proposed revision. Apply refuses remaining violations unless the caller explicitly sets `accept_partial`. Edits invalidate analysis, selections and derived fields. Undo restores the prior data with a fresh revision.
 

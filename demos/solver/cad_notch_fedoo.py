@@ -402,15 +402,6 @@ def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
         generation: float,
         bounds: dict[int, tuple[float, float]] | None,
     ) -> dict:
-        if edit is not None:
-            start = perf_counter()
-            candidate = edit(
-                transfer.plate.meshers.Mesh(points, cells, faces, tags, (), {}),
-                supports,
-            )
-            points, cells = candidate.points, candidate.tetrahedra
-            faces, tags = candidate.surface, candidate.boundary_tags
-            generation += perf_counter() - start
         u, sigma, row = _fedoo(points, cells, faces, tags, supports)
         sample_u, sample_sigma = _sample_tet(points, cells, u, sigma, xyz)
         forward, reverse, _ = transfer.plate._boundary_geometry(  # ruff: ignore[private-member-access] - Use the plate study's tagged boundary audit.
@@ -491,6 +482,7 @@ def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
         extent_mm=extent_mm,
         order=1,
         rim_growth=rim_growth,
+        edit=edit,
     )
 
 

@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from types import ModuleType
 
+    from meshers import Mesh
+
 plate = stress.plate
 cad = stress.cad
 REFERENCE = cad.CAD / "corpus/2026-12-01-notch-stress.json"
@@ -134,6 +136,22 @@ def _generate(  # ruff: ignore[too-many-arguments] - Forward the frozen sizing, 
     )
 
 
+def _read_skin(mesh: Mesh) -> tuple[np.ndarray, np.ndarray]:
+    faces, tags = mesh.surface, mesh.boundary_tags
+    with tempfile.TemporaryDirectory() as folder:
+        skin = Path(folder) / "skin.vtkhdf"
+        mesh.write_vtkhdf(skin, surface=True)
+        reader = vtkHDFReader()
+        reader.SetFileName(str(skin))
+        reader.Update()
+        grid = reader.GetOutput()
+        read_faces = vtk_to_numpy(grid.GetCells().GetConnectivityArray()).reshape(faces.shape)
+        read_tags = vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag"))
+        np.testing.assert_array_equal(read_faces, faces)
+        np.testing.assert_array_equal(read_tags, tags)
+        return read_faces.copy(), read_tags.copy()
+
+
 def measure(  # ruff: ignore[too-many-arguments, too-many-locals] - The transfer worker records the mesh generation and full pipeline times.
     shape: str,
     ext: str,
@@ -145,6 +163,7 @@ def measure(  # ruff: ignore[too-many-arguments, too-many-locals] - The transfer
     extent_mm: float = plate.RADIUS,
     order: int = 2,
     rim_growth: float | None = None,
+    edit: Callable[[Mesh, list], Mesh] | None = None,
 ) -> dict:
     """Replay a notch or bore setting in the specimen coordinate system.
 
@@ -190,29 +209,28 @@ def measure(  # ruff: ignore[too-many-arguments, too-many-locals] - The transfer
         faces, tags = stress.tet.linear._exterior(cells, faces, tags)  # ruff: ignore[private-member-access] - Preserve the linear solver's exterior orientation.
     else:
         faces, tags = stress.tet.quadratic_exterior(xyz, cells, faces, tags)
-    np.testing.assert_array_equal(np.unique(tags), np.arange(1, 8 if shape == "bore" else 9))
     mesh = plate.meshers.Mesh(xyz, cells, faces, tags, (), {})
-    with tempfile.TemporaryDirectory() as folder:
-        skin = Path(folder) / "skin.vtkhdf"
-        mesh.write_vtkhdf(skin, surface=True)
-        reader = vtkHDFReader()
-        reader.SetFileName(str(skin))
-        reader.Update()
-        grid = reader.GetOutput()
-        read_faces = vtk_to_numpy(grid.GetCells().GetConnectivityArray()).reshape(faces.shape)
-        read_tags = vtk_to_numpy(grid.GetCellData().GetArray("BoundaryTag"))
-        np.testing.assert_array_equal(read_faces, faces)
-        np.testing.assert_array_equal(read_tags, tags)
-        row = solve(
-            xyz,
-            cells,
-            read_faces,
-            read_tags,
-            supports,
-            generation,
-            None if shape == "bore" else bounds,
-        )
+    if edit is not None:
+        edit_start = perf_counter()
+        mesh = edit(mesh, supports)
+        repair = perf_counter() - edit_start
+        xyz, cells = mesh.points, mesh.tetrahedra
+        faces, tags = mesh.surface, mesh.boundary_tags
+        stress.tet.linear._exterior(cells, faces, tags)  # ruff: ignore[private-member-access] - Audit the edited Tet4 skin before export.
+    np.testing.assert_array_equal(np.unique(tags), np.arange(1, 8 if shape == "bore" else 9))
+    read_faces, read_tags = _read_skin(mesh)
+    row = solve(
+        xyz,
+        cells,
+        read_faces,
+        read_tags,
+        supports,
+        generation,
+        None if shape == "bore" else bounds,
+    )
     row["pipeline_s"] = perf_counter() - start
+    if edit is not None:
+        row["repair_s"] = repair
     if solve is stress.solve_mesh:
         reference = BORE_REFERENCE if shape == "bore" else REFERENCE
         stress._assess(row, json.loads(reference.read_text())["reference"])  # ruff: ignore[private-member-access] - Apply the original stress reference budget.

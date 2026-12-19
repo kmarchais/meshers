@@ -342,7 +342,19 @@ impl Session {
         if !accept_partial && self.patch(token)?.report["after"]["violations"] != 0 {
             return Err("target missed, explicit partial acceptance required".into());
         }
-        let mut next = Self::new(self.candidate(token)?)?;
+        let candidate = self.candidate(token)?;
+        // A relocation keeps all incidence and ID maps. All the cells incident
+        // to moved nodes passed the signed volume check during the preview.
+        let patch = self.patch(token)?;
+        if patch.removed.is_empty() && patch.cells.is_empty() && patch.added.is_empty() {
+            self.previous = Some(std::mem::replace(&mut self.mesh, candidate));
+            self.proposal = None;
+            self.groups.clear();
+            self.face_traction.clear();
+            self.fields.clear();
+            return Ok(json!({"revision":self.mesh.revision,"results_invalidated":true}));
+        }
+        let mut next = Self::new(candidate)?;
         next.serial = self.serial;
         let old = std::mem::replace(self, next);
         self.previous = Some(old.mesh);

@@ -172,6 +172,7 @@ pub struct Session {
     stars: Vec<Vec<usize>>,
     neighbors: Vec<Vec<usize>>,
     owners: Vec<usize>,
+    exterior: HashMap<usize, Vec<usize>>,
     fields: BTreeMap<String, Field>,
     weights: Vec<f64>,
     face_traction: Vec<Option<f64>>,
@@ -335,6 +336,7 @@ impl Session {
             }
         }
         let mut owners = Vec::new();
+        let mut exterior = HashMap::<usize, Vec<usize>>::new();
         for &f in &mesh.faces {
             let (i, g) = skin
                 .remove(&face_key(f))
@@ -342,6 +344,7 @@ impl Session {
             if face_parity(f) != face_parity(g) {
                 return Err("inward exterior face".into());
             }
+            exterior.entry(i).or_default().push(owners.len());
             owners.push(i);
         }
         let mut session = Self {
@@ -351,6 +354,7 @@ impl Session {
             stars,
             neighbors,
             owners,
+            exterior,
             fields: BTreeMap::new(),
             weights: vec![0.; n],
             face_traction: vec![],
@@ -480,13 +484,11 @@ impl Session {
             return Err("choose one selection source".into());
         }
         if let Some(tag) = region.tag {
-            let incident: HashSet<_> = self
-                .owners
-                .iter()
-                .zip(&self.mesh.tags)
-                .filter_map(|(&i, &t)| (t == tag).then_some(i))
-                .collect();
-            chosen.retain(|i| incident.contains(i));
+            chosen.retain(|i| {
+                self.exterior
+                    .get(i)
+                    .is_some_and(|faces| faces.iter().any(|&k| self.mesh.tags[k] == tag))
+            });
         }
         if let Some(mat) = region.material {
             chosen.retain(|&i| self.mesh.materials[i] == mat);
@@ -631,11 +633,11 @@ impl Session {
             .copied()
             .filter(|j| !inside.contains(j))
             .collect();
-        let tags: BTreeSet<_> = self
-            .owners
+        let tags: BTreeSet<_> = chosen
             .iter()
-            .zip(&mesh.tags)
-            .filter_map(|(i, &t)| inside.contains(i).then_some(t))
+            .filter_map(|i| self.exterior.get(i))
+            .flatten()
+            .map(|&k| mesh.tags[k])
             .collect();
         let materials: BTreeSet<_> = chosen.iter().map(|&i| mesh.materials[i]).collect();
         let connectivity: Vec<_> = chosen

@@ -88,14 +88,6 @@ impl Session {
         if !coupled && !links.is_empty() {
             return Err("periodic edge requires coupled edit".into());
         }
-        let mut surface = HashMap::<Edge, Vec<usize>>::new();
-        for (k, &[a, b, c]) in m.faces.iter().enumerate() {
-            for e in [edge(a, b), edge(a, c), edge(b, c)] {
-                if orbit.contains_key(&e) {
-                    surface.entry(e).or_default().push(k);
-                }
-            }
-        }
         let mut p = Patch::default();
         let mut seen = HashSet::new();
         let mut projected = 0;
@@ -109,13 +101,21 @@ impl Session {
                 return Err("protected edge endpoint".into());
             }
             let [u, v] = e.map(|j| m.points[j]);
-            let mut x = std::array::from_fn(|k| u[k] * 0.5 + v[k] * 0.5);
-            if let Some(faces) = surface.get(&e) {
+            let midpoint = std::array::from_fn(|k| u[k] * 0.5 + v[k] * 0.5);
+            let mut x = midpoint;
+            let faces: Vec<_> = self.stars[a]
+                .iter()
+                .filter_map(|i| self.exterior.get(i))
+                .flatten()
+                .copied()
+                .filter(|&k| m.faces[k].contains(&a) && m.faces[k].contains(&b))
+                .collect();
+            if !faces.is_empty() {
                 if faces.len() != 2 {
                     return Err("nonmanifold surface edge".into());
                 }
                 let mut constraint: Option<&Cylinder> = None;
-                for &k in faces {
+                for &k in &faces {
                     if let Some(c) = m.cylinders.iter().find(|c| c.tag == m.tags[k]) {
                         if constraint.is_some_and(|s| s.tag != c.tag) {
                             return Err("intersecting cylinder supports".into());
@@ -132,15 +132,14 @@ impl Session {
                 if constraint.is_some() {
                     projected += 1;
                 }
-                for &k in faces {
+                for k in faces {
                     let [a, b, c] = m.faces[k].map(|i| m.points[i]);
                     let normal = cross(sub(b, a), sub(c, a));
                     if let Some(support) = constraint
                         && support.tag != m.tags[k]
+                        && dot(normal, sub(x, a)).abs() > support.tolerance * norm(normal)
                     {
-                        if dot(normal, sub(x, a)).abs() > support.tolerance * norm(normal) {
-                            return Err("projection would leave the adjoining cap".into());
-                        }
+                        return Err("projection would leave the adjoining cap".into());
                     }
                     p.split_faces.push((k, bisect(m.faces[k], e, mid)));
                 }
@@ -156,9 +155,7 @@ impl Session {
                 if !seen.insert(i) {
                     return Err("overlapping stars, split in separate previews".into());
                 }
-                if x != std::array::from_fn(|k| u[k] * 0.5 + v[k] * 0.5)
-                    && material.is_some_and(|mat| mat != m.materials[i])
-                {
+                if x != midpoint && material.is_some_and(|mat| mat != m.materials[i]) {
                     return Err("cannot project a material interface".into());
                 }
                 material = Some(m.materials[i]);
