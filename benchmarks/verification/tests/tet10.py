@@ -39,30 +39,34 @@ def rust_source():
     quadratic = (CORE / "quadratic.rs").read_text()
     lib = (CORE / "lib.rs").read_text()
     positivity = (CORE / "quadratic/positivity.rs").read_text().split("#[cfg(test)]")[0]
+    local = (CORE / "quadratic/local.rs").read_text()
     edges = next(line for line in quadratic.splitlines() if line.startswith("pub const EDGES:"))
     shared = "\n".join([
         "type Point = [f64; 3];",
         edges,
+        function(lib, "sub"),
         function(lib, "dot"),
         function(lib, "cross"),
+        function(quadratic, "samples"),
         function(quadratic, "jacobian_matrix"),
+        function(quadratic, "jacobian"),
+        function(quadratic, "signed_volume"),
     ])
-    digest = sha256((shared + positivity).encode()).hexdigest()
-    if digest != "f27f62f715ed72f4b0ee036c4210d58233e0a311fa76aed10c1dd0d855125edc":
+    digest = sha256((shared + local + positivity).encode()).hexdigest()
+    if digest != "f29479221e1d613dcc1503da01cebe05517e72a3b89906d6bb89d2b4e8ec85ab":
         msg = f"Review Tet10 arithmetic and depth limit, digest {digest}"
         raise RuntimeError(msg)
-    # Reuse the production corner construction and full recursive search.
-    # Only the shadow call uses normalized coordinates and the proven threshold.
-    start = positivity.index("    let scales: Point")
-    end = positivity.index("    let mut budget", start)
-    shadow = positivity[:start] + "    let guard = 2_f64.powi(-32);\n" + positivity[end:]
+    # The reference call bypasses the production normalization only.
     return "\n".join([
         shared,
-        "mod raw {",
-        positivity,
+        "mod local {",
+        local,
+        "pub(super) fn reference(nodes: [Point; 10]) -> bool {",
+        "Local { nodes, volume_exponent: 0 }.positive() }",
         "}",
-        "mod shadow {",
-        shadow,
+        "use local::Local;",
+        "mod positivity {",
+        positivity,
         "}",
         (HERE / "tet10/driver.rs").read_text(),
     ])
@@ -134,23 +138,39 @@ def gyroid(temp):
         yield f"gyroid-{i}", [values[k : k + 3] for k in range(0, 30, 3)], True
 
 
+def check_coordinates(points, values):
+    # Check the numerical premise of Corner.g independently of the shape
+    # functions. Infer the binary exponent from the rounded maximum.
+    if not all(math.isfinite(x) for p in points for x in p):
+        assert not values
+        return
+    assert len(values) == 30
+    for k, axis in enumerate(zip(*points, strict=True)):
+        delta = [Fraction(x) - Fraction(axis[0]) for x in axis]
+        size = max(map(abs, delta))
+        # Reduce the magnitude before rounding, so even differences above
+        # binary64's range can be checked. Rounding can cross a binade.
+        exponent = size.numerator.bit_length() - size.denominator.bit_length()
+        exponent += math.frexp(float(size / (Fraction(2) ** exponent)))[1]
+        scale = Fraction(2) ** exponent
+        for exact, actual in zip(delta, values[k::3], strict=True):
+            assert abs(exact) <= scale
+            assert abs(Fraction(actual) - exact / scale) <= Fraction(1, 2**53)
+
+
 def compare(binary, dataset):
     records = []
     for _, points, _ in dataset:
         coords = normalized(points)
-        raw = [[x - origin for x, origin in zip(p, points[0], strict=True)] for p in points]
-        records.extend([raw, coords or [(0, 0, 0)] * 10])
+        records.extend([points, coords or [(0, 0, 0)] * 10])
     data = "\n".join(" ".join(str(x) for p in nodes for x in p) for nodes in records)
     result = execute([binary], input=data, text=True, capture_output=True, check=True)
-    misses = []
-    for line, (name, _, expected) in zip(result.stdout.splitlines(), dataset, strict=True):
-        raw, certified = line.split()
-        assert certified == str(expected).lower(), (name, expected, certified)
-        if raw != certified:
-            misses.append(name)
-            sys.stdout.write(f"{name} raw={raw} normalized={certified}\n")
-    sys.stdout.write(f"Tet10 {len(dataset)} cases, {len(misses)} raw disagreements\n")
-    return misses
+    for line, (name, points, expected) in zip(result.stdout.splitlines(), dataset, strict=True):
+        production, reference, *coordinates = line.split()
+        check_coordinates(points, list(map(float, coordinates)))
+        assert reference == str(expected).lower(), (name, expected, reference)
+        assert production == reference, (name, production, reference)
+    sys.stdout.write(f"Tet10 {len(dataset)} cases matched the exact-ratio reference\n")
 
 
 def main():
@@ -163,8 +183,7 @@ def main():
             check=True,
         )
         compare(binary, list(cases()))
-        disagreements = compare(binary, list(gyroid(temp)))
-        assert not disagreements, disagreements[:5]
+        compare(binary, list(gyroid(temp)))
 
 
 if __name__ == "__main__":

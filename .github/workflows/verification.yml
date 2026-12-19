@@ -6,6 +6,7 @@ on:
       - .github/workflows/verification.yml
       - benchmarks/verification/**
       - benchmarks/schwarz-delaunay/resident/cavities.cu
+      - benchmarks/schwarz-delaunay/resident/orientation.cuh
       - benchmarks/schwarz-delaunay/resident/src/main.rs
       - benchmarks/schwarz-delaunay/resident/README.md
       - crates/meshers-core/src/lib.rs

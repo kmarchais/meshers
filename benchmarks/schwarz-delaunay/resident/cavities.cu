@@ -240,8 +240,17 @@ struct ResidentStats {
     U small_waves, peak_wave, sm_count;
 };
 
+#ifdef MESHERS_FP32_ORIENTATION
+#include "orientation.cuh"
+#endif
+
 __device__ int orient_filtered(double3 pa, double3 pb, double3 pc, double3 x) {
     const auto a = sub(pa, x), b = sub(pb, x), c = sub(pc, x);
+#ifdef MESHERS_FP32_ORIENTATION
+    // Only a certified nonzero sign can bypass the original FP64 filter.
+    const int sign = fast_orient(a, b, c);
+    if (sign != 0) return sign;
+#endif
     if ((a.x == 0.0 && b.x == 0.0 && c.x == 0.0) ||
         (a.y == 0.0 && b.y == 0.0 && c.y == 0.0) ||
         (a.z == 0.0 && b.z == 0.0 && c.z == 0.0)) {

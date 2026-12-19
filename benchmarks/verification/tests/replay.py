@@ -76,18 +76,25 @@ def predicates():
     ]
     if (
         sha256((helpers + orientation).encode()).hexdigest()
-        != "4804570dc5e106ca0b8dc876bdc50cfc6fbd02eaf1aee51049e07ede00867305"
+        != "a067910333ac7a8718dd2f41204f4fd5a4863e38898e57ee94d54d58a1639fe6"
     ):
         msg = "The predicate source changed. Review the arithmetic model first."
         raise RuntimeError(msg)
-    mixed = (HERE / "mixed.h").read_text()
+    mixed = (resident / "orientation.cuh").read_text() + (HERE / "mixed.h").read_text()
     if sha256(mixed.encode()).hexdigest() != (
-        "cab60bbd653b41243e20213fb4f8c265e6302eee786b2603dba0b262453a41c0"
+        "372b9f30c4b789373873caaec6bc319fea32c7d1a4012793441896f41002c6b9"
     ):
         msg = "Review the binary32 model after changing the mixed filter."
         raise RuntimeError(msg)
     thresholds = " ".join(f"u <= {hi} ? 0x1p-{exponent}f :" for hi, exponent in SPHERE_BOUNDS)
-    return helpers + orientation + mixed.replace("/* BOUNDS */", thresholds)
+    # Compile both configurations of the actual resident decision, including
+    # the coplanar branch and the retry sentinel on the FP64 fallback.
+    candidate = (
+        "\n#define MESHERS_FP32_ORIENTATION\n"
+        + orientation.replace("int orient_filtered(", "int orient_mixed(")
+        + "\n#undef MESHERS_FP32_ORIENTATION\n"
+    )
+    return helpers + mixed.replace("/* BOUNDS */", thresholds) + orientation + candidate
 
 
 def main():
@@ -105,6 +112,7 @@ extern "C" int check(const double3 *p, int mode) {
     if (mode == 1) return inside(a,b,c,sub(p[3],p[4]));
     if (mode == 3) return fast_orient(a,b,c);
     if (mode == 4) return fast_sphere(a,b,c,sub(p[3],p[4]));
+    if (mode == 5) return orient_mixed(p[0], p[1], p[2], p[4]);
     double v = det(a,b,c);
     return (v > 0) - (v < 0);
 }
@@ -144,6 +152,8 @@ extern "C" int check(const double3 *p, int mode) {
                 exact = determinant(matrix)
                 sign = (exact > 0) - (exact < 0)
                 value = check(xyz, mode)
+                if mode == 0:
+                    assert check(xyz, 5) == value, (points, x, value)
                 first = check(xyz, mode + 3)
                 if first:
                     assert first == sign
