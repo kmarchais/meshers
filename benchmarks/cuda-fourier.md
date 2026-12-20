@@ -6,9 +6,9 @@
 
 | Modes | Grid | Full CPU mesh | Full hybrid mesh | CUDA setup |
 | ---: | ---: | ---: | ---: | ---: |
-| 6 | 16³ | 90 (86–92) | 84 (84–85) | 98 |
-| 96 | 24³ | 839 (628–899) | 814 (573–845) | 93 |
-| 192 | 24³ | 1567 (1493–1611) | 1558 (1398–2077) | 130 |
+| 6 | 16Â³ | 90 (86â€“92) | 84 (84â€“85) | 98 |
+| 96 | 24Â³ | 839 (628â€“899) | 814 (573â€“845) | 93 |
+| 192 | 24Â³ | 1567 (1493â€“1611) | 1558 (1398â€“2077) | 130 |
 
 Keep the automatic CPU path for one mesh. Setup exceeded the median warm saving in every case. The larger cases varied enough that these runs cannot establish a repeatable end-to-end speedup. The adapter lets callers reuse device buffers across many FP64 batches.
 
