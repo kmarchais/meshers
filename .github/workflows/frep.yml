@@ -1,8 +1,7 @@
 name: Microgen F-rep coverage
 
 on:
-  pull_request:
-    branches: [main]
+  workflow_call:
   push:
     branches: [main]
   workflow_dispatch:
@@ -15,6 +14,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: frep-${{ github.event.pull_request.number || github.ref }}-${{ inputs.suite || 'regressions' }}
+  cancel-in-progress: true
 
 jobs:
   wheel:

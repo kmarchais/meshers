@@ -29,6 +29,7 @@ pub(super) struct Patch {
     pub(super) report: Value,
     // Indexed in the base revision. Only edited nodes and replaced cells
     // are recorded, even when the allowed neighborhood is much larger.
+    keep_pick: bool,
     pub(super) removed: Vec<usize>,
     pub(super) moved: Vec<(usize, Point)>,
     pub(super) added: Vec<Point>,
@@ -264,6 +265,7 @@ impl Session {
         }
         let mut removed: Vec<_> = old.into_values().collect();
         removed.sort_unstable();
+        let keep_pick = region.picked && region.rings == 0;
         let token = self.next_token()?;
         let report = json!({
             "revision": self.mesh.revision, "proposal": token, "objective": objective,
@@ -272,11 +274,13 @@ impl Session {
             "before": before, "after": after, "moved_nodes": moved.len(),
             "added_nodes": added.len(), "removed_cells": removed.len(),
             "added_cells": replacements.len(), "fixed_shell": true,
+            "labels_preserved": true, "selection_preserved": keep_pick,
             "solver_check": "requires fresh solve"
         });
         self.proposal = Some(Patch {
             token,
             report: report.clone(),
+            keep_pick,
             removed,
             moved,
             added,
@@ -305,7 +309,12 @@ impl Session {
         data.revision = data.revision.checked_add(1).ok_or("revision overflow")?;
         data.analysis = None;
         data.fields.clear();
-        data.selection.clear();
+        if patch.keep_pick {
+            data.selection
+                .retain(|id| patch.removed.binary_search(&self.ids[id]).is_err());
+        } else {
+            data.selection.clear();
+        }
         let mut id = data.node_ids.iter().copied().max().unwrap_or_default();
         for &p in &patch.added {
             id = id.checked_add(1).ok_or("node ID overflow")?;
@@ -325,6 +334,9 @@ impl Session {
             id = id.checked_add(1).ok_or("cell ID overflow")?;
             data.cells.push(t);
             data.cell_ids.push(id);
+            if patch.keep_pick {
+                data.selection.push(id);
+            }
             data.materials.push(mat);
         }
         for &(k, [first, second]) in &patch.split_faces {

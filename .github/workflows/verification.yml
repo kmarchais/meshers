@@ -1,0 +1,68 @@
+name: Mesh verification
+
+on:
+  pull_request:
+    paths: &inputs
+      - .github/workflows/verification.yml
+      - benchmarks/verification/**
+      - benchmarks/schwarz-delaunay/resident/cavities.cu
+      - benchmarks/schwarz-delaunay/resident/orientation.cuh
+      - benchmarks/schwarz-delaunay/resident/src/main.rs
+      - benchmarks/schwarz-delaunay/resident/README.md
+      - crates/meshers-core/src/lib.rs
+      - crates/meshers-core/src/delaunay.rs
+      - crates/meshers-core/src/delaunay/**
+      - crates/meshers-core/src/quadratic.rs
+      - crates/meshers-core/src/quadratic/**
+      - crates/meshers-io/src/abaqus.rs
+      - Cargo.lock
+  push:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    timeout-minutes: 35
+    env:
+      VERUS_VERSION: 0.2026.12.13.c2ee748
+      VERUS_SHA256: 89abcab3d7c28414c3f6b8a438e67a5d1f45d4432e67a6f565130be60d76e865
+    steps:
+      - name: Install Coq, Gappa and C++ tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git unzip g++ gappa coq libcoq-gappa libcoq-flocq
+          gappa --version
+          coqc --version
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.6"
+          enable-cache: false
+      - name: Install the matching Verus distribution
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o verus.zip \
+            "https://github.com/verus-lang/verus/releases/download/release/$VERUS_VERSION/verus-$VERUS_VERSION-x86-linux.zip"
+          echo "$VERUS_SHA256  verus.zip" | sha256sum -c -
+          unzip -q verus.zip
+          echo "$RUNNER_TEMP/verus-x86-linux" >> "$GITHUB_PATH"
+      - name: Verify the checked-out sources and replay regression cases
+        run: |
+          verus --version
+          uv run --no-project --python 3.12 benchmarks/verification/tests/verify.py --workers 2

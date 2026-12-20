@@ -1,0 +1,59 @@
+[
+  {
+    "bootstrap_sites": 2048,
+    "retry_percent": 0,
+    "deferred": 307,
+    "repair_ms": 4.3099,
+    "fallback_scans": []
+  },
+  {
+    "bootstrap_sites": 16384,
+    "retry_percent": 75,
+    "deferred": 361,
+    "repair_ms": 4.3786,
+    "fallback_scans": []
+  },
+  {
+    "bootstrap_sites": 16384,
+    "retry_percent": 75,
+    "deferred": 205,
+    "repair_ms": 193.05610000000001,
+    "fallback_scans": [
+      {
+        "slots": 1773561,
+        "ms": 189.7609
+      }
+    ]
+  },
+  {
+    "bootstrap_sites": 2048,
+    "retry_percent": 0,
+    "deferred": 288,
+    "repair_ms": 161.8903,
+    "fallback_scans": [
+      {
+        "slots": 1553171,
+        "ms": 157.8851
+      }
+    ]
+  },
+  {
+    "bootstrap_sites": 2048,
+    "retry_percent": 0,
+    "deferred": 212,
+    "repair_ms": 3.2718000000000003,
+    "fallback_scans": []
+  },
+  {
+    "bootstrap_sites": 16384,
+    "retry_percent": 75,
+    "deferred": 213,
+    "repair_ms": 290.3557,
+    "fallback_scans": [
+      {
+        "slots": 2742200,
+        "ms": 287.2348
+      }
+    ]
+  }
+]
