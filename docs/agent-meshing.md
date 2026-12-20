@@ -101,7 +101,9 @@ uv run --with 'mcp>=1.12,<2' python crates/meshers-python/examples/agent_server.
 
 Use the second command as the client's stdio server command. Try this prompt.
 
-> Find all tetrahedra with gamma below 0.35. Fix only the current selection. Keep the patch boundary, labels and mesh counts fixed. Use at most nine edits and no extra rings. Compare the preview before applying. If the target is unreachable, keep the original and explain why.
+> Find all tetrahedra with gamma below 0.35. Fix only the current selection. Keep the patch boundary, labels and mesh counts fixed. Use at most nine edits and no extra rings. Compare the preview before applying. If the target is unreachable, keep the original and explain why. Report remaining defects inside and outside the selection.
+
+Use `find(metric="gamma", below=0.35)` before and after the edit. The response counts all hits in `matched` and the selected ones in `picked_matched`. If the selection has no hits, stop. Otherwise, pass `{"picked": true}` to `repair` and check the counts and labels in `compare`.
 
 | Case | What to expect |
 | --- | --- |

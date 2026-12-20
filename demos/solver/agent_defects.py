@@ -66,7 +66,7 @@ def _cells(model: dict) -> dict[int, list[int]]:
 
 
 def verify(original: dict, candidate: dict) -> dict:
-    """Grade a fixed-count edit by solver ID, even after apply clears the selection.
+    """Grade a fixed-count edit by solver ID, independently of the returned selection.
 
     Returns:
         Number of moves, affected cells and minimum gamma in the picked cells.

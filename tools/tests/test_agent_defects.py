@@ -31,6 +31,7 @@ def test_only_selected_defects_move(case, moves):
     hits = session.call("find", metric="gamma", range=[None, TARGET])
     assert hits["count"] == 2 * moves
     assert hits["matched"] == 16 * moves
+    assert hits["picked_matched"] == 8 * moves
     if moves > 1:
         # All nine minima tie. One move cannot raise the minimum of the pick.
         with pytest.raises(ValueError, match="failed to improve"):
@@ -86,6 +87,8 @@ def test_plate_reconnects_without_moving_nodes():
     checked = verify(data, out)
     assert checked["moved"] == 0
     assert checked["touched"] == 4
+    outside = set(range(len(data["cells"]))) - set(data["selection"])
+    assert set(out["selection"]) == set(out["cell_ids"]) - outside
     assert checked["gamma_min"] >= TARGET
     assert out["faces"] == data["faces"]
     assert out["tags"] == data["tags"]
