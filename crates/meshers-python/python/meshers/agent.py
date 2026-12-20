@@ -117,6 +117,7 @@ def register(host: Host, session: Session) -> None:
         high: float | None = None,
         region: dict | None = None,
         offset: int = 0,
+        *,
         below: float | None = None,
     ) -> dict:
         """Find face-connected regions. Use below for a strict cutoff or high for an inclusive one.
