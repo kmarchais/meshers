@@ -171,7 +171,10 @@ def _register_repair(
         """Preview a fixed-shell edit on a selected patch.
 
         Use gamma or dihedral (degrees) for minimum shape, size for maximum
-        cube root of volume. Set rings on the region to allow a wider patch.
+        cube root of volume. Use {"picked": true} to stay within the host pick.
+        Add rings only with permission. For tied defects, allow multiple edits
+        in one preview. To keep counts fixed, check added_nodes is zero and
+        added_cells equals removed_cells before applying.
 
         Returns:
             Proposal number, actual search method, patch scores and remaining violations.
@@ -210,7 +213,10 @@ def _register_repair(
         return report
 
     def apply(proposal: int, revision: int, *, accept_partial: bool = False) -> dict:
-        """Accept a preview, invalidating solver data.
+        """Accept a preview, invalidating solver data and find handles.
+
+        When selection_preserved is true, recheck with {"picked": true}.
+        Replacement cells have new IDs.
 
         Returns:
             New revision of the session.

@@ -139,9 +139,9 @@ def star():
 
 
 def test_local_repair_and_undo():
-    session = Session(star())
+    session = Session({**star(), "selection": [0, 1, 2, 3]})
     before = session.call("snapshot")
-    options = repair_options(region={"ids": [0, 1, 2, 3]})
+    options = repair_options(region={"picked": True})
     first = session.call("repair", options=options)
     report = session.call("repair", options=options)
     assert session.call("snapshot") == before
@@ -157,6 +157,8 @@ def test_local_repair_and_undo():
     session.call("apply", proposal=token, accept_partial=True)
     assert session.call("snapshot") == preview
     assert preview["fields"] == {}
+    assert report["selection_preserved"] and report["labels_preserved"]
+    assert preview["selection"] == before["selection"]
     with pytest.raises(ValueError, match="stale"):
         session.call("undo", revision=0)
     session.call("undo")
