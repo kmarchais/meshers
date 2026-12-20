@@ -7,8 +7,9 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from . import generate
+from . import generate, remesh_patches
 from ._meshers import AgentSession as _Native
+from .laguerre import Partition
 
 TET4 = 4
 MIN_CELLS = 4
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
             """Register a callable using its signature and documentation."""
 
 
-def bundle(mesh: Mesh, length_unit: str, *, revision: int = 0) -> dict:
+def bundle(mesh: Mesh | Partition, length_unit: str, *, revision: int = 0) -> dict:
     """Copy a linear volume mesh in reference coordinates.
 
     Returns:
@@ -37,16 +38,20 @@ def bundle(mesh: Mesh, length_unit: str, *, revision: int = 0) -> dict:
     Raises:
         ValueError: A mapping cannot be represented by this adapter.
     """
-    if (
+    if isinstance(mesh, Partition):
+        labels = {"materials": mesh.regions.tolist()}
+    elif (
         mesh.tetrahedra.shape[1] != TET4
         or mesh.periodic_transforms is not None
         or mesh.parameters is not None
     ):
         msg = "Expected unmapped Tet4 with translational periodicity"
         raise ValueError(msg)
-    if mesh.constraint_masks is not None and not mesh.constraint_face_tags:
+    elif mesh.constraint_masks is not None and not mesh.constraint_face_tags:
         msg = "Supply explicit face tags and locked nodes for mask constraints"
         raise ValueError(msg)
+    else:
+        labels = {"names": dict(zip(mesh.constraint_names, mesh.constraint_face_tags, strict=True))}
     return {
         "version": 1,
         "revision": revision,
@@ -56,7 +61,7 @@ def bundle(mesh: Mesh, length_unit: str, *, revision: int = 0) -> dict:
         "faces": mesh.surface.tolist(),
         "tags": mesh.boundary_tags.tolist(),
         "pairs": [axis.tolist() for axis in mesh.periodic_pairs],
-        "names": dict(zip(mesh.constraint_names, mesh.constraint_face_tags, strict=True)),
+        **labels,
     }
 
 
@@ -147,6 +152,19 @@ def register(
 
     for fn in (inspect, evaluate, find):
         host.add_tool(fn)
+
+    def split(edges: list[list[int]], max_cells: int, *, coupled: bool = False) -> dict:
+        """Preview bisection of disjoint edge stars using endpoint solver IDs.
+
+        Explicitly enable coupled edits to include periodic images. The budget
+        counts all replacement cells. Other edges retain their original nodes.
+
+        Returns:
+            Change in signed volume and shape, number of CAD projections and periodic pairs.
+        """
+        return session.call("split", edges=edges, max_cells=max_cells, coupled=coupled)
+
+    host.add_tool(split)
     _register_repair(host, session, edits=edits, solve=solve)
 
 
@@ -268,3 +286,49 @@ def generate_session(recipe: str, cells: int, tolerance: float, limit: int) -> S
         threads=1,
     )
     return Session(bundle(mesh, "unit cell"))
+
+
+def register_generation(host: Host, preview: Callable[[Session], None]) -> None:
+    """Offer bounded generation and let the host retain an independent session."""
+
+    def generate(recipe: str, cells: int, tolerance: float, limit: int) -> dict:
+        """Preview a new gyroid or schwarz_p unit cell, keeping the open mesh intact.
+
+        Returns:
+            Reproducible recipe and quality report.
+        """
+        candidate = generate_session(recipe, cells, tolerance, limit)
+        report = candidate.call("inspect")
+        preview(candidate)
+        return {
+            "recipe": {"recipe": recipe, "cells": cells, "tolerance": tolerance, "limit": limit},
+            "report": report,
+        }
+
+    host.add_tool(generate)
+
+
+def register_surface(host: Host, surface: dict, preview: Callable[[dict], None]) -> None:
+    """Offer whole-surface remeshing separately from volume repair."""
+
+    def remesh_surface(length: float, iterations: int = 3) -> dict:
+        """Preview a new tagged triangle surface. This affects the entire skin.
+
+        Returns:
+            Mesh counts and shape diagnostics. The host retains both surfaces.
+        """
+        candidate = remesh_patches(
+            surface["points"],
+            surface["triangles"],
+            surface["patches"],
+            length,
+            iterations=iterations,
+        )
+        preview(dict(candidate))
+        return {
+            "points": len(candidate["points"]),
+            "triangles": len(candidate["triangles"]),
+            "diagnostics": candidate["diagnostics"],
+        }
+
+    host.add_tool(remesh_surface)

@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 type Face = [usize; 3];
 mod repair;
+mod split;
 pub use repair::{Objective, Repair};
+pub use split::Cylinder;
 #[cfg(test)]
 mod tests;
 type Result<T> = std::result::Result<T, String>;
@@ -39,6 +41,8 @@ pub struct Bundle {
     pub pairs: Vec<Vec<[usize; 2]>>,
     #[serde(default)]
     pub locked: Vec<usize>,
+    #[serde(default)]
+    pub cylinders: Vec<Cylinder>,
     #[serde(default)]
     pub selection: Vec<u64>,
     #[serde(default)]
@@ -110,6 +114,13 @@ pub enum Metric {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     Snapshot,
+    Interfaces,
+    Split {
+        edges: Vec<[u64; 2]>,
+        max_cells: usize,
+        #[serde(default)]
+        coupled: bool,
+    },
     Repair {
         options: Repair,
     },
@@ -162,6 +173,7 @@ pub struct Session {
     stars: Vec<Vec<usize>>,
     neighbors: Vec<Vec<usize>>,
     owners: Vec<usize>,
+    exterior: HashMap<usize, Vec<usize>>,
     fields: BTreeMap<String, Field>,
     weights: Vec<f64>,
     face_traction: Vec<Option<f64>>,
@@ -272,6 +284,20 @@ impl Session {
         if mesh.tags.len() != mesh.faces.len() || skin.len() != mesh.faces.len() {
             return Err("expected complete tagged exterior".into());
         }
+        if mesh.pairs.len() > 3 {
+            return Err("at most three periodic axes".into());
+        }
+        let mut cylinder_tags = HashSet::new();
+        for c in &mesh.cylinders {
+            if !mesh.tags.contains(&c.tag)
+                || !cylinder_tags.insert(c.tag)
+                || norm(c.axis) == 0.
+                || c.tolerance <= 0.
+                || c.radius <= 0.
+            {
+                return Err("invalid or duplicate cylindrical face support".into());
+            }
+        }
         for pairs in &mesh.pairs {
             let map: HashMap<_, _> = pairs.iter().map(|&[a, b]| (a, b)).collect();
             if pairs.iter().any(|&[a, b]| a >= m || b >= m || a == b)
@@ -283,15 +309,35 @@ impl Session {
             if map.is_empty() {
                 continue;
             }
+            let [a, b] = pairs[0];
+            let shift = sub(mesh.points[b], mesh.points[a]);
+            for &[u, v] in pairs {
+                let delta = sub(mesh.points[v], mesh.points[u]);
+                let scale = norm(mesh.points[u])
+                    .max(norm(mesh.points[v]))
+                    .max(norm(shift));
+                if norm(sub(delta, shift)) > 128. * f64::EPSILON * scale {
+                    return Err("expected matching translational periodic pairs".into());
+                }
+            }
+            let high: HashSet<_> = map.values().copied().collect();
+            let mut matching = 0;
+            let mut opposite = 0;
             for (&f, &(i, _)) in &skin {
+                opposite += usize::from(f.iter().all(|v| high.contains(v)));
                 if f.iter().all(|v| map.contains_key(v)) {
                     let g = face_key(f.map(|v| map[&v]));
                     let &(j, _) = skin.get(&g).ok_or("missing periodic face")?;
                     link(i, j);
+                    matching += 1;
                 }
+            }
+            if matching != opposite {
+                return Err("unmatched high periodic face".into());
             }
         }
         let mut owners = Vec::new();
+        let mut exterior = HashMap::<usize, Vec<usize>>::new();
         for &f in &mesh.faces {
             let (i, g) = skin
                 .remove(&face_key(f))
@@ -299,6 +345,7 @@ impl Session {
             if face_parity(f) != face_parity(g) {
                 return Err("inward exterior face".into());
             }
+            exterior.entry(i).or_default().push(owners.len());
             owners.push(i);
         }
         let mut session = Self {
@@ -308,6 +355,7 @@ impl Session {
             stars,
             neighbors,
             owners,
+            exterior,
             fields: BTreeMap::new(),
             weights: vec![0.; n],
             face_traction: vec![],
@@ -437,13 +485,11 @@ impl Session {
             return Err("choose one selection source".into());
         }
         if let Some(tag) = region.tag {
-            let incident: HashSet<_> = self
-                .owners
-                .iter()
-                .zip(&self.mesh.tags)
-                .filter_map(|(&i, &t)| (t == tag).then_some(i))
-                .collect();
-            chosen.retain(|i| incident.contains(i));
+            chosen.retain(|i| {
+                self.exterior
+                    .get(i)
+                    .is_some_and(|faces| faces.iter().any(|&k| self.mesh.tags[k] == tag))
+            });
         }
         if let Some(mat) = region.material {
             chosen.retain(|&i| self.mesh.materials[i] == mat);
@@ -588,13 +634,18 @@ impl Session {
             .copied()
             .filter(|j| !inside.contains(j))
             .collect();
-        let tags: BTreeSet<_> = self
-            .owners
+        let tags: BTreeSet<_> = chosen
             .iter()
-            .zip(&mesh.tags)
-            .filter_map(|(i, &t)| inside.contains(i).then_some(t))
+            .filter_map(|i| self.exterior.get(i))
+            .flatten()
+            .map(|&k| mesh.tags[k])
             .collect();
         let materials: BTreeSet<_> = chosen.iter().map(|&i| mesh.materials[i]).collect();
+        let connectivity: Vec<_> = chosen
+            .iter()
+            .take(16)
+            .map(|&i| (mesh.cell_ids[i], mesh.cells[i].map(|v| mesh.node_ids[v])))
+            .collect();
         let analysis = mesh.analysis.as_ref().map(|r| {
             let mut force = [0.; 3];
             let mut moment = [0.; 3];
@@ -619,6 +670,7 @@ impl Session {
             "length_unit": mesh.length_unit, "quality": self.summary(chosen,&Metric::Quality,0)?,
             "neighbor_quality": self.summary(&Vec::from_iter(outside),&Metric::Quality,0)?,
             "tags": tags, "names": mesh.names, "materials": materials,
+            "connectivity":connectivity,"cylinders":mesh.cylinders,
             "periodic_pairs": mesh.pairs.iter().map(Vec::len).sum::<usize>(),
             "locked_node_ids": mesh.locked.iter().copied()
                 .filter(|&v| self.stars[v].iter().any(|i| inside.contains(i)))
@@ -707,6 +759,27 @@ impl Session {
         }
         match request {
             Request::Snapshot => Ok(json!(self.mesh)),
+            Request::Interfaces => {
+                let mut faces = Vec::new();
+                for (i, t) in self.mesh.cells.iter().enumerate() {
+                    for f in tet_faces(t) {
+                        for &j in &self.neighbors[i] {
+                            let labels = [self.mesh.materials[i], self.mesh.materials[j]];
+                            if labels[0] < labels[1]
+                                && f.iter().all(|v| self.mesh.cells[j].contains(v))
+                            {
+                                faces.push((f, labels));
+                            }
+                        }
+                    }
+                }
+                Ok(json!({"interfaces":faces}))
+            }
+            Request::Split {
+                edges,
+                max_cells,
+                coupled,
+            } => self.split(edges, max_cells, coupled),
             Request::Repair { options } => self.propose(options),
             Request::Compare { proposal } => Ok(self.patch(proposal)?.report.clone()),
             Request::Patch { proposal } => Ok(json!(self.patch(proposal)?)),

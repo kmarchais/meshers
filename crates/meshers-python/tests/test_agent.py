@@ -6,7 +6,8 @@ from copy import deepcopy
 
 import numpy as np
 import pytest
-from meshers.agent import Session, generate_session, register
+from meshers import generate, partition_laguerre
+from meshers.agent import Session, bundle, register, register_generation, register_surface
 
 
 @pytest.fixture
@@ -111,7 +112,31 @@ def test_result_integrity(model):
 
 
 def test_generate():
-    assert generate_session("gyroid", 8, 0.1, 100000).call("inspect")["cells"] > 0
+    class Host:
+        @staticmethod
+        def add_tool(fn) -> None:
+            tools[fn.__name__] = fn
+
+    tools = {}
+    previews = []
+    register_generation(Host(), previews.append)
+    result = tools["generate"]("gyroid", 8, 0.1, 100000)
+    assert previews[0].call("inspect") == result["report"]
+    assert previews[0].call("evaluate", metric="size")["covered"] > 0
+
+
+def test_tangential_stress_on_free_wall(model):
+    # A large hoop stress can coexist with exactly zero wall traction.
+    model["faces"] = Session(model).call("snapshot")["faces"]
+    model["tags"] = [1 if all(model["points"][i][0] == 0 for i in f) else 2 for f in model["faces"]]
+    model["analysis"]["stress"] = [
+        [i, np.diag([0, value, 0]).tolist()] for i, value in [(14, 3), (99, 1)]
+    ]
+    session = Session(model)
+    report = session.call("evaluate", metric="traction")
+    assert report["covered"] == 2
+    assert report["rms"] == 0
+    assert session.call("find", metric="traction", range=[0.1, None])["matched"] == 0
 
 
 def repair_options(**options: object):
@@ -157,6 +182,11 @@ def test_local_repair_and_undo():
     session.call("apply", proposal=token, accept_partial=True)
     assert session.call("snapshot") == preview
     assert preview["fields"] == {}
+    for metric in ("size_ratio", {"neighbor_max": "size"}, "gamma"):
+        assert session.call("values", metric=metric) == Session(preview).call(
+            "values",
+            metric=metric,
+        )
     assert report["selection_preserved"]
     assert report["labels_preserved"]
     assert preview["selection"] == before["selection"]
@@ -239,3 +269,108 @@ def test_host_transactions():
     tools["apply"](report["proposal"], 0, accept_partial=True)
     assert tools["inspect"]()["revision"] == 1
     assert tools["undo"](1)["revision"] == 2
+
+
+def test_edge_star_across_materials(model):
+    session = Session({**model, "materials": [1, 2]})
+    before = session.call("snapshot")
+    with pytest.raises(ValueError, match="budget"):
+        session.call("split", edges=[[40, 30]], max_cells=2)
+    assert session.call("snapshot") == before
+    proposal = session.call("split", edges=[[40, 30]], max_cells=4)
+    session.call("apply", proposal=proposal["proposal"])
+    out = session.call("snapshot")
+    assert out["materials"] == [1, 1, 2, 2]
+    assert out["tags"] == [1] * 8
+    assert out["points"][-1] == [0.5, 0, 0]
+    assert out["analysis"] is None
+    xyz = np.array(out["points"])[out["cells"]]
+    volume = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) / 6
+    assert np.allclose(volume.reshape(2, 2).sum(axis=1), [1 / 6, 1 / 3])
+
+
+def test_periodic_star():
+
+    mesh = generate(
+        "schwarz_p",
+        cells=8,
+        band=(-0.5, 0.5),
+        periodic=(True, False, False),
+        geometry_tolerance=0.1,
+    )
+    data = bundle(mesh, "unit")
+    session = Session(data)
+    node_map = dict(data["pairs"][0])
+    face = next(f for f in data["faces"] if all(v in node_map for v in f))
+    edges = [face[:2]]
+    with pytest.raises(ValueError, match="coupled"):
+        session.call("split", edges=edges, max_cells=100)
+    preview = session.call("split", edges=edges, max_cells=100, coupled=True)
+    session.call("apply", proposal=preview["proposal"])
+    out = session.call("snapshot")
+    assert len(out["pairs"][0]) == len(node_map) + 1
+    a, b = out["pairs"][0][-1]
+    assert np.array_equal(np.subtract(out["points"][b], out["points"][a]), [1, 0, 0])
+    assert len(out["faces"]) == len(data["faces"]) + 4
+    session.call("undo")
+    assert session.call("snapshot")["pairs"] == data["pairs"]
+
+
+def test_cylinder():
+    data = {
+        "version": 1,
+        "revision": 0,
+        "length_unit": "mm",
+        "points": [[1, 0, 0], [0, 1, 0], [0, 0, 0], [0, 1, 1]],
+        "cells": [[0, 1, 2, 3]],
+        "faces": [[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]],
+        "tags": [1, 2, 3, 4],
+        "cylinders": [
+            {"origin": [0, 0, 0], "axis": [0, 0, 1], "radius": 1, "tag": 3, "tolerance": 1e-8},
+        ],
+    }
+    session = Session(data)
+    result = session.call("split", edges=[[0, 1]], max_cells=2)
+    assert result["projected"] == 1
+    next_mesh = session.call("candidate", proposal=result["proposal"])
+    assert np.allclose(next_mesh["points"][-1], [2**-0.5, 2**-0.5, 0])
+    assert sorted(next_mesh["tags"]) == [1, 2, 3, 3, 4, 4]
+    assert session.call("snapshot")["cells"] == data["cells"]
+
+
+def test_particle_interface():
+    solid = generate(lambda x, _y, _z: x * 0 - 1, cells=4, optimize_passes=0)
+    grains = partition_laguerre(solid, [[0.25, 0.5, 0.5], [0.75, 0.5, 0.5]])
+    session = Session(bundle(grains, "mm"))
+    face = grains.interfaces[0]
+    result = session.call("split", edges=[face[:2].tolist()], max_cells=100)
+    session.call("apply", proposal=result["proposal"])
+    out = session.call("snapshot")
+    interfaces = session.call("interfaces")["interfaces"]
+    assert len(interfaces) > len(grains.interfaces)
+    for f, labels in interfaces:
+        assert labels == [0, 1]
+        assert np.allclose(np.array(out["points"])[f, 0], 0.5)
+    xyz = np.array(out["points"])[out["cells"]]
+    vols = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) / 6
+    assert np.allclose(np.bincount(out["materials"], weights=vols), [0.5, 0.5])
+
+
+def test_surface_host():
+    class Host:
+        @staticmethod
+        def add_tool(fn) -> None:
+            tools[fn.__name__] = fn
+
+    tools = {}
+    previews = []
+    surface = {
+        "points": [[0.0, 0, 0], [1.0, 0, 0], [1.0, 1, 0], [0.0, 1, 0]],
+        "triangles": [[0, 1, 2], [0, 2, 3]],
+        "patches": [7, 11],
+    }
+    register_surface(Host(), surface, previews.append)
+    report = tools["remesh_surface"](0.25)
+    assert report["triangles"] > 2
+    assert set(previews[0]["patches"]) == {7, 11}
+    assert surface["patches"] == [7, 11]

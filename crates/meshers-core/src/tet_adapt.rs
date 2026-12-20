@@ -90,6 +90,18 @@ const WALL: u8 = 1;
 
 type Face = [usize; 3];
 
+/// Bisection preserves the orientation of either a face or a volume cell.
+pub(crate) fn bisect<const N: usize>(
+    t: [usize; N],
+    [a, b]: [usize; 2],
+    mid: usize,
+) -> [[usize; N]; 2] {
+    [
+        t.map(|v| if v == a { mid } else { v }),
+        t.map(|v| if v == b { mid } else { v }),
+    ]
+}
+
 /// Total order for finite sizes in a heap.
 #[derive(Clone, Copy)]
 struct Ordered(f64);
@@ -853,8 +865,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 let mut planned = Vec::new();
                 let valid = shell.iter().all(|&t| {
                     let tet = self.tets[t];
-                    let a = tet.map(|i| if i == v { usize::MAX } else { i });
-                    let b = tet.map(|i| if i == u { usize::MAX } else { i });
+                    let [a, b] = bisect(tet, [v, u], usize::MAX);
                     planned.push((t, a, b));
                     [a, b].iter().all(|c| {
                         mmg(self.local(c.map(|i| if i == usize::MAX { p } else { self.points[i] })))

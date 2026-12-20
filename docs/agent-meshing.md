@@ -23,6 +23,8 @@ uv run --with 'mcp>=1.12,<2' python crates/meshers-python/examples/agent_server.
 
 The operator chooses the input file at startup. The example also exposes a bounded unit-cell generation preview. No tool accepts code or arbitrary file paths. Keep large arrays in the host. A query returns up to 16 ascending samples and a search returns up to eight regions per page. Use `offset` to skip earlier entries. Each find replaces the previous handles. Regions grow across shared faces, including matched periodic faces. Find splits groups at material interfaces.
 
+Hosts without a generation tool can call `register_generation(server, preview)`. The callback receives a new session for each accepted recipe. Inspect, query or export it independently. The standalone server takes `--generated-output` to save the last generated mesh separately at shutdown.
+
 ## Bundle version 1
 
 The smallest input below uses one positively oriented cell. Connectivity, boundary faces, locked nodes and each axis of periodic pairs index the point array from zero. The optional unique `node_ids` and `cell_ids` map offsets to solver IDs. Picks and solver fields use those IDs. Without maps, IDs equal offsets.
@@ -44,6 +46,14 @@ Attach `analysis` before opening the session. Use global Cartesian components, d
 Traction is the area-weighted RMS of the raw traction vector over measured free faces owned by the selected cells. Displacement is the largest nodal magnitude in a fully measured cell. Inspect coverage before drawing conclusions. A residual can suggest a region to investigate. Quantifying stress error requires independent evidence.
 
 The [Fedoo replay](../demos/solver/agent_notch.py) takes an unused output path. Use the [notch study environment](../benchmarks/cad/partition/notch-rim-growth.md#replay). It checks both sampled bands against the existing solver calculation and exports raw fields without the reference solution. Subsequent inspection requires no solver.
+
+Run the [six-call investigation](../crates/meshers-python/examples/agent_replay.py) on that export. It compares each MCP response with a direct call and writes one JSON record per request.
+
+```sh
+uv run --with 'mcp>=1.12,<2' python crates/meshers-python/examples/agent_replay.py result.json
+```
+
+In the release IGES example, the picked cells had an RMS free-face traction of 0.0801 MPa. The two rim windows measured 0.0504 and 0.0637 MPa. The straight-edge window measured 0.0424 MPa. These windows select cell centroids. The study integrates over different, curved face bands. Searching at 0.1 MPa also picked up cells near the prescribed ends. Inspect loads and supports before using those groups to drive refinement.
 
 ## Native calls
 
@@ -72,8 +82,66 @@ session.call("apply", revision=report["revision"], proposal=token)
 session.call("undo")
 ```
 
-The region includes every allowed change. Ask for more rings explicitly if the fixed boundary prevents a repair. Search budget counts states per cavity. The limits are 512 edits and 100,000 cells or states. A preview measures only the selected patch. The session evaluates neighboring metrics on demand. Applying a change builds a fresh connectivity index and retains one undo snapshot. Untouched cells keep external IDs even if dense offsets change.
+The region includes every allowed change. Ask for more rings explicitly if the fixed boundary prevents a repair. Search budget counts states per cavity. The limits are 512 edits and 100,000 cells or states. A preview measures only the selected patch. The session evaluates neighboring metrics on demand. Apply retains one undo snapshot and rebuilds the connectivity index only for topology changes. Untouched cells keep external IDs even if dense offsets change.
 
 A successful preview supersedes the last one. `compare` returns the before and after measures. `patch` gives the host removed cell offsets, moved node offsets and coordinates, added points and replacement connectivity. `candidate` exports the proposed revision. Apply refuses remaining violations unless the caller explicitly sets `accept_partial`. Edits invalidate analysis and derived fields. A repair with `picked` and no extra rings updates the selection with replacement IDs. Other edits clear it. Undo restores the prior data with a fresh revision.
 
 Registration leaves acceptance to the host unless it sets `edits=True`. The standalone example enables apply and undo with `--output` and writes the final session to an unused path at shutdown. The original bundle stays intact. See the [elasticity control](../demos/solver/agent_elasticity.py) for a fresh solve with the original body force, material and prescribed displacements.
+
+To compare physical responses in an embedded application, pass `solve=your_solver` to `register`. A call to `compare(proposal, rerun=True)` passes the original and candidate bundles to that callback. Return a compact summary at the same physical probes each time. Use the candidate's new node and cell IDs when binding the fresh result.
+
+## Give an agent a bad mesh
+
+The [exercise generator](../demos/solver/agent_defects.py) writes a bundle with a selection. Use the same input for different agents. Give each run a fresh output path.
+
+```sh
+uv run python demos/solver/agent_defects.py input.json --case batch
+uv run --with 'mcp>=1.12,<2' python crates/meshers-python/examples/agent_server.py input.json --output result.json
+```
+
+Use the second command as the client's stdio server command. Try this prompt.
+
+> Find all tetrahedra with gamma below 0.35. Fix only the current selection. Keep the patch boundary, labels and mesh counts fixed. Use at most nine edits and no extra rings. Compare the preview before applying. If the target is unreachable, keep the original and explain why. Report remaining defects inside and outside the selection.
+
+Use `find(metric="gamma", below=0.35)` before and after the edit. The response counts all hits in `matched` and the selected ones in `picked_matched`. If the selection has no hits, stop. Otherwise, pass `{"picked": true}` to `repair` and check the counts and labels in `compare`.
+
+| Case | What to expect |
+| --- | --- |
+| `single` | One displaced node on either side of a cube. Move only the left one. |
+| `batch` | Nine displaced nodes on each side. Repair the 216 selected tetrahedra in one proposal. Leave the 72 poor cells on the right alone. |
+| `plate` | An eight-cell pick by a bore in the [STEP plate](../benchmarks/cad/fixtures/plate.step). Reconnecting four cells meets the target without moving any nodes. |
+| `locked` | The displaced node is protected. Refuse the edit. |
+| `clean` | Only the unselected side needs repair. Leave the mesh alone. |
+
+After the server exits, run `uv run python demos/solver/agent_defects.py input.json --check result.json`. The checker uses the original pick, compares untouched cells by solver ID and measures the replacement patch. The locked and clean cases require an unchanged snapshot and revision. Gamma measures shape. The exercise makes no claim about solution accuracy.
+
+## Split a feature edge
+
+Use the solver node IDs in the inspection response. A split includes every tetrahedron incident to the edge. For a seam, set `coupled=True` to include translated images in the same proposal. The budget counts all replacement cells. Overlapping edge stars require separate previews.
+
+```python
+report = session.call("split", edges=[[a, b]], max_cells=80, coupled=True)
+candidate = session.call("candidate", proposal=report["proposal"])
+```
+
+By default the midpoint stays on the straight edge. For cylindrical CAD supports, the host may specify `cylinders` as a list of records with a face `tag`, `origin`, axis direction `axis`, `radius` and a distance `tolerance` in mesh units. The [notch replay](../demos/solver/agent_rim.py) checks the fitted rim against the CAD surfaces and re-solves the candidate. A projection changes both geometry and resolution. A signed volume and orientation check alone cannot certify clearance to distant surfaces.
+
+For a Laguerre partition, `bundle` retains the cell regions. Call `interfaces` on the new revision to retrieve shared triangles oriented from lower to higher material ID. A projected edge cannot cross an internal interface. For a standalone tagged triangle skin, use `register_surface(host, surface, preview)` with points, triangles and patch labels. The host preview callback receives the full remeshed skin. Replacing the skin of an existing volume would require a separate conforming volume update.
+
+## What the solves showed on 2026-12-19
+
+The [cube experiment](../demos/solver/agent_elasticity.py) used linear Tet4 elasticity with λ = μ = 1, the body force and Dirichlet values from the [manufactured displacement](../demos/solver/convergence.py), and 256 fixed probes in the central half of each axis. The 64-node budget reduced the RMS displacement error from 0.01993 to 0.01928 and the energy norm of the error from 0.41745 to 0.41388. A denser uniform mesh reached 0.00893 and 0.27884. The three solves had 1,023, 1,215 and 3,723 free DOFs respectively. The affine control on the edited mesh had an energy error below 7 × 10⁻¹⁰.
+
+The local candidate missed the requested size of 0.04 and reduced the patch minimum dihedral from 60° to 45°. The experiment explicitly accepted the partial edit in a disposable session. A host enforcing either target should keep the original.
+
+The [notch runs](../benchmarks/cad/partition/2026-12-19-agent-rim.csv) used the [Fedoo study](../benchmarks/cad/partition/notch-rim-growth.md) with E = 1,000 MPa and ν = 0. Both ends had prescribed displacement. Only the right end moved, with x displacement 0.003(z − 2) mm for z in mm. We compared raw Tet4 stresses with the curved Q2 solution at level 21 on the same material probes. The acceptance limits were 10% relative RMS stress error at the rim and 15% at the vertical edges, 2% energy error, 0.1% volume error and 0.01 mm sampled surface distance in both directions.
+
+Splitting 42 rim edges replaced 49 tetrahedra with 98. Keeping chord midpoints missed the CAD vertex check. Projecting them reduced the largest feature midpoint deviation from 0.00419 to 0.00105 mm. The remainder of the wall still reached 0.00419 mm. Both local candidates missed the stress targets on release IGES and independently rotated STEP. Only the separate rim-sizing run met both targets. On release IGES its straight-edge error rose from 9.87% to 9.99%.
+
+To replay, use the study's fixture, environment and reference preparation instructions, then run `uv run --no-sync python demos/solver/agent_rim.py "$FIELD_CACHE" "$HOLDOUT_FIXTURES"`. The geometry audit samples 28 points per triangle and a grid on each CAD support. The CSV gives relative errors as fractions. Generation, repair, assembly, solve and total times come from a single run per case. Peak memory is the process high-water mark across successive routes. Use these measurements to reproduce the experiment. They do not establish a speedup.
+
+We ran all four routes on both imports on Linux and Windows. The eight comparisons gave identical cell connectivity, exterior faces, boundary tags and acceptance decisions. The coordinate hashes differed in seven cases. Across all four probe regions, the largest difference in relative RMS stress error between platforms was about 1.64 × 10⁻¹¹.
+
+The runs used float64, a release build with LTO disabled, NumPy 2.5.3, SciPy 1.18.1, Fedoo 1.0.0b2 and one thread each for BLAS, OpenMP and Rayon. Linux 7.0.0-44 x86-64 used Python 3.12.16 and an AMD Ryzen 7 7730U with 16 logical CPUs and 30.25 GiB RAM. Windows 11 build 26200 x86-64 used Python 3.12.15 and an Intel Core Ultra 9 285K with 24 logical CPUs and 63.39 GiB RAM. Both runs used the reference fields computed on Windows. Other configurations remain unverified.
+
+On each platform, all 11 release fixtures reproduced the node and cell counts in the first archived 0.4.1 run for that configuration ([Linux](site/benchmarks/v0.4.1-linux-ryzen7-7730u.json), [Windows](site/benchmarks/v0.4.1-windows-ultra9-285k.json)). Of 122 numerical measurements per platform, only volumes and mean quality differed, by less than 2.23 × 10⁻¹⁶.

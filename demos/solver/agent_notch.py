@@ -54,7 +54,8 @@ def export(path: Path) -> dict:
         generation: float,
         _bounds: dict,
     ) -> dict:
-        u, sigma, report = _fedoo(points, cells, faces, tags, supports)
+        reactions = []
+        u, sigma, report = _fedoo(points, cells, faces, tags, supports, reactions=reactions)
         caps = [
             i
             for i, s in enumerate(supports, 1)
@@ -72,6 +73,8 @@ def export(path: Path) -> dict:
             "stress_location": "raw_cell",
             "stress_unit": "MPa",
             "free_tags": caps,
+            "forces": reactions,
+            "force_unit": "N",
             "stress": list(enumerate(sigma.tolist())),
             "displacement": list(enumerate(u.tolist())),
         }
