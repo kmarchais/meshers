@@ -27,8 +27,9 @@ from benchmarks.cad.metrics import triangle_quality
 from demos.solver.cad_tube_quadratic import _TRI_BARY, _TRI_WEIGHTS  # ruff: ignore[import-private-name] - Use the same surface quadrature as the reference solver.
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
+    from meshers import Mesh
     from OCP.gp import gp_Cylinder, gp_Pln
 
 LEVELS = {
@@ -100,6 +101,7 @@ def _rim_quality(  # ruff: ignore[too-many-arguments] - mesh and derived Tet4 qu
     supports: list,
     *,
     tet_quality: np.ndarray,
+    require_cad: bool = True,
 ) -> dict:
     (wall,) = [
         tag
@@ -113,13 +115,16 @@ def _rim_quality(  # ruff: ignore[too-many-arguments] - mesh and derived Tet4 qu
     ]
     rim = np.intersect1d(faces[tags == wall], faces[np.isin(tags, caps)])
     radial = np.hypot(points[rim, 0] - 4, points[rim, 1])
-    np.testing.assert_allclose(radial, 1.5, atol=1e-8, rtol=0)
+    if require_cad:
+        np.testing.assert_allclose(radial, 1.5, atol=1e-8, rtol=0)
     on_rim = np.zeros(len(points), dtype=bool)
     on_rim[rim] = True
     tet = tet_quality[on_rim[cells].any(axis=1)]
     tri = faces[on_rim[faces].any(axis=1)]
     return {
         "rim_nodes": len(rim),
+        "rim_on_cad": bool(np.allclose(radial, 1.5, atol=1e-8, rtol=0)),
+        "rim_vertex_error_mm": float(np.max(np.abs(radial - 1.5))),
         "rim_tet4": len(tet),
         "rim_tri3": len(tri),
         "rim_tet_min_p05_median": np.quantile(tet, [0, 0.05, 0.5]).tolist(),
@@ -130,12 +135,14 @@ def _rim_quality(  # ruff: ignore[too-many-arguments] - mesh and derived Tet4 qu
     }
 
 
-def _fedoo(  # ruff: ignore[too-many-locals] - Assembly, solve and boundary audits share the same timed Fedoo problem.
+def _fedoo(  # ruff: ignore[too-many-locals, too-many-arguments] - Export optional reactions from the same timed problem without changing the existing solver return type.
     points: np.ndarray,
     cells: np.ndarray,
     faces: np.ndarray,
     tags: np.ndarray,
     supports: list[gp_Pln | gp_Cylinder],
+    *,
+    reactions: list | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict]:
     start = perf_counter()
     fd.ModelingSpace("3D")
@@ -182,7 +189,13 @@ def _fedoo(  # ruff: ignore[too-many-locals] - Assembly, solve and boundary audi
         raise ValueError(message)
     sigma = assembly.sv["Stress"].to_tensor().transpose(2, 0, 1)
     matrix = problem.get_A()
-    energy = float(u.T.ravel() @ (matrix @ u.T.ravel()) / 2)
+    internal = matrix @ u.T.ravel()
+    energy = float(u.T.ravel() @ internal / 2)
+    if reactions is not None:
+        # All loading in this study is prescribed displacement.
+        reactions.extend(
+            zip(fixed.tolist(), internal.reshape(3, -1).T[fixed].tolist(), strict=True),
+        )
     return (
         u,
         sigma,
@@ -370,6 +383,7 @@ def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
     extent_mm: float = 3,
     rim_growth: float | None = None,
     reference_levels: Sequence[int] = HEX_LEVELS[-2:],
+    edit: Callable[[Mesh, list], Mesh] | None = None,
 ) -> dict:
     """Compare a Fedoo Tet4 solution with curved hexahedral reference fields.
 
@@ -443,7 +457,18 @@ def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
             squared = sum(np.sum((p[:, a] - p[:, b]) ** 2, axis=1) for a, b in edges)
             quality = 72 * np.sqrt(3) * volume / squared**1.5
             row["tet_min_p05_median"] = np.quantile(quality, [0, 0.05, 0.5]).tolist()
-            row.update(_rim_quality(points, cells, faces, tags, supports, tet_quality=quality))
+            # Retain off-CAD experimental controls in the report as failed cases.
+            row.update(
+                _rim_quality(
+                    points,
+                    cells,
+                    faces,
+                    tags,
+                    supports,
+                    tet_quality=quality,
+                    require_cad=edit is None,
+                ),
+            )
         return dict(
             **row,
             cells=len(cells),
@@ -480,6 +505,7 @@ def trial(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - 
         extent_mm=extent_mm,
         order=1,
         rim_growth=rim_growth,
+        edit=edit,
     )
 
 

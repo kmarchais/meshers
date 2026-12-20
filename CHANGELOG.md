@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+## 0.4.1
+
+- Partition periodic Tet4 solids with `partition_laguerre`. Select the periodic axes and retain site IDs across seams, matching boundary triangles and node pairs.
+- Set `quality_target` to enforce a minimum mean ratio after partitioning. Exact subdivision remains the default. Use `Partition.quality()` to inspect poor elements and grain volumes.
+- Extract triangle meshes directly from implicit fields and struts with `generate_surface` in standard Python wheels. Check periodic caps and supply reference points to measure wall coverage.
+- Grade struts by passing a radius at each segment endpoint to `StrutField`. A single radius still works.
+- Build particle fields and remesh tagged triangle patches in Python with `ParticleBuilder` and `remesh_patches`.
+- Mesh multi-solid STEP and IGES assemblies with `generate_assembly`. Solids must share an orthogonal frame or a parallel right-prism sweep axis. Shared faces retain both CAD labels.
+
+## 0.4.0
+
+- Generate volume meshes for supported STEP and IGES solids with `meshers.generate_cad`. Wheels bundle Open CASCADE 8.0.2 and load it on the first CAD call. Source builds require an Open CASCADE development SDK.
+- Mesh round strut networks with analytic gradients and cut conforming Voronoi and Laguerre interfaces into nonperiodic Tet4 meshes in Rust.
+- Add deterministic 3D Delaunay tetrahedralization of point sets and automatic CPU worker selection for implicit meshing.
+- Preserve thin slots and films during lattice refinement. Check every boundary edge when sampling surface error and reject ambiguous Abaqus load surfaces.
+
+- Add `remesh::adapt_with_size`, which caps the target edge length of the experimental surface remesher with a size field and gives a uniform mesh when the two length bounds are equal.
+- Add `meshers_core::fields`: particle packings of spheres and sampled level sets with a spatial index and periodic images, region labels by particle and interface faces, including those on the seams of a periodic mesh.
+- Particle ids may repeat: particles that share an id form one body (a clump), labelled as one region with no interface faces inside it.
+- Add the `meshers-io` crate: writers for VTK XML (`.vtu`), Abaqus and Tecplot ASCII files with regions, boundary tags and interfaces where the format has them.
+- Add `meshers_core::fields::TriangleDistance`, the signed distance to a closed triangle surface.
+- Add the `meshers-capi` crate: a C interface (`meshers.h`, ABI version 2) for callback and particle fields, volume and surface meshing, surface remeshing, region labelling, surface metrics and file export, with a CMake package and C and C++ examples. The monitor gives no progress fraction yet.
+- Add `meshers_core::patch_remesh` and `meshers_remesh_patches`: isotropic remeshing of a triangle surface made of tagged patches, such as a CAD tessellation, that keeps the boundaries between patches as sharp edges, projects every vertex onto the input, shortens edges where the input curves to meet a tolerance, and can split patches along creases above a feature angle. `meshers_surface_options` gains `feature_angle`.
+- Add `meshers_cad::generate_surface` and `meshers.generate_cad_surface` to remesh the tagged skin of supported STEP and IGES solids in Rust.
+
 ## 0.3.1
 
 - Guard implicit wall orientation during quality smoothing and repair, and swap flat box-cap diagonals before moving the implicit wall.

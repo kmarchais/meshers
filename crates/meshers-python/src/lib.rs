@@ -1,7 +1,9 @@
 mod cad;
 mod compiled;
+mod fields;
 mod intersection;
-#[cfg(feature = "experimental-surfaces")]
+mod laguerre;
+mod particles;
 mod surface;
 use meshers_core::{
     MeshingError, Point,
@@ -24,6 +26,25 @@ pyo3::create_exception!(_meshers, MeshingFailure, PyRuntimeError);
 pyo3::create_exception!(_meshers, CancelledError, PyRuntimeError);
 
 #[pyclass(skip_from_py_object)]
+struct AgentSession(meshers_core::agent::Session);
+
+#[pymethods]
+impl AgentSession {
+    #[new]
+    fn new(bundle: &str) -> PyResult<Self> {
+        meshers_core::agent::Session::from_json(bundle)
+            .map(Self)
+            .map_err(PyValueError::new_err)
+    }
+
+    fn call(&mut self, revision: u64, request: &str) -> PyResult<String> {
+        self.0
+            .call(revision, request)
+            .map_err(PyValueError::new_err)
+    }
+}
+
+#[pyclass(skip_from_py_object)]
 #[derive(Clone, Default)]
 struct CancellationToken {
     flag: Arc<AtomicBool>,
@@ -43,9 +64,15 @@ impl CancellationToken {
     }
 }
 
+enum Native {
+    Builtin(String),
+    Particles(Arc<meshers_core::fields::ParticleSet>),
+    Struts(Arc<meshers_core::fields::StrutField>),
+}
+
 struct Field {
     compiled: Option<(compiled::Kernel, compiled::Kernel, bool)>,
-    native: Option<String>,
+    native: Option<Native>,
     callback: Option<Py<PyAny>>,
     derivative: Option<Py<PyAny>>,
     error: Mutex<Option<PyErr>>,
@@ -60,7 +87,12 @@ thread_local! {
     static THREAD_ID: std::thread::ThreadId = std::thread::current().id();
     static SIGNAL_CHECKS: Cell<usize> = const { Cell::new(0) };
 }
-fn native_value(name: &str, p: Point) -> f64 {
+fn native_value(field: &Native, p: Point) -> f64 {
+    let name = match field {
+        Native::Builtin(name) => name.as_str(),
+        Native::Struts(struts) => return struts.sample(p).0,
+        Native::Particles(field) => return field.value(p),
+    };
     let [x, y, z] = p.map(|v| TAU * v);
     match name {
         "gyroid" => x.sin() * y.cos() + y.sin() * z.cos() + z.sin() * x.cos(),
@@ -73,7 +105,12 @@ fn native_value(name: &str, p: Point) -> f64 {
         }
     }
 }
-fn native_gradient(name: &str, p: Point) -> Point {
+fn native_gradient(field: &Native, p: Point) -> Point {
+    let name = match field {
+        Native::Builtin(name) => name.as_str(),
+        Native::Struts(struts) => return struts.sample(p).1,
+        Native::Particles(field) => return field.gradient(p).unwrap_or_default(),
+    };
     let [x, y, z] = p.map(|v| TAU * v);
     let [sx, sy, sz] = [x.sin(), y.sin(), z.sin()];
     let [cx, cy, cz] = [x.cos(), y.cos(), z.cos()];
@@ -88,7 +125,12 @@ fn native_gradient(name: &str, p: Point) -> Point {
     }
     .map(|v| TAU * v)
 }
-fn native_value_and_gradient(name: &str, p: Point) -> (f64, Point) {
+fn native_value_and_gradient(field: &Native, p: Point) -> (f64, Point) {
+    let name = match field {
+        Native::Builtin(name) => name.as_str(),
+        Native::Struts(struts) => return struts.sample(p),
+        Native::Particles(field) => return (field.value(p), field.gradient(p).unwrap_or_default()),
+    };
     let [x, y, z] = p.map(|v| TAU * v);
     let [sx, sy, sz] = [x.sin(), y.sin(), z.sin()];
     let [cx, cy, cz] = [x.cos(), y.cos(), z.cos()];
@@ -202,6 +244,13 @@ impl Field {
     }
 }
 impl ScalarField for Field {
+    fn lipschitz_bound(&self) -> Option<f64> {
+        match &self.native {
+            Some(Native::Struts(field)) => field.lipschitz_bound(),
+            _ => None,
+        }
+    }
+
     fn value(&self, p: Point) -> f64 {
         if let Some((_, kernel, _)) = self.compiled {
             if self.check_fast().is_err() {
@@ -469,12 +518,28 @@ fn make_field(
             "supply the gradient to compile_field, not generate",
         ));
     }
-    let native = field.extract::<String>(py).ok();
-    if let Some(name) = &native {
+    let native = if let Ok(particles) = field.extract::<PyRef<'_, particles::ParticleField>>(py) {
+        if gradient.is_some() {
+            return Err(PyValueError::new_err(
+                "ParticleField already supplies its gradient",
+            ));
+        }
+        Some(Native::Particles(particles.0.clone()))
+    } else if let Ok(struts) = field.extract::<PyRef<'_, fields::StrutField>>(py) {
+        if gradient.is_some() {
+            return Err(PyValueError::new_err(
+                "StrutField already supplies its gradient",
+            ));
+        }
+        Some(Native::Struts(struts.0.clone()))
+    } else {
+        field.extract::<String>(py).ok().map(Native::Builtin)
+    };
+    if let Some(Native::Builtin(name)) = &native {
         if !["gyroid", "schwarz_p", "schwarz_d"].contains(&name.as_str()) {
             return Err(PyValueError::new_err("unknown native field"));
         }
-    } else if !field.bind(py).is_callable() {
+    } else if native.is_none() && !field.bind(py).is_callable() {
         return Err(PyTypeError::new_err(
             "field must be callable or a native field name",
         ));
@@ -979,6 +1044,30 @@ fn face_components(tetrahedra: PyReadonlyArray2<'_, i64>) -> PyResult<usize> {
     Ok(components)
 }
 
+fn indices<const N: usize>(
+    array: PyReadonlyArray2<'_, i64>,
+    nodes: usize,
+) -> PyResult<Vec<[usize; N]>> {
+    let view = array.as_array();
+    if view.ncols() != N || view.iter().any(|&v| v < 0 || v as usize >= nodes) {
+        return Err(PyValueError::new_err("invalid linear connectivity"));
+    }
+    Ok(view
+        .rows()
+        .into_iter()
+        .map(|row| std::array::from_fn(|i| row[i] as usize))
+        .collect())
+}
+fn array<const N: usize>(rows: Vec<[usize; N]>) -> Array2<i64> {
+    Array2::from_shape_vec(
+        (rows.len(), N),
+        rows.into_flattened()
+            .into_iter()
+            .map(|v| v as i64)
+            .collect(),
+    )
+    .unwrap()
+}
 /// Number the unique edges of a linear mesh in VTK Tet10/Tri6 order.
 #[pyfunction]
 fn edge_nodes<'py>(
@@ -987,30 +1076,6 @@ fn edge_nodes<'py>(
     cells: PyReadonlyArray2<'py, i64>,
     faces: PyReadonlyArray2<'py, i64>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    fn indices<const N: usize>(
-        array: PyReadonlyArray2<'_, i64>,
-        nodes: usize,
-    ) -> PyResult<Vec<[usize; N]>> {
-        let view = array.as_array();
-        if view.ncols() != N || view.iter().any(|&v| v < 0 || v as usize >= nodes) {
-            return Err(PyValueError::new_err("invalid linear connectivity"));
-        }
-        Ok(view
-            .rows()
-            .into_iter()
-            .map(|row| std::array::from_fn(|i| row[i] as usize))
-            .collect())
-    }
-    fn array<const N: usize>(rows: Vec<[usize; N]>) -> Array2<i64> {
-        Array2::from_shape_vec(
-            (rows.len(), N),
-            rows.into_flattened()
-                .into_iter()
-                .map(|v| v as i64)
-                .collect(),
-        )
-        .unwrap()
-    }
     let cells = indices(cells, nodes)?;
     let faces = indices(faces, nodes)?;
     let (ends, tets, surface) = py
@@ -1070,6 +1135,7 @@ fn automatic_threads(cells: [usize; 3]) -> usize {
 
 #[pymodule(gil_used = true)]
 fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<AgentSession>()?;
     m.add("IMPLICIT_API_VERSION", 1)?;
     m.add("ADAPTIVE_POLYHEDRAL", true)?;
     m.add("PERIODIC_POLYHEDRAL", true)?;
@@ -1085,21 +1151,28 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(available_threads, m)?)?;
     m.add_function(wrap_pyfunction!(automatic_threads, m)?)?;
     m.add_function(wrap_pyfunction!(cad::mesh_cad_prism, m)?)?;
+    m.add_function(wrap_pyfunction!(cad::generate_assembly, m)?)?;
     m.add_function(wrap_pyfunction!(cad::generate_cad, m)?)?;
-    m.add_function(wrap_pyfunction!(cad::gmsh_reference, m)?)?;
+    m.add_function(wrap_pyfunction!(cad::generate_cad_surface, m)?)?;
     m.add_function(wrap_pyfunction!(cad::mesh_cad_revolution, m)?)?;
     m.add_function(wrap_pyfunction!(face_components, m)?)?;
     m.add_function(wrap_pyfunction!(edge_nodes, m)?)?;
+    m.add_function(wrap_pyfunction!(laguerre::partition_laguerre, m)?)?;
     m.add_function(wrap_pyfunction!(quadratic_volumes, m)?)?;
     m.add_function(wrap_pyfunction!(_periodic_affine_traces, m)?)?;
+    m.add_class::<fields::StrutField>()?;
+    m.add_class::<particles::ParticleBuilder>()?;
+    m.add_class::<particles::ParticleField>()?;
+    m.add("NO_PARTICLE", meshers_core::fields::NO_PARTICLE)?;
+    m.add_function(wrap_pyfunction!(particles::remesh_patches, m)?)?;
     m.add_class::<compiled::CompiledField>()?;
     m.add_function(wrap_pyfunction!(compiled::compile_graph, m)?)?;
     m.add_function(wrap_pyfunction!(generate, m)?)?;
     m.add_function(wrap_pyfunction!(intersection::generate_intersection, m)?)?;
     m.add_function(wrap_pyfunction!(intersection::adapt_intersection, m)?)?;
+    m.add_function(wrap_pyfunction!(surface::generate_surface, m)?)?;
     #[cfg(feature = "experimental-surfaces")]
     {
-        m.add_function(wrap_pyfunction!(surface::generate_surface, m)?)?;
         m.add("_LINEAR_OBSERVATIONS", true)?;
     }
     m.add_class::<CancellationToken>()?;

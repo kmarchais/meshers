@@ -1163,7 +1163,7 @@ fn periodic_images_share_their_in_plane_coordinates_bit_for_bit() {
 }
 
 #[test]
-fn wall_free_mesh_rejects_a_sampled_cavity() {
+fn coarse_mesh_rejects_an_unresolved_saturated_cavity() {
     let options = Options {
         cells: [4; 3],
         periodic: [true; 3],
@@ -1176,7 +1176,9 @@ fn wall_free_mesh_rejects_a_sampled_cavity() {
         (10_000. * (0.115_f64.powi(2) - radius_squared)).tanh()
     };
     let result = generate(&cavity, options);
-    assert!(matches!(result, Err(error) if error.to_string().contains("no implicit wall")));
+    // The edge probes find the cavity despite saturated lattice samples.
+    // The resulting coarse facets must still fail the geometry gate.
+    assert!(matches!(result, Err(error) if error.to_string().contains("sampled geometry error")));
     let full = generate(&|_: Point| -1., options).unwrap();
     assert!((full.diagnostics.volume - 1.).abs() < 1e-12);
 }

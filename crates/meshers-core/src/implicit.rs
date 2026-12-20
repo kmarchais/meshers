@@ -14,6 +14,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// The function must be defined in a small neighborhood of the box for numerical derivatives.
 pub trait ScalarField: Sync {
     fn value(&self, point: Point) -> f64;
+    /// Optional global upper bound on the change in field value per unit
+    /// distance. The gap search uses it to exclude edges without a crossing.
+    fn lipschitz_bound(&self) -> Option<f64> {
+        None
+    }
     /// Prefer bounded vector evaluation in optimization. Scalar implementations keep their path.
     fn prefers_batches(&self) -> bool {
         false
@@ -1122,7 +1127,7 @@ pub(crate) fn periodic_pairs<const N: usize>(
 /// the source, and every later operation moves images alike, so this finds
 /// nothing to do on the meshes of the periodic bench. It runs once, before
 /// the final checks, for inputs that reach them some other way.
-fn weld_periodic_images(points: &mut [Point], bounds: [Point; 2], periodic: [bool; 3]) {
+pub(crate) fn weld_periodic_images(points: &mut [Point], bounds: [Point; 2], periodic: [bool; 3]) {
     // Allow for rounding in the projection on the opposite face.
     const REACH: f64 = 1e-9;
     let [lo, hi] = bounds;
@@ -1432,6 +1437,19 @@ const POLL: usize = 16;
 /// is a wall grazing the edge, not a gap.
 const GAP_DEPTH: f64 = 0.25;
 
+// Distinguish both voids of a band. A sample on a wall supports neither side.
+fn gap_side(value: f64, band: bool, threshold: f64) -> i8 {
+    if band && value < -threshold {
+        -1
+    } else if value > threshold {
+        1
+    } else if value < threshold && (!band || value > -threshold) {
+        2
+    } else {
+        0
+    }
+}
+
 /// The BCC lattice with every edge that hides two walls split inside the gap,
 /// and the number of splits; `None` when no edge does.
 ///
@@ -1525,20 +1543,7 @@ fn resolve_gaps<F: ScalarField>(
         }
     }
     let residual = |v: f64| if g.band() { v.abs() - g.threshold() } else { v };
-    // Which side of the wall, or of the two walls of a band, a value lies on;
-    // zero on a wall.
-    let side = |v: f64| -> i8 {
-        let r = residual(v);
-        if r == 0. {
-            0
-        } else if r < 0. {
-            1
-        } else if g.band() && v < 0. {
-            2
-        } else {
-            3
-        }
-    };
+    let side = |v| gap_side(v, g.band(), g.threshold());
     let mut values: Vec<f64> = Vec::with_capacity(points.len());
     for chunk in points.chunks(1 << 16) {
         g.check()?;
@@ -1570,22 +1575,31 @@ fn resolve_gaps<F: ScalarField>(
                 near.sort_unstable();
             };
         let mut near = Vec::new();
-        // The steepest change of the field seen along an edge. An edge whose
-        // ends both lie farther from the level than twice that slope can
-        // cover in half its length hides no crossing, and is not sampled.
-        let mut steepest: f64 = 0.;
-        for (t, tet) in tets.iter().enumerate() {
-            if t % 4096 == 0 {
-                g.check()?;
-            }
-            for [i, j] in [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] {
-                let (a, b) = (tet[i], tet[j]);
-                let slope = (values[a] - values[b]).abs() / norm(sub(points[a], points[b]));
-                if slope.is_finite() {
-                    steepest = steepest.max(slope);
+        // The steepest sampled slope helps screen edges. A callback can
+        // still have steeper slopes between probes.
+        let bound = g
+            .field
+            .lipschitz_bound()
+            .filter(|l| l.is_finite() && *l >= 0.);
+        let steepest = if let Some(l) = bound {
+            // Every point lies within half the edge length of an endpoint.
+            0.5 * l / g.scale
+        } else {
+            let mut steepest: f64 = 0.;
+            for (t, tet) in tets.iter().enumerate() {
+                if t % 4096 == 0 {
+                    g.check()?;
+                }
+                for [i, j] in [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] {
+                    let (a, b) = (tet[i], tet[j]);
+                    let slope = (values[a] - values[b]).abs() / norm(sub(points[a], points[b]));
+                    if slope.is_finite() {
+                        steepest = steepest.max(slope);
+                    }
                 }
             }
-        }
+            steepest
+        };
         // The deepest sample on the other side of each edge.
         let mut hidden: Vec<([usize; 2], Point, f64)> = Vec::new();
         let mut edges: Vec<[usize; 2]> = Vec::new();
@@ -1625,7 +1639,11 @@ fn resolve_gaps<F: ScalarField>(
                 }
                 let (p, q) = (points[a], points[b]);
                 let nearest = residual(values[a]).abs().min(residual(values[b]).abs());
-                if nearest > steepest * norm(sub(p, q)) {
+                // Flat endpoints can both be on a clipped plateau. The sampled
+                // slope gives no bound on a hidden excursion there.
+                if (bound.is_some() || values[a] != values[b])
+                    && nearest > steepest * norm(sub(p, q))
+                {
                     continue;
                 }
                 edges.push([a, b]);
@@ -1952,9 +1970,48 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         }
     }
     share_snapped_images(&mut b.points, &mut b.values, &original_points, g);
+    // A grazing cut may snap if another neighbour still
+    // witnesses that side. Never erase the last sample of a slot or film.
+    let mut reverted_snap_vertices = 0;
+    if o.snap > 0.
+        && g.gaps_resolved
+        && let Some(background) = g.background
+    {
+        let start = (nx + 1) * (ny + 1) * (nz + 1) + nx * ny * nz;
+        let side = |v| gap_side(v, g.band(), threshold);
+        let mut supported = vec![false; original_points.len() - start];
+        for (index, tet) in background.tetrahedra.iter().enumerate() {
+            if index % 4096 == 0 {
+                g.check()?;
+            }
+            for &i in tet {
+                if i >= start
+                    && tet
+                        .iter()
+                        .any(|&j| j != i && side(b.values[j]) == side(original_values[i]))
+                {
+                    supported[i - start] = true;
+                }
+            }
+        }
+        let mut undo = std::collections::BTreeSet::new();
+        for (i, &has_support) in (start..).zip(&supported) {
+            if !has_support {
+                undo.insert(g.lattice_key(original_points[i]));
+            }
+        }
+        for i in start..original_points.len() {
+            if undo.contains(&g.lattice_key(original_points[i]))
+                && b.values[i] != original_values[i]
+            {
+                b.points[i] = original_points[i];
+                b.values[i] = original_values[i];
+                reverted_snap_vertices += 1;
+            }
+        }
+    }
     cpu_profile.mark("snapping");
     let mut mesh = None;
-    let mut reverted_snap_vertices = 0;
     for topology_attempt in 0..8 {
         b.points.truncate(original_points.len());
         b.values.truncate(original_values.len());
@@ -4034,6 +4091,7 @@ mod topology_tests {
             values,
             edges: std::collections::HashMap::new(),
             threshold: 1.,
+            presolved_edges: std::collections::HashMap::new(),
         };
         let reverted =
             super::restore_background_snaps(&mut builder, &context, background, original_values, 3)

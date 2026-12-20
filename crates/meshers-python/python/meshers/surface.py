@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Kevin Marchais
 
-"""Experimental surface-only meshing for printing and previewing implicit solids."""
+"""Surface-only meshing for printing and previewing implicit solids."""
 
 import time
 import warnings
@@ -26,11 +26,15 @@ class SurfaceMesh:
     triangles: np.ndarray
     boundary_tags: np.ndarray
     diagnostics: dict
+    periodic_pairs: tuple[np.ndarray, ...] = ()
 
 
 class _SurfaceOptions(MeshingOptions, total=False):
     """Options for triangle extraction and adaptive remeshing."""
 
+    linear: bool
+    periodic: tuple[bool, bool, bool]
+    reference_points: np.ndarray
     gradient: Callable | None
     quality: bool
     adaptive: bool
@@ -62,20 +66,24 @@ def _remeshing(
 
 
 def generate_surface(
-    field: Callable | _meshers.CompiledField,
+    field: Callable | _meshers.CompiledField | _meshers.ParticleField | _meshers.StrutField,
     *,
     bounds: Sequence[float] = (0.0, 1.0, 0.0, 1.0, 0.0, 1.0),
-    cells: int = 24,
+    cells: int | tuple[int, int, int] = 24,
     band: Sequence[float] | None = None,
     geometry_tolerance: float | None = None,
     **options: Unpack[_SurfaceOptions],
 ) -> SurfaceMesh:
     """Generate a closed boundary without tetrahedra.
 
-    ``quality=True`` smooths and improves triangles while retaining cap features.
-    This experimental API checks manifold topology and finite positive triangle
-    shapes. It does not certify intersections or geometric approximation errors.
-    Sampling can miss features below the background spacing.
+    ``quality=True`` removes slivers and improves triangle shapes while
+    retaining cap features and matching periodic seams in lockstep. The API
+    validates closed oriented 2-manifold topology, positive volume, finite
+    positive triangle shapes, matching periodic caps, and sampled distance
+    checks in both directions (when ``reference_points`` are supplied). It does
+    not certify self-intersections, and sampling can miss features below the
+    background spacing. Pass one interval count or a tuple of three counts for
+    elongated boxes.
     ``adaptive=True`` remeshes towards curvature-adaptive edge lengths so that the
     sampled wall distance meets ``geometry_tolerance`` with as few triangles as
     possible; ``cells`` then only sets the extraction grid that resolves topology.
@@ -91,6 +99,13 @@ def generate_surface(
     topology and finite triangle checks still run. Diagnostics mark that omission.
 
     Other Parameters:
+        linear: Interpolate field values linearly on crossing edges. Use
+            this for nonsmooth junctions where fitting each root independently
+            can invert a triangle. Geometry checks still apply.
+        periodic: Validate matching translated cap triangles on selected axes.
+        reference_points: Independent (N, 3) wall samples. Their maximum
+            distance to wall triangles, excluding caps, must also meet the
+            requested positive tolerance. Include seam and thin-feature samples.
         gradient (Callable | None): Optional analytic field gradient. Defaults to None.
         quality (bool): Smooth and improve triangles. Defaults to False.
         batch_size (int): Maximum callback batch size. Defaults to 4096.
@@ -136,17 +151,24 @@ def generate_surface(
         msg = "geometry_tolerance must be finite and nonnegative"
         raise ValueError(msg)
     quality_passes = (4, 4, 8) if options.get("quality") else (0, 0, 0)
+    reference = options.get("reference_points")
+    if reference is not None and not tolerance:
+        msg = "Reference checks require a positive geometry tolerance"
+        raise ValueError(msg)
     result = _generate_surface(
         field,
         gradient,
         [domain[::2].tolist(), domain[1::2].tolist()],
-        cells,
+        (cells,) * 3 if isinstance(cells, (int, np.integer)) else cells,
         list(band) if band is not None else [-np.inf, 0.0],
         *quality_passes,
         options.get("batch_size", 4096),
         options.get("cancel"),
         tolerance > 0,
         _remeshing(options, tolerance, extent),
+        options.get("periodic"),
+        reference,
+        options.get("linear", False),
     )
     labels = np.asarray(result["labels"])
     if tolerance > 0 and result["maximum_sampled_surface_error"] > tolerance:
@@ -154,6 +176,10 @@ def generate_surface(
             f"Sampled surface error {result['maximum_sampled_surface_error']} "
             f"exceeds tolerance {tolerance}; increase resolution"
         )
+        raise _meshers.MeshingError(msg)
+    reverse = result["maximum_reference_error"]
+    if reverse is not None and reverse > tolerance:
+        msg = f"Reference wall error {reverse} exceeds tolerance {tolerance}"
         raise _meshers.MeshingError(msg)
     field_labels = 2
     tags = np.where(labels < field_labels, 0, labels - 1).astype(np.uint8)
@@ -170,8 +196,11 @@ def generate_surface(
                 "volume",
                 "maximum_sampled_surface_error",
                 "geometry_checked",
+                "bracketed_wall_check",
+                "maximum_reference_error",
             )
         }
-        | {"preparation_seconds": preparation, "experimental": True}
+        | {"preparation_seconds": preparation, "experimental": False}
         | ({"adaptive": result["adaptive"]} if "adaptive" in result else {}),
+        tuple(result["periodic_pairs"]),
     )

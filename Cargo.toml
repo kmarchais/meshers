@@ -1,11 +1,16 @@
 [workspace]
 resolver = "2"
-members = ["crates/meshers-core", "crates/meshers-cad"]
+members = [
+    "crates/meshers-core",
+    "crates/meshers-cad",
+    "crates/meshers-io",
+    "crates/meshers-capi",
+]
 default-members = ["crates/meshers-core"]
 exclude = ["crates/meshers-python"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"

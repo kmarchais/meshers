@@ -1,5 +1,5 @@
 //! Bounded fitting of complete quadratic wall patches, with fixed corners.
-use super::{Quadratic, jacobian, node_pairs, samples};
+use super::{Local, Quadratic, node_pairs, samples};
 use crate::{Point, dot, geometry::Geometry, norm, sub};
 
 #[derive(Clone, Debug, Default)]
@@ -290,21 +290,8 @@ pub(crate) fn improve(
                 continue;
             }
             let valid = affected.iter().all(|q| {
-                let coordinates = q.map(|m| crate::sub(trial[m], trial[q[0]]));
-                let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-                for &p in &probes {
-                    let d = jacobian(&coordinates, p);
-                    if !d.is_finite() {
-                        return false;
-                    }
-                    low = low.min(d);
-                    high = high.max(d);
-                }
-                low.is_finite()
-                    && high.is_finite()
-                    && low > 1e-3 * high
-                    && high > 0.
-                    && super::positivity::positive(&coordinates)
+                Local::new(&q.map(|m| trial[m]))
+                    .is_some_and(|local| local.sampled_ratio(&probes) > 1e-3 && local.positive())
             });
             if !valid {
                 continue;
@@ -333,9 +320,7 @@ pub(crate) fn improve(
             .iter()
             .map(|q| {
                 let x = q.map(|m| mesh.points[m]);
-                let values: Vec<_> = probes.iter().map(|&l| jacobian(&x, l)).collect();
-                values.iter().copied().fold(f64::INFINITY, f64::min)
-                    / values.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                Local::new(&x).map_or(f64::NEG_INFINITY, |local| local.sampled_ratio(&probes))
             })
             .fold(1., f64::min);
     }

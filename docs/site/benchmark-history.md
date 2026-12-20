@@ -15,5 +15,15 @@ Compare times within a run. A REFERENCE compares one source revision to itself.
 | [v0.2.1](benchmarks/v0.2.1.md) | release | PASS | Linux-7.0.0-1016-aws-x86_64-with-glibc2.43 / x86_64 |
 | [v0.3.0-rc.1](benchmarks/v0.3.0-rc.1.md) | release | PASS | Linux-7.0.0-1020-azure-x86_64-with-glibc2.43 / x86_64 |
 | [v0.3.0](benchmarks/v0.3.0.md) | release | PASS | Linux-7.0.0-1018-aws-x86_64-with-glibc2.43 / x86_64 |
+| [v0.4.0-linux-ryzen7-7730u](benchmarks/v0.4.0-linux-ryzen7-7730u.md) | release | PASS | Linux-7.0.0-44-generic-x86_64-with-glibc2.43 / x86_64 |
+| [v0.4.0-windows-ultra9-285k](benchmarks/v0.4.0-windows-ultra9-285k.md) | release | PASS | Windows-11-10.0.26200-SP0 / AMD64 |
+| [v0.4.0-windows-i7-12700h](benchmarks/v0.4.0-windows-i7-12700h.md) | release | PASS | Windows-11-10.0.26300-SP0 / AMD64 |
+| [v0.4.0-rc.1](benchmarks/v0.4.0-rc.1.md) | release | PASS | Linux-7.0.0-1018-aws-x86_64-with-glibc2.43 / x86_64 |
+| [v0.4.0](benchmarks/v0.4.0.md) | release | PASS | Linux-7.0.0-1020-azure-x86_64-with-glibc2.43 / x86_64 |
+| [v0.4.1-windows-i7-12700h](benchmarks/v0.4.1-windows-i7-12700h.md) | release | PASS | Windows-11-10.0.26300-SP0 / AMD64 |
+| [v0.4.1-linux-ryzen7-7730u](benchmarks/v0.4.1-linux-ryzen7-7730u.md) | release | PASS | Linux-7.0.0-44-generic-x86_64-with-glibc2.43 / x86_64 |
+| [v0.4.1-windows-ultra9-285k](benchmarks/v0.4.1-windows-ultra9-285k.md) | release | PASS | Windows-11-10.0.26200-SP0 / AMD64 |
+| [v0.4.1-rc.1](benchmarks/v0.4.1-rc.1.md) | release | PASS | Linux-7.0.0-1018-aws-x86_64-with-glibc2.43 / x86_64 |
+| [v0.4.1](benchmarks/v0.4.1.md) | release | PASS | Linux-7.0.0-1020-azure-x86_64-with-glibc2.43 / x86_64 |
 
 See [regression protocol and release instructions](performance.md) for thresholds and how to add a release record.

@@ -5,14 +5,37 @@ from pathlib import Path
 from typing import NotRequired, TypedDict
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 from .volume import Field
+
+class AgentSession:
+    """Revision-bound native Tet4 session."""
+
+    def __init__(self, bundle: str) -> None: ...
+    def call(self, revision: int, request: str) -> str: ...
 
 class _GeometryArrays(TypedDict):
     points: NDArray[np.float64]
     tetrahedra: NDArray[np.int64]
     surface: NDArray[np.int64]
+
+class _Partition(_GeometryArrays):
+    periodic_pairs: list[NDArray[np.int64]]
+    surface_parents: NDArray[np.uintp]
+    regions: NDArray[np.uint32]
+    interfaces: NDArray[np.int64]
+    interface_regions: NDArray[np.uint32]
+
+def partition_laguerre(
+    points: NDArray[np.float64],
+    cells: NDArray[np.int64],
+    faces: NDArray[np.int64],
+    sites: NDArray[np.float64],
+    weights: NDArray[np.float64],
+    images: tuple[tuple[bool, bool, bool], int, float | None],
+    improvement: tuple[NDArray[np.uint32], float] | None,
+) -> _Partition: ...
 
 class _PeriodicArrays(_GeometryArrays):
     periodic_pairs: list[NDArray[np.int64]]
@@ -56,7 +79,7 @@ class CancelledError(RuntimeError):
     """The operation was interrupted by its cancellation token."""
 
 def generate(
-    field: str | Field | CompiledField,
+    field: str | Field | CompiledField | ParticleField | StrutField,
     gradient: Field | None,
     bounds: Sequence[Sequence[float]],
     cells: Sequence[int],
@@ -79,6 +102,20 @@ def generate(
     constraints: Sequence[str | Field | CompiledField] | None = None,
     curved_fit: bool = False,
 ) -> _GeneratedVolume: ...
+
+class StrutField:
+    """A network of round segments evaluated in native float64.
+
+    Pass an (N, 2, 3) array of endpoint coordinates, a positive scalar radius or
+    (N, 2) endpoint radii for linearly swept balls, and an optional nonnegative blend width.
+    Supply periodic
+    copies that intersect the sampling band when meshing a repeating box.
+    """
+    def __init__(self, segments: ArrayLike, radius: ArrayLike, *, blend: float = 0.0) -> None: ...
+    def values(self, points: ArrayLike) -> NDArray[np.float64]:
+        """Evaluate the field for an (N, 3) array of positions."""
+    def gradient(self, x: float, y: float, z: float) -> list[float]:
+        """Return the analytic gradient, with zero radial derivative on a strut axis."""
 
 class CompiledField:
     """Immutable float64 evaluator and optional gradient, owning compiled code.
@@ -220,6 +257,7 @@ class _NativeCadResult(TypedDict):
     constraint_names: list[str]
     diagnostics: str
 
+def generate_assembly(path: Path, size: float, max_tetrahedra: int, bridge_path: Path) -> dict: ...
 def generate_cad(
     path: Path,
     method: str,
@@ -232,8 +270,71 @@ def generate_cad(
     reentrant_sizing: tuple[float, float] | None,
     bridge_path: Path,
 ) -> _NativeCadResult: ...
-def gmsh_reference(
+
+class _NativeCadSurface(TypedDict):
+    points: NDArray[np.float64]
+    triangles: NDArray[np.int64]
+    face_tags: NDArray[np.uint32]
+    diagnostics: str
+
+def generate_cad_surface(
     path: Path,
-    brep: Path,
+    size: float,
+    tolerance: float | None,
+    min_size: float | None,
+    gradation: float,
+    iterations: int,
+    feature_angle: float,
+    max_triangles: int,
     bridge_path: Path,
-) -> tuple[float, list[list[float]]]: ...
+) -> _NativeCadSurface: ...
+
+NO_PARTICLE: int
+
+class ParticleBuilder:
+    """Collect spheres and sampled shapes with optional repeated clump IDs."""
+    def add_spheres(
+        self,
+        centers: ArrayLike,
+        radii: ArrayLike,
+        ids: ArrayLike | None = None,
+    ) -> None: ...
+    def add_shape(
+        self,
+        samples: NDArray[np.float64],
+        origin: ArrayLike,
+        spacing: ArrayLike,
+    ) -> int: ...
+    def add_instances(
+        self,
+        shape: int,
+        rotations: ArrayLike,
+        translations: ArrayLike,
+        ids: ArrayLike | None = None,
+    ) -> None: ...
+    def set_periodic(self, bounds: ArrayLike, periodic: Sequence[bool]) -> None: ...
+    def build(self) -> ParticleField: ...
+
+class ParticleField:
+    """Immutable native field. Samples beyond reach return NO_PARTICLE."""
+    @property
+    def reach(self) -> float: ...
+    def __len__(self) -> int: ...
+    def nearest(self, points: ArrayLike) -> tuple[list[float], list[int]]: ...
+    def gradient(self, point: ArrayLike) -> list[float]: ...
+
+class _PatchResult(TypedDict):
+    points: NDArray[np.float64]
+    triangles: NDArray[np.int64]
+    patches: NDArray[np.uint32]
+    diagnostics: dict[str, float | int | None]
+
+def remesh_patches(
+    points: ArrayLike,
+    triangles: ArrayLike,
+    patches: ArrayLike,
+    length: float,
+    *,
+    iterations: int = 10,
+    feature_angle: float = 0.0,
+) -> _PatchResult: ...

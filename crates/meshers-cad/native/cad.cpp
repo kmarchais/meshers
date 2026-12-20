@@ -1,16 +1,11 @@
 // Copyright (c) 2026 Kevin Marchais
 #include "cad.hpp"
 
-#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepGProp.hxx>
 #include <BRepLib.hxx>
-#include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
-#include <Bnd_Box.hxx>
-#include <GProp_GProps.hxx>
 #include <IGESControl_Reader.hxx>
 #include <IGESData_IGESModel.hxx>
 #include <STEPControl_Reader.hxx>
@@ -90,9 +85,9 @@ TopoDS_Solid sew_solid(Solid& solid, bool cavities, double& seconds) {
     return TopoDS::Solid(fix.Shape());
 }
 
-Solid read_solid(const char* path, bool iges, bool cavities, double& sew_seconds) {
+Solid validate_solid(const TopoDS_Shape& shape, bool iges, bool cavities, double& sew_seconds) {
     Solid solid;
-    solid.original = iges ? read<IGESControl_Reader>(path) : read<STEPControl_Reader>(path);
+    solid.original = shape;
     if (solid.original.IsNull())
         throw std::runtime_error("Expected one solid");
     ShapeMap faces, oriented, shells;
@@ -129,29 +124,6 @@ Solid read_solid(const char* path, bool iges, bool cavities, double& sew_seconds
     return solid;
 }
 
-void gmsh(std::ostream& out, const Solid& s, const char* path) {
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(s.shape, props, true);
-    if (!(props.Mass() > 0) || !std::isfinite(props.Mass()))
-        throw std::runtime_error("Expected a positive signed CAD volume");
-    if (!BRepTools::Write(s.shape, path, false, false, TopTools_FormatVersion_VERSION_1))
-        throw std::runtime_error("CAD I/O: Open CASCADE could not write the normalized CAD solid");
-    out << '[' << props.Mass() << ',';
-    std::vector<std::array<double,10>> rows;
-    for (const auto& f : s.faces) {
-        GProp_GProps surface;
-        BRepGProp::SurfaceProperties(f, surface);
-        Bnd_Box bounds;
-        BRepBndLib::Add(f, bounds, false);
-        const auto c = surface.CentreOfMass();
-        std::array<double,10> row{surface.Mass(),c.X(),c.Y(),c.Z()};
-        bounds.Get(row[4],row[5],row[6],row[7],row[8],row[9]);
-        rows.push_back(row);
-    }
-    json(out, rows);
-    out << ']';
-}
-
 char* copy(const char* src) noexcept {
     const auto length = std::strlen(src) + 1;
     auto* out = static_cast<char*>(std::malloc(length));
@@ -175,7 +147,7 @@ struct Controls {
 #endif
 
 MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* method,
-    const Controls* c, const char* brep_path, char** result) noexcept {
+    const Controls* c, const char* /* reserved */, char** result) noexcept {
     try {
         // Serialize OCCT exchange, sewing, and BRep inspection across threads
         // because OCCT translators mutate process-wide global parameters.
@@ -184,19 +156,64 @@ MESHERS_CAD_API int meshers_cad_read(const char* path, int iges, const char* met
         const Options o{method,c->size,c->chord_tolerance,c->rim_growth,c->tip_spacing,
                         c->tip_growth,c->budget,c->axial_layers,c->order};
         double seconds = -1.;
-        const auto s = read_solid(path, iges != 0, brep_path || o.method == "orthogonal", seconds);
+        const auto shape = iges ? read<IGESControl_Reader>(path) : read<STEPControl_Reader>(path);
         std::ostringstream out;
         out.imbue(std::locale::classic());
         out << std::setprecision(std::numeric_limits<double>::max_digits10);
         out << "{\"data\":";
-        if (brep_path) gmsh(out, s, brep_path);
-        else if (o.method == "revolution") revolution(out,s,o);
-        else if (o.method == "polyhedral" || o.method == "orthogonal" || o.method == "mapped" || o.method == "mapped-hex8")
-            planar(out,s,o);
-        else prism(out,s,o);
-        if (seconds >= 0)
-            out << ",\"repair\":{\"algorithm\":\"BRepBuilderAPI_Sewing\",\"tolerance_mm\":" << LINEAR_MM
-                << ",\"sew\":true,\"analyze_degenerate\":true,\"cut_free_edges\":true,\"non_manifold\":false,\"perform_seconds\":" << seconds << '}';
+        if (o.method == "assembly") {
+            std::vector<TopoDS_Shape> parts;
+            collect_parts(shape, parts);
+            if (parts.size() < 2)
+                throw std::runtime_error("Expected at least two explicit solid bodies");
+            std::vector<Solid> solids;
+            solids.reserve(parts.size());
+            for (const auto& part : parts) {
+                if (part.ShapeType() != TopAbs_SOLID)
+                    throw std::runtime_error("Assembly requires explicit solids without loose faces or shells");
+                solids.push_back(validate_solid(part, iges != 0, true, seconds));
+            }
+            try {
+                std::ostringstream ortho_out;
+                ortho_out.imbue(std::locale::classic());
+                ortho_out << std::setprecision(std::numeric_limits<double>::max_digits10);
+                orthogonal_assembly(ortho_out, solids);
+                out << ortho_out.str();
+            } catch (const std::exception& ortho_err) {
+                const std::string msg = ortho_err.what();
+                if (msg == "Overlapping assembly solids" || msg.rfind("meshing failed:", 0) == 0)
+                    throw;
+                auto prism_opt = o;
+                prism_opt.method = "prism";
+                std::ostringstream prism_out;
+                prism_out.imbue(std::locale::classic());
+                prism_out << std::setprecision(std::numeric_limits<double>::max_digits10);
+                prism_out << "{\"kind\":\"prism\",\"face_counts\":[";
+                for (size_t i = 0; i < solids.size(); ++i) {
+                    if (i) prism_out << ',';
+                    prism_out << solids[i].faces.size();
+                }
+                prism_out << "],\"bodies\":[";
+                try {
+                    prism_assembly(prism_out, solids, prism_opt);
+                } catch (const std::exception& prism_err) {
+                    throw std::runtime_error(
+                        std::string("Unsupported multi-solid CAD assembly (orthogonal: ") + msg
+                        + "; prism: " + prism_err.what() + ')');
+                }
+                prism_out << "]}";
+                out << prism_out.str();
+            }
+        } else {
+            const auto s = validate_solid(shape, iges != 0, o.method == "orthogonal", seconds);
+            if (o.method == "revolution") revolution(out,s,o);
+            else if (o.method == "polyhedral" || o.method == "orthogonal" || o.method == "mapped" || o.method == "mapped-hex8")
+                planar(out,s,o);
+            else prism(out,s,o);
+            if (seconds >= 0)
+                out << ",\"repair\":{\"algorithm\":\"BRepBuilderAPI_Sewing\",\"tolerance_mm\":" << LINEAR_MM
+                    << ",\"sew\":true,\"analyze_degenerate\":true,\"cut_free_edges\":true,\"non_manifold\":false,\"perform_seconds\":" << seconds << '}';
+        }
         out << '}';
         *result = copy(out.str().c_str());
         return *result ? 0 : 1;

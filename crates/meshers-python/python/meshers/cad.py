@@ -13,6 +13,7 @@ import numpy as np
 
 from . import _meshers
 from .mesh import HexMesh, Mesh
+from .surface import SurfaceMesh
 
 _BRIDGE_SUFFIX = {"darwin": ".dylib", "win32": ".dll"}.get(sys.platform, ".so")
 _BRIDGE_PATH = Path(__file__).with_name(f"meshers_cad_bridge{_BRIDGE_SUFFIX}")
@@ -26,10 +27,10 @@ CadMethod = Literal[
     "annular",
     "annular-hex8",
     "polyhedral",
+    "faceted",
     "mapped",
     "mapped-hex8",
     "revolution",
-    "gmsh",
     "orthogonal",
 ]
 _AUTO_ROUTES_ORDER1 = ("annular", "prism", "revolution", "orthogonal", "mapped", "polyhedral")
@@ -46,7 +47,6 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
     axial_layers: int | None = None,
     rim_growth: float | None = None,
     reentrant_sizing: tuple[float, float] | None = None,
-    curvature_segments: int | None = None,
     method: CadMethod = "prism",
 ) -> Mesh | HexMesh:
     """Mesh a single STEP or IGES solid.
@@ -75,8 +75,6 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             including corners of holes. Target spacing increases linearly with
             in-plane distance to the closest such corner, up to ``size``.
             The axial layer count follows its usual setting.
-        curvature_segments: For ``method="gmsh"``, request this many segments per full
-            turn from the curvature size field. ``size`` remains the maximum target.
         method: The default ``"prism"`` sweeps a right or oblique prism with planar walls,
             including through-holes. Oblique prisms have matching polygonal caps joined by
             straight rails along one translation. Right prisms also support cylindrical walls.
@@ -88,6 +86,8 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             Use ``"annular-hex8"`` for trilinear cells with tagged boundary quads.
             ``"revolution"`` sweeps the meridian of a complete ring torus or a
             coaxial sleeve with straight generators. The solid must clear its axis.
+            Experimental ``"faceted"`` recovers the tagged planar boundary of a convex
+            polyhedron and bisects edges longer than size. Supports Tet4 and Tet10.
             Experimental ``"polyhedral"`` clips a grid at the requested spacing
             against the planes of a convex solid. Each face needs a distinct plane.
             Experimental ``"mapped"`` partitions a convex six-quadrilateral solid
@@ -97,13 +97,6 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             ``"orthogonal"`` uses a conforming grid for solids whose planar faces
             lie in three perpendicular directions. It supports steps, reentrant
             corners and cavities and returns Tet4 cells.
-            ``"gmsh"`` uses the optional Gmsh Python module with HXT for general
-            single solids, including solids with valid cavity shells. Install it
-            with ``python -m pip install gmsh``.
-            It supports only ``order=1``.
-            Leave ``chord_tolerance``, ``axial_layers``, and ``rim_growth`` unset.
-            Call it on the main thread with Gmsh uninitialized. This method checks
-            the tetrahedron budget after HXT generates the mesh.
 
     Returns:
         Mesh with coordinates in millimetres and a positive integer boundary tag
@@ -134,25 +127,12 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
     if order not in {1, QUADRATIC_ORDER}:
         msg = "CAD order must be 1 or 2"
         raise ValueError(msg)
-    if order != 1 and (
-        method.endswith("-hex8") or method in {"lattice-prism", "gmsh", "orthogonal"}
-    ):
+    if order != 1 and (method.endswith("-hex8") or method in {"lattice-prism", "orthogonal"}):
         msg = f"{method} requires order=1"
         raise ValueError(msg)
-    if method in {"gmsh", "orthogonal"} and chord_tolerance is not None:
+    if method == "orthogonal" and chord_tolerance is not None:
         msg = f"method={method!r} does not support chord_tolerance"
         raise ValueError(msg)
-    if curvature_segments is not None:
-        if method != "gmsh":
-            msg = "curvature_segments requires method='gmsh'"
-            raise ValueError(msg)
-        if isinstance(curvature_segments, (bool, np.bool_)):
-            msg = "curvature_segments must be a positive integer"
-            raise ValueError(msg)
-        curvature_segments = index(curvature_segments)
-        if curvature_segments <= 0:
-            msg = "curvature_segments must be a positive integer"
-            raise ValueError(msg)
     if reentrant_sizing is not None:
         if method != "prism":
             msg = "reentrant_sizing requires method='prism'"
@@ -188,10 +168,6 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         if axial_layers > max_tetrahedra:
             msg = "Requested layer count exceeds the tetrahedron budget"
             raise ValueError(msg)
-    if method == "gmsh":
-        from ._cad_gmsh import mesh_gmsh  # ruff: ignore[import-outside-top-level] - optional Gmsh.
-
-        return mesh_gmsh(path, size, max_tetrahedra, curvature_segments=curvature_segments)
     if method == "auto":
         routes = _AUTO_ROUTES_ORDER2 if order == QUADRATIC_ORDER else _AUTO_ROUTES_ORDER1
         last_error: ValueError | None = None
@@ -211,7 +187,7 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
             else:
                 mesh.diagnostics["auto_method"] = route
                 return mesh
-        msg = f"No built-in CAD route supports {path.name}; try method='gmsh'"
+        msg = f"No built-in CAD route supports {path.name}"
         raise ValueError(msg) from last_error
     result = _meshers.generate_cad(
         path,
@@ -257,3 +233,96 @@ def generate_cad(  # ruff: ignore[too-many-arguments, too-many-branches, too-man
         constraint_names=names,
         constraint_face_tags=face_tags,
     )
+
+
+def generate_cad_surface(  # ruff: ignore[too-many-arguments] - public CAD surface controls.
+    path: str | Path,
+    *,
+    size: float,
+    tolerance: float | None = None,
+    min_size: float | None = None,
+    gradation: float = 0.3,
+    iterations: int = 10,
+    feature_angle: float = 0.0,
+    max_triangles: int = 2_000_000,
+) -> SurfaceMesh:
+    """Mesh the boundary of a single STEP or IGES solid with triangles, keeping its edges.
+
+    Meshers remeshes the tagged skin of its native prism, annular, revolution,
+    orthogonal or convex polyhedral construction. Unsupported solids and missed
+    tolerances or budgets raise ``MeshingError``. Diagnostics identify the seed method.
+
+    Args:
+        path: STEP or IGES file containing a single watertight solid in millimetres.
+        size: Longest target edge in millimetres, used on flat faces.
+        tolerance: Largest sampled distance in millimetres between the triangles
+            and the native seed surface. Defaults to 5 % of ``size``.
+        min_size: Shortest target edge in millimetres. Defaults to ``size / 20``.
+        gradation: Largest growth of the target edge per unit distance.
+        iterations: Remeshing passes.
+        feature_angle: Angle in degrees between the normals of two triangles of one
+            face above which their edge is also kept sharp. 0 keeps only the edges
+            between faces.
+        max_triangles: Largest number of triangles, estimated before remeshing and
+            checked after.
+
+    Returns:
+        SurfaceMesh with coordinates in millimetres, triangles counter-clockwise
+        seen from outside, and the one-based CAD face number of each triangle in
+        ``boundary_tags``. Diagnostics include the signed volume and the sampled
+        errors in both directions.
+
+    Raises:
+        ValueError: Invalid options, file type or solid.
+    """
+    path = Path(path)
+    if path.suffix.lower() not in {".step", ".stp", ".iges", ".igs"}:
+        msg = "expected a STEP or IGES file"
+        raise ValueError(msg)
+    iterations = index(iterations)
+    max_triangles = index(max_triangles)
+    if iterations < 0 or not 0 < max_triangles <= np.iinfo(np.intp).max:
+        msg = "iterations must be non-negative and max_triangles a positive platform-sized integer"
+        raise ValueError(msg)
+    result = _meshers.generate_cad_surface(
+        path,
+        size,
+        tolerance,
+        min_size,
+        gradation,
+        iterations,
+        feature_angle,
+        max_triangles,
+        _BRIDGE_PATH,
+    )
+    return SurfaceMesh(
+        result["points"],
+        result["triangles"],
+        result["face_tags"],
+        json.loads(result["diagnostics"]),
+    )
+
+
+def generate_assembly(path: str | Path, *, size: float, max_tetrahedra: int = 2_000_000) -> dict:
+    """Mesh multi-solid STEP or IGES assemblies in millimetres with linear tetrahedra.
+
+    Supports explicit solid bodies belonging to either:
+    - Orthogonal assemblies sharing three perpendicular face directions in any
+      3D orientation (boxes, stepped or L-shaped solids, nested cavity-filled
+      inclusions, full or partial face contacts, edge/corner contacts, or
+      separated solids).
+    - Shared-axis right-prism assemblies with planar or cylindrical walls
+      (e.g., fiber-in-matrix composites, stacked coaxial cylinders, or
+      side-by-side polygonal prisms with full or partial contacts).
+
+    Overlapping solids, loose faces or shells, and general non-prismatic curved
+    assemblies raise ``ValueError``.
+
+    Returns:
+        Arrays of points, tetrahedra, zero-based solid_ids in transfer order,
+        surface, boundary_tags, interfaces, interface_solids and interface_tags.
+        Global face tags offset each solid's one-based local CAD face index by
+        the cumulative face count of preceding solids (``6 * solid_id + local``
+        for six-face boxes). Interface normals point from lower to higher solid ID.
+    """
+    return _meshers.generate_assembly(Path(path), size, max_tetrahedra, _BRIDGE_PATH)

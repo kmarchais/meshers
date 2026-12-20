@@ -2,7 +2,9 @@
 
 """Exercise VTKHDF export with independent PyVista and HDF readers."""
 
+import json
 import sys
+from pathlib import Path
 
 import meshers
 import numpy as np
@@ -94,3 +96,27 @@ def test_empty_mesh_shapes(order, width, face_width, tmp_path):
             assert group["Connectivity"].shape == group["Types"].shape == (0,)
             if order == 2 and not surface:
                 assert group["CellData/CornerVolume"].shape == (0,)
+
+
+@pytest.mark.parametrize(("method", "solid"), [("mapped-hex8", "box"), ("annular-hex8", "tube")])
+def test_hex8_cad_face_labels_round_trip(tmp_path, method, solid):
+    fixtures = Path(__file__).resolve().parents[3] / "benchmarks" / "cad" / "fixtures"
+    mesh = meshers.generate_cad(fixtures / f"{solid}.step", method=method, size=1)
+    for surface in (False, True):
+        path = tmp_path / f"{solid}-{surface}.vtkhdf"
+        mesh.write_vtkhdf(path, surface=surface)
+        grid = pv.read(path)
+        np.testing.assert_array_equal(grid.points, mesh.points)
+        cells = mesh.surface if surface else mesh.hexahedra
+        np.testing.assert_array_equal(grid.cell_connectivity, cells.ravel())
+        np.testing.assert_array_equal(grid.point_data["SurfaceConstraints"], mesh.constraint_masks)
+        tags = grid.field_data["ConstraintFaceTags"]
+        names = json.loads(grid.field_data["ConstraintNamesUTF8"].tobytes())
+        assert tuple(names) == mesh.constraint_names
+        np.testing.assert_array_equal(tags, mesh.constraint_face_tags)
+        if surface:
+            labels = grid.cell_data["BoundaryTag"]
+            for name, tag in zip(names, tags, strict=True):
+                np.testing.assert_array_equal(cells[labels == tag], mesh.surface_for(name))
+        else:
+            assert grid.cell_data["Volume"].sum() == pytest.approx(mesh.diagnostics["volume"])

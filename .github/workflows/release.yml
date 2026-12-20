@@ -3,8 +3,7 @@ name: Release artifacts
 # Builds and tests candidate artifacts. Publication remains an explicit manual step.
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
+  workflow_call:
   push:
     branches: [main]
     tags: ['v*']
@@ -13,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: release-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

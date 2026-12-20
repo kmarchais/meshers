@@ -10,6 +10,49 @@ pub struct TriangleMesh {
     pub labels: Vec<u8>,
 }
 
+impl TriangleMesh {
+    /// Align unambiguous translated images before validating the final mesh.
+    pub fn align_caps(&mut self, bounds: [Point; 2], axes: [bool; 3]) {
+        crate::implicit::weld_periodic_images(&mut self.points, bounds, axes);
+    }
+
+    /// Require identical translated cap triangles on selected axes.
+    pub fn pairs(&self, bounds: [Point; 2], axes: [bool; 3]) -> Result<[Vec<[usize; 2]>; 3]> {
+        crate::implicit::periodic_pairs(&self.points, &self.faces, bounds, axes)
+            .map_err(MeshingError::GenerationFailed)
+    }
+
+    /// Maximum distance from supplied wall samples to the extracted wall.
+    /// Exclude box caps so they cannot conceal missing features on seams.
+    pub fn wall_distance(&self, samples: &[Point]) -> Result<f64> {
+        use crate::bvh::{Tree, bounding_box, closest_on_triangle};
+        if samples.is_empty() || samples.iter().flatten().any(|x| !x.is_finite()) {
+            return Err(MeshingError::InvalidOptions(
+                "expected nonempty finite wall samples".into(),
+            ));
+        }
+        let walls: Vec<_> = self
+            .faces
+            .iter()
+            .zip(&self.labels)
+            .filter(|&(_, label)| *label < 2)
+            .map(|(f, _)| f.map(|i| self.points[i]))
+            .collect();
+        let tree = Tree::new(&walls.iter().copied().map(bounding_box).collect::<Vec<_>>());
+        let mut worst = 0_f64;
+        for &p in samples {
+            let (_, d2, ()) = tree
+                .closest(p, |i| {
+                    let v = sub(p, closest_on_triangle(p, walls[i]).0);
+                    (dot(v, v), ())
+                })
+                .ok_or_else(|| fail("No wall triangle for reference sample"))?;
+            worst = worst.max(d2);
+        }
+        Ok(worst.sqrt())
+    }
+}
+
 /// Check oriented manifold topology and triangle quality. Intersections are not certified.
 pub fn validate(mesh: &TriangleMesh) -> Result<(f64, f64)> {
     if mesh.faces.len() != mesh.labels.len() || mesh.points.iter().flatten().any(|v| !v.is_finite())
@@ -99,6 +142,96 @@ fn closed_oriented_manifold(faces: &[[usize; 3]], mut directed: Vec<[usize; 2]>,
 type Result<T> = std::result::Result<T, MeshingError>;
 /// Physical distance estimate at vertices, mid-edges and facet interiors.
 pub fn sampled_error<F: ScalarField>(mesh: &TriangleMesh, band: &Band<'_, F>) -> Result<f64> {
+    measure_wall(mesh, band, None)
+}
+
+/// For a continuous strut field, bound each sampled distance by a witnessed
+/// sign change. A small gradient at a junction can make a Newton estimate
+/// arbitrarily large even when the wall crosses the same sampling cube.
+pub fn bracketed_error<F: ScalarField>(
+    mesh: &TriangleMesh,
+    band: &Band<'_, F>,
+    cells: [usize; 3],
+) -> Result<f64> {
+    let step = std::array::from_fn(|k| (band.bounds[1][k] - band.bounds[0][k]) / cells[k] as f64);
+    measure_wall(mesh, band, Some(step))
+}
+
+fn crossing<F: ScalarField>(
+    band: &Band<'_, F>,
+    p: Point,
+    level: f64,
+    value: f64,
+    step: Point,
+) -> f64 {
+    if value == 0. {
+        return 0.;
+    }
+    let [lo, hi] = band.bounds;
+    let opposite = |q| {
+        let v = band.field.value(q) - level;
+        v.is_finite() && (v == 0. || v.is_sign_positive() != value.is_sign_positive())
+    };
+    let g = band.gradient(p);
+    let scale = 1.25 * value / dot(g, g);
+    let mut end = std::array::from_fn(|k| (p[k] - scale * g[k]).clamp(lo[k], hi[k]));
+    let distance = |q| crate::norm(sub(q, p));
+    let small = step.into_iter().fold(f64::INFINITY, f64::min) * 0.5;
+    if scale.is_finite() && distance(end) <= small && opposite(end) {
+        return distance(end);
+    }
+    let base: Point = std::array::from_fn(|k| lo[k] + ((p[k] - lo[k]) / step[k]).floor() * step[k]);
+    let mut best = f64::INFINITY;
+    for mask in 0..8 {
+        let q = std::array::from_fn(|k| {
+            (base[k] + if mask & (1 << k) == 0 { 0. } else { step[k] }).clamp(lo[k], hi[k])
+        });
+        let d = distance(q);
+        if d < best && opposite(q) {
+            end = q;
+            best = d;
+        }
+    }
+    if !best.is_finite() {
+        for dx in -1..=2 {
+            for dy in -1..=2 {
+                for dz in -1..=2 {
+                    if (0..=1).contains(&dx) && (0..=1).contains(&dy) && (0..=1).contains(&dz) {
+                        continue;
+                    }
+                    let offset = [dx as f64, dy as f64, dz as f64];
+                    let q = std::array::from_fn(|k| {
+                        (base[k] + offset[k] * step[k]).clamp(lo[k], hi[k])
+                    });
+                    let d = distance(q);
+                    if d < best && opposite(q) {
+                        end = q;
+                        best = d;
+                    }
+                }
+            }
+        }
+    }
+    if !best.is_finite() {
+        return f64::NAN;
+    }
+    let mut start = p;
+    for _ in 0..10 {
+        let mid = crate::lerp(start, end, 0.5);
+        if opposite(mid) {
+            end = mid;
+        } else {
+            start = mid;
+        }
+    }
+    distance(end)
+}
+
+fn measure_wall<F: ScalarField>(
+    mesh: &TriangleMesh,
+    band: &Band<'_, F>,
+    step: Option<Point>,
+) -> Result<f64> {
     use rayon::prelude::*;
     band.field.check().map_err(MeshingError::GenerationFailed)?;
     // NaN marks a nonfinite distance; `f64::max` would drop it, so reduce explicitly.
@@ -127,12 +260,15 @@ pub fn sampled_error<F: ScalarField>(mesh: &TriangleMesh, band: &Band<'_, F>) ->
                 std::array::from_fn(|a| (p[1][a] + p[2][a]) * 0.5),
                 std::array::from_fn(|a| (p[2][a] + p[0][a]) * 0.5),
             ] {
-                let residual = (band.field.value(sample) - level).abs();
-                let gradient = crate::norm(band.gradient(sample));
-                let distance = if residual == 0. {
+                let value = band.field.value(sample) - level;
+                let distance = if !value.is_finite() {
+                    return f64::NAN;
+                } else if value == 0. {
                     0.
+                } else if let Some(step) = step {
+                    crossing(band, sample, level, value, step)
                 } else {
-                    residual / gradient
+                    value.abs() / crate::norm(band.gradient(sample))
                 };
                 if !distance.is_finite() {
                     return f64::NAN;
@@ -173,7 +309,8 @@ enum Root {
 /// independently and the vertex numbering does not depend on scheduling.
 struct Lattice<'a, 'b, F: ScalarField> {
     band: &'a Band<'b, F>,
-    n: usize,
+    n: [usize; 3],
+    linear: bool,
     offsets: [usize; 7],
     grid: Vec<Point>,
     values: Vec<f64>,
@@ -203,6 +340,13 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
         }
         if va.signum() == vb.signum() {
             return Err(fail("No bracket on surface edge"));
+        }
+        if self.linear {
+            return Ok(Root::Point(crate::lerp(
+                self.grid[a],
+                self.grid[b],
+                va / (va - vb),
+            )));
         }
         let mut lo = 0.;
         let mut hi = 1.;
@@ -375,15 +519,16 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
 
     /// Triangles of one slab of cubes.
     fn slab(&self, z: usize) -> Result<Faces> {
-        let (n, cells) = (self.n, self.n - 1);
-        let stride = [1, n, n * n];
+        let n = self.n;
+        let cells = n.map(|v| v - 1);
+        let stride = [1, n[0], n[0] * n[1]];
         let h: Point = std::array::from_fn(|k| {
-            (self.band.bounds[1][k] - self.band.bounds[0][k]) / cells as f64
+            (self.band.bounds[1][k] - self.band.bounds[0][k]) / cells[k] as f64
         });
         let mut out = Vec::new();
-        for y in 0..cells {
-            for x in 0..cells {
-                let base = x + n * (y + n * z);
+        for y in 0..cells[1] {
+            for x in 0..cells[0] {
+                let base = x + n[0] * (y + n[1] * z);
                 for perm in [
                     [0, 1, 2],
                     [0, 2, 1],
@@ -396,7 +541,7 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
                         base,
                         base + stride[perm[0]],
                         base + stride[perm[0]] + stride[perm[1]],
-                        base + 1 + n + n * n,
+                        base + 1 + stride[1] + stride[2],
                     ];
                     for label in 0..2 {
                         let level = self.level(label);
@@ -426,7 +571,11 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
                         self.polygon(ids, label, normal, &mut out)?;
                     }
                     // Only cubes touching the box can hold cap faces.
-                    if ![x, y, z].iter().any(|&c| c == 0 || c == cells - 1) {
+                    if ![x, y, z]
+                        .iter()
+                        .enumerate()
+                        .any(|(k, &c)| c == 0 || c == cells[k] - 1)
+                    {
                         continue;
                     }
                     for omit in 0..4 {
@@ -436,10 +585,10 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
                         }
                         for label in 2..8 {
                             let axis = (label - 2) / 2;
-                            let boundary_index = if (label - 2) % 2 == 0 { 0 } else { cells };
+                            let boundary_index = if (label - 2) % 2 == 0 { 0 } else { cells[axis] };
                             if face
                                 .iter()
-                                .all(|&i| (i / stride[axis]) % n == boundary_index)
+                                .all(|&i| (i / stride[axis]) % n[axis] == boundary_index)
                             {
                                 self.cap(face, label as u8, &mut out)?;
                             }
@@ -453,21 +602,34 @@ impl<F: ScalarField> Lattice<'_, '_, F> {
 }
 
 pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<TriangleMesh> {
+    extract_grid(band, [cells; 3], false)
+}
+
+/// Direct extraction with independent interval counts. Linear interpolation
+/// retains the affine cut in each sampling tetrahedron for nonsmooth fields.
+pub fn extract_grid<F: ScalarField>(
+    band: &Band<'_, F>,
+    cells: [usize; 3],
+    linear: bool,
+) -> Result<TriangleMesh> {
     use rayon::prelude::*;
     band.validate()?;
-    if !(4..=128).contains(&cells) {
+    if cells.iter().any(|n| !(4..=512).contains(n))
+        || cells.iter().product::<usize>() > 3 * 128_usize.pow(3)
+    {
         return Err(MeshingError::InvalidOptions(
-            "Surface cells must be in 4..=128".into(),
+            "Surface cells must be in 4..=512 per axis with at most 6291456 boxes".into(),
         ));
     }
-    let n = cells + 1;
-    let index = |i: usize| [i % n, (i / n) % n, i / (n * n)];
-    let grid: Vec<Point> = (0..n * n * n)
+    let n = cells.map(|v| v + 1);
+    let count = n.iter().product::<usize>();
+    let index = |i: usize| [i % n[0], (i / n[0]) % n[1], i / (n[0] * n[1])];
+    let grid: Vec<Point> = (0..count)
         .map(|i| {
             let c = index(i);
             std::array::from_fn(|k| {
                 band.bounds[0][k]
-                    + (band.bounds[1][k] - band.bounds[0][k]) * c[k] as f64 / cells as f64
+                    + (band.bounds[1][k] - band.bounds[0][k]) * c[k] as f64 / cells[k] as f64
             })
         })
         .collect();
@@ -502,10 +664,11 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
             }
         }
     }
-    let offsets = STEPS.map(|s| s[0] + n * s[1] + n * n * s[2]);
+    let offsets = STEPS.map(|s| s[0] + n[0] * s[1] + n[0] * n[1] * s[2]);
     let mut lattice = Lattice {
         band,
         n,
+        linear,
         offsets,
         grid,
         values,
@@ -515,7 +678,7 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
         points: Vec::new(),
     };
     let level = |label: u8| band.levels[if label == 0 { 1 } else { 0 }];
-    lattice.keys = (0..n * n * n)
+    lattice.keys = (0..count)
         .into_par_iter()
         .flat_map_iter(|a| {
             let c = index(a);
@@ -523,7 +686,7 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
             STEPS
                 .iter()
                 .enumerate()
-                .filter(move |(_, s)| (0..3).all(|k| c[k] + s[k] < n))
+                .filter(move |(_, s)| (0..3).all(|k| c[k] + s[k] < n[k]))
                 .flat_map(move |(d, _)| {
                     let b = a + offsets[d];
                     (0..2u8).filter_map(move |label| {
@@ -542,10 +705,13 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
     band.field.check().map_err(MeshingError::GenerationFailed)?;
     // Nodes become vertices when a cap keeps them or they lie exactly on a level.
     // Unused ones are dropped after triangulation.
-    lattice.node_vertex = vec![usize::MAX; n * n * n];
-    for id in 0..n * n * n {
+    lattice.node_vertex = vec![usize::MAX; count];
+    for id in 0..count {
         let v = lattice.values[id];
-        let on_box = index(id).iter().any(|&c| c == 0 || c == cells);
+        let on_box = index(id)
+            .iter()
+            .enumerate()
+            .any(|(k, &c)| c == 0 || c == cells[k]);
         let inside = v >= band.levels[0] && v <= band.levels[1];
         if (on_box && inside) || band.levels.iter().any(|&l| l.is_finite() && v == l) {
             lattice.node_vertex[id] = lattice.points.len();
@@ -562,7 +728,7 @@ pub fn extract<F: ScalarField>(band: &Band<'_, F>, cells: usize) -> Result<Trian
             }
         })
         .collect();
-    let slabs = (0..cells)
+    let slabs = (0..cells[2])
         .into_par_iter()
         .map(|z| lattice.slab(z))
         .collect::<Result<Vec<_>>>()?;
@@ -1104,6 +1270,627 @@ fn smooth_impl<F: ScalarField>(
         }
     }
     band.field.check().map_err(MeshingError::GenerationFailed)
+}
+
+fn geom_normal(p: [Point; 3]) -> Point {
+    cross(sub(p[1], p[0]), sub(p[2], p[0]))
+}
+
+fn geom_shape(p: [Point; 3]) -> f64 {
+    let e = sub(p[1], p[0]);
+    let d = sub(p[2], p[0]);
+    let o = sub(p[2], p[1]);
+    let n = cross(e, d);
+    2. * 3f64.sqrt() * dot(n, n).sqrt() / (dot(e, e) + dot(d, d) + dot(o, o)).max(1e-300)
+}
+
+struct PeriodicGroups {
+    group: Vec<usize>,
+    members: Vec<Vec<usize>>,
+    axis_mask: Vec<u8>,
+}
+
+fn build_periodic_groups(
+    mesh: &TriangleMesh,
+    bounds: [Point; 2],
+    axes: [bool; 3],
+) -> Result<PeriodicGroups> {
+    let n = mesh.points.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    let mut axis_mask = vec![0u8; n];
+    if axes.contains(&true) {
+        let pairs = mesh.pairs(bounds, axes)?;
+        let find = |parent: &mut [usize], mut x: usize| {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
+        };
+        for (axis, list) in pairs.iter().enumerate() {
+            let bit = 1u8 << axis;
+            for &[lo, hi] in list {
+                axis_mask[lo] |= bit;
+                axis_mask[hi] |= bit;
+                let ra = find(&mut parent, lo);
+                let rb = find(&mut parent, hi);
+                if ra != rb {
+                    parent[ra.max(rb)] = ra.min(rb);
+                }
+            }
+        }
+        for i in 0..n {
+            let r = find(&mut parent, i);
+            parent[i] = r;
+        }
+    }
+    let mut group = vec![0usize; n];
+    let mut root_to_group = vec![usize::MAX; n];
+    let mut members: Vec<Vec<usize>> = Vec::new();
+    for (i, &r) in parent.iter().enumerate() {
+        let g = if root_to_group[r] == usize::MAX {
+            let id = members.len();
+            root_to_group[r] = id;
+            members.push(Vec::new());
+            id
+        } else {
+            root_to_group[r]
+        };
+        group[i] = g;
+        members[g].push(i);
+    }
+    Ok(PeriodicGroups {
+        group,
+        members,
+        axis_mask,
+    })
+}
+
+fn build_csr(faces: &[[usize; 3]], labels: &[u8], n: usize) -> (Vec<usize>, Vec<usize>, Vec<u8>) {
+    let mut start = vec![0usize; n + 1];
+    let mut masks = vec![0u8; n];
+    for (f, &l) in faces.iter().zip(labels) {
+        let bit = 1u8 << l;
+        for &v in f {
+            start[v + 1] += 1;
+            masks[v] |= bit;
+        }
+    }
+    for i in 0..n {
+        start[i + 1] += start[i];
+    }
+    let mut fill = start.clone();
+    let mut data = vec![0usize; start[n]];
+    for (fi, f) in faces.iter().enumerate() {
+        for &v in f {
+            data[fill[v]] = fi;
+            fill[v] += 1;
+        }
+    }
+    (start, data, masks)
+}
+
+fn compact_mesh(mesh: &mut TriangleMesh, removed: &[bool]) {
+    let mut write = 0;
+    for (read, &is_removed) in removed.iter().enumerate() {
+        if !is_removed {
+            mesh.faces[write] = mesh.faces[read];
+            mesh.labels[write] = mesh.labels[read];
+            write += 1;
+        }
+    }
+    mesh.faces.truncate(write);
+    mesh.labels.truncate(write);
+    let mut mapping = vec![usize::MAX; mesh.points.len()];
+    let mut points = Vec::new();
+    for f in &mut mesh.faces {
+        for v in f {
+            if mapping[*v] == usize::MAX {
+                mapping[*v] = points.len();
+                points.push(mesh.points[*v]);
+            }
+            *v = mapping[*v];
+        }
+    }
+    mesh.points = points;
+}
+
+/// Fast, periodic-safe sliver cleanup combining short-edge collapses, patch-interior
+/// edge flips, and targeted local smoothing on poor triangles. Vertices on periodic
+/// seams are edited in lockstep so opposite caps remain exact translations.
+pub fn clean_periodic<F: ScalarField>(
+    mesh: &mut TriangleMesh,
+    band: &Band<'_, F>,
+    axes: [bool; 3],
+    rounds: usize,
+) -> Result<usize> {
+    use rayon::prelude::*;
+    band.validate()?;
+    if rounds == 0 {
+        return Ok(0);
+    }
+    if axes.contains(&true) {
+        mesh.align_caps(band.bounds, axes);
+    }
+    let threshold = 0.25;
+    let mut total_edits = 0;
+
+    for _ in 0..rounds {
+        let groups = build_periodic_groups(mesh, band.bounds, axes)?;
+        let n = mesh.points.len();
+        let (start, vf, masks) = build_csr(&mesh.faces, &mesh.labels, n);
+        let scores: Vec<f64> = mesh
+            .faces
+            .par_iter()
+            .map(|f| geom_shape(f.map(|i| mesh.points[i])))
+            .collect();
+
+        // Phase 1: periodic-safe short-edge sliver collapses.
+        let mut candidates: Vec<(f64, usize, usize)> = Vec::new();
+        for (fi, &q) in scores.iter().enumerate() {
+            if q >= threshold {
+                continue;
+            }
+            let f = mesh.faces[fi];
+            let p = f.map(|i| mesh.points[i]);
+            let d01 = sub(p[1], p[0]);
+            let d12 = sub(p[2], p[1]);
+            let d20 = sub(p[0], p[2]);
+            let l01 = dot(d01, d01);
+            let l12 = dot(d12, d12);
+            let l20 = dot(d20, d20);
+            let max_l = l01.max(l12).max(l20);
+            for (l, a, b) in [(l01, f[0], f[1]), (l12, f[1], f[2]), (l20, f[2], f[0])] {
+                if l < 0.45 * max_l {
+                    candidates.push((l, a.min(b), a.max(b)));
+                }
+            }
+        }
+        candidates
+            .sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+        candidates.dedup_by(|a, b| a.1 == b.1 && a.2 == b.2);
+
+        let mut touched = vec![false; n];
+        let mut removed = vec![false; mesh.faces.len()];
+        let mut collapses = 0;
+
+        for &(_, a, b) in &candidates {
+            if touched[a] || touched[b] || groups.group[a] == groups.group[b] {
+                continue;
+            }
+            let mut best: Option<(f64, Vec<(usize, usize)>)> = None;
+            for (keep, remove) in [(a, b), (b, a)] {
+                if groups.axis_mask[remove] & !groups.axis_mask[keep] != 0 {
+                    continue;
+                }
+                let dp = sub(mesh.points[keep], mesh.points[remove]);
+                let tol = 1e-9 * (1. + crate::norm(dp));
+                let mut pairs: Vec<(usize, usize)> = Vec::new();
+                if groups.axis_mask[remove] == 0 {
+                    pairs.push((keep, remove));
+                } else {
+                    let r_members = &groups.members[groups.group[remove]];
+                    let k_members = &groups.members[groups.group[keep]];
+                    let mut ok = true;
+                    for &ri in r_members {
+                        let target_p = std::array::from_fn(|k| mesh.points[ri][k] + dp[k]);
+                        let matched = k_members
+                            .iter()
+                            .copied()
+                            .find(|&ki| crate::norm(sub(mesh.points[ki], target_p)) <= tol);
+                        let Some(ki) = matched else {
+                            ok = false;
+                            break;
+                        };
+                        pairs.push((ki, ri));
+                    }
+                    if !ok {
+                        continue;
+                    }
+                }
+                let mut valid = true;
+                let mut min_after_all = f64::INFINITY;
+                for &(ki, ri) in &pairs {
+                    if touched[ki] || touched[ri] || masks[ki] | masks[ri] != masks[ki] {
+                        valid = false;
+                        break;
+                    }
+                    let r_faces = &vf[start[ri]..start[ri + 1]];
+                    let k_faces = &vf[start[ki]..start[ki + 1]];
+                    let mut shared = [usize::MAX; 2];
+                    let mut n_shared = 0usize;
+                    let mut opp = [usize::MAX; 2];
+                    for &fi in r_faces {
+                        if removed[fi] {
+                            continue;
+                        }
+                        let f = mesh.faces[fi];
+                        if f.contains(&ki) {
+                            if n_shared >= 2 {
+                                valid = false;
+                                break;
+                            }
+                            shared[n_shared] = fi;
+                            opp[n_shared] = f.into_iter().find(|&v| v != ki && v != ri).unwrap();
+                            n_shared += 1;
+                        }
+                    }
+                    if !valid || n_shared != 2 || opp[0] == opp[1] {
+                        valid = false;
+                        break;
+                    }
+                    // Exact 2-manifold link condition: N(ki) ∩ N(ri) == {opp[0], opp[1]}.
+                    let mut k_nbrs = Vec::with_capacity(k_faces.len() * 2);
+                    for &fi in k_faces {
+                        if !removed[fi] {
+                            for &v in &mesh.faces[fi] {
+                                if v != ki {
+                                    k_nbrs.push(v);
+                                }
+                            }
+                        }
+                    }
+                    let mut common_ok = true;
+                    for &fi in r_faces {
+                        if removed[fi] {
+                            continue;
+                        }
+                        for &v in &mesh.faces[fi] {
+                            if v != ri
+                                && v != ki
+                                && v != opp[0]
+                                && v != opp[1]
+                                && k_nbrs.contains(&v)
+                            {
+                                common_ok = false;
+                                break;
+                            }
+                        }
+                        if !common_ok {
+                            break;
+                        }
+                    }
+                    if !common_ok {
+                        valid = false;
+                        break;
+                    }
+                    let mut worst_before = f64::INFINITY;
+                    for &fi in r_faces {
+                        if !removed[fi] {
+                            worst_before = worst_before.min(scores[fi]);
+                        }
+                    }
+                    let mut worst_after = f64::INFINITY;
+                    for &fi in r_faces {
+                        if removed[fi] || fi == shared[0] || fi == shared[1] {
+                            continue;
+                        }
+                        let old_f = mesh.faces[fi];
+                        let new_f = old_f.map(|v| if v == ri { ki } else { v });
+                        if mesh.labels[fi] < 2
+                            && (groups.axis_mask[new_f[0]]
+                                & groups.axis_mask[new_f[1]]
+                                & groups.axis_mask[new_f[2]])
+                                != 0
+                        {
+                            valid = false;
+                            break;
+                        }
+                        let old_p = old_f.map(|v| mesh.points[v]);
+                        let new_p = new_f.map(|v| mesh.points[v]);
+                        let n_old = geom_normal(old_p);
+                        let n_new = geom_normal(new_p);
+                        let l_old = crate::norm(n_old);
+                        let l_new = crate::norm(n_new);
+                        if l_new <= 0. || dot(n_old, n_new) <= 0.25 * l_old * l_new {
+                            valid = false;
+                            break;
+                        }
+                        let q_new = geom_shape(new_p);
+                        if !q_new.is_finite()
+                            || q_new < scores[fi].min(threshold)
+                            || q_new <= worst_before
+                        {
+                            valid = false;
+                            break;
+                        }
+                        worst_after = worst_after.min(q_new);
+                    }
+                    if !valid || !worst_after.is_finite() {
+                        valid = false;
+                        break;
+                    }
+                    min_after_all = min_after_all.min(worst_after);
+                }
+                if valid && best.as_ref().is_none_or(|(q, _)| min_after_all > *q) {
+                    best = Some((min_after_all, pairs));
+                }
+            }
+            let Some((_, pairs)) = best else {
+                continue;
+            };
+            for (ki, ri) in pairs {
+                let r_faces = &vf[start[ri]..start[ri + 1]];
+                let k_faces = &vf[start[ki]..start[ki + 1]];
+                for &fi in r_faces {
+                    if removed[fi] {
+                        continue;
+                    }
+                    if mesh.faces[fi].contains(&ki) {
+                        removed[fi] = true;
+                    } else {
+                        mesh.faces[fi] = mesh.faces[fi].map(|v| if v == ri { ki } else { v });
+                    }
+                    for &v in &mesh.faces[fi] {
+                        touched[v] = true;
+                    }
+                }
+                for &fi in k_faces {
+                    for &v in &mesh.faces[fi] {
+                        touched[v] = true;
+                    }
+                }
+                touched[ki] = true;
+                touched[ri] = true;
+            }
+            collapses += 1;
+        }
+        if collapses > 0 {
+            compact_mesh(mesh, &removed);
+            total_edits += collapses;
+        }
+
+        // Phase 2: periodic-safe patch-interior edge flips on remaining poor triangles.
+        let groups = build_periodic_groups(mesh, band.bounds, axes)?;
+        let n = mesh.points.len();
+        let (start, vf, _) = build_csr(&mesh.faces, &mesh.labels, n);
+        let scores: Vec<f64> = mesh
+            .faces
+            .par_iter()
+            .map(|f| geom_shape(f.map(|i| mesh.points[i])))
+            .collect();
+        let mut flip_edges: Vec<(usize, usize)> = Vec::new();
+        for (fi, &q) in scores.iter().enumerate() {
+            if q >= threshold {
+                continue;
+            }
+            let f = mesh.faces[fi];
+            for j in 0..3 {
+                let (a, b) = (f[j], f[(j + 1) % 3]);
+                flip_edges.push((a.min(b), a.max(b)));
+            }
+        }
+        flip_edges.sort_unstable();
+        flip_edges.dedup();
+
+        let mut touched = vec![false; n];
+        let mut flips = 0;
+        for (a, b) in flip_edges {
+            if touched[a] || touched[b] || groups.group[a] == groups.group[b] {
+                continue;
+            }
+            let shared_axes = groups.axis_mask[a] & groups.axis_mask[b];
+            let mut edge_pairs = Vec::new();
+            if shared_axes == 0 {
+                edge_pairs.push((a, b));
+            } else {
+                let dp = sub(mesh.points[b], mesh.points[a]);
+                let tol = 1e-9 * (1. + crate::norm(dp));
+                let a_members = &groups.members[groups.group[a]];
+                let b_members = &groups.members[groups.group[b]];
+                let mut ok = true;
+                for &ai in a_members {
+                    let target_p = std::array::from_fn(|k| mesh.points[ai][k] + dp[k]);
+                    let matched = b_members
+                        .iter()
+                        .copied()
+                        .find(|&bi| crate::norm(sub(mesh.points[bi], target_p)) <= tol);
+                    if let Some(bi) = matched {
+                        edge_pairs.push((ai, bi));
+                    } else if groups.axis_mask[ai] == groups.axis_mask[a] {
+                        ok = false;
+                        break;
+                    }
+                }
+                if !ok || edge_pairs.is_empty() {
+                    continue;
+                }
+            }
+            let mut plan = Vec::with_capacity(edge_pairs.len());
+            let mut ok = true;
+            for &(u0, v0) in &edge_pairs {
+                if touched[u0] || touched[v0] {
+                    ok = false;
+                    break;
+                }
+                let mut adj = [(usize::MAX, 0usize); 2];
+                let mut cnt = 0usize;
+                for &fi in &vf[start[u0]..start[u0 + 1]] {
+                    let f = mesh.faces[fi];
+                    for j in 0..3 {
+                        let x = f[j];
+                        let y = f[(j + 1) % 3];
+                        if (x == u0 && y == v0) || (x == v0 && y == u0) {
+                            if cnt >= 2 {
+                                ok = false;
+                                break;
+                            }
+                            adj[cnt] = (fi, j);
+                            cnt += 1;
+                        }
+                    }
+                }
+                if !ok || cnt != 2 {
+                    ok = false;
+                    break;
+                }
+                let (fi, j) = adj[0];
+                let (gi, k) = adj[1];
+                if mesh.labels[fi] != mesh.labels[gi] {
+                    ok = false;
+                    break;
+                }
+                let f = mesh.faces[fi];
+                let g = mesh.faces[gi];
+                let u = f[j];
+                let v = f[(j + 1) % 3];
+                let c = f[(j + 2) % 3];
+                let d = g[(k + 2) % 3];
+                if c == d || touched[c] || touched[d] {
+                    ok = false;
+                    break;
+                }
+                if vf[start[c]..start[c + 1]]
+                    .iter()
+                    .any(|&tri| mesh.faces[tri].contains(&d))
+                {
+                    ok = false;
+                    break;
+                }
+                let next0 = [c, d, v];
+                let next1 = [d, c, u];
+                if mesh.labels[fi] < 2
+                    && ((groups.axis_mask[next0[0]]
+                        & groups.axis_mask[next0[1]]
+                        & groups.axis_mask[next0[2]])
+                        != 0
+                        || (groups.axis_mask[next1[0]]
+                            & groups.axis_mask[next1[1]]
+                            & groups.axis_mask[next1[2]])
+                            != 0)
+                {
+                    ok = false;
+                    break;
+                }
+                let old_n0 = geom_normal(f.map(|i| mesh.points[i]));
+                let old_n1 = geom_normal(g.map(|i| mesh.points[i]));
+                let avg_n = std::array::from_fn(|m| old_n0[m] + old_n1[m]);
+                let avg_l = crate::norm(avg_n);
+                let new_n0 = geom_normal(next0.map(|i| mesh.points[i]));
+                let new_n1 = geom_normal(next1.map(|i| mesh.points[i]));
+                let l0 = crate::norm(new_n0);
+                let l1 = crate::norm(new_n1);
+                if l0 <= 0.
+                    || l1 <= 0.
+                    || dot(new_n0, avg_n) <= 0.5 * l0 * avg_l
+                    || dot(new_n1, avg_n) <= 0.5 * l1 * avg_l
+                {
+                    ok = false;
+                    break;
+                }
+                let before = scores[fi].min(scores[gi]);
+                let after = geom_shape(next0.map(|i| mesh.points[i]))
+                    .min(geom_shape(next1.map(|i| mesh.points[i])));
+                if !after.is_finite() || after <= before + 0.02 {
+                    ok = false;
+                    break;
+                }
+                plan.push((fi, gi, next0, next1, [u, v, c, d]));
+            }
+            if !ok {
+                continue;
+            }
+            for (fi, gi, next0, next1, verts) in plan {
+                mesh.faces[fi] = next0;
+                mesh.faces[gi] = next1;
+                for v in verts {
+                    touched[v] = true;
+                }
+            }
+            flips += 1;
+        }
+        total_edits += flips;
+
+        // Phase 3: targeted local smoothing on non-seam vertices touching poor faces.
+        let groups = build_periodic_groups(mesh, band.bounds, axes)?;
+        let n = mesh.points.len();
+        let (start, vf, masks) = build_csr(&mesh.faces, &mesh.labels, n);
+        let mut hot = vec![false; n];
+        for f in &mesh.faces {
+            if geom_shape(f.map(|i| mesh.points[i])) < threshold {
+                for &v in f {
+                    hot[v] = true;
+                }
+            }
+        }
+        let mut moves = 0;
+        for i in 0..n {
+            if !hot[i] || groups.axis_mask[i] != 0 {
+                continue;
+            }
+            let inc = &vf[start[i]..start[i + 1]];
+            if inc.is_empty() {
+                continue;
+            }
+            let old = mesh.points[i];
+            let mut sum = [0.; 3];
+            let mut cnt = 0usize;
+            let mut worst_before = f64::INFINITY;
+            for &fi in inc {
+                let f = mesh.faces[fi];
+                worst_before = worst_before.min(geom_shape(f.map(|v| mesh.points[v])));
+                for &v in &f {
+                    if v != i {
+                        for (s, &coord) in sum.iter_mut().zip(&mesh.points[v]) {
+                            *s += coord;
+                        }
+                        cnt += 1;
+                    }
+                }
+            }
+            if worst_before >= threshold || cnt == 0 {
+                continue;
+            }
+            let target_p = sum.map(|x| x / cnt as f64);
+            for weight in [0.5, 0.25, 0.125] {
+                let trial = std::array::from_fn(|k| old[k] + weight * (target_p[k] - old[k]));
+                let Ok(candidate) = band.project(trial, masks[i]) else {
+                    continue;
+                };
+                if masks[i] & 3 == 0 {
+                    let value = band.field.value(candidate);
+                    if !value.is_finite() || value < band.levels[0] || value > band.levels[1] {
+                        continue;
+                    }
+                }
+                let mut worst_after = f64::INFINITY;
+                let mut ok = true;
+                for &fi in inc {
+                    let f = mesh.faces[fi];
+                    let old_p = f.map(|v| mesh.points[v]);
+                    let new_p = f.map(|v| if v == i { candidate } else { mesh.points[v] });
+                    let n_old = geom_normal(old_p);
+                    let n_new = geom_normal(new_p);
+                    let l_old = crate::norm(n_old);
+                    let l_new = crate::norm(n_new);
+                    if l_new <= 0. || dot(n_old, n_new) <= 0.25 * l_old * l_new {
+                        ok = false;
+                        break;
+                    }
+                    let q = geom_shape(new_p);
+                    if !q.is_finite() {
+                        ok = false;
+                        break;
+                    }
+                    worst_after = worst_after.min(q);
+                }
+                if ok && worst_after > worst_before + 1e-4 {
+                    mesh.points[i] = candidate;
+                    moves += 1;
+                    break;
+                }
+            }
+        }
+        total_edits += moves;
+        if collapses == 0 && flips == 0 && moves == 0 {
+            break;
+        }
+    }
+    if axes.contains(&true) {
+        mesh.align_caps(band.bounds, axes);
+    }
+    band.field.check().map_err(MeshingError::GenerationFailed)?;
+    Ok(total_edits)
 }
 
 #[cfg(test)]
