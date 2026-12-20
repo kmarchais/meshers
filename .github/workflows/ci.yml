@@ -79,6 +79,9 @@ jobs:
       - run: cargo clippy --locked -p meshers-core --features experimental-quads --all-targets -- -D warnings
       - run: cargo test --locked --release -p meshers-core
       - run: cargo test --locked --release -p meshers-core --features experimental-quads
+      - name: Check standalone Fourier adapter lock without CUDA
+        if: runner.os == 'Linux'
+        run: cargo metadata --format-version 1 --locked --manifest-path crates/meshers-cuda/Cargo.toml > /dev/null
       - name: Test Delaunay cavity adapters and region selection without CUDA
         if: runner.os == 'Linux'
         run: |

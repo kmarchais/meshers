@@ -1,5 +1,25 @@
 # GPU sampling and total mesh generation
 
+## Integrated comparison on 0.4.1
+
+20 December 2026. Meshers 0.4.1 (core `eb3930c3`), Rust 1.99.1 release, Windows 11 Pro x86-64 build 26200, Core Ultra 9 285K, 24 logical processors, 63.4 GiB usable RAM, RTX 5090 with driver 621.40. Automatic selection chose 24 workers. Each entry gives the median and range in milliseconds for five alternating CPU and GPU pairs after one warm-up pair. Setup is a separate single observation. Peak memory was not measured in this run. CUDA Toolkit 13.5 targeted the local GPU. Replay the release example below with arguments `6 16`, `96 24` and `192 24`. Omit the worker argument. The field, seed and band follow the original experiment.
+
+| Modes | Grid | Full CPU mesh | Full hybrid mesh | CUDA setup |
+| ---: | ---: | ---: | ---: | ---: |
+| 6 | 16³ | 90 (86–92) | 84 (84–85) | 98 |
+| 96 | 24³ | 839 (628–899) | 814 (573–845) | 93 |
+| 192 | 24³ | 1567 (1493–1611) | 1558 (1398–2077) | 130 |
+
+Keep the automatic CPU path for one mesh. Setup exceeded the median warm saving in every case. The larger cases varied enough that these runs cannot establish a repeatable end-to-end speedup. The adapter lets callers reuse device buffers across many FP64 batches.
+
+| Modes | Nodes | Tet4 | Signed volume | Min / p01 MMG | Sampled wall / coverage error |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 | 6237 | 19465 | 0.2258867686 | .062295 / .191143 | .0024345 / .0017112 |
+| 96 | 15911 | 56754 | 0.2257022973 | .038894 / .226262 | .0012184 / .0010166 |
+| 192 | 16054 | 57230 | 0.2261964650 | .043246 / .226003 | .0013493 / .0010585 |
+
+Both paths returned identical Tet4 and surface connectivity, boundary tags and periodic pairs. All warm-up cells had positive orientation. Across all pairs, the largest coordinate difference was below 3.34e-16 and the largest FP64 field difference on the 65,536 samples was below 6.67e-16. These checks cover mesh generation only.
+
 ## Original single-thread comparison
 
 11 December 2026. Intel Core i7-12700H, 20 logical processors, 31.7 GiB physical RAM, Windows 11 Pro x86-64 build 26300, Rust 1.99.1, release profile. NVIDIA GeForce RTX 3070 Ti Laptop GPU, 8 GiB, driver 591.44, CUDA Toolkit 13.4. Built for the local GPU using nvcc. The CPU core is unchanged from `04b23328`. Adapter and benchmark at `acb43674`.

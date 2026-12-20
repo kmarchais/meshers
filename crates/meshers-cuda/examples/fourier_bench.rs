@@ -168,6 +168,7 @@ fn main() -> Result<(), String> {
     }
     assert!(max_error < 1e-12 && displacement < 1e-10);
     gpu.check()?;
+    println!("cpu_runs_ms={:?} gpu_runs_ms={:?}", meshes[0], meshes[1]);
     println!(
         "modes={modes} cells={cells} threads={threads} init_ms={init:.4} serial_sample_ms={:.4} gpu_sample_ms={:.4} cpu_mesh_ms={:.4} gpu_mesh_ms={:.4} max_error={max_error:e} max_delta={displacement:e}",
         median(&mut samples[0]),
