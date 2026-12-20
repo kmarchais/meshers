@@ -26,6 +26,25 @@ pyo3::create_exception!(_meshers, MeshingFailure, PyRuntimeError);
 pyo3::create_exception!(_meshers, CancelledError, PyRuntimeError);
 
 #[pyclass(skip_from_py_object)]
+struct AgentSession(meshers_core::agent::Session);
+
+#[pymethods]
+impl AgentSession {
+    #[new]
+    fn new(bundle: &str) -> PyResult<Self> {
+        meshers_core::agent::Session::from_json(bundle)
+            .map(Self)
+            .map_err(PyValueError::new_err)
+    }
+
+    fn call(&mut self, revision: u64, request: &str) -> PyResult<String> {
+        self.0
+            .call(revision, request)
+            .map_err(PyValueError::new_err)
+    }
+}
+
+#[pyclass(skip_from_py_object)]
 #[derive(Clone, Default)]
 struct CancellationToken {
     flag: Arc<AtomicBool>,
@@ -1116,6 +1135,7 @@ fn automatic_threads(cells: [usize; 3]) -> usize {
 
 #[pymodule(gil_used = true)]
 fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<AgentSession>()?;
     m.add("IMPLICIT_API_VERSION", 1)?;
     m.add("ADAPTIVE_POLYHEDRAL", true)?;
     m.add("PERIODIC_POLYHEDRAL", true)?;

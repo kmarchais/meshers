@@ -453,6 +453,15 @@ typedef struct meshers_surface_metrics {
 MESHERS_API meshers_status meshers_surface_metrics_compute(const meshers_mesh *mesh,
                                                            meshers_surface_metrics *out);
 
+/* Tet4 inspection. Inputs are NUL-terminated UTF-8 JSON. The session owns
+ * a snapshot and the response (valid until the next call or free). Calls
+ * require exclusive access. Failure clears the output pointer. */
+typedef struct meshers_session meshers_session;
+MESHERS_API meshers_status meshers_session_open(const char *bundle, meshers_session **out);
+MESHERS_API meshers_status meshers_session_call(meshers_session *session, uint64_t revision,
+                                              const char *request, const char **out);
+MESHERS_API void meshers_session_free(meshers_session *session);
+
 /* ---- Files ------------------------------------------------------------- */
 
 typedef enum meshers_format {

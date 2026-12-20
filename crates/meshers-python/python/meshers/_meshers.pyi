@@ -9,6 +9,12 @@ from numpy.typing import ArrayLike, NDArray
 
 from .volume import Field
 
+class AgentSession:
+    """Revision-bound native Tet4 session."""
+
+    def __init__(self, bundle: str) -> None: ...
+    def call(self, revision: int, request: str) -> str: ...
+
 class _GeometryArrays(TypedDict):
     points: NDArray[np.float64]
     tetrahedra: NDArray[np.int64]

@@ -27,6 +27,10 @@ Meshers is a multithreaded Rust library with Python bindings and a C interface f
 - **Particle packings.** Mesh the particles or the space between them. [Region labels and interface faces](docs/site/particle-packings.md) distinguish individual particles, including across periodic seams.
 - **Triangle surfaces.** [Remesh tagged patches](docs/site/c-api.md) while preserving sharp edges between faces. Refine curved regions to a specified tolerance.
 
+## Inspect a solver result
+
+[Inspect Tet4 selections](docs/agent-meshing.md) from Rust, Python, C or C++. An optional MCP adapter shares the same operations with an agent. The host retains the mesh and raw fields.
+
 ## What we measure
 
 A mesh that takes seconds to generate can still be expensive to solve. We track generation time and peak memory alongside [geometry error and element quality](docs/site/quality.md). For finite element studies, we compare total time at the same accuracy.

@@ -26,6 +26,7 @@
 // checked against the header by the layout test.
 #![allow(improper_ctypes_definitions)]
 
+mod agent;
 mod error;
 mod ffi;
 mod field;
@@ -40,6 +41,7 @@ mod volume;
 #[cfg(test)]
 mod tests;
 
+pub use agent::*;
 pub use error::*;
 pub use field::{
     MESHERS_NO_ID, meshers_callback_field, meshers_callback_field_init, meshers_field,
