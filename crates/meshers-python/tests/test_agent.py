@@ -73,7 +73,12 @@ def test_host(model):
     region = {"bounds": [[-1, -1, -1], [1, 1, 0]]}
     assert tools["inspect"](region) == session.call("inspect", region=region)
     assert tools["evaluate"]("traction", region)["covered"] == 1
+    strict = tools["find"]("traction", below=2)
+    assert strict["matched"] == 1
+    assert strict["picked_matched"] == 0
+    assert tools["find"]("traction", high=2)["matched"] == 2
     hit = tools["find"]("traction", low=2)
+    assert hit["picked_matched"] == 1
     assert hit["matched"] == 1
     handle = {"handle": hit["regions"][0]["handle"]}
     assert tools["inspect"](handle)["quality"]["max_id"] == 14

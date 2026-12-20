@@ -91,7 +91,8 @@ def register(host: Host, session: Session) -> None:
     def inspect(region: dict | None = None) -> dict:
         """Compare cells with face neighbors.
 
-        Region accepts ids, node, picked, handle,
+        Use {"picked": true} for the host selection. Omit region for all cells.
+        Returns up to 16 locked node IDs in the region. Region accepts ids, node, picked, handle,
         tag, material, centroid bounds [[xmin,ymin,zmin],[xmax,ymax,zmax]] and rings.
 
         Returns:
@@ -110,14 +111,17 @@ def register(host: Host, session: Session) -> None:
         """
         return session.call("evaluate", metric=metric, region=region or {}, offset=offset)
 
-    def find(
+    def find(  # ruff: ignore[too-many-arguments] - Expose each bound in the MCP schema.
         metric: str | dict,
         low: float | None = None,
         high: float | None = None,
         region: dict | None = None,
         offset: int = 0,
+        below: float | None = None,
     ) -> dict:
-        """Find face-connected regions inside inclusive bounds.
+        """Find face-connected regions. Use below for a strict cutoff or high for an inclusive one.
+
+        Low is inclusive. Omit region to scan the mesh. picked_matched counts hits in the host pick.
 
         Returns:
             Regions by cell count with handles valid until the next find.
@@ -127,6 +131,7 @@ def register(host: Host, session: Session) -> None:
             metric=metric,
             region=region or {},
             range=[low, high],
+            below=below,
             offset=offset,
         )
 
