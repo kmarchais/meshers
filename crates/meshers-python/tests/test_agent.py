@@ -187,7 +187,8 @@ def test_local_repair_and_undo():
             "values",
             metric=metric,
         )
-    assert report["selection_preserved"] and report["labels_preserved"]
+    assert report["selection_preserved"]
+    assert report["labels_preserved"]
     assert preview["selection"] == before["selection"]
     with pytest.raises(ValueError, match="stale"):
         session.call("undo", revision=0)
