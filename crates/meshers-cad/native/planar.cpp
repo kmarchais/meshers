@@ -16,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -236,6 +237,230 @@ void planar(std::ostream& out, const Solid& solid, const Options& options) {
         out << ",\"normals\":"; json(out, normals);
         out << ",\"face_vertices\":"; json(out, corners);
     }
+    out << '}';
+}
+
+void orthogonal_assembly(std::ostream& out, const std::vector<Solid>& solids) {
+    constexpr double angular_tol = 1e-8;
+    struct Parsed {
+        std::vector<gp_Pnt> vertices;
+        std::vector<Plane> faces;
+        std::vector<gp_Vec> edges;
+        double cad_volume;
+    };
+    std::vector<Parsed> parsed;
+    parsed.reserve(solids.size());
+    for (const auto& solid : solids) {
+        if (solid.faces.empty() || solid.faces.size() > 32)
+            throw std::runtime_error("Orthogonal assembly supports at most 32 CAD faces per solid");
+        const auto vertex_map = subshapes(solid.shape, TopAbs_VERTEX);
+        std::vector<gp_Pnt> vertices;
+        for (int i = 1; i <= vertex_map.Extent(); ++i)
+            vertices.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vertex_map(i))));
+        if (vertices.empty()) throw std::runtime_error("Solid has no vertices");
+        const auto edge_map = subshapes(solid.shape, TopAbs_EDGE);
+        std::vector<gp_Vec> edges;
+        for (int i = 1; i <= edge_map.Extent(); ++i) {
+            BRepAdaptor_Curve curve(TopoDS::Edge(edge_map(i)));
+            if (curve.GetType() != GeomAbs_Line)
+                throw std::runtime_error("Orthogonal assembly requires straight trim edges");
+            edges.emplace_back(curve.Value(curve.FirstParameter()), curve.Value(curve.LastParameter()));
+        }
+        std::vector<Plane> faces;
+        for (const auto& face : solid.faces) {
+            BRepAdaptor_Surface surface(face);
+            if (surface.GetType() != GeomAbs_Plane ||
+                (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED))
+                throw std::runtime_error("Orthogonal assembly requires oriented planar faces");
+            const auto axes = surface.Plane().Position();
+            auto n = axes.Direction();
+            if (face.Orientation() == TopAbs_REVERSED) n.Reverse();
+            Plane plane{axes.Location(), n, {}};
+            const auto incident = subshapes(face, TopAbs_VERTEX);
+            for (int i = 1; i <= vertex_map.Extent(); ++i)
+                if (incident.Contains(vertex_map(i))) plane.vertices.push_back(i - 1);
+            if (plane.vertices.empty()) throw std::runtime_error("CAD face has no vertices");
+            faces.push_back(std::move(plane));
+        }
+        GProp_GProps properties;
+        BRepGProp::VolumeProperties(solid.shape, properties, true);
+        if (!(std::isfinite(properties.Mass()) && properties.Mass() > 0.))
+            throw std::runtime_error("Expected a positive signed CAD volume");
+        parsed.push_back({std::move(vertices), std::move(faces), std::move(edges), properties.Mass()});
+    }
+
+    const gp_Vec u(parsed.front().faces.front().normal);
+    bool found_perp = false;
+    gp_Vec v;
+    for (const auto& body : parsed) {
+        for (const auto& face : body.faces) {
+            if (std::abs(u.Dot(gp_Vec(face.normal))) <= angular_tol) {
+                const gp_Vec normal(face.normal);
+                v = (normal - u * normal.Dot(u)).Normalized();
+                found_perp = true;
+                break;
+            }
+        }
+        if (found_perp) break;
+    }
+    if (!found_perp)
+        throw std::runtime_error("Orthogonal assembly requires three perpendicular face directions");
+    const std::array<gp_Vec, 3> frame = {u, v, u.Crossed(v)};
+    const auto& origin = parsed.front().vertices.front();
+
+    std::array<std::vector<double>, 3> lines;
+    for (int axis = 0; axis < 3; ++axis) {
+        std::vector<double> values;
+        for (const auto& body : parsed)
+            for (const auto& p : body.vertices)
+                values.push_back(gp_Vec(origin, p).Dot(frame[axis]));
+        lines[axis] = levels(std::move(values));
+    }
+
+    std::vector<std::map<Box, std::vector<size_t>>> groups(solids.size());
+    for (size_t s = 0; s < parsed.size(); ++s) {
+        const auto& body = parsed[s];
+        for (size_t tag = 0; tag < body.faces.size(); ++tag) {
+            const auto& face = body.faces[tag];
+            int axis = 0;
+            const gp_Vec n(face.normal);
+            for (int d = 1; d < 3; ++d)
+                if (std::abs(n.Dot(frame[d])) > std::abs(n.Dot(frame[axis]))) axis = d;
+            const int sign = n.Dot(frame[axis]) > 0 ? 1 : -1;
+            if ((n - frame[axis] * sign).Magnitude() > angular_tol)
+                throw std::runtime_error("Orthogonal assembly requires three shared perpendicular face directions");
+            const auto& line = lines[axis];
+            const double height = gp_Vec(origin, body.vertices[face.vertices.front()]).Dot(frame[axis]);
+            const int plane = static_cast<int>(std::min_element(line.begin(), line.end(), [&](double a, double b) {
+                return std::abs(a - height) < std::abs(b - height);
+            }) - line.begin());
+            for (int i : face.vertices)
+                if (std::abs(gp_Vec(origin, body.vertices[i]).Dot(frame[axis]) - line[plane]) > LINEAR_MM)
+                    throw std::runtime_error("A planar CAD face does not match an orthogonal assembly plane");
+            groups[s][{axis, plane, sign}].push_back(tag);
+        }
+        for (const auto& delta : body.edges)
+            if (std::count_if(frame.begin(), frame.end(), [&](const gp_Vec& direction) {
+                    return std::abs(delta.Dot(direction)) > LINEAR_MM;
+                }) != 1)
+                throw std::runtime_error("Orthogonal assembly requires axis-aligned trim edges in the shared frame");
+    }
+
+    size_t boxes = 1;
+    for (const auto& line : lines) {
+        if (line.size() - 1 > 100000 / boxes)
+            throw std::runtime_error("Orthogonal assembly supports at most 100,000 boxes between CAD planes");
+        boxes *= line.size() - 1;
+    }
+    auto world = [&](Point p) {
+        return origin.Translated(frame[0] * p[0] + frame[1] * p[1] + frame[2] * p[2]);
+    };
+
+    std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>> classifiers;
+    classifiers.reserve(solids.size());
+    for (const auto& solid : solids)
+        classifiers.push_back(std::make_unique<BRepClass3d_SolidClassifier>(solid.shape));
+
+    struct Cell {
+        size_t owner;
+        Point center;
+    };
+    std::map<Box, Cell> active;
+    std::vector<double> solid_volumes(solids.size(), 0.);
+    for (int i = 0; i + 1 < static_cast<int>(lines[0].size()); ++i)
+        for (int j = 0; j + 1 < static_cast<int>(lines[1].size()); ++j)
+            for (int k = 0; k + 1 < static_cast<int>(lines[2].size()); ++k) {
+                Box box{i, j, k};
+                Point center;
+                double vol = 1.;
+                for (int d = 0; d < 3; ++d) {
+                    center[d] = 0.5 * (lines[d][box[d]] + lines[d][box[d] + 1]);
+                    vol *= lines[d][box[d] + 1] - lines[d][box[d]];
+                }
+                const gp_Pnt p = world(center);
+                size_t owner = solids.size();
+                for (size_t s = 0; s < solids.size(); ++s) {
+                    classifiers[s]->Perform(p, LINEAR_MM);
+                    const auto state = classifiers[s]->State();
+                    if (state == TopAbs_IN) {
+                        if (owner != solids.size())
+                            throw std::runtime_error("Overlapping assembly solids");
+                        owner = s;
+                    } else if (state != TopAbs_OUT) {
+                        throw std::runtime_error("Could not classify an orthogonal assembly box away from the boundary");
+                    }
+                }
+                if (owner != solids.size()) {
+                    active[box] = {owner, center};
+                    solid_volumes[owner] += vol;
+                }
+            }
+    for (size_t s = 0; s < solids.size(); ++s) {
+        if (!(solid_volumes[s] > 0 &&
+              std::abs(solid_volumes[s] - parsed[s].cad_volume) <= 1e-7 * parsed[s].cad_volume))
+            throw std::runtime_error("meshing failed: Orthogonal assembly grid does not conserve solid volume");
+    }
+
+    std::vector<std::vector<double>> areas;
+    std::vector<size_t> face_counts;
+    for (const auto& solid : solids) {
+        areas.emplace_back(solid.faces.size(), 0.);
+        face_counts.push_back(solid.faces.size());
+    }
+    std::vector<Box> occupied;
+    std::vector<size_t> owners;
+    std::vector<std::array<unsigned, 6>> tags;
+    occupied.reserve(active.size());
+    owners.reserve(active.size());
+    tags.reserve(active.size());
+    for (const auto& [box, cell] : active) {
+        occupied.push_back(box);
+        owners.push_back(cell.owner);
+        std::array<unsigned, 6> sides{};
+        for (int d = 0; d < 3; ++d) {
+            for (int sign : {-1, 1}) {
+                Box neighbor = box;
+                neighbor[d] += sign;
+                auto it = active.find(neighbor);
+                if (it != active.end() && it->second.owner == cell.owner) continue;
+                const int plane = box[d] + (sign > 0);
+                Point midpoint = cell.center;
+                midpoint[d] = lines[d][plane];
+                unsigned tag = 0;
+                for (const auto candidate : groups[cell.owner][{d, plane, sign}]) {
+                    const auto state =
+                        BRepClass_FaceClassifier(solids[cell.owner].faces[candidate], world(midpoint), LINEAR_MM).State();
+                    if (state == TopAbs_OUT) continue;
+                    if (tag || state != TopAbs_IN)
+                        throw std::runtime_error("meshing failed: Every exposed assembly grid patch must match one trimmed CAD face");
+                    tag = static_cast<unsigned>(candidate + 1);
+                }
+                if (!tag)
+                    throw std::runtime_error("meshing failed: Missing CAD face on exposed assembly grid patch");
+                sides[d * 2 + (sign > 0)] = tag;
+                double area = 1.;
+                for (int axis = 0; axis < 3; ++axis)
+                    if (axis != d) area *= lines[axis][box[axis] + 1] - lines[axis][box[axis]];
+                areas[cell.owner][tag - 1] += area;
+            }
+        }
+        tags.push_back(sides);
+    }
+    for (size_t s = 0; s < solids.size(); ++s) {
+        for (size_t tag = 0; tag < solids[s].faces.size(); ++tag) {
+            GProp_GProps properties;
+            BRepGProp::SurfaceProperties(solids[s].faces[tag], properties);
+            if (!(areas[s][tag] > 0 && std::abs(areas[s][tag] - properties.Mass()) <= 1e-7 * properties.Mass()))
+                throw std::runtime_error("meshing failed: Orthogonal assembly does not cover every imported CAD face");
+        }
+    }
+    out << "{\"kind\":\"orthogonal\",\"origin\":"; json(out, xyz(origin));
+    out << ",\"frame\":"; json(out, std::array<Point, 3>{xyz(frame[0]), xyz(frame[1]), xyz(frame[2])});
+    out << ",\"planes\":"; json(out, lines);
+    out << ",\"face_counts\":"; json(out, face_counts);
+    out << ",\"occupied\":"; json(out, occupied);
+    out << ",\"owners\":"; json(out, owners);
+    out << ",\"tags\":"; json(out, tags);
     out << '}';
 }
 } // namespace meshers_cad

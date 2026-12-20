@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use meshers_cad::{Cells, Options, Surface};
+use meshers_cad::{Cells, Options, Surface, SurfaceOptions};
 use meshers_core::cad::{
     CadMesh, Meridian, PrismProfile, mesh_prism_with_corner_sizing, mesh_prism_with_rim_growth,
     mesh_revolution_with_phase,
@@ -25,18 +25,6 @@ fn cad_error(error: String) -> PyErr {
 fn load_bridge(path: &std::path::Path) -> PyResult<()> {
     // SAFETY: The Python package supplies the path to its matching bundled bridge.
     unsafe { meshers_cad::load_wheel_bridge(path) }.map_err(cad_error)
-}
-
-#[pyfunction]
-pub(crate) fn gmsh_reference(
-    py: Python<'_>,
-    path: PathBuf,
-    brep: PathBuf,
-    bridge_path: PathBuf,
-) -> PyResult<(f64, Vec<[f64; 10]>)> {
-    load_bridge(&bridge_path)?;
-    py.detach(|| meshers_cad::gmsh_reference(&path, &brep))
-        .map_err(cad_error)
 }
 
 fn matrix<T: Element, const N: usize>(py: Python<'_>, rows: Vec<[T; N]>) -> Bound<'_, PyArray2<T>> {
@@ -105,6 +93,44 @@ pub(crate) fn generate_cad<'py>(
         mesh.constraint_masks.map(|masks| masks.into_pyarray(py)),
     )?;
     output.set_item("constraint_names", mesh.constraint_names)?;
+    output.set_item(
+        "diagnostics",
+        serde_json::Value::Object(mesh.diagnostics).to_string(),
+    )?;
+    Ok(output)
+}
+
+#[pyfunction(signature=(path, size, tolerance, min_size, gradation, iterations, feature_angle, max_triangles, bridge_path))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn generate_cad_surface<'py>(
+    py: Python<'py>,
+    path: PathBuf,
+    size: f64,
+    tolerance: Option<f64>,
+    min_size: Option<f64>,
+    gradation: f64,
+    iterations: usize,
+    feature_angle: f64,
+    max_triangles: usize,
+    bridge_path: PathBuf,
+) -> PyResult<Bound<'py, PyDict>> {
+    let options = SurfaceOptions {
+        size,
+        tolerance,
+        min_size,
+        gradation,
+        iterations,
+        feature_angle,
+        max_triangles,
+    };
+    load_bridge(&bridge_path)?;
+    let mesh = py
+        .detach(|| meshers_cad::generate_surface(&path, &options))
+        .map_err(cad_error)?;
+    let output = PyDict::new(py);
+    output.set_item("points", matrix(py, mesh.points))?;
+    output.set_item("triangles", indices(py, mesh.triangles))?;
+    output.set_item("face_tags", mesh.face_tags.into_pyarray(py))?;
     output.set_item(
         "diagnostics",
         serde_json::Value::Object(mesh.diagnostics).to_string(),
@@ -310,4 +336,28 @@ fn arrays<'py, const N: usize, const F: usize>(
     output.set_item("boundary_tags", tags.into_pyarray(py))?;
     output.set_item("diagnostics", diagnostics)?;
     Ok(output)
+}
+
+#[pyfunction]
+pub(crate) fn generate_assembly<'py>(
+    py: Python<'py>,
+    path: PathBuf,
+    size: f64,
+    max_tetrahedra: usize,
+    bridge_path: PathBuf,
+) -> PyResult<Bound<'py, PyDict>> {
+    load_bridge(&bridge_path)?;
+    let m = py
+        .detach(|| meshers_cad::generate_assembly(&path, size, max_tetrahedra))
+        .map_err(cad_error)?;
+    let d = PyDict::new(py);
+    d.set_item("points", matrix(py, m.points))?;
+    d.set_item("tetrahedra", indices(py, m.tetrahedra))?;
+    d.set_item("solid_ids", m.solid_ids.into_pyarray(py))?;
+    d.set_item("surface", indices(py, m.surface))?;
+    d.set_item("boundary_tags", m.boundary_tags.into_pyarray(py))?;
+    d.set_item("interfaces", indices(py, m.interfaces))?;
+    d.set_item("interface_solids", matrix(py, m.interface_solids))?;
+    d.set_item("interface_tags", matrix(py, m.interface_tags))?;
+    Ok(d)
 }

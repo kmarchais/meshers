@@ -19,3 +19,29 @@ To grade a sheet, divide the field by a positive half-width and use `band=(-1, 1
 For angular fields, keep the inside/outside classification consistent at the axis and across the seam. [Evaluator examples](https://github.com/kmarchais/meshers/blob/main/crates/meshers-python/examples/evaluators.py)
 
 The original `compile=` keyword is accepted as a deprecated alias for `compile_expression=`.
+
+## Round struts
+
+Each pair of endpoints defines a segment with round caps. This one extends
+past both ends of the unit box so that its cross-sections match along x.
+
+```python
+import meshers
+
+field = meshers.StrutField([[[-1, 0.5, 0.5], [2, 0.5, 0.5]]], radius=0.18)
+mesh = meshers.generate(
+    field, cells=16, periodic=(True, False, False), adapt=True, minimum_quality=0.1
+)
+```
+
+For a network, pass an array of shape `(N, 2, 3)`. The field uses the
+distance to the closest segment minus the radius. Set `blend=b` to round
+junctions. Where at least one signed distance `d` falls below `b > 0`,
+the value is `b - sqrt(sum(max(b - d, 0)**2))`. Isolated struts keep
+their radius. Repeated segments contribute twice, so remove duplicates.
+
+The field caps exterior values at `max(radius, blend)`. Supply translated
+copies of segments within `radius + max(radius, blend)` of the box for
+periodic sampling. The `periodic` option pairs boundary nodes. It does
+not add segment copies. Choose enough initial cells to resolve the
+thinnest struts even when using adaptive sizing.

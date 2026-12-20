@@ -1,17 +1,17 @@
-//! Isolated direct-surface research API; not included in published wheels.
+//! Direct triangle extraction and optional wall sampling.
 use crate::{CancellationToken, MeshingFailure, make_field};
 use meshers_core::{MeshingError, Point, quads::Band, remesh, triangles};
 use numpy::{IntoPyArray, ndarray::Array2};
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyDict};
 
 #[allow(clippy::too_many_arguments)]
-#[pyfunction(signature = (field, gradient, bounds, cells, band, smoothing_iterations, improvement_rounds, polish_passes, batch_size, cancel, check_geometry=true, adaptive=None))]
+#[pyfunction(signature = (field, gradient, bounds, cells, band, smoothing_iterations, improvement_rounds, polish_passes, batch_size, cancel, check_geometry=true, adaptive=None, periodic=None, reference=None, linear=false))]
 pub(super) fn generate_surface<'py>(
     py: Python<'py>,
     field: Py<PyAny>,
     gradient: Option<Py<PyAny>>,
     bounds: [Point; 2],
-    cells: usize,
+    cells: [usize; 3],
     band: [f64; 2],
     smoothing_iterations: usize,
     improvement_rounds: usize,
@@ -20,6 +20,9 @@ pub(super) fn generate_surface<'py>(
     cancel: Option<PyRef<'py, CancellationToken>>,
     check_geometry: bool,
     adaptive: Option<(f64, f64, f64, f64, usize, bool, bool)>,
+    periodic: Option<[bool; 3]>,
+    reference: Option<Vec<Point>>,
+    linear: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     if smoothing_iterations > 100 || improvement_rounds > 100 || polish_passes > 100 {
         return Err(PyValueError::new_err("Surface passes must be at most 100"));
@@ -37,9 +40,10 @@ pub(super) fn generate_surface<'py>(
         bounds,
         levels: band,
     };
+    let bracket = matches!(f.native, Some(crate::Native::Struts(_))) && adaptive.is_none();
     let result = py.detach(|| {
         let start = std::time::Instant::now();
-        let mut mesh = triangles::extract(&geometry, cells)?;
+        let mut mesh = triangles::extract_grid(&geometry, cells, linear)?;
         let extraction = start.elapsed().as_secs_f64();
         let mut stats = None;
         if let Some((tolerance, min_length, max_length, gradation, iterations, balanced, fast)) =
@@ -55,18 +59,43 @@ pub(super) fn generate_surface<'py>(
                 fast,
             };
             stats = Some(remesh::adapt(&mut mesh, &geometry, &options)?);
+        } else if improvement_rounds > 0
+            && (periodic.is_some_and(|axes| axes.contains(&true))
+                || linear
+                || mesh.faces.len() > 200_000)
+        {
+            triangles::clean_periodic(
+                &mut mesh,
+                &geometry,
+                periodic.unwrap_or_default(),
+                improvement_rounds.max(6),
+            )?;
         } else {
             triangles::smooth(&mut mesh, &geometry, smoothing_iterations)?;
             triangles::improve(&mut mesh, &geometry, improvement_rounds)?;
             triangles::polish(&mut mesh, &geometry, polish_passes)?;
         }
+        if let Some(axes) = periodic {
+            mesh.align_caps(bounds, axes);
+        }
         let (minimum_shape, volume) = triangles::validate(&mesh)?;
         let error = if check_geometry {
-            Some(triangles::sampled_error(&mesh, &geometry)?)
+            Some(if bracket {
+                triangles::bracketed_error(&mesh, &geometry, cells)?
+            } else {
+                triangles::sampled_error(&mesh, &geometry)?
+            })
         } else {
             None
         };
+        let pairs = mesh.pairs(bounds, periodic.unwrap_or_default())?;
+        let reverse = reference
+            .as_deref()
+            .map(|points| mesh.wall_distance(points))
+            .transpose()?;
         Ok::<_, MeshingError>((
+            pairs,
+            reverse,
             mesh,
             extraction,
             start.elapsed().as_secs_f64(),
@@ -80,12 +109,18 @@ pub(super) fn generate_surface<'py>(
         return Err(error);
     }
     py.check_signals()?;
-    let (mesh, extraction, total, minimum_shape, volume, error, stats) =
-        result.map_err(|error| match error {
+    let (pairs, reverse, mesh, extraction, total, minimum_shape, volume, error, stats) = result
+        .map_err(|error| match error {
             MeshingError::InvalidOptions(message) => PyValueError::new_err(message),
             MeshingError::GenerationFailed(message) => MeshingFailure::new_err(message),
         })?;
     let output = PyDict::new(py);
+    output.set_item(
+        "periodic_pairs",
+        pairs.map(|v| crate::array(v).into_pyarray(py)),
+    )?;
+    output.set_item("maximum_reference_error", reverse)?;
+    output.set_item("bracketed_wall_check", check_geometry && bracket)?;
     output.set_item(
         "points",
         Array2::from_shape_vec(

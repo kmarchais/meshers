@@ -37,6 +37,7 @@ for method, case, order in (
     ("annular-hex8", "tube", 1),
     ("revolution", "tube", 1),
     ("polyhedral", "box", 2),
+    ("faceted", "box", 2),
     ("mapped", "box", 2),
     ("mapped-hex8", "box", 1),
     ("orthogonal", "box", 1),
@@ -93,6 +94,37 @@ def test_cad_solid(case, volume, faces, suffix):
     exterior = oriented[ids[counts == 1]]
     assert len(mesh.surface) == len(exterior)
     assert {canonical(tri) for tri in exterior} == {canonical(tri) for tri in mesh.surface}
+
+
+@pytest.mark.parametrize("suffix", ["step", "iges"])
+@pytest.mark.parametrize(
+    ("case", "volume", "faces"),
+    [("box", 384, 6), ("tube", 64 * np.pi, 4), ("plate", 384 - 9 * np.pi, 7)],
+)
+def test_cad_surface(case, volume, faces, suffix):
+    mesh = meshers.generate_cad_surface(FIXTURES / f"{case}.{suffix}", size=1.0)
+    tolerance = 0.05
+    assert len(mesh.boundary_tags) == len(mesh.triangles) > 0
+    assert np.array_equal(np.unique(mesh.boundary_tags), np.arange(1, faces + 1))
+    directed = mesh.triangles[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    assert len({tuple(e) for e in directed}) == len(directed)
+    assert {tuple(e) for e in directed} == {tuple(e) for e in directed[:, ::-1]}
+    p = mesh.points[mesh.triangles]
+    signed = np.einsum("ij,ij->i", p[:, 0], np.cross(p[:, 1], p[:, 2])).sum() / 6
+    area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum() / 2
+    assert mesh.diagnostics["volume"] == pytest.approx(signed)
+    assert abs(signed - volume) <= 1.2 * tolerance * area
+    assert mesh.diagnostics["maximum_surface_error_mm"] <= tolerance
+    assert mesh.diagnostics["maximum_coverage_error_mm"] <= tolerance
+    if case == "box":
+        assert signed == pytest.approx(384, abs=1e-9)
+
+
+def test_cad_surface_rejects_bad_options():
+    with pytest.raises(ValueError, match="size"):
+        meshers.generate_cad_surface(FIXTURES / "box.step", size=0)
+    with pytest.raises(meshers.MeshingError, match="max_triangles"):
+        meshers.generate_cad_surface(FIXTURES / "box.step", size=1, max_triangles=10)
 
 
 def test_cad_budget():
@@ -257,3 +289,25 @@ def test_generate_cad_auto_routes(case, expected_route):
     assert mesh.diagnostics["auto_method"] == expected_route
     assert mesh.diagnostics["backend"] == f"cad-{expected_route}"
     assert mesh.diagnostics["volume"] > 0
+
+
+def test_cad_rejects_external_mesher():
+    with pytest.raises(ValueError, match="Unsupported CAD method"):
+        meshers.generate_cad(
+            FIXTURES / "box.step",
+            size=1,
+            method="gmsh",  # ty: ignore[invalid-argument-type]
+        )
+
+
+def test_auto_exhausts_only_native_routes(monkeypatch):
+    attempts = []
+
+    def unsupported(_path, method, *_args: object):
+        attempts.append(method)
+        raise ValueError
+
+    monkeypatch.setattr("meshers._meshers.generate_cad", unsupported)
+    with pytest.raises(ValueError, match=r"No built-in CAD route supports box\.step"):
+        meshers.generate_cad(FIXTURES / "box.step", size=1, method="auto")
+    assert attempts == ["annular", "prism", "revolution", "orthogonal", "mapped", "polyhedral"]

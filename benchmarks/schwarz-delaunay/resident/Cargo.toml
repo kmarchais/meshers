@@ -1,0 +1,15 @@
+[package]
+name = "resident"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+meshers-core = { path = "../../../crates/meshers-core", features = ["experimental-cavities"] }
+rayon = "1.11"
+serde_json = "1"
+
+[profile.release]
+lto = "thin"

@@ -10,6 +10,10 @@ The default wheel exposes volume meshing, field compilation and cancellation. `F
 
 ::: meshers.adapt_intersection
 
+::: meshers.partition_laguerre
+
+::: meshers.Partition
+
 ::: meshers.Mesh
 
 ::: meshers.compile_field
@@ -17,6 +21,8 @@ The default wheel exposes volume meshing, field compilation and cancellation. `F
 ::: meshers.CompiledField
     options:
       members: ["__call__", "gradient", "values", "has_gradient", "node_count", "halfspaces", "polyhedral_regions", "intersection_fields", "sdf_intersection"]
+
+::: meshers.StrutField
 
 ::: meshers.CancellationToken
 
@@ -38,11 +44,11 @@ The Python wheel reads STEP and IGES through the native Open CASCADE reader. Coo
 | `annular-hex8` | A concentric cylindrical tube. Returns Hex8 cells with outward tagged quads. Requires `order=1`. The cell budget counts hexahedra. |
 | `annular` | A concentric cylindrical tube. Radial rows follow the inner and outer walls. |
 | `revolution` | A ring torus or full-turn coaxial sleeve with straight meridian segments. Every wall spans a full turn. The meridian must clear the axis. |
+| `faceted` | Experimental tagged facet recovery for convex solids with at most 32 distinct planar faces and straight edges. Falls back to plane clipping for short edges or slivers. Returns Tet4 or Tet10 cells. |
 | `polyhedral` | A convex solid with a distinct plane per face, such as a tetrahedron, bevelled block or frustum. |
 | `mapped` | Experimental mapped grid for a convex solid bounded by six planar quadrilaterals. Subdivisions follow the mean CAD edge length in each of the three grid directions. |
 | `mapped-hex8` | Experimental Hex8 output for the same six planar quadrilaterals. Use `order=1`. The returned `HexMesh.hexahedra` and tagged `surface` quads use VTK node order. The cell budget counts hexahedra. |
 | `orthogonal` | A solid with three perpendicular face directions and straight trim edges aligned to its local axes. Supports reentrant corners, steps and enclosed cavities. Returns Tet4 cells. |
-| `gmsh` | Optional Gmsh HXT for general single STEP or IGES solids, including trimmed curved surfaces and cavities. Returns Tet4 cells tagged with the original OCC face indices. |
 
 For a polygonal `prism`, `reentrant_sizing=(0.008, 0.32)` requests 0.008 mm spacing at each cap corner where the material angle exceeds 180°, including corners of polygonal holes. The target grows by 0.32 mm per millimetre from the nearest such corner, up to `size`. The mesher grades the incident trim edges and refines the cap interior. Choose `axial_layers` separately to resolve variation along the extrusion.
 
@@ -71,26 +77,36 @@ Each face uses one constraint bit. The standard build accepts up to eight faces 
 
 The orthogonal method partitions the solid at its CAD planes before subdividing the occupied boxes. Each original trimmed face keeps its own tag. The route supports up to 32 faces and 100,000 boxes between the CAD planes. The tetrahedron budget bounds the final subdivision. Use `order=1` and leave `chord_tolerance`, `axial_layers`, and `rim_growth` unset.
 
-Install the optional backend with `python -m pip install gmsh` alongside `meshers`. Choose `method="gmsh"` explicitly. Meshers validates and orients the Open CASCADE solid, transfers its BRep to HXT, and maps the output triangles back to the original face tags. Call it from the main thread with Gmsh uninitialized. This route checks the tetrahedron budget after HXT generates its mesh.
-
-```python
-mesh = meshers.generate_cad(
-    "filleted-bracket.step",
-    method="gmsh",
-    size=2.0,
-    curvature_segments=48,
-)
-```
-
-In the Gmsh route, `size` sets the target spacing. With `curvature_segments`, Gmsh can reduce spacing on curved features to target that many segments per full turn. The setting controls sizing. Measure the resulting boundary distance if the analysis requires a specific tolerance. Use `order=1` and leave `chord_tolerance`, `axial_layers`, and `rim_growth` unset.
+Use `method="auto"` to try the native methods. Unsupported solids raise `ValueError`.
 
 ::: meshers.generate_cad
 
+`generate_cad_surface` returns a triangle surface of a supported solid with its edges kept sharp. [How the surface route works](../cad.md#mesh-a-supported-cad-surface)
+
+::: meshers.generate_cad_surface
+
 ::: meshers.HexMesh
 
-## Experimental surface build
+## Direct triangle surfaces
 
-Check `meshers.SURFACE_MESHING_AVAILABLE` before calling the triangle-only mesher. It requires a wheel built with the `experimental-surfaces` Cargo feature.
+Standard wheels now include direct triangle extraction for implicit fields and struts. Check `meshers.SURFACE_MESHING_AVAILABLE` when supporting older wheels.
+
+Pass `periodic=(True, False, False)` to check the x caps and return matching node pairs. Setting `quality=True` collapses sliver edges, flips poor patch-interior edges, and smooths remaining poor vertices while editing periodic seam edges in lockstep so opposite caps remain exact translations. Supply independent wall samples with `reference_points` to check for missing features, including at the seam. The reverse check excludes box caps. Both distance checks are sampled. They cannot certify the entire surface or rule out self-intersections.
+
+For elongated strut networks, choose counts proportional to the box lengths. For native `StrutField` inputs without adaptive remeshing, the wall check brackets a witnessed sign change from every triangle vertex, edge midpoint and centroid on the wall. The distance to the far end of each bracket bounds the distance to a crossing. Other paths use a local field and gradient estimate. The `bracketed_wall_check` diagnostic identifies the path.
+
+```python
+field = meshers.StrutField(segments, radius=0.019, blend=0.032)
+skin = meshers.generate_surface(
+    field,
+    bounds=(-1.5, 1.5, -0.5, 0.5, -0.5, 0.5),
+    cells=(384, 128, 128),
+    periodic=(False, True, True),
+    linear=True,
+    quality=True,
+    geometry_tolerance=0.01,
+)
+```
 
 ::: meshers.surface.generate_surface
 

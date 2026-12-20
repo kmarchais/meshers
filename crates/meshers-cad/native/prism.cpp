@@ -4,6 +4,8 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Pln.hxx>
 
@@ -279,11 +281,46 @@ void write_cylinders(std::ostream& out, const Topology& topo, const Section& s) 
     }
     out << ']';
 }
-} // namespace
 
-void prism(std::ostream& out, const Solid& solid, const Options& o) {
-    Topology topo(solid);
-    Section s = find_section(solid, topo);
+// In a shared-axis extrusion the cross section is constant throughout the
+// common height. Split the original rims at the other body's wall crossings:
+// polygonal chords alone can miss a narrow overlap between cylinders.
+void check_rims(const Section& a, const Section& b, const Solid& other) {
+    const gp_Dir axis(a.sweep);
+    const double z0 = gp_Vec(a.frame.Location(), b.frame.Location()).Dot(axis);
+    const double z1 = z0 + b.sweep.Dot(axis);
+    const double lo = std::max(0., std::min(z0, z1));
+    const double hi = std::min(a.sweep.Magnitude(), std::max(z0, z1));
+    if (hi - lo <= LINEAR_MM) return;
+
+    gp_Trsf shift;
+    shift.SetTranslation(gp_Vec(axis) * ((lo + hi) / 2));
+    IntCurvesFace_ShapeIntersector crossings;
+    crossings.Load(other.shape, LINEAR_MM);
+    BRepClass3d_SolidClassifier classifier(other.shape);
+    for (const auto& wall : a.walls) {
+        const auto edge = TopoDS::Edge(wall.edge.Moved(TopLoc_Location(shift)));
+        const auto curve = BRepAdaptor_Curve(edge).ShallowCopy();
+        const double first = curve->FirstParameter(), last = curve->LastParameter();
+        crossings.Perform(curve, first, last);
+        if (!crossings.IsDone()) throw std::runtime_error("Cannot verify prism assembly overlap");
+        std::vector<double> cuts{first, last};
+        for (int i = 1; i <= crossings.NbPnt(); ++i) {
+            const double t = crossings.WParameter(i);
+            if (t > first && t < last) cuts.push_back(t);
+        }
+        std::sort(cuts.begin(), cuts.end());
+        for (size_t i = 1; i < cuts.size(); ++i) {
+            if (cuts[i - 1] == cuts[i]) continue;
+            classifier.Perform(curve->Value((cuts[i - 1] + cuts[i]) / 2), LINEAR_MM);
+            if (classifier.State() == TopAbs_IN) throw std::runtime_error("Overlapping assembly solids");
+            if (classifier.State() == TopAbs_UNKNOWN) throw std::runtime_error("Cannot classify prism wall");
+        }
+    }
+}
+
+void write_prism(std::ostream& out, const Solid& solid, const Options& o,
+                 const Topology& topo, const Section& s) {
     if (o.method == "annular" || o.method == "annular-hex8") {
         write_annulus(out, solid, s, o);
         return;
@@ -307,5 +344,25 @@ void prism(std::ostream& out, const Solid& solid, const Options& o) {
     if (o.tip_spacing) field(out, "corner_indices", samples.corner_indices);
     if (o.order == 2) write_cylinders(out, topo, s);
     out << '}';
+}
+} // namespace
+
+void prism(std::ostream& out, const Solid& solid, const Options& o) {
+    Topology topo(solid);
+    write_prism(out, solid, o, topo, find_section(solid, topo));
+}
+
+void prism_assembly(std::ostream& out, const std::vector<Solid>& solids, const Options& o) {
+    std::vector<Section> sections;
+    for (size_t i = 0; i < solids.size(); ++i) {
+        const Topology topo(solids[i]);
+        sections.push_back(find_section(solids[i], topo));
+        if (i) out << ',';
+        write_prism(out, solids[i], o, topo, sections[i]);
+        for (size_t j = 0; j < i; ++j) {
+            check_rims(sections[i], sections[j], solids[j]);
+            check_rims(sections[j], sections[i], solids[i]);
+        }
+    }
 }
 } // namespace meshers_cad

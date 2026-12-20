@@ -14,6 +14,8 @@ The [CAD generalization study](generalization/study.md) adds a thin ligament, ob
 
 The [CAD feature benchmarks](features/README.md) test singular corners, a narrow bevel, intersecting bores and a thin perforated shell. They include remeshing from saved native and Gmsh tetrahedra.
 
+The [CAD surface benchmark](surface/README.md) compares `generate_cad_surface` with Gmsh's surface mesher on 14 STEP solids. It measures distances to the exact B-rep in both directions, how far the edges between faces sit from the CAD curves, volume and triangle quality.
+
 Two studies use independent solver references:
 
 - For the notched plate in bending, Fedoo solves the candidate Tet4 meshes. A separately refined scikit-fem model with curved quadratic hexahedra supplies the reference energy and stress field. [Fedoo notch results and reference convergence](partition/notch-fedoo-edges.md)
