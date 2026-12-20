@@ -48,3 +48,32 @@ The [Fedoo replay](../demos/solver/agent_notch.py) takes an unused output path. 
 ## Native calls
 
 Rust callers can construct `meshers_core::agent::Session` with a typed `Bundle` and use `execute`. In C and C++, use `meshers_session_open`, `meshers_session_call` and `meshers_session_free` from the [public header](../crates/meshers-capi/include/meshers.h). Pass the revision and a UTF-8 request such as `{"op":"evaluate","metric":"quality"}`. The host-only operations `snapshot`, `values` with a metric, and `face_traction` return full arrays for export or visualization. Copy the response before the next call.
+
+## Preview and apply a local edit
+
+Use a positive gamma or dihedral floor for a shape problem. The cavity search optimizes gamma. The session separately checks the requested minimum, counts remaining violations and reports any quality trade-off. A size objective bisects complete interior edge stars while keeping every oriented patch face fixed. Size means the cube root of cell volume in model units. An optional positive cell field in length units replaces the constant target.
+
+```python
+report = session.call(
+    "repair",
+    options={
+        "region": {"picked": True, "rings": 2},
+        "objective": "size",
+        "target": 0.1,
+        "max_cells": 500,
+        "max_edits": 8,
+        "search_budget": 500,
+    },
+)
+token = report["proposal"]
+candidate = session.call("candidate", proposal=token)
+# Pass the candidate to the host solver before accepting.
+session.call("apply", revision=report["revision"], proposal=token)
+session.call("undo")
+```
+
+The region includes every allowed change. Ask for more rings explicitly if the fixed boundary prevents a repair. Search budget counts states per cavity. The limits are 512 edits and 100,000 cells or states. A preview measures only the selected patch. The session evaluates neighboring metrics on demand. Applying a change builds a fresh connectivity index and retains one undo snapshot. Untouched cells keep external IDs even if dense offsets change.
+
+A successful preview supersedes the last one. `compare` returns the before and after measures. `patch` gives the host removed cell offsets, moved node offsets and coordinates, added points and replacement connectivity. `candidate` exports the proposed revision. Apply refuses remaining violations unless the caller explicitly sets `accept_partial`. Edits invalidate analysis and derived fields. A repair with `picked` and no extra rings updates the selection with replacement IDs. Other edits clear it. Undo restores the prior data with a fresh revision.
+
+Registration leaves acceptance to the host unless it sets `edits=True`. The standalone example enables apply and undo with `--output` and writes the final session to an unused path at shutdown. The original bundle stays intact. See the [elasticity control](../demos/solver/agent_elasticity.py) for a fresh solve with the original body force, material and prescribed displacements.
