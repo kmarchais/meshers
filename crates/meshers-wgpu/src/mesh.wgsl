@@ -19,25 +19,6 @@ fn fourier(@builtin(global_invocation_id) id: vec3<u32>) {
     out[id.x] = value;
 }
 
-fn norm2(v: vec3<f32>) -> f32 { return dot(v,v); }
-
-@compute @workgroup_size(128)
-fn inspect(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x;
-    if 2*i >= arrayLength(&out) { return; }
-    let p = vec3<f32>(params[0],params[1],params[2]);
-    let a = xyz(12*i)-p;
-    let b = xyz(12*i+3)-p;
-    let c = xyz(12*i+6)-p;
-    let d = xyz(12*i+9)-p;
-    let det = dot(b-a,cross(c-a,d-a));
-    let edges = norm2(b-a)+norm2(c-a)+norm2(d-a)+norm2(c-b)+norm2(d-b)+norm2(d-c);
-    out[2*i] = 12.0 * pow(abs(det)*0.5, 2.0/3.0) / edges;
-    // Meshers uses a positive scalar triple product for each oriented tet.
-    out[2*i+1] = dot(norm2(a)*b-norm2(b)*a,cross(c,d))
-               + dot(norm2(c)*d-norm2(d)*c,cross(a,b));
-}
-
 // Each row contains an offset and a count into the edge vector buffer.
 @compute @workgroup_size(128)
 fn laplacian(@builtin(global_invocation_id) id: vec3<u32>) {

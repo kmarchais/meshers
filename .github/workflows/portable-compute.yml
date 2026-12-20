@@ -3,6 +3,8 @@ name: Portable compute
 on:
   pull_request:
     paths:
+      - "Cargo.toml"
+      - "crates/meshers-core/Cargo.toml"
       - "crates/meshers-wgpu/**"
       - ".github/workflows/portable-compute.yml"
   workflow_dispatch:

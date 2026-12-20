@@ -15,5 +15,4 @@ pollster = "0.4"
 wgpu = { version = "27", default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
 
 [dev-dependencies]
-robust = "1.2"
 rayon = "1.11"

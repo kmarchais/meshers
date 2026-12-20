@@ -1,5 +1,5 @@
 //! Experimental device computations. No adapter is opened until explicitly requested.
-//! Approximate field signs and in-sphere scores are for screening only.
+//! Approximate field signs are for screening only.
 #![forbid(unsafe_code)]
 use meshers_core::{
     Mesh, Point,
@@ -16,7 +16,6 @@ pub struct Compute {
     device: wgpu::Device,
     queue: wgpu::Queue,
     fourier: wgpu::ComputePipeline,
-    inspect: wgpu::ComputePipeline,
     smooth: wgpu::ComputePipeline,
     pub name: String,
 }
@@ -60,11 +59,7 @@ impl Compute {
                 cache: None,
             })
         };
-        let (fourier, inspect, smooth) = (
-            pipeline("fourier"),
-            pipeline("inspect"),
-            pipeline("laplacian"),
-        );
+        let (fourier, smooth) = (pipeline("fourier"), pipeline("laplacian"));
         if let Some(e) = pollster::block_on(device.pop_error_scope()) {
             return Err(e.to_string());
         }
@@ -72,7 +67,6 @@ impl Compute {
             device,
             queue,
             fourier,
-            inspect,
             smooth,
             name: format!("{:?} {}", info.backend, info.name),
         })
@@ -187,28 +181,6 @@ impl Compute {
             signs.push(lo < v && v < hi);
         }
         Ok((signs, checks))
-    }
-
-    /// Approximate mean ratio and in-sphere score for each positively oriented
-    /// tet. Positive scores suggest conflicts. Never use to commit a cavity.
-    pub fn inspect(&self, cells: &[[Point; 4]], query: Point) -> Result<Vec<[f32; 2]>, String> {
-        let xyz: Vec<_> = cells
-            .iter()
-            .flatten()
-            .flatten()
-            .map(|&x| x as f32)
-            .collect();
-        let raw = self.run(
-            &self.inspect,
-            &xyz,
-            &query.map(|x| x as f32),
-            cells.len(),
-            2,
-        )?;
-        if !raw.iter().all(|v| v.is_finite()) {
-            return Err("degenerate or out-of-range tetrahedron".into());
-        }
-        Ok(raw.as_chunks::<2>().0.to_vec())
     }
 
     fn displacements(

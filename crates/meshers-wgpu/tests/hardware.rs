@@ -1,26 +1,34 @@
 use meshers_core::{
-    GyroidOptions, Point, determinant, fourier::Fourier, generate_gyroid,
-    generate_gyroid_with_accelerator, implicit::ScalarField, quality,
+    GyroidOptions, determinant, fourier::Fourier, generate_gyroid,
+    generate_gyroid_with_accelerator, implicit::ScalarField,
 };
 use meshers_wgpu::{Backends, Compute};
 use rayon::prelude::*;
-use robust::{Coord3D, insphere};
 use std::time::Instant;
 
-fn coord([x, y, z]: Point) -> Coord3D<f64> {
-    Coord3D { x, y, z }
-}
-
-fn median<T>(mut f: impl FnMut() -> T) -> (T, f64) {
-    let mut result = f();
-    let mut times = [0.; 5];
-    for t in &mut times {
+fn compare<A, B>(cpu: impl Fn() -> A, gpu: impl Fn() -> B) -> ((A, f64), (B, f64)) {
+    fn timed<T>(f: &impl Fn() -> T, time: &mut f64) -> T {
         let start = Instant::now();
-        result = std::hint::black_box(f());
-        *t = start.elapsed().as_secs_f64() * 1000.;
+        let value = std::hint::black_box(f());
+        *time = start.elapsed().as_secs_f64() * 1000.;
+        value
     }
-    times.sort_by(f64::total_cmp);
-    (result, times[2])
+    let (mut a, mut b) = (cpu(), gpu());
+    let mut left = [0.; 5];
+    let mut right = [0.; 5];
+    for i in 0..5 {
+        if i % 2 == 0 {
+            b = timed(&gpu, &mut right[i]);
+            a = timed(&cpu, &mut left[i]);
+        } else {
+            a = timed(&cpu, &mut left[i]);
+            b = timed(&gpu, &mut right[i]);
+        }
+    }
+    println!("cpu_runs_ms={left:?} gpu_runs_ms={right:?}");
+    left.sort_by(f64::total_cmp);
+    right.sort_by(f64::total_cmp);
+    ((a, left[2]), (b, right[2]))
 }
 
 #[test]
@@ -33,7 +41,7 @@ fn validate_shader_without_hardware() {
     Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&module)
         .unwrap();
-    for entry in ["fourier", "inspect", "laplacian"] {
+    for entry in ["fourier", "laplacian"] {
         assert!(module.entry_points.iter().any(|ep| ep.name == entry));
     }
 }
@@ -82,24 +90,22 @@ fn hardware() {
         .num_threads(threads)
         .build()
         .unwrap();
-    let (cpu_signs, cpu_sampling) = median(|| {
-        pool.install(|| {
-            points
-                .par_iter()
-                .map(|&p| {
-                    let v = field.value(p);
-                    v > -1. && v < hi
-                })
-                .collect::<Vec<_>>()
-        })
-    });
-    let (result, sampling) = median(|| gpu.classify(&field, &points, [-1., hi], 1e-4).unwrap());
+    let ((cpu_signs, cpu_sampling), (result, sampling)) = compare(
+        || {
+            pool.install(|| {
+                points
+                    .par_iter()
+                    .map(|&p| {
+                        let v = field.value(p);
+                        v > -1. && v < hi
+                    })
+                    .collect::<Vec<_>>()
+            })
+        },
+        || gpu.classify(&field, &points, [-1., hi], 1e-4).unwrap(),
+    );
     assert!(result.1 > 0);
     assert_eq!(cpu_signs, result.0);
-    let unit = [[[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]];
-    assert!(gpu.inspect(&unit, [0.25; 3]).unwrap()[0][1] > 0.);
-    assert!(gpu.inspect(&unit, [2.; 3]).unwrap()[0][1] < 0.);
-    assert!(gpu.inspect(&unit, [f64::NAN; 3]).is_err());
     for (inside, x) in result.0.iter().zip(reference) {
         assert_eq!(*inside, x > -1. && x < hi);
     }
@@ -111,8 +117,10 @@ fn hardware() {
         post_optimize_passes: 0,
         ..Default::default()
     };
-    let (cpu, cpu_ms) = median(|| generate_gyroid(opts).unwrap());
-    let (mesh, smooth_ms) = median(|| generate_gyroid_with_accelerator(opts, Some(&gpu)).unwrap());
+    let ((cpu, cpu_ms), (mesh, smooth_ms)) = compare(
+        || generate_gyroid(opts).unwrap(),
+        || generate_gyroid_with_accelerator(opts, Some(&gpu)).unwrap(),
+    );
     assert_eq!(mesh.tets, cpu.tets);
     assert_eq!(mesh.surface, cpu.surface);
     assert!(mesh.periodicity().into_iter().all(|v| v));
@@ -125,92 +133,17 @@ fn hardware() {
     for &v in before.surface.iter().flatten() {
         assert_eq!(before.points[v], mesh.points[v]);
     }
-    let cells: Vec<_> = mesh
-        .tets
-        .iter()
-        .map(|t| t.map(|i| mesh.points[i]))
-        .collect();
-    let q = [0.3751, 0.2502, 0.653];
-    let (scores, inspect_ms) = median(|| gpu.inspect(&cells, q).unwrap());
-    let (truth, cpu_inspect) = median(|| {
-        pool.install(|| {
-            cells
-                .par_iter()
-                .map(|&tet| {
-                    let [a, b, c, d] = tet.map(coord);
-                    (quality(tet), insphere(b, a, c, d, coord(q)) > 0.)
-                })
-                .collect::<Vec<_>>()
-        })
-    });
-    let mut errors = 0;
-    let mut error = 0.0_f64;
-    assert_eq!(scores.len(), cells.len());
-    for ((tet, [ratio, score]), (exact, conflict)) in cells.iter().zip(scores).zip(truth) {
-        assert!(determinant(*tet) > 0.);
-        error = error.max((f64::from(ratio) - exact).abs());
-        if (score > 0.) != conflict {
-            errors += 1
-        }
+    for t in &mesh.tets {
+        assert!(determinant(t.map(|i| mesh.points[i])) > 0.);
     }
     println!(
-        "sampling_ms={sampling:.4} rechecks={} tets={} inspect_ms={inspect_ms:.4} threads={threads} cpu_sampling_ms={cpu_sampling:.4} cpu_inspect_ms={cpu_inspect:.4} conflict_errors={errors} max_quality_error={error:.6e}",
+        "sampling_ms={sampling:.4} rechecks={} tets={} threads={threads} cpu_sampling_ms={cpu_sampling:.4}",
         result.1,
-        cells.len()
+        mesh.tets.len()
     );
     let (a, b) = (cpu.metrics(opts.threshold), mesh.metrics(opts.threshold));
     println!(
         "cpu_ms={cpu_ms:.3} gpu_ms={smooth_ms:.3} cpu_min={} gpu_min={} cpu_volume={} gpu_volume={} residual={}",
         a.mean_ratio_min, b.mean_ratio_min, a.volume, b.volume, b.maximum_surface_node_residual
     );
-    assert!(error < 1e-3);
-    assert!(errors < cells.len() / 100);
-    check_delaunay(&gpu, &pool);
-}
-
-fn check_delaunay(gpu: &Compute, pool: &rayon::ThreadPool) {
-    // Same 1,600-point cloud as the CPU conflict benchmark. Use the next
-    // point in the sequence as a query against the final live cells.
-    let mut state = 3179_u64;
-    let mut points: Vec<Point> = (0..8)
-        .map(|i| std::array::from_fn(|k| ((i >> k) & 1) as f64))
-        .collect();
-    points.extend((8..=1600).map(|_| {
-        std::array::from_fn(|_| {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
-            (state >> 32) as f64 / u32::MAX as f64
-        })
-    }));
-    let q = points.pop().unwrap();
-    let mesh = meshers_core::delaunay::generate(&points, 4, 19200).unwrap();
-    let cells: Vec<_> = mesh
-        .tets
-        .iter()
-        .map(|t| t.map(|i| mesh.points[i]))
-        .collect();
-    let (truth, cpu_ms) = median(|| {
-        pool.install(|| {
-            cells
-                .par_iter()
-                .map(|&tet| {
-                    let [a, b, c, d] = tet.map(coord);
-                    (quality(tet), insphere(b, a, c, d, coord(q)) > 0.)
-                })
-                .collect::<Vec<_>>()
-        })
-    });
-    let (scores, gpu_ms) = median(|| gpu.inspect(&cells, q).unwrap());
-    assert_eq!(scores.len(), truth.len());
-    let conflicts = truth.iter().filter(|x| x.1).count();
-    assert!(conflicts > 0 && conflicts < truth.len());
-    let mismatches = scores
-        .iter()
-        .zip(&truth)
-        .filter(|(s, t)| (s[1] > 0.) != t.1)
-        .count();
-    println!(
-        "cloud_cells={} conflicts={conflicts} mismatches={mismatches} cpu_ms={cpu_ms:.4} gpu_ms={gpu_ms:.4}",
-        cells.len()
-    );
-    assert_eq!(mismatches, 0);
 }
