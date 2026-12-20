@@ -1,0 +1,58 @@
+--- a/benchmarks/schwarz-delaunay/resident/src/device.rs
++++ b/benchmarks/schwarz-delaunay/resident/src/device.rs
+@@ -237,2 +237,36 @@
+     ) -> Result<ResidentRun, String> {
++        // For trusted snapshots of the same benchmark input and bootstrap only.
++        // On replay, use only the CPU repair timer. No wave kernels run.
++        use std::{
++            fs::File,
++            io::{Read, Write},
++        };
++        if let Ok(name) = std::env::var("REPLAY_WAVES") {
++            let mut reader = File::open(name).unwrap();
++            let mut count = || {
++                let mut b = [0; 4];
++                reader.read_exact(&mut b).unwrap();
++                u32::from_le_bytes(b) as usize
++            };
++            let num_cells = count();
++            let deferred = count();
++            for buf in [
++                &mut out_deferred[..deferred],
++                out_cells[..num_cells].as_flattened_mut(),
++            ] {
++                for part in buf.chunks_mut(65536) {
++                    let mut b = vec![0u8; part.len() * 4];
++                    reader.read_exact(&mut b).unwrap();
++                    for (dst, s) in part.iter_mut().zip(b.chunks_exact(4)) {
++                        *dst = u32::from_le_bytes(s.try_into().unwrap());
++                    }
++                }
++            }
++            return Ok(ResidentRun {
++                num_cells,
++                deferred,
++                committed: rest_sites.len() - deferred,
++                ..ResidentRun::default()
++            });
++        }
+         let mut cstats = CResidentStats::default();
+@@ -257,2 +291,18 @@
+         }
++        if let Ok(name) = std::env::var("SAVE_WAVES") {
++            let mut writer = File::create(name).unwrap();
++            writer.write_all(&cstats.num_cells.to_le_bytes()).unwrap();
++            writer
++                .write_all(&cstats.deferred_count.to_le_bytes())
++                .unwrap();
++            for buf in [
++                &out_deferred[..cstats.deferred_count as usize],
++                out_cells[..cstats.num_cells as usize].as_flattened(),
++            ] {
++                for part in buf.chunks(65536) {
++                    let b: Vec<_> = part.iter().flat_map(|x| x.to_le_bytes()).collect();
++                    writer.write_all(&b).unwrap();
++                }
++            }
++        }
+         self.kernel_ms = f64::from(cstats.kernel_ms);

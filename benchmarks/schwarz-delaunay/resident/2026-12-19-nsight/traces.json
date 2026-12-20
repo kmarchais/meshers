@@ -1,0 +1,272 @@
+{
+  "baseline": {
+    "kernels": {
+      "claim_resident": {
+        "launches": 316,
+        "total_ms": 1013.921,
+        "max_ms": 5.3234
+      },
+      "resolve_and_stage": {
+        "launches": 316,
+        "total_ms": 934.337,
+        "max_ms": 23.8226
+      },
+      "commit_staged_kernel": {
+        "launches": 316,
+        "total_ms": 5.1331,
+        "max_ms": 0.1458
+      },
+      "fill_wave_kernel": {
+        "launches": 316,
+        "total_ms": 0.3172,
+        "max_ms": 0.0017
+      },
+      "mark_dead_kernel": {
+        "launches": 265,
+        "total_ms": 0.1621,
+        "max_ms": 0.001
+      },
+      "init_incident_kernel": {
+        "launches": 1,
+        "total_ms": 0.0019,
+        "max_ms": 0.0019
+      }
+    },
+    "copies": {
+      "upload": {
+        "bytes": 34845108,
+        "total_ms": 2.8608
+      },
+      "download": {
+        "bytes": 224523792,
+        "total_ms": 57.6762
+      }
+    },
+    "wave_281": {
+      "claim_resident": {
+        "DRAM Throughput %": 1.03,
+        "Issue Slots Busy %": 2.59,
+        "Block Size": 128.0,
+        "Grid Size": 165.0,
+        "Registers Per Thread register/thread": 64.0,
+        "Waves Per SM": 0.12,
+        "Theoretical Occupancy %": 66.67,
+        "Achieved Occupancy %": 7.73
+      },
+      "resolve_and_stage": {
+        "DRAM Throughput %": 0.75,
+        "Issue Slots Busy %": 0.52,
+        "Block Size": 128.0,
+        "Grid Size": 165.0,
+        "Registers Per Thread register/thread": 64.0,
+        "Waves Per SM": 0.12,
+        "Theoretical Occupancy %": 66.67,
+        "Achieved Occupancy %": 8.17
+      }
+    }
+  },
+  "small": {
+    "kernels": {
+      "resolve_and_stage": {
+        "launches": 320,
+        "total_ms": 994.1811,
+        "max_ms": 27.0709
+      },
+      "claim_resident": {
+        "launches": 320,
+        "total_ms": 730.6968,
+        "max_ms": 4.5798
+      },
+      "commit_staged_kernel": {
+        "launches": 320,
+        "total_ms": 5.0964,
+        "max_ms": 0.1516
+      },
+      "fill_wave_kernel": {
+        "launches": 320,
+        "total_ms": 0.3107,
+        "max_ms": 0.0013
+      },
+      "mark_dead_kernel": {
+        "launches": 267,
+        "total_ms": 0.1647,
+        "max_ms": 0.0011
+      },
+      "init_incident_kernel": {
+        "launches": 1,
+        "total_ms": 0.0017,
+        "max_ms": 0.0017
+      }
+    },
+    "copies": {
+      "upload": {
+        "bytes": 34845316,
+        "total_ms": 2.7552
+      },
+      "download": {
+        "bytes": 224523996,
+        "total_ms": 52.337
+      }
+    }
+  },
+  "alloc": {
+    "kernels": {
+      "claim_resident": {
+        "launches": 318,
+        "total_ms": 743.4161,
+        "max_ms": 4.6608
+      },
+      "resolve_and_stage": {
+        "launches": 318,
+        "total_ms": 260.0163,
+        "max_ms": 1.3346
+      },
+      "commit_staged_kernel": {
+        "launches": 318,
+        "total_ms": 4.9966,
+        "max_ms": 0.1422
+      },
+      "fill_wave_kernel": {
+        "launches": 318,
+        "total_ms": 0.3135,
+        "max_ms": 0.0014
+      },
+      "mark_dead_kernel": {
+        "launches": 266,
+        "total_ms": 0.1652,
+        "max_ms": 0.001
+      },
+      "init_incident_kernel": {
+        "launches": 1,
+        "total_ms": 0.0019,
+        "max_ms": 0.0019
+      }
+    },
+    "copies": {
+      "upload": {
+        "bytes": 34845212,
+        "total_ms": 2.8068
+      },
+      "download": {
+        "bytes": 224522500,
+        "total_ms": 55.8147
+      }
+    }
+  },
+  "local": {
+    "kernels": {
+      "claim_resident": {
+        "launches": 318,
+        "total_ms": 694.3523,
+        "max_ms": 4.4141
+      },
+      "resolve_and_stage": {
+        "launches": 318,
+        "total_ms": 261.8863,
+        "max_ms": 1.385
+      },
+      "commit_staged_kernel": {
+        "launches": 318,
+        "total_ms": 5.0233,
+        "max_ms": 0.1444
+      },
+      "fill_wave_kernel": {
+        "launches": 318,
+        "total_ms": 0.3132,
+        "max_ms": 0.0014
+      },
+      "mark_dead_kernel": {
+        "launches": 272,
+        "total_ms": 0.166,
+        "max_ms": 0.001
+      },
+      "init_incident_kernel": {
+        "launches": 1,
+        "total_ms": 0.002,
+        "max_ms": 0.002
+      }
+    },
+    "copies": {
+      "upload": {
+        "bytes": 34845212,
+        "total_ms": 3.087
+      },
+      "download": {
+        "bytes": 224527536,
+        "total_ms": 56.3614
+      }
+    }
+  },
+  "candidate": {
+    "kernels": {
+      "claim_resident": {
+        "launches": 318,
+        "total_ms": 693.7463,
+        "max_ms": 4.7977
+      },
+      "resolve_and_stage": {
+        "launches": 318,
+        "total_ms": 262.7377,
+        "max_ms": 1.3609
+      },
+      "commit_staged_kernel": {
+        "launches": 318,
+        "total_ms": 5.0267,
+        "max_ms": 0.1451
+      },
+      "fill_wave_kernel": {
+        "launches": 318,
+        "total_ms": 0.3135,
+        "max_ms": 0.0015
+      },
+      "mark_dead_kernel": {
+        "launches": 270,
+        "total_ms": 0.166,
+        "max_ms": 0.001
+      },
+      "init_incident_kernel": {
+        "launches": 1,
+        "total_ms": 0.0022,
+        "max_ms": 0.0022
+      }
+    },
+    "copies": {
+      "upload": {
+        "bytes": 34845212,
+        "total_ms": 2.9425
+      },
+      "download": {
+        "bytes": 224525060,
+        "total_ms": 55.6534
+      }
+    },
+    "ranges_ms": {
+      "Resident fill": 2220.5816,
+      "Restore node IDs": 76.1279,
+      "Region selection": 3477.3655,
+      "Sort faces": 872.7047
+    },
+    "wave_281": {
+      "claim_resident": {
+        "DRAM Throughput %": 1.35,
+        "Issue Slots Busy %": 2.28,
+        "Block Size": 32.0,
+        "Grid Size": 652.0,
+        "Registers Per Thread register/thread": 64.0,
+        "Waves Per SM": 0.16,
+        "Theoretical Occupancy %": 50.0,
+        "Achieved Occupancy %": 7.4
+      },
+      "resolve_and_stage": {
+        "DRAM Throughput %": 6.37,
+        "Issue Slots Busy %": 3.57,
+        "Block Size": 32.0,
+        "Grid Size": 652.0,
+        "Registers Per Thread register/thread": 64.0,
+        "Waves Per SM": 0.16,
+        "Theoretical Occupancy %": 50.0,
+        "Achieved Occupancy %": 7.06
+      }
+    }
+  }
+}

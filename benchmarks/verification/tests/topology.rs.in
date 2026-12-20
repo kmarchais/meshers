@@ -1,0 +1,59 @@
+use vstd::prelude::*;
+
+verus! {
+type Tet = [usize; 4];
+type Face = [usize; 3];
+
+// The oriented boundary alternates sign with the omitted vertex.
+spec fn cyclic(f: Face, a: usize, b: usize, c: usize) -> bool {
+    f == [a,b,c] || f == [b,c,a] || f == [c,a,b]
+}
+
+spec fn increasing(f: Face) -> bool {
+    let a = f[0];
+    let b = f[1];
+    let c = f[2];
+    (a < b && b < c) || (b < c && c < a) || (c < a && a < b)
+}
+
+fn tet_faces(t: &Tet) -> (r: [Face; 4])
+    ensures cyclic(r[0], t[1],t[2],t[3]), cyclic(r[1], t[2],t[0],t[3]),
+            cyclic(r[2], t[0],t[1],t[3]), cyclic(r[3], t[1],t[0],t[2]),
+@tet_faces@
+
+fn faces(t: Tet) -> (r: [Face; 4])
+    ensures cyclic(r[3], t[1],t[2],t[3]), cyclic(r[2], t[2],t[0],t[3]),
+            cyclic(r[1], t[0],t[1],t[3]), cyclic(r[0], t[1],t[0],t[2]),
+{
+    let [a, b, c, d] = t;
+    @faces@
+}
+
+fn face_parity(f: Face) -> (r: u8)
+    requires f[0] != f[1], f[1] != f[2], f[0] != f[2],
+    ensures r <= 1, (r == 0) == increasing(f),
+@face_parity@
+
+fn opposite(a: usize, b: usize, c: usize) -> (r: bool)
+    requires a != b, b != c, a != c,
+    ensures r,
+{
+    face_parity([a,b,c]) != face_parity([a,c,b])
+}
+
+spec fn omitted(s: u8) -> int {
+    if s == 1 { 3 } else if s == 2 { 2 } else if s == 3 { 0 } else { 1 }
+}
+
+fn label(index: usize) -> (s: u8)
+    requires index < 4,
+    ensures 1 <= s <= 4, omitted(s) == index,
+{
+    let table: [u8; 4] = @table@;
+    table[index]
+}
+
+@boundary@
+}
+
+fn main() {}

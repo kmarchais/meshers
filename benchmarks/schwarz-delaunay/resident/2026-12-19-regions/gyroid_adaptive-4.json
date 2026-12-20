@@ -1,0 +1,392 @@
+{
+  "case": "gyroid_adaptive",
+  "nodes": 566289,
+  "periods": 4,
+  "config": {
+    "name": "native-gyroid-shared-adaptive24-control",
+    "arm": "meshers",
+    "cells": 24,
+    "order": 1,
+    "adapt": true,
+    "tolerance": 0.002,
+    "periodic_trace": true,
+    "declared_unit_cell": true,
+    "max_length": 0.1,
+    "min_length": 0.002,
+    "gradation": 0.6,
+    "adapt_iterations": 4,
+    "adapt_tolerance": 0.0018,
+    "optimization_passes": 1
+  },
+  "pairs": [
+    4089,
+    4077,
+    3997
+  ],
+  "inputs": {
+    "points.bin": "9668fa6e441d287fae68f2ec9092ec31a3e6ba2a96284f6a1efa527e8a5d106e",
+    "tets.bin": "57c4e40961102ecaa0a8c200dd349b87255500b171282d55da73216ede46a562",
+    "skin.bin": "b2ddc6d61f438d89749efae294b4b1301b4ab8396afbcaeeb37653e97969629d",
+    "tags.bin": "3d2641f81bd11b95b5905a38a99790dcabbc3ae02a1882f81fcdad21994b1632",
+    "pairs0.bin": "465b5682b31ab25deb01f65e3e9cab7972b7347f864f6864354b1f6dc4a2faaf",
+    "pairs1.bin": "b18b023da2afd29a65692db6a1684949af5419884e743868bd099ea78b36d10e",
+    "pairs2.bin": "f530c30b9e35e5c11efc6dcb81f63ddfb6fa1fc1206ab48fd817c0d1b9b72c5c",
+    "order.bin": "dede5f15b0f883038fac257c4b5ecb790fb3867619c58e4ff96b4567395daa26",
+    "hints.bin": "0b1959ed04403fb5c0e1d7192427ba8de599b4955d975e7ea967ddbba4d889a9"
+  },
+  "native": {
+    "below02": 0,
+    "boundary": 748192,
+    "median": 0.7302482552948971,
+    "min": 0.2549612216101082,
+    "nodes": 566289,
+    "p01": 0.5029948681773093,
+    "tet4": 2231232,
+    "volume": 22.806718900013895,
+    "process_seconds": 0.7438416000004509,
+    "peak_bytes": 301563904
+  },
+  "cuda_wave": 35393,
+  "hardware": {
+    "cpu_model": "Intel(R) Core(TM) Ultra 9 285K",
+    "cpu_count": 24,
+    "ram_bytes": 68062457856,
+    "machine": "AMD64",
+    "platform": "Windows-11-10.0.26200-SP0"
+  },
+  "runs": [
+    {
+      "added": 151236,
+      "fill": 1.5205571,
+      "gpu": {
+        "allocated_bytes": 349117088,
+        "init": 0.133076,
+        "kernel_ms": 789.0311889648438,
+        "max_wave": 35393,
+        "rejected": [
+          8,
+          0,
+          0,
+          0,
+          0
+        ],
+        "report": {
+          "bootstrap_seconds": 0.0223677,
+          "cpu_fallback": 8,
+          "device_seconds": 0.8386907,
+          "fallback_seconds": 0.0002097,
+          "gpu_committed": 564229,
+          "gpu_conflicts": 489197,
+          "gpu_dead": 3050,
+          "reconstruct_seconds": 0.0875314,
+          "waves": 283
+        },
+        "transfer_ms": 33.09846115112305
+      },
+      "hull_faces": 47744,
+      "hull_tets": 3940068,
+      "metrics": {
+        "below02": 0,
+        "boundary": 748192,
+        "median": 0.7372349144762224,
+        "min": 0.2549612216101082,
+        "nodes": 566289,
+        "p01": 0.5110423921938669,
+        "tet4": 2229708,
+        "volume": 22.806718900014914
+      },
+      "pass": 3.0327258,
+      "removed": 152760,
+      "workers": 4,
+      "mode": "cuda",
+      "repeat": 1,
+      "peak_bytes": 1370587136,
+      "canonical_sha256": "f75aabe8593632381f514c80526991565b55f416f2f5b3db214725f53cbbae90",
+      "ordered_sha256": "14aed5be5af015e77d1101d2d07a0eda14170734524dbaf936367e8e8ef9aaee"
+    },
+    {
+      "added": 151236,
+      "fill": 1.5354665,
+      "gpu": {
+        "allocated_bytes": 349117088,
+        "init": 0.1300331,
+        "kernel_ms": 790.0949096679688,
+        "max_wave": 35393,
+        "rejected": [
+          9,
+          0,
+          0,
+          0,
+          0
+        ],
+        "report": {
+          "bootstrap_seconds": 0.0219555,
+          "cpu_fallback": 9,
+          "device_seconds": 0.8384184,
+          "fallback_seconds": 0.0002612,
+          "gpu_committed": 564228,
+          "gpu_conflicts": 489157,
+          "gpu_dead": 3093,
+          "reconstruct_seconds": 0.0941292,
+          "waves": 284
+        },
+        "transfer_ms": 32.7874870300293
+      },
+      "hull_faces": 47744,
+      "hull_tets": 3940068,
+      "metrics": {
+        "below02": 0,
+        "boundary": 748192,
+        "median": 0.7372349144762224,
+        "min": 0.2549612216101082,
+        "nodes": 566289,
+        "p01": 0.5110423921938669,
+        "tet4": 2229708,
+        "volume": 22.806718900014914
+      },
+      "pass": 1.6428421,
+      "removed": 152760,
+      "selection_gpu": {
+        "allocated_bytes": 1337495071,
+        "compact_ms": 0.20681600272655487,
+        "connect_ms": 2.0863358974456787,
+        "cpu_fallback": false,
+        "download_ms": 17.432416915893555,
+        "faces_ms": 0.5255360007286072,
+        "quality_ms": 1.3952959775924683,
+        "sort_ms": 6.628223896026611,
+        "upload_ms": 19.652191162109375
+      },
+      "selection_seconds": 0.065553,
+      "selector_reference_seconds": 1.501128,
+      "workers": 4,
+      "mode": "cuda-regions",
+      "repeat": 1,
+      "peak_bytes": 1372356608,
+      "canonical_sha256": "f75aabe8593632381f514c80526991565b55f416f2f5b3db214725f53cbbae90",
+      "ordered_sha256": "508aeaf19d05fbcff7caa2877afbde61708de22b7e642e038e3118bdd511e17e"
+    },
+    {
+      "added": 151236,
+      "fill": 1.5161665,
+      "gpu": {
+        "allocated_bytes": 349117088,
+        "init": 0.1217163,
+        "kernel_ms": 787.7154541015625,
+        "max_wave": 35393,
+        "rejected": [
+          4,
+          0,
+          0,
+          0,
+          0
+        ],
+        "report": {
+          "bootstrap_seconds": 0.022011,
+          "cpu_fallback": 4,
+          "device_seconds": 0.8358826,
+          "fallback_seconds": 0.0001389,
+          "gpu_committed": 564233,
+          "gpu_conflicts": 489689,
+          "gpu_dead": 3018,
+          "reconstruct_seconds": 0.0937362,
+          "waves": 282
+        },
+        "transfer_ms": 32.25526428222656
+      },
+      "hull_faces": 47744,
+      "hull_tets": 3940068,
+      "metrics": {
+        "below02": 0,
+        "boundary": 748192,
+        "median": 0.7372349144762224,
+        "min": 0.2549612216101082,
+        "nodes": 566289,
+        "p01": 0.5110423921938669,
+        "tet4": 2229708,
+        "volume": 22.806718900014914
+      },
+      "pass": 1.6270528,
+      "removed": 152760,
+      "selection_gpu": {
+        "allocated_bytes": 1337495071,
+        "compact_ms": 0.20473599433898926,
+        "connect_ms": 2.095360040664673,
+        "cpu_fallback": false,
+        "download_ms": 18.867103576660156,
+        "faces_ms": 0.574944019317627,
+        "quality_ms": 1.3903679847717285,
+        "sort_ms": 6.619200229644775,
+        "upload_ms": 20.830368041992188
+      },
+      "selection_seconds": 0.0689391,
+      "selector_reference_seconds": 1.4426331000000001,
+      "workers": 4,
+      "mode": "cuda-regions",
+      "repeat": 2,
+      "peak_bytes": 1371615232,
+      "canonical_sha256": "f75aabe8593632381f514c80526991565b55f416f2f5b3db214725f53cbbae90",
+      "ordered_sha256": "059071e794a460d5629ed079225134e9d3145dd1060fca0fc1e145fc54329ded"
+    },
+    {
+      "added": 151236,
+      "fill": 1.5209407000000001,
+      "gpu": {
+        "allocated_bytes": 349117088,
+        "init": 0.1181321,
+        "kernel_ms": 790.8037109375,
+        "max_wave": 35393,
+        "rejected": [
+          8,
+          0,
+          0,
+          0,
+          0
+        ],
+        "report": {
+          "bootstrap_seconds": 0.021247,
+          "cpu_fallback": 8,
+          "device_seconds": 0.8397834,
+          "fallback_seconds": 0.0002113,
+          "gpu_committed": 564229,
+          "gpu_conflicts": 486915,
+          "gpu_dead": 3032,
+          "reconstruct_seconds": 0.0937546,
+          "waves": 282
+        },
+        "transfer_ms": 32.90179443359375
+      },
+      "hull_faces": 47744,
+      "hull_tets": 3940068,
+      "metrics": {
+        "below02": 0,
+        "boundary": 748192,
+        "median": 0.7372349144762224,
+        "min": 0.2549612216101082,
+        "nodes": 566289,
+        "p01": 0.5110423921938669,
+        "tet4": 2229708,
+        "volume": 22.806718900014914
+      },
+      "pass": 3.0466026,
+      "removed": 152760,
+      "workers": 4,
+      "mode": "cuda",
+      "repeat": 2,
+      "peak_bytes": 1370644480,
+      "canonical_sha256": "f75aabe8593632381f514c80526991565b55f416f2f5b3db214725f53cbbae90",
+      "ordered_sha256": "aee1a0850e33a5c8e22bd57a44a6479045073a3932a505ce3df69c49a2dc8265"
+    },
+    {
+      "added": 151236,
+      "fill": 1.5624514999999999,
+      "gpu": {
+        "allocated_bytes": 349117088,
+        "init": 0.1249028,
+        "kernel_ms": 784.1195678710938,
+        "max_wave": 35393,
+        "rejected": [
+          13,
+          0,
+          0,
+          0,
+          0
+        ],
+        "report": {
+          "bootstrap_seconds": 0.0227373,
+          "cpu_fallback": 13,
+          "device_seconds": 0.8362582,
+          "fallback_seconds": 0.000322,
+          "gpu_committed": 564224,
+          "gpu_conflicts": 487871,
+          "gpu_dead": 3051,
+          "reconstruct_seconds": 0.0932541,
+          "waves": 281
+        },
+        "transfer_ms": 36.58019256591797
+      },
+      "hull_faces": 47744,
+      "hull_tets": 3940068,
+      "metrics": {
+        "below02": 0,
+        "boundary": 748192,
+        "median": 0.7372349144762224,
+        "min": 0.2549612216101082,
+        "nodes": 566289,
+        "p01": 0.5110423921938669,
+        "tet4": 2229708,
+        "volume": 22.806718900014914
+      },
+      "pass": 3.1096779,
+      "removed": 152760,
+      "workers": 4,
+      "mode": "cuda",
+      "repeat": 3,
+      "peak_bytes": 1371275264,
+      "canonical_sha256": "f75aabe8593632381f514c80526991565b55f416f2f5b3db214725f53cbbae90",
+      "ordered_sha256": "85c890a7958bf499b6569bbe7cbf7260f887215899e55ce7d370f883ae9aec25"
+    },
+    {
+      "added": 151236,
+      "fill": 1.5057586,
+      "gpu": {
+        "allocated_bytes": 349117088,
+        "init": 0.1194718,
+        "kernel_ms": 785.278564453125,
+        "max_wave": 35393,
+        "rejected": [
+          5,
+          0,
+          0,
+          1,
+          0
+        ],
+        "report": {
+          "bootstrap_seconds": 0.0220698,
+          "cpu_fallback": 6,
+          "device_seconds": 0.834102,
+          "fallback_seconds": 0.0001965,
+          "gpu_committed": 564231,
+          "gpu_conflicts": 489220,
+          "gpu_dead": 3085,
+          "reconstruct_seconds": 0.0906326,
+          "waves": 283
+        },
+        "transfer_ms": 31.160959243774414
+      },
+      "hull_faces": 47744,
+      "hull_tets": 3940068,
+      "metrics": {
+        "below02": 0,
+        "boundary": 748192,
+        "median": 0.7372349144762224,
+        "min": 0.2549612216101082,
+        "nodes": 566289,
+        "p01": 0.5110423921938669,
+        "tet4": 2229708,
+        "volume": 22.806718900014914
+      },
+      "pass": 1.6093134999999998,
+      "removed": 152760,
+      "selection_gpu": {
+        "allocated_bytes": 1337495071,
+        "compact_ms": 0.2006080001592636,
+        "connect_ms": 2.0949440002441406,
+        "cpu_fallback": false,
+        "download_ms": 18.001792907714844,
+        "faces_ms": 0.4723840057849884,
+        "quality_ms": 1.381600022315979,
+        "sort_ms": 6.629280090332031,
+        "upload_ms": 18.143903732299805
+      },
+      "selection_seconds": 0.0641248,
+      "selector_reference_seconds": 1.4632044,
+      "workers": 4,
+      "mode": "cuda-regions",
+      "repeat": 3,
+      "peak_bytes": 1371893760,
+      "canonical_sha256": "f75aabe8593632381f514c80526991565b55f416f2f5b3db214725f53cbbae90",
+      "ordered_sha256": "f22c136ac4f74c9edf67003393b97bb289cf7d5ec4840e9992ef5bf4ac522148"
+    }
+  ]
+}
