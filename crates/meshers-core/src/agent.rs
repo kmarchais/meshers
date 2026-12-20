@@ -149,6 +149,7 @@ pub enum Request {
         #[serde(default)]
         region: Region,
         range: [Option<f64>; 2],
+        below: Option<f64>,
         #[serde(default)]
         offset: usize,
     },
@@ -619,6 +620,9 @@ impl Session {
             "neighbor_quality": self.summary(&Vec::from_iter(outside),&Metric::Quality,0)?,
             "tags": tags, "names": mesh.names, "materials": materials,
             "periodic_pairs": mesh.pairs.iter().map(Vec::len).sum::<usize>(),
+            "locked_node_ids": mesh.locked.iter().copied()
+                .filter(|&v| self.stars[v].iter().any(|i| inside.contains(i)))
+                .take(16).map(|v| mesh.node_ids[v]).collect::<Vec<_>>(),
             "locked_nodes": mesh.locked.len(), "analysis": analysis,
             "fields": mesh.fields.keys().collect::<Vec<_>>()
         }))
@@ -629,10 +633,14 @@ impl Session {
         chosen: &[usize],
         m: &Metric,
         [lo, hi]: [Option<f64>; 2],
+        below: Option<f64>,
         offset: usize,
     ) -> Result<Value> {
         let unit = self.unit(m, 0)?;
-        if lo.is_some() && hi.is_some() && lo > hi {
+        if below.is_some() && hi.is_some() {
+            return Err("choose high or below".into());
+        }
+        if lo.zip(hi.or(below)).is_some_and(|(a, b)| a > b) {
             return Err("reversed range".into());
         }
         let mut visited = HashSet::new();
@@ -640,8 +648,11 @@ impl Session {
             .iter()
             .copied()
             .filter(|&i| {
-                self.sample(i, m)
-                    .is_some_and(|x| lo.is_none_or(|a| x >= a) && hi.is_none_or(|b| x <= b))
+                self.sample(i, m).is_some_and(|x| {
+                    lo.is_none_or(|a| x >= a)
+                        && hi.is_none_or(|b| x <= b)
+                        && below.is_none_or(|b| x < b)
+                })
             })
             .collect();
         self.groups.clear();
@@ -684,7 +695,10 @@ impl Session {
                 "bounds": [lo,hi], "metric": self.summary(g,m,0)?
             }));
         }
-        Ok(json!({"unit":unit,"matched":hits.len(),"count":self.groups.len(),"regions":page}))
+        let picked: HashSet<_> = self.mesh.selection.iter().map(|id| self.ids[id]).collect();
+        Ok(
+            json!({"unit":unit,"matched":hits.len(),"picked_matched":hits.intersection(&picked).count(),"count":self.groups.len(),"regions":page}),
+        )
     }
 
     pub fn execute(&mut self, revision: u64, request: Request) -> Result<Value> {
@@ -717,8 +731,9 @@ impl Session {
                 metric,
                 region,
                 range,
+                below,
                 offset,
-            } => self.find(&self.select(&region)?, &metric, range, offset),
+            } => self.find(&self.select(&region)?, &metric, range, below, offset),
         }
     }
 }

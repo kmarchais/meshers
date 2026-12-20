@@ -1,0 +1,113 @@
+{
+  "date": "2026-12-19",
+  "case": "schwarz_native-4",
+  "profiler": "Nsight Systems 2026.5.2",
+  "region": "first scheduling or fill kernel start to final commit, mark or finish kernel end",
+  "copies": [
+    "kind (1 HtoD, 2 DtoH)",
+    "bytes",
+    "count"
+  ],
+  "api": [
+    "name",
+    "count"
+  ],
+  "host": {
+    "span_ms": 4658.50162,
+    "kernels": {
+      "fill_wave_kernel": {
+        "count": 256,
+        "ms": 0.4549
+      },
+      "claim_resident": {
+        "count": 256,
+        "ms": 3736.8067
+      },
+      "resolve_and_stage": {
+        "count": 256,
+        "ms": 782.182
+      },
+      "commit_staged_kernel": {
+        "count": 256,
+        "ms": 46.3466
+      },
+      "mark_dead_kernel": {
+        "count": 251,
+        "ms": 0.4385
+      }
+    },
+    "copies": [
+      [
+        1,
+        52,
+        255
+      ],
+      [
+        2,
+        52,
+        256
+      ]
+    ],
+    "api": [
+      [
+        "cuKernelGetName",
+        1273
+      ],
+      [
+        "cuLibraryGetKernel",
+        3
+      ],
+      [
+        "cudaEventRecord_v3020",
+        1023
+      ],
+      [
+        "cudaEventSynchronize_v3020",
+        256
+      ],
+      [
+        "cudaLaunchKernel_v7000",
+        1273
+      ],
+      [
+        "cudaMemcpy_v3020",
+        511
+      ]
+    ]
+  },
+  "gpu": {
+    "span_ms": 4651.328669,
+    "kernels": {
+      "fill_wave_graph": {
+        "count": 256,
+        "ms": 0.5641
+      },
+      "mark_dead_graph": {
+        "count": 256,
+        "ms": 0.474
+      },
+      "resolve_and_stage": {
+        "count": 256,
+        "ms": 790.514
+      },
+      "claim_resident": {
+        "count": 256,
+        "ms": 3801.053
+      },
+      "commit_staged_graph": {
+        "count": 256,
+        "ms": 52.3777
+      },
+      "finish_wave": {
+        "count": 256,
+        "ms": 0.6115
+      },
+      "schedule_wave": {
+        "count": 256,
+        "ms": 0.5231
+      }
+    },
+    "copies": [],
+    "api": []
+  }
+}
