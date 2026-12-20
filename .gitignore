@@ -62,3 +62,7 @@ htmlcov/
 
 # Corresponding OCCT source included in release source distributions
 /crates/meshers-python/vendor/occt-*-source.tar.gz
+
+# Standalone CUDA experiment
+/crates/meshers-cuda/target/
+!/crates/meshers-cuda/Cargo.lock

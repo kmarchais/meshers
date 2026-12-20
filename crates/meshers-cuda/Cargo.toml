@@ -1,0 +1,20 @@
+[package]
+name = "meshers-cuda"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+build = "build.rs"
+
+# The CPU packages and their wheels never build this adapter.
+[workspace]
+
+[dependencies]
+meshers-core = { path = "../meshers-core" }
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+lto = "thin"

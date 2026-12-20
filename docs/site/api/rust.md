@@ -39,3 +39,7 @@ The CPU core runs independently of Python, VTK and CAD runtimes. For CAD, link `
 Start with the origin and three unit axis points. Insert (0.25, 0.25, 0.25). Its position inside the circumsphere removes the initial cell. Joining the point to its four faces gives four tetrahedra with unchanged exterior. A point on a hull face splits the face instead of adding a zero-volume cell. [Rust implementation](https://github.com/kmarchais/meshers/blob/main/crates/meshers-core/src/delaunay.rs)
 
 The search scans all live cells per point. It preserves vertex indices but supplies no size field, CAD constraints or sliver removal. Convex hull generation fills holes. See the [serial and parallel measurements](https://github.com/kmarchais/meshers/blob/main/benchmarks/delaunay.md).
+
+## Optional GPU sampling
+
+The standalone [CUDA Fourier adapter](https://github.com/kmarchais/meshers/blob/main/crates/meshers-cuda/README.md) implements `implicit::ScalarField` for batches of sine waves. It uploads coefficients once. For example, a single x wave with frequency 2π and amplitude 0.4 evaluates to 0.4 at x = 0.25. Samples in large batches run on the GPU. The CPU constructs the tetrahedra and checks the boundary. [Timing and geometry comparisons](https://github.com/kmarchais/meshers/blob/main/benchmarks/cuda-fourier.md) include initialization costs.
