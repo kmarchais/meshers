@@ -318,6 +318,35 @@ impl<F: ScalarField> Geometry for Context<'_, F> {
     fn holds_samples(&self) -> bool {
         self.options.adapt.is_some()
     }
+    fn wall_distances(
+        &self,
+        samples: &[(Point, [bool; 3])],
+        threshold: f64,
+        settled: f64,
+    ) -> Result<Vec<f64>, String> {
+        use rayon::prelude::*;
+
+        let walk = |chunk: &[(Point, [bool; 3])]| {
+            self.wall_walks(chunk, threshold, settled)
+                .map(|walks| walks.into_iter().map(|w| w.0).collect::<Vec<_>>())
+        };
+        // Each walk depends only on its own sample. Keep callbacks that
+        // require whole batches on the caller, including constraint checks.
+        if samples.len() >= 1024
+            && self.field.parallel_batches()
+            && self.constraints.is_none()
+            && self.size_field.is_none()
+            && let Ok(Some(pool)) = self.workers.pool()
+        {
+            self.check()?;
+            let chunks: Result<Vec<_>, _> =
+                pool.install(|| samples.par_chunks(256).map(walk).collect());
+            let distances = chunks?.into_iter().flatten().collect();
+            self.check()?;
+            return Ok(distances);
+        }
+        walk(samples)
+    }
     fn batched(&self) -> bool {
         self.field.prefers_batches()
     }
@@ -2483,7 +2512,7 @@ fn clip_lattice<F: ScalarField>(
     let mut tets = Vec::new();
     let mut pending_tets: Vec<(crate::Tet, bool)> = Vec::new();
     let band = g.band();
-    let batched = g.batched();
+    let batched = g.batched() || (!band && g.field.parallel_batches() && g.workers.limit > 1);
     let batch_limit = 4096.min(g.options.max_tetrahedra.saturating_add(1).max(64));
     for z in 0..nz {
         g.check()?;
@@ -2667,7 +2696,23 @@ fn flush_pending_tets<F: ScalarField>(
             }
         }
     }
-    if !edge_keys.is_empty() {
+    if !edge_keys.is_empty() && !g.batched() {
+        use rayon::prelude::*;
+
+        // Only solve the independent roots here. Assign IDs later, in the
+        // original clipping order, including roots shared by adjacent batches.
+        if let Ok(Some(pool)) = g.workers.pool() {
+            g.check()?;
+            let points: Vec<_> = pool.install(|| {
+                edge_keys
+                    .par_iter()
+                    .map(|&(a, c, side)| b.crossing(a, c, threshold * f64::from(side)))
+                    .collect()
+            });
+            b.presolved_edges.extend(edge_keys.into_iter().zip(points));
+            g.check()?;
+        }
+    } else if !edge_keys.is_empty() {
         struct EdgeState {
             key: (usize, usize, i8),
             pa: Point,
@@ -2895,11 +2940,11 @@ fn clip_background_tet<F: ScalarField>(
     if determinant(tet.map(|i| b.points[i])).abs() < h * h * h * 0.01 {
         return Err("snapping degenerated a background tetrahedron".into());
     }
-    let faces = vec![
-        vec![tet[0], tet[1], tet[2]],
-        vec![tet[0], tet[3], tet[1]],
-        vec![tet[0], tet[2], tet[3]],
-        vec![tet[1], tet[3], tet[2]],
+    let faces = [
+        [tet[0], tet[1], tet[2]],
+        [tet[0], tet[3], tet[1]],
+        [tet[0], tet[2], tet[3]],
+        [tet[1], tet[3], tet[2]],
     ];
     let faces = b.clip(faces, 1);
     let faces = if g.band() { b.clip(faces, -1) } else { faces };
@@ -4182,6 +4227,29 @@ mod topology_tests {
         assert_eq!(result.reverted, 2);
         assert_eq!(result.points, points);
         assert_eq!(result.bad_counts, [1, 1, 0]);
+    }
+
+    #[test]
+    fn parallel_roots_preserve_periodic_vertex_and_cell_order() {
+        let cylinder = |p: crate::Point| (p[0] - 0.5).hypot(p[1] - 0.5) - 0.32;
+        let generate = |threads| {
+            let options = super::Options {
+                cells: [12; 3],
+                periodic: [true; 3],
+                optimize_passes: 1,
+                threads,
+                ..Default::default()
+            };
+            super::generate(&cylinder, options).unwrap()
+        };
+        let serial = generate(1);
+        let parallel = generate(4);
+        assert!(!serial.periodic_pairs[2].is_empty());
+        assert_eq!(serial.mesh.points, parallel.mesh.points);
+        assert_eq!(serial.mesh.tets, parallel.mesh.tets);
+        assert_eq!(serial.mesh.surface, parallel.mesh.surface);
+        assert_eq!(serial.boundary_tags, parallel.boundary_tags);
+        assert_eq!(serial.periodic_pairs, parallel.periodic_pairs);
     }
 
     #[cfg(feature = "experimental-quads")]

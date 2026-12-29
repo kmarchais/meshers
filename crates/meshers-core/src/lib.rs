@@ -210,6 +210,13 @@ impl<G: Geometry> Builder<'_, G> {
             self.edges.insert(key, i);
             return i;
         }
+        let point = self.crossing(a, b, level);
+        let i = self.add(point, level);
+        self.edges.insert(key, i);
+        i
+    }
+
+    fn crossing(&self, a: usize, b: usize, level: f64) -> Point {
         let (pa, pb) = (self.points[a], self.points[b]);
         let (mut lo, mut hi) = (0., 1.);
         let (mut flo, mut fhi) = (self.values[a] - level, self.values[b] - level);
@@ -233,15 +240,19 @@ impl<G: Geometry> Builder<'_, G> {
                 (lo + hi) / 2.
             };
         }
-        let i = self.add(lerp(pa, pb, t), level);
-        self.edges.insert(key, i);
-        i
+        lerp(pa, pb, t)
     }
-    fn clip(&mut self, faces: Vec<Vec<usize>>, side: i8) -> Vec<Vec<usize>> {
+
+    fn clip(
+        &mut self,
+        faces: impl IntoIterator<Item = impl AsRef<[usize]>>,
+        side: i8,
+    ) -> Vec<Vec<usize>> {
         let mut out = Vec::new();
         let mut cap_edges = Vec::new();
         for face in faces {
-            let mut poly = Vec::new();
+            let face = face.as_ref();
+            let mut poly = Vec::with_capacity(face.len() + 1);
             let mut cuts = Vec::new();
             for k in 0..face.len() {
                 let a = face[k];
