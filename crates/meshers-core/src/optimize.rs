@@ -4,7 +4,6 @@ mod batch;
 use crate::accelerator::Group;
 use crate::{Mesh, Point, cross, determinant, dot, norm, sub};
 use rayon::prelude::*;
-use std::collections::BTreeMap;
 
 #[inline]
 fn group_contains(members: &[usize], i: usize) -> bool {
@@ -185,12 +184,22 @@ pub(crate) fn optimize_for(
     let mut proposal_seconds = 0.;
     let mut acceptance_seconds = 0.;
     let mut apply_seconds = 0.;
-    let mut groups: BTreeMap<[i64; 3], Vec<usize>> = BTreeMap::new();
-    for (i, &p) in mesh.points.iter().enumerate() {
-        groups.entry(geometry.rank(p)).or_default().push(i);
-    }
+    // Sort equal ranks by vertex ID too: the first member anchors the move.
+    let mut ranked: Vec<_> = mesh
+        .points
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| (geometry.rank(p), i))
+        .collect();
+    ranked.sort_unstable();
     cpu_profile.mark("periodic_groups");
-    let mut incident = vec![Vec::new(); mesh.points.len()];
+    let mut counts = vec![0; mesh.points.len()];
+    for tet in &mesh.tets {
+        for &v in tet {
+            counts[v] += 1;
+        }
+    }
+    let mut incident: Vec<_> = counts.into_iter().map(Vec::with_capacity).collect();
     for (i, t) in mesh.tets.iter().enumerate() {
         for &v in t {
             incident[v].push(i);
@@ -209,24 +218,28 @@ pub(crate) fn optimize_for(
         }
     }
     cpu_profile.mark("surface_incidence");
-    let groups: Vec<_> = groups
-        .into_values()
-        .map(|members| {
-            let mut cells: Vec<_> = members
-                .iter()
-                .flat_map(|&i| incident[i].iter().copied())
-                .collect();
-            cells.sort_unstable();
+    let groups: Vec<_> = ranked
+        .chunk_by(|a, b| a.0 == b.0)
+        .map(|chunk| {
+            let members: Vec<_> = chunk.iter().map(|&(_, i)| i).collect();
+            // The incident cells of a single vertex are already in mesh order.
+            let mut cells = incident[members[0]].clone();
+            let mut faces = std::mem::take(&mut surface_incident[members[0]]);
+            if members.len() > 1 {
+                for &i in &members[1..] {
+                    cells.extend_from_slice(&incident[i]);
+                    faces.append(&mut surface_incident[i]);
+                }
+                cells.sort_unstable();
+            }
             cells.dedup();
-            let mut faces: Vec<_> = members
-                .iter()
-                .flat_map(|&i| surface_incident[i].iter().copied())
-                .collect();
             faces.sort_unstable();
             faces.dedup();
             (members, cells, faces)
         })
         .collect();
+    drop(ranked);
+    drop(surface_incident);
     cpu_profile.mark("group_adjacency");
     let apply = |mesh: &mut Mesh, group: &Group, delta: Point| {
         for &i in &group.0 {
