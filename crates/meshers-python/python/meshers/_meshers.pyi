@@ -73,7 +73,7 @@ class CancelledError(RuntimeError):
     """The operation was interrupted by its cancellation token."""
 
 def generate(
-    field: str | Field | CompiledField | ParticleField | StrutField,
+    field: str | Field | CompiledField | ParticleField | PeriodicSplineField | StrutField,
     gradient: Field | None,
     bounds: Sequence[Sequence[float]],
     cells: Sequence[int],
@@ -96,6 +96,18 @@ def generate(
     constraints: Sequence[str | Field | CompiledField] | None = None,
     curved_fit: bool = False,
 ) -> _GeneratedVolume: ...
+
+class PeriodicSplineField:
+    """Periodic cubic B-spline on the unit cube.
+
+    Pass an (N, N, N) array of coefficients, without duplicate endpoints.
+    Samples at grid points need a spline prefilter before use as coefficients.
+    """
+    def __init__(self, coefficients: ArrayLike) -> None: ...
+    def values(self, points: ArrayLike) -> NDArray[np.float64]:
+        """Evaluate the spline at an (N, 3) array of positions."""
+    def gradient(self, x: float, y: float, z: float) -> list[float]:
+        """Return the three partial derivatives in unit-cell coordinates."""
 
 class StrutField:
     """A network of round segments evaluated in native float64.

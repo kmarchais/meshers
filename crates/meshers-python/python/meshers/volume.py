@@ -12,7 +12,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import _meshers
-from ._meshers import CompiledField, MeshingError, ParticleField, StrutField
+from ._meshers import CompiledField, MeshingError, ParticleField, PeriodicSplineField, StrutField
 from ._options import MeshingOptions
 from .expression import LegacyCompileOption, TraceError, compile_field, resolve_compile_option
 from .intersection import (
@@ -44,14 +44,18 @@ def _check_components(mesh: Mesh, expected_components: int | None) -> Mesh:
 
 
 def _prepare_volume_field(
-    field: str | Field | CompiledField | ParticleField | StrutField,
+    field: str | Field | CompiledField | ParticleField | PeriodicSplineField | StrutField,
     gradient: Field | None,
     *,
     compile_expression: bool,
-) -> tuple[str | Field | CompiledField | ParticleField | StrutField, Field | None, str]:
+) -> tuple[
+    str | Field | CompiledField | ParticleField | PeriodicSplineField | StrutField,
+    Field | None,
+    str,
+]:
     evaluator = (
         "native"
-        if isinstance(field, (str, ParticleField, StrutField))
+        if isinstance(field, (str, ParticleField, PeriodicSplineField, StrutField))
         else "compiled"
         if isinstance(field, CompiledField)
         else "python"
@@ -144,11 +148,11 @@ class _VolumeRoute:
 
     def constraints(
         self,
-        field: str | Field | CompiledField | ParticleField | StrutField,
+        field: str | Field | CompiledField | ParticleField | PeriodicSplineField | StrutField,
         bounds: npt.NDArray[np.float64],
         options: _VolumeOptions,
     ) -> tuple[dict[str, Callable | CompiledField | str] | None, _NativeConstraints]:
-        if isinstance(field, (ParticleField, StrutField)):
+        if isinstance(field, (ParticleField, PeriodicSplineField, StrutField)):
             return None, {}
         scalar_mode = (
             self.order != 1,
@@ -199,7 +203,7 @@ def _adaptation(
 
 
 def generate(
-    field: str | Field | CompiledField | ParticleField | StrutField,
+    field: str | Field | CompiledField | ParticleField | PeriodicSplineField | StrutField,
     *,
     bounds: Sequence[float] = (0.0, 1.0, 0.0, 1.0, 0.0, 1.0),
     cells: int | Sequence[int] = 24,
@@ -213,8 +217,8 @@ def generate(
     `CancelledError`.
 
     Args:
-        field: A ParticleField, StrutField, pointwise function of x, y, z or a built-in
-            name: ``gyroid``, ``schwarz_p``, ``schwarz_d``. Built-ins have period 1.
+        field: A ParticleField, PeriodicSplineField, StrutField, function of x, y, z or a
+            built-in name: ``gyroid``, ``schwarz_p``, ``schwarz_d``. Built-ins have period 1.
         bounds: ``(xmin, xmax, ymin, ymax, zmin, zmax)`` in physical units.
         cells: Background lattice intervals, 4..128 per axis. An int applies to all axes.
         geometry_tolerance: Maximum sampled boundary-distance estimate, in physical units.

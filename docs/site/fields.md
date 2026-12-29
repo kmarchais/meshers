@@ -20,6 +20,26 @@ For angular fields, keep the inside/outside classification consistent at the axi
 
 The original `compile=` keyword is accepted as a deprecated alias for `compile_expression=`.
 
+## Periodic cubic splines
+
+`PeriodicSplineField` copies an `(N, N, N)` array of B-spline coefficients.
+Each axis spans one period of length 1. Omit the repeated endpoints.
+If you have samples on a grid, apply a periodic cubic spline prefilter first.
+
+```python
+import meshers
+import numpy as np
+
+x, y, z = np.indices((8, 8, 8)) * (np.pi / 4)
+field = meshers.PeriodicSplineField(np.cos(x) + np.cos(y) + np.cos(z) - 0.3)
+mesh = meshers.generate(
+    field, cells=10, periodic=(True, True, True), geometry_tolerance=0.04
+)
+```
+
+Meshers evaluates the field and its analytical gradient in Rust using float64.
+The `periodic` option pairs the opposite faces of the mesh.
+
 ## Round struts
 
 Each pair of endpoints defines a segment with round caps. This one extends

@@ -11,6 +11,7 @@ from ._meshers import (
     MeshingError,
     ParticleBuilder,
     ParticleField,
+    PeriodicSplineField,
     StrutField,
     remesh_patches,
 )
@@ -39,6 +40,7 @@ __all__ = [
     "ParticleBuilder",
     "ParticleField",
     "Partition",
+    "PeriodicSplineField",
     "StrutField",
     "SurfaceMesh",
     "adapt_intersection",
