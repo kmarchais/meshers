@@ -322,6 +322,7 @@ pub(crate) fn optimize_for(
     let mut gpu = accelerator
         .map(|factory| factory.create(mesh, &groups, &incident, &node_group))
         .transpose()?;
+    let mut wall_search = geometry.wall_search(mesh, &groups)?;
     cpu_profile.mark("backend_setup");
     for pass in 0..passes {
         for color in &colors {
@@ -379,6 +380,23 @@ pub(crate) fn optimize_for(
                 };
                 acceptance_seconds += start.elapsed().as_secs_f64();
                 accepted
+            } else if let Some(search) = wall_search.as_mut() {
+                let Some(pool) = pool else {
+                    return Err("wall search requires at least two CPU workers".into());
+                };
+                hybrid_proposals(
+                    mesh,
+                    &groups,
+                    &incident,
+                    color,
+                    threshold,
+                    h,
+                    pass,
+                    surface_weight,
+                    geometry,
+                    pool,
+                    search.as_mut(),
+                )?
             } else if geometry.batched() {
                 let mut updates = Vec::with_capacity(color.len());
                 for chunk in color.chunks(128) {
@@ -487,6 +505,95 @@ fn accept_gpu(
     } else {
         [0.; 3]
     }
+}
+
+/// Run the independent interior and seam searches while the device works on
+/// ordinary wall vertices. Apply all updates together in the original order.
+#[allow(clippy::too_many_arguments)]
+fn hybrid_proposals(
+    mesh: &Mesh,
+    groups: &[Group],
+    incident: &[Vec<usize>],
+    color: &[usize],
+    threshold: f64,
+    h: f64,
+    pass: usize,
+    weight: f64,
+    geometry: &impl crate::geometry::Geometry,
+    pool: &rayon::ThreadPool,
+    search: &mut dyn crate::accelerator::WallSearch,
+) -> Result<Vec<Point>, String> {
+    let (wall, local): (Vec<_>, Vec<_>) = (0..color.len()).partition(|&slot| {
+        let group = &groups[color[slot]];
+        group.0.len() == 1 && !group.2.is_empty()
+    });
+    let ids: Vec<_> = wall.iter().map(|&slot| color[slot]).collect();
+    let mut updates = vec![[0.; 3]; color.len()];
+    let candidates = pool.in_place_scope(|scope| {
+        scope.spawn(|_| {
+            let moves: Vec<_> = local
+                .par_iter()
+                .map(|&slot| {
+                    proposal(
+                        mesh,
+                        &groups[color[slot]],
+                        incident,
+                        threshold,
+                        h,
+                        pass,
+                        weight,
+                        geometry,
+                    )
+                })
+                .collect();
+            for (&slot, delta) in local.iter().zip(moves) {
+                updates[slot] = delta;
+            }
+        });
+        if ids.is_empty() {
+            Ok(Vec::new())
+        } else {
+            search.candidates(&mesh.points, &ids, h, weight, pass)
+        }
+    })?;
+    if candidates.len() != wall.len() {
+        return Err("wall search returned an invalid point count".into());
+    }
+    let accepted: Result<Vec<_>, String> = pool.install(|| {
+        ids.par_iter()
+            .zip(&candidates)
+            .map(|(&id, &p)| {
+                let group = &groups[id];
+                let origin = mesh.points[group.0[0]];
+                if p == origin {
+                    return Ok([0.; 3]);
+                }
+                let locked = geometry.locked(origin);
+                if !geometry.contains(p)
+                    || !p.iter().all(|v| v.is_finite())
+                    || (0..3).any(|a| locked[a] && p[a] != origin[a])
+                    || geometry.residual(p, threshold).abs() > 1e-11
+                {
+                    return Err("invalid projected wall point".into());
+                }
+                let (old_min, old_cost) =
+                    evaluate(mesh, group, threshold, h, weight, origin, geometry);
+                let (worst, cost) = evaluate(mesh, group, threshold, h, weight, p, geometry);
+                if worst >= old_min.min(0.65_f64.powi(3)) - 1e-12
+                    && cost < old_cost
+                    && batch::surface_moves(mesh, &[(group, p)], threshold, geometry)?[0]
+                {
+                    Ok(sub(p, origin))
+                } else {
+                    Ok([0.; 3])
+                }
+            })
+            .collect()
+    });
+    for (&slot, delta) in wall.iter().zip(accepted?) {
+        updates[slot] = delta;
+    }
+    Ok(updates)
 }
 
 #[allow(clippy::too_many_arguments)]

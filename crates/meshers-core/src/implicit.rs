@@ -13,6 +13,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// A deterministic spatial function. Values and optional gradients must be finite.
 /// The function must be defined in a small neighborhood of the box for numerical derivatives.
 pub trait ScalarField: Sync {
+    /// Optional wall candidate provider. Scalar CPU evaluation remains the default.
+    fn wall_factory(&self) -> Option<&dyn crate::accelerator::WallFactory> {
+        None
+    }
     fn value(&self, point: Point) -> f64;
     /// Optional global upper bound on the change in field value per unit
     /// distance. The gap search uses it to exclude edges without a crossing.
@@ -285,6 +289,30 @@ impl<F: ScalarField> Context<'_, F> {
 }
 
 impl<F: ScalarField> Geometry for Context<'_, F> {
+    fn wall_search(
+        &self,
+        mesh: &Mesh,
+        groups: &[crate::accelerator::Group],
+    ) -> Result<Option<Box<dyn crate::accelerator::WallSearch>>, String> {
+        let Some(factory) = self.field.wall_factory() else {
+            return Ok(None);
+        };
+        if self.band()
+            || self.options.bounds != [[0.; 3], [1.; 3]]
+            || self.options.periodic != [true; 3]
+            || self.constraints.is_some()
+            || self.halfspaces.is_some()
+            || self.size_field.is_some()
+            || self.options.adapt.is_some()
+            || self.background.is_some()
+        {
+            return Err(
+                "wall search requires a periodic unit cube with a single negative region".into(),
+            );
+        }
+        factory.prepare(mesh, groups, self.scale).map(Some)
+    }
+
     fn constraints(&self) -> Option<&[&dyn ScalarField]> {
         self.constraints
     }

@@ -35,3 +35,27 @@ pub trait Optimizer {
     ) -> Result<Vec<Point>, String>;
     fn synchronize_updates(&mut self, mesh: &Mesh, nodes: &[usize]) -> Result<(), String>;
 }
+
+/// Optional candidate search for unit-periodic, negative-level spline walls.
+/// Each call sees one independent color. The host checks and applies the moves.
+pub trait WallSearch: Send {
+    /// Return absolute positions in the order of the requested group indices.
+    fn candidates(
+        &mut self,
+        points: &[Point],
+        groups: &[usize],
+        h: f64,
+        weight: f64,
+        pass: usize,
+    ) -> Result<Vec<Point>, String>;
+}
+
+/// Build immutable incidence data once per optimization stage.
+pub trait WallFactory: Sync {
+    fn prepare(
+        &self,
+        mesh: &Mesh,
+        groups: &[Group],
+        scale: f64,
+    ) -> Result<Box<dyn WallSearch>, String>;
+}

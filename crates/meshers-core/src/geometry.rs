@@ -1,6 +1,13 @@
 //! Internal geometry context shared by specialized and generic algorithms.
 use crate::Point;
 pub(crate) trait Geometry: Sync {
+    fn wall_search(
+        &self,
+        _mesh: &crate::Mesh,
+        _groups: &[crate::accelerator::Group],
+    ) -> Result<Option<Box<dyn crate::accelerator::WallSearch>>, String> {
+        Ok(None)
+    }
     fn constraints(&self) -> Option<&[&dyn crate::implicit::ScalarField]> {
         None
     }
