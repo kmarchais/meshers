@@ -1,15 +1,25 @@
-# CUDA wall search for periodic splines
+# CUDA meshing for periodic splines
 
-The CUDA kernel scores candidate wall positions in double precision. Rust
-handles interior nodes and periodic seams in parallel, checks the wall
-proposals and applies accepted moves in the original order. Omitting
-`wall_search` keeps the standard CPU path.
+Pass `wall_search` to accelerate a periodic cubic spline mesh. Leave it out
+to use the CPU. The extension adds no dependency to the default installation.
+
+| Stage | CUDA | Rust |
+| --- | --- | --- |
+| Lattice | Check for hidden walls and solve edge crossings | Split suspect edges, assign vertex IDs |
+| Surface | Check facet centers, edge midpoints and folds | Score and split if any check is inconclusive |
+| Quality | Score candidate wall positions | Check and apply moves in order, optimize the interior and seams |
+| Validation | Pair matching faces and sample the coverage grid | Check pair orientation, connectivity, distance, volume and quality |
+
+The lattice check samples same-side edges, including both candidate
+diagonals on each boundary square. Suspected gaps trigger the full CPU
+search. The host rechecks face matches on the final mesh when you request a component count.
+Face pairing uses the CPU for meshes with more than 2²¹ points.
 
 ## Run the comparison
 
 Use a Python environment with the Meshers wheel built from this checkout,
 NumPy and `warp-lang`. Warp provides the CUDA stream and device memory.
-Build the kernel with the CUDA toolkit from the repository root.
+Build the kernels with the CUDA toolkit from the repository root.
 On Windows use a Visual Studio developer shell.
 
 ```powershell
@@ -17,8 +27,9 @@ nvcc -O3 -std=c++20 -arch=native --fmad=false --shared demos/spline_cuda/wall_se
 uv run --no-sync python -m demos.spline_cuda ./wall_search.dll
 ```
 
-The example checks coordinates, tetrahedra, surface labels and periodic
-pairs against an independently generated CPU mesh. Keep `--fmad=false`.
+The example checks coordinates, tetrahedra, surface labels, periodic pairs,
+component count and geometry diagnostics against a CPU mesh. Keep
+`--fmad=false` for the FP64 kernels.
 Rounding a close pair of scores differently can change the winning move.
 
 ## Use your own field
@@ -31,13 +42,24 @@ from demos.spline_cuda.wall_search import wall_search
 
 search = wall_search(Path("wall_search.dll"))
 field = meshers.PeriodicSplineField(coefficients, wall_search=search)
-mesh = meshers.generate(field, periodic=(True,) * 3, cells=32, geometry_tolerance=0.02)
+mesh = meshers.generate(
+    field,
+    periodic=(True,) * 3,
+    cells=32,
+    geometry_tolerance=0.02,
+    expected_components=1,
+)
 ```
 
+For the Fedoo-Warp starting gyroid, set `cells=128` and
+`max_tetrahedra=12_000_000` for the large case. The latter raises the
+element budget without changing the geometry tolerance. Omit
+`expected_components` if the intended number of solids is unknown.
+
 Use cubic spline coefficients for a single negative region on the periodic
-unit cube. The search needs at least two CPU workers. It does not handle
-bands, local sizing, user constraints or adaptive size fields. Only load a
-library you built or trust. The DLL runs in your Python process.
+unit cube and at least two CPU workers. Bands, local sizing, constraints
+and adaptive size fields remain unsupported. Load only a library you built
+or trust. The DLL runs in your Python process.
 
 ## Fedoo-Warp gyroid study
 

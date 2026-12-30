@@ -271,3 +271,239 @@ extern "C" EXPORT int search_wall(cudaStream_t stream, const double *coeff, int 
     choose<<<blocks, 64, 0, stream>>>(count, scratch, result);
     return int(cudaGetLastError());
 }
+
+// Bulk operations for the same unit-periodic, negative spline field.
+// Rust still assigns cut IDs, checks both sides of each face and performs splits.
+namespace {
+struct Crossing {
+    Point a, b;
+    double fa, fb;
+};
+
+__global__ void solve_crossings(Spline field, const Crossing *edges, int count, Point *out) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= count)
+        return;
+    const Crossing edge = edges[i];
+    double lo = 0, hi = 1, flo = edge.fa, fhi = edge.fb;
+    double t = flo / (flo - fhi);
+    for (int step = 0; step < 40; ++step) {
+        const double f = field.residual(edge.a + (edge.b - edge.a) * t);
+        if (fabs(f) < 1e-13)
+            break;
+        if ((f < 0) == (flo < 0)) {
+            lo = t;
+            flo = f;
+        } else {
+            hi = t;
+            fhi = f;
+        }
+        const double secant = (lo * fhi - hi * flo) / (fhi - flo);
+        t = secant > lo + 0.05 * (hi - lo) && secant < hi - 0.05 * (hi - lo) ? secant
+                                                                             : (lo + hi) * 0.5;
+    }
+    out[i] = edge.a + (edge.b - edge.a) * t;
+}
+
+using Key = unsigned long long;
+
+// Exact unordered triples fit in 63 bits on this path. Probe collisions by
+// comparing full keys. A separate owner word distinguishes one, two or more
+// incidents, even if several threads insert the same face concurrently.
+__global__ void pair_faces(const int4 *cells, int count, Key *keys, int *owners, int *mates) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= count)
+        return;
+    const int4 t = cells[i / 4];
+    const int a = i % 4 == 0 ? t.w : t.x, b = i % 4 == 1 ? t.w : t.y, c = i % 4 == 2 ? t.w : t.z;
+    const int low = min(a, min(b, c)), high = max(a, max(b, c)), mid = a + b + c - low - high;
+    const Key key = 1 + ((Key(low) << 42) | (Key(mid) << 21) | Key(high));
+    Key hash = key * 0x9e3779b97f4a7c15ull;
+    hash ^= hash >> 32;
+    int slot = int(unsigned(hash) * Key(count) >> 32);
+    for (int probe = 0; probe < count; ++probe) {
+        const Key prior = atomicCAS(keys + slot, 0ull, key);
+        if (prior == 0 || prior == key) {
+            const int other = atomicCAS(owners + slot, 0, i + 1);
+            if (other == 0)
+                return;
+            if (other < 0 || atomicCAS(owners + slot, other, -1) != other) {
+                mates[i] = -2;
+                return;
+            }
+            mates[i] = other - 1;
+            mates[other - 1] = i;
+            return;
+        }
+        if (++slot == count)
+            slot = 0;
+    }
+    mates[i] = -2;
+}
+
+__device__ bool plane(double x) { return x == 0. || x == 1.; }
+__device__ bool settled(Spline field, Point p, double limit) {
+    Point grad;
+    double value = field.sample<true>(p, grad);
+    double slope = sqrt(squared(grad));
+    return isfinite(slope) && slope > 0 && fabs(value) / slope <= limit;
+}
+
+// Only certify a smooth, resolved surface. A marginal sample or a possible
+// fold delegates the entire refinement round to the ordinary CPU algorithm.
+__device__ bool smooth_edge(Spline field, Point a, Point b, Point na, Point nb, double tol,
+                            double cosine) {
+    for (int axis = 0; axis < 3; ++axis) {
+        if (a[axis] == b[axis] && plane(a[axis]))
+            na[axis] = nb[axis] = 0.;
+    }
+    const double la = sqrt(squared(na)), lb = sqrt(squared(nb));
+    if (la > 1e-12 && lb > 1e-12) {
+        na = na / la;
+        nb = nb / lb;
+        const double c = dot(na, nb);
+        if (c <= cosine) {
+            const Point m = (a + b) * 0.5;
+            const double ra = dot(na, m - a), rb = dot(nb, m - b), det = 1. - c * c;
+            if (det >= 1e-9) {
+                const Point x = m + na * ((c * rb - ra) / det) + nb * ((c * ra - rb) / det);
+                if (sqrt(squared(x - m)) > tol)
+                    return false;
+            }
+        }
+    }
+    return settled(field, (a + b) * 0.5, 0.25 * tol);
+}
+
+__global__ void check_refinement(Spline field, const Point *points, const int3 *faces, int count,
+                                 double tol, double cosine, int *retry) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= count)
+        return;
+    const int3 f = faces[i];
+    Point a = points[f.x], b = points[f.y], c = points[f.z];
+    for (int k = 0; k < 3; ++k)
+        if (plane(a[k]) && a[k] == b[k] && a[k] == c[k])
+            return;
+    Point na, nb, nc;
+    field.sample<true>(a, na);
+    field.sample<true>(b, nb);
+    field.sample<true>(c, nc);
+    if (!settled(field, (a + b + c) / 3., 0.25 * tol) ||
+        !smooth_edge(field, a, b, na, nb, tol, cosine) ||
+        !smooth_edge(field, b, c, nb, nc, tol, cosine) ||
+        !smooth_edge(field, c, a, nc, na, tol, cosine))
+        atomicExch(retry, 1);
+}
+
+// Match the existing coverage grid's storage precision. Sampling itself is FP64.
+__global__ void sample_grid(Spline field, int nx, int ny, int nz, float *grid) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= nx * ny * nz)
+        return;
+    const int x = i % nx, y = (i / nx) % ny, z = i / (nx * ny);
+    grid[i] = float(
+        field.residual({(x + 0.5) * (1. / nx), (y + 0.5) * (1. / ny), (z + 0.5) * (1. / nz)}));
+}
+} // namespace
+
+extern "C" EXPORT int cut_edges(cudaStream_t stream, const double *coeff, int n, double scale,
+                                const Crossing *rows, int count, Point *output) {
+    solve_crossings<<<(count + 127) / 128, 128, 0, stream>>>({coeff, n, scale}, rows, count,
+                                                             output);
+    return int(cudaGetLastError());
+}
+extern "C" EXPORT int match_faces(cudaStream_t stream, const int4 *cells, int count, Key *keys,
+                                  int *owners, int *mates) {
+    pair_faces<<<(count + 127) / 128, 128, 0, stream>>>(cells, count, keys, owners, mates);
+    return int(cudaGetLastError());
+}
+extern "C" EXPORT int screen_wall(cudaStream_t stream, const double *coeff, int n, double scale,
+                                  const Point *points, const int3 *faces, int count,
+                                  double tolerance, double cosine, int *retry) {
+    check_refinement<<<(count + 127) / 128, 128, 0, stream>>>({coeff, n, scale}, points, faces,
+                                                              count, tolerance, cosine, retry);
+    return int(cudaGetLastError());
+}
+extern "C" EXPORT int coverage_grid(cudaStream_t stream, const double *coeff, int n, double scale,
+                                    int nx, int ny, int nz, float *grid) {
+    sample_grid<<<(nx * ny * nz + 127) / 128, 128, 0, stream>>>({coeff, n, scale}, nx, ny, nz,
+                                                                grid);
+    return int(cudaGetLastError());
+}
+
+// The BCC lattice has axis edges on both sublattices, eight corner-to-center
+// edges per cell and one diagonal per cap square. Check both cap diagonals,
+// even when only one is used. Sample every same-side edge without slope
+// pruning. Any ambiguous sample sends the entire search back to the host.
+namespace {
+__device__ bool gap_free(Spline field, Point a, Point b, int samples, double depth) {
+    double left = field.residual(a), right = field.residual(b);
+    if (!isfinite(left) || !isfinite(right))
+        return false;
+    if (left == 0 || right == 0 || (left > 0) != (right > 0))
+        return true;
+    for (int k = 1; k <= samples; ++k) {
+        const Point p = a + (b - a) * (double(k) / (samples + 1));
+        const double v = field.residual(p);
+        if (!isfinite(v))
+            return false;
+        if (v != 0 && (v > 0) != (left > 0) && !settled(field, p, depth))
+            return false;
+    }
+    return true;
+}
+
+__global__ void check_lattice(Spline field, const Point *points, int3 cells, int samples,
+                              double depth, int *retry) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    const int nx = cells.x, ny = cells.y, nz = cells.z;
+    const int sx = nx + 1, sy = ny + 1, corners = sx * sy * (nz + 1);
+    const int direction = blockIdx.y;
+    if (i >= corners)
+        return;
+    const int step[] = {1, sx, sx * sy}, extent[] = {nx, ny, nz};
+    if (direction < 11) {
+        if (i >= nx * ny * nz)
+            return;
+        const int coord[] = {i % nx, (i / nx) % ny, i / (nx * ny)};
+        const int center = corners + i;
+        if (direction < 8) {
+            const int corner =
+                coord[0] + (direction & 1) +
+                sx * (coord[1] + ((direction >> 1) & 1) + sy * (coord[2] + (direction >> 2)));
+            if (!gap_free(field, points[corner], points[center], samples, depth))
+                atomicExch(retry, 1);
+        } else {
+            const int axis = direction - 8;
+            const int stride[] = {1, nx, nx * ny};
+            if (coord[axis] + 1 < extent[axis] &&
+                !gap_free(field, points[center], points[center + stride[axis]], samples, depth))
+                atomicExch(retry, 1);
+        }
+        return;
+    }
+    const int coord[] = {i % sx, (i / sx) % sy, i / (sx * sy)};
+    const int axis = direction - 11;
+    if (coord[axis] < extent[axis] &&
+        !gap_free(field, points[i], points[i + step[axis]], samples, depth))
+        atomicExch(retry, 1);
+    const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+    if ((coord[axis] == 0 || coord[axis] == extent[axis]) && coord[u] < extent[u] &&
+        coord[v] < extent[v]) {
+        const int du = min(step[u], step[v]), dv = max(step[u], step[v]);
+        if (!gap_free(field, points[i], points[i + du + dv], samples, depth) ||
+            !gap_free(field, points[i + du], points[i + dv], samples, depth))
+            atomicExch(retry, 1);
+    }
+}
+} // namespace
+
+extern "C" EXPORT int screen_lattice(cudaStream_t stream, const double *coeff, int n, double scale,
+                                     const Point *points, int nx, int ny, int nz, int samples,
+                                     double depth, int *retry) {
+    unsigned corners = unsigned(nx + 1) * (ny + 1) * (nz + 1);
+    check_lattice<<<dim3((corners + 127) / 128, 14), 128, 0, stream>>>(
+        {coeff, n, scale}, points, make_int3(nx, ny, nz), samples, depth, retry);
+    return int(cudaGetLastError());
+}
