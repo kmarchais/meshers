@@ -9,7 +9,7 @@
 //! Periodic axes are adapted on the torus: copies of a vertex on opposite box faces are
 //! merged, geometry uses minimal-image displacements, and the periodic box planes become
 //! internal constrained faces. Unfolding the result recreates identical opposite faces.
-use crate::{Mesh, Point, cross, determinant, dot, geometry::Geometry, norm, quality, sub};
+use crate::{Mesh, Point, cross, determinant, dot, geometry::Geometry, norm, sub};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -222,45 +222,29 @@ fn mmg(p: [Point; 4]) -> f64 {
         + dot(e12, e12)
         + dot(e13, e13)
         + dot(e23, e23);
-    mmg_from_pos_det_s(p, det, s)
+    mmg_from_pos_det_s(det, s)
 }
 
 #[inline]
-fn mmg_from_pos_det_s(p: [Point; 4], det: f64, s: f64) -> f64 {
-    if s > 1e-150 && s < 1e150 {
-        let val = (12.0 * 3.0_f64.sqrt()) * det / (s * s.sqrt());
-        if val.is_finite() {
-            return val;
-        }
-    }
-    quality(p).powf(1.5)
+fn mmg_from_pos_det_s(det: f64, s: f64) -> f64 {
+    // Match quality(p).powf(1.5) even at ties. A different rounding can
+    // change which edge is removed and all subsequent relocation stars.
+    (12. * (det / 2.).powf(2. / 3.) / s).powf(1.5)
 }
 
 /// Returns `(mmg_of_positively_oriented, signed_det)` in a single pass.
 #[inline]
-fn mmg_abs_with_det(p: [Point; 4]) -> (f64, f64) {
-    let e01 = sub(p[1], p[0]);
-    let e02 = sub(p[2], p[0]);
-    let e03 = sub(p[3], p[0]);
-    let det = dot(e01, cross(e02, e03));
-    let abs_det = det.abs();
-    if abs_det == 0. || !abs_det.is_finite() {
-        return (0., det);
+fn mmg_abs_with_det(mut p: [Point; 4]) -> (f64, f64) {
+    let det = determinant(p);
+    // Evaluate in the same vertex order as the tetrahedron we will store.
+    if det < 0. {
+        p.swap(1, 2);
     }
-    let e12 = sub(p[2], p[1]);
-    let e13 = sub(p[3], p[1]);
-    let e23 = sub(p[3], p[2]);
-    let s = dot(e01, e01)
-        + dot(e02, e02)
-        + dot(e03, e03)
-        + dot(e12, e12)
-        + dot(e13, e13)
-        + dot(e23, e23);
-    (mmg_from_pos_det_s(p, abs_det, s), det)
+    (mmg(p), det)
 }
 
 /// Fast threshold check for `mmg(p) >= floor` (`!strict_gt`) or `mmg(p) > floor && mmg(p) > 0.`
-/// (`strict_gt`), avoiding `sqrt` and division outside a narrow band around `floor`.
+/// (`strict_gt`), avoiding fractional powers outside a narrow band around `floor`.
 /// On pass returns `Some((det, s))` where `s == 0.0` indicates `det` already stores exact `mmg`.
 #[inline]
 fn mmg_check_threshold(
@@ -297,27 +281,19 @@ fn mmg_check_threshold(
             }
         }
     }
-    let q = mmg_from_pos_det_s(p, det, s);
+    let q = mmg_from_pos_det_s(det, s);
     let ok = if strict_gt {
         q > floor && q > 0.
     } else {
         q >= floor
     };
-    if ok {
-        if s > 1e-150 && s < 1e150 {
-            Some((det, s))
-        } else {
-            Some((q, 0.0))
-        }
-    } else {
-        None
-    }
+    ok.then_some((q, 0.))
 }
 
 #[inline]
 fn mmg_from_cached_ds((det, s): (f64, f64)) -> f64 {
     if s != 0.0 {
-        (12.0 * 3.0_f64.sqrt()) * det / (s * s.sqrt())
+        mmg_from_pos_det_s(det, s)
     } else {
         det
     }
@@ -617,24 +593,12 @@ impl<'g, G: Geometry> Tets<'g, G> {
 
     /// Unwrapped coordinates of a simplex, relative to its first vertex.
     #[inline]
-    fn local<const N: usize>(&self, mut raw: [Point; N]) -> [Point; N] {
-        if !self.any_periodic || N <= 1 {
-            return raw;
-        }
+    fn local<const N: usize>(&self, raw: [Point; N]) -> [Point; N] {
         let base = raw[0];
-        for a in 0..3 {
-            if let Some(l) = self.period[a] {
-                let half = 0.5 * l;
-                let b0 = base[a];
-                for p in &mut raw[1..] {
-                    let d = p[a] - b0;
-                    if d.abs() >= half {
-                        p[a] = b0 + (d - l * (d / l).round());
-                    }
-                }
-            }
-        }
-        raw
+        raw.map(|p| {
+            let d = self.delta(base, p);
+            std::array::from_fn(|k| base[k] + d[k])
+        })
     }
 
     fn add_feature_face(&mut self, f: Face, label: u8, features: u64) {
@@ -2098,13 +2062,13 @@ impl<'g, G: Geometry> Tets<'g, G> {
         let mut new_vol = 0_f64;
         for (k, [x, y]) in [[a, b], [b, c], [c, a]].into_iter().enumerate() {
             let mut ntet = [x, y, d, e];
-            let pts = self.tet_points(ntet, None);
-            let (q, det) = mmg_abs_with_det(pts);
-            if det == 0. || q <= threshold {
-                return false;
-            }
+            let det = determinant(self.tet_points(ntet, None));
             if det < 0. {
                 ntet.swap(0, 1);
+            }
+            let q = mmg(self.tet_points(ntet, None));
+            if det == 0. || q <= threshold {
+                return false;
             }
             new_vol += det.abs();
             new[k] = (ntet, q);
@@ -2421,52 +2385,21 @@ impl<'g, G: Geometry> Tets<'g, G> {
             return false;
         }
         let p = self.points[v];
-        let s = self.next_stamp();
-        let mut sum = [0.; 3];
-        let mut count = 0usize;
-        for &t in &self.vt[v] {
-            for w in self.tets[t] {
-                if w != v && self.stamp[w] != s {
-                    self.stamp[w] = s;
-                    let d = self.delta(p, self.points[w]);
-                    sum[0] += d[0];
-                    sum[1] += d[1];
-                    sum[2] += d[2];
-                    count += 1;
-                }
-            }
-        }
-        let half_inv = 0.5 / count as f64;
-        let mut target: Point = [
-            p[0] + sum[0] * half_inv,
-            p[1] + sum[1] * half_inv,
-            p[2] + sum[2] * half_inv,
-        ];
+        let adj = self.adjacent(v);
+        let mean: Point = adj.iter().fold([0.; 3], |m, &w| {
+            let d = self.delta(p, self.points[w]);
+            std::array::from_fn(|a| m[a] + d[a] / adj.len() as f64)
+        });
+        let centroid: Point = std::array::from_fn(|a| p[a] + mean[a]);
+        let mut target = std::array::from_fn(|a| p[a] + 0.5 * (centroid[a] - p[a]));
         if mask & WALL != 0 {
             let n = self.normals[v];
             let d = sub(target, p);
-            let dn = dot(d, n);
-            target = [
-                p[0] + d[0] - dn * n[0],
-                p[1] + d[1] - dn * n[1],
-                p[2] + d[2] - dn * n[2],
-            ];
+            target = std::array::from_fn(|a| p[a] + d[a] - dot(d, n) * n[a]);
         }
-        let smooth_free =
-            mask == 0 && self.g.constraints().is_none() && self.g.halfspaces().is_none();
-        let q = if smooth_free {
-            let [lo, hi] = self.bounds;
-            if (0..3).all(|a| target[a] >= lo[a] && target[a] <= hi[a]) {
-                target
-            } else {
-                return false;
-            }
-        } else {
-            let level = if mask & WALL != 0 { self.level(p) } else { 0. };
-            let Some(q) = self.project(target, mask, level, self.feature_mask(v)) else {
-                return false;
-            };
-            q
+        let level = if mask & WALL != 0 { self.level(p) } else { 0. };
+        let Some(q) = self.project(target, mask, level, self.feature_mask(v)) else {
+            return false;
         };
         let before = self.worst(&self.vt[v]);
         let floor = before.min(o.quality_guard);
@@ -5277,7 +5210,7 @@ mod tests {
                 };
                 if expected.is_finite() {
                     assert!(
-                        (got - expected).abs() <= 1e-12,
+                        got == expected,
                         "scale={scale:e}: got={got} expected={expected}"
                     );
                 }
@@ -5285,7 +5218,7 @@ mod tests {
                     let floor = got * 0.99;
                     let pass = super::mmg_check_threshold(p, floor, floor * floor, false);
                     assert!(pass.is_some());
-                    assert!((super::mmg_from_cached_ds(pass.unwrap()) - got).abs() <= 1e-13);
+                    assert!(super::mmg_from_cached_ds(pass.unwrap()) == got);
                     let high = (got * 1.01).min(1.0001);
                     if high > got {
                         assert!(super::mmg_check_threshold(p, high, high * high, false).is_none());
@@ -5334,7 +5267,7 @@ mod tests {
                 if s.alive[t] {
                     let expected = super::mmg(s.tet_points(tet, None));
                     assert!(
-                        (s.tet_mmg[t] - expected).abs() <= 1e-13,
+                        s.tet_mmg[t] == expected,
                         "tet {t}: cached {} != computed {expected}",
                         s.tet_mmg[t]
                     );
