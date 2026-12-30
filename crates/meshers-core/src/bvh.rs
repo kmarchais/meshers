@@ -78,13 +78,12 @@ struct Node {
     count: u32,
 }
 
+#[inline]
 fn box_distance_squared(p: Point, lo: Point, hi: Point) -> f64 {
-    (0..3)
-        .map(|k| {
-            let d = (lo[k] - p[k]).max(p[k] - hi[k]).max(0.);
-            d * d
-        })
-        .sum()
+    let dx = (lo[0] - p[0]).max(p[0] - hi[0]).max(0.);
+    let dy = (lo[1] - p[1]).max(p[1] - hi[1]).max(0.);
+    let dz = (lo[2] - p[2]).max(p[2] - hi[2]).max(0.);
+    dx * dx + dy * dy + dz * dz
 }
 
 /// A tree over the bounding boxes of items. The items themselves stay with the
@@ -119,7 +118,9 @@ impl Tree {
     /// Visit candidate items within a fixed reach. A blend needs every
     /// contributing segment, including those farther than the closest one.
     pub(crate) fn visit_near(&self, p: Point, reach2: f64, mut visit: impl FnMut(usize)) {
-        if self.nodes.is_empty() {
+        if self.nodes.is_empty()
+            || box_distance_squared(p, self.nodes[0].lo, self.nodes[0].hi) > reach2
+        {
             return;
         }
         let mut stack = [0usize; 64];
@@ -128,13 +129,19 @@ impl Tree {
             top -= 1;
             let index = stack[top];
             let node = &self.nodes[index];
-            if box_distance_squared(p, node.lo, node.hi) > reach2 {
-                continue;
-            }
             if node.count == 0 {
-                stack[top] = node.first as usize;
-                stack[top + 1] = index + 1;
-                top += 2;
+                let left = index + 1;
+                let right = node.first as usize;
+                let right_node = &self.nodes[right];
+                if box_distance_squared(p, right_node.lo, right_node.hi) <= reach2 {
+                    stack[top] = right;
+                    top += 1;
+                }
+                let left_node = &self.nodes[left];
+                if box_distance_squared(p, left_node.lo, left_node.hi) <= reach2 {
+                    stack[top] = left;
+                    top += 1;
+                }
             } else {
                 let first = node.first as usize;
                 for &item in &self.order[first..first + node.count as usize] {
@@ -156,18 +163,23 @@ impl Tree {
             return None;
         }
         let mut best = f64::INFINITY;
+        let root_dist2 = box_distance_squared(p, self.nodes[0].lo, self.nodes[0].hi);
+        if root_dist2 >= best {
+            return None;
+        }
         let mut found = None;
         // A balanced tree over fewer than 2^32 items is at most 32 levels deep, and
         // the stack holds at most one sibling per level.
-        let mut stack = [0usize; 64];
+        let mut stack = [(0usize, 0.0_f64); 64];
+        stack[0] = (0, root_dist2);
         let mut top = 1;
         while top > 0 {
             top -= 1;
-            let index = stack[top];
-            let node = &self.nodes[index];
-            if box_distance_squared(p, node.lo, node.hi) >= best {
+            let (index, dist2) = stack[top];
+            if dist2 >= best {
                 continue;
             }
+            let node = &self.nodes[index];
             if node.count > 0 {
                 let first = node.first as usize;
                 for &item in &self.order[first..first + node.count as usize] {
@@ -183,14 +195,19 @@ impl Tree {
                 let near_right =
                     box_distance_squared(p, self.nodes[right].lo, self.nodes[right].hi);
                 // The nearer child is visited first, so the other is often pruned.
-                let (near, far) = if near_left <= near_right {
-                    (left, right)
+                let ((near, near_d2), (far, far_d2)) = if near_left <= near_right {
+                    ((left, near_left), (right, near_right))
                 } else {
-                    (right, left)
+                    ((right, near_right), (left, near_left))
                 };
-                stack[top] = far;
-                stack[top + 1] = near;
-                top += 2;
+                if near_d2 < best {
+                    if far_d2 < best {
+                        stack[top] = (far, far_d2);
+                        top += 1;
+                    }
+                    stack[top] = (near, near_d2);
+                    top += 1;
+                }
             }
         }
         found
@@ -299,6 +316,76 @@ mod tests {
             Tree::new(&[])
                 .closest::<()>([0.; 3], |_| unreachable!())
                 .is_none()
+        );
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_bvh_closest_check() {
+        fn fnv_u64(hash: &mut u64, x: u64) {
+            *hash ^= x;
+            *hash = hash.wrapping_mul(0x100000001b3);
+        }
+        let mut s: u64 = 1234567;
+        let mut random = || {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let segments: Vec<[Point; 2]> = (0..20_000)
+            .map(|_| {
+                let a = [random(), random(), random()];
+                [
+                    a,
+                    [
+                        a[0] + 0.02 * random(),
+                        a[1] + 0.02 * random(),
+                        a[2] + 0.02 * random(),
+                    ],
+                ]
+            })
+            .collect();
+        let boxes: Vec<[Point; 2]> = segments
+            .iter()
+            .map(|&[a, b]| bounding_box([a, b]))
+            .collect();
+        let tree = Tree::new(&boxes);
+        let queries: Vec<Point> = (0..100_000)
+            .map(|_| [random(), random(), random()])
+            .collect();
+        let mut times = Vec::new();
+        let mut hash = 0xcbf29ce484222325u64;
+        for run in 0..5 {
+            let start = std::time::Instant::now();
+            let mut h = 0xcbf29ce484222325u64;
+            for &p in &queries {
+                let (idx, d2, q) = tree
+                    .closest(p, |i| {
+                        let q = closest_on_segment(p, segments[i]);
+                        let d = sub(p, q);
+                        (dot(d, d), q)
+                    })
+                    .unwrap();
+                fnv_u64(&mut h, idx as u64);
+                fnv_u64(&mut h, d2.to_bits());
+                for c in q {
+                    fnv_u64(&mut h, c.to_bits());
+                }
+            }
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            if run == 0 {
+                hash = h;
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "BENCH bvh_closest: items={} queries={} median_ms={:.3} all_ms={:.3?} hash={:016x}",
+            segments.len(),
+            queries.len(),
+            times[2],
+            times,
+            hash
         );
     }
 }

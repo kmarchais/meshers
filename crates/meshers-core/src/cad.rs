@@ -1174,6 +1174,10 @@ pub fn mesh_prism_assembly(
     struct Body2D {
         z_lo: f64,
         z_hi: f64,
+        x_lo: f64,
+        x_hi: f64,
+        y_lo: f64,
+        y_hi: f64,
         cap_tags: [u32; 2],
         raw_segments: Vec<([f64; 2], [f64; 2], u32)>,
         pip_segments: Vec<([f64; 2], [f64; 2])>,
@@ -1221,16 +1225,30 @@ pub fn mesh_prism_assembly(
             .collect::<Result<_, _>>()?;
         let mut raw_segments = Vec::with_capacity(p.segments.len());
         let mut pip_segments = Vec::with_capacity(p.segments.len());
+        let mut x_lo = f64::INFINITY;
+        let mut x_hi = f64::NEG_INFINITY;
+        let mut y_lo = f64::INFINITY;
+        let mut y_hi = f64::NEG_INFINITY;
         for (&[a, b], &tag) in p.segments.iter().zip(&p.side_tags) {
             if a >= proj.len() || b >= proj.len() || a == b {
                 return Err("Invalid CAD prism boundary segment".into());
             }
-            raw_segments.push((proj[a], proj[b], tag));
-            pip_segments.push((proj[a], proj[b]));
+            let pa = proj[a];
+            let pb = proj[b];
+            x_lo = x_lo.min(pa[0]).min(pb[0]);
+            x_hi = x_hi.max(pa[0]).max(pb[0]);
+            y_lo = y_lo.min(pa[1]).min(pb[1]);
+            y_hi = y_hi.max(pa[1]).max(pb[1]);
+            raw_segments.push((pa, pb, tag));
+            pip_segments.push((pa, pb));
         }
         bodies.push(Body2D {
             z_lo,
             z_hi,
+            x_lo,
+            x_hi,
+            y_lo,
+            y_hi,
             cap_tags,
             raw_segments,
             pip_segments,
@@ -1253,25 +1271,88 @@ pub fn mesh_prism_assembly(
         return Err("Expected finite height along the prism assembly axis".into());
     }
 
-    // Merge 2D vertices within TOL and add proper 2D segment intersections.
-    let mut merged_xy: Vec<[f64; 2]> = Vec::new();
-    let intern = |pts: &mut Vec<[f64; 2]>, pt: [f64; 2]| -> usize {
-        if let Some(i) = pts
-            .iter()
-            .position(|q| (q[0] - pt[0]).hypot(q[1] - pt[1]) <= TOL)
-        {
-            return i;
+    // Merge 2D vertices within TOL using a spatial hash that preserves lowest-index
+    // matching, then add proper 2D segment intersections.
+    struct PointInterner {
+        pts: Vec<[f64; 2]>,
+        origin: Option<[f64; 2]>,
+        buckets: HashMap<(i64, i64), Vec<usize>, foldhash::fast::RandomState>,
+        overflow: Vec<usize>,
+    }
+
+    impl PointInterner {
+        fn new() -> Self {
+            Self {
+                pts: Vec::new(),
+                origin: None,
+                buckets: HashMap::with_hasher(foldhash::fast::RandomState::default()),
+                overflow: Vec::new(),
+            }
         }
-        let id = pts.len();
-        pts.push(pt);
-        id
-    };
+
+        fn intern(&mut self, pt: [f64; 2]) -> usize {
+            const CELL: f64 = 2.0 * TOL;
+            let origin = *self.origin.get_or_insert(pt);
+            let sx = (pt[0] - origin[0]) / CELL;
+            let sy = (pt[1] - origin[1]) / CELL;
+            if sx.is_finite() && sy.is_finite() && sx.abs() < 1e14 && sy.abs() < 1e14 {
+                let gx = sx.floor() as i64;
+                let gy = sy.floor() as i64;
+                let mut best = usize::MAX;
+                for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        if let Some(indices) = self.buckets.get(&(gx + dx, gy + dy)) {
+                            for &i in indices {
+                                if i >= best {
+                                    break;
+                                }
+                                if (self.pts[i][0] - pt[0]).hypot(self.pts[i][1] - pt[1]) <= TOL {
+                                    best = i;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                for &i in &self.overflow {
+                    if i >= best {
+                        break;
+                    }
+                    if (self.pts[i][0] - pt[0]).hypot(self.pts[i][1] - pt[1]) <= TOL {
+                        best = i;
+                        break;
+                    }
+                }
+                if best != usize::MAX {
+                    return best;
+                }
+                let id = self.pts.len();
+                self.pts.push(pt);
+                self.buckets.entry((gx, gy)).or_default().push(id);
+                id
+            } else {
+                if let Some(i) = self
+                    .pts
+                    .iter()
+                    .position(|q| (q[0] - pt[0]).hypot(q[1] - pt[1]) <= TOL)
+                {
+                    return i;
+                }
+                let id = self.pts.len();
+                self.pts.push(pt);
+                self.overflow.push(id);
+                id
+            }
+        }
+    }
+
+    let mut interner = PointInterner::new();
     let mut body_edges: Vec<Vec<(usize, usize, u32)>> = Vec::with_capacity(bodies.len());
     for body in &bodies {
         let mut list = Vec::with_capacity(body.raw_segments.len());
         for &(pa, pb, tag) in &body.raw_segments {
-            let ia = intern(&mut merged_xy, pa);
-            let ib = intern(&mut merged_xy, pb);
+            let ia = interner.intern(pa);
+            let ib = interner.intern(pb);
             if ia == ib {
                 return Err("Prism boundary segment collapsed within tolerance".into());
             }
@@ -1283,27 +1364,80 @@ pub fn mesh_prism_assembly(
         .iter()
         .flat_map(|e| e.iter().map(|&(a, b, _)| (a.min(b), a.max(b))))
         .collect();
-    let mut extra_pts = Vec::new();
-    for i in 0..all_raw.len() {
-        let (a, b) = all_raw[i];
-        let (pa, pb) = (merged_xy[a], merged_xy[b]);
-        for &(c, d) in &all_raw[i + 1..] {
+    let seg_aabbs: Vec<[f64; 4]> = all_raw
+        .iter()
+        .map(|&(a, b)| {
+            let (pa, pb) = (interner.pts[a], interner.pts[b]);
+            [
+                pa[0].min(pb[0]),
+                pa[0].max(pb[0]),
+                pa[1].min(pb[1]),
+                pa[1].max(pb[1]),
+            ]
+        })
+        .collect();
+    let mut seg_order: Vec<usize> = (0..all_raw.len()).collect();
+    seg_order.sort_unstable_by(|&i, &j| {
+        seg_aabbs[i][0]
+            .total_cmp(&seg_aabbs[j][0])
+            .then_with(|| i.cmp(&j))
+    });
+    let mut extra_pts: Vec<(usize, usize, [f64; 2])> = Vec::new();
+    for pos_i in 0..seg_order.len() {
+        let i = seg_order[pos_i];
+        let [_, x1_i, y0_i, y1_i] = seg_aabbs[i];
+        for &j in &seg_order[pos_i + 1..] {
+            let [x0_j, _, y0_j, y1_j] = seg_aabbs[j];
+            if x0_j > x1_i + TOL {
+                break;
+            }
+            if y1_i < y0_j - TOL || y1_j < y0_i - TOL {
+                continue;
+            }
+            let (p, q) = if i < j { (i, j) } else { (j, i) };
+            let (a, b) = all_raw[p];
+            let (c, d) = all_raw[q];
             if a == c || a == d || b == c || b == d {
                 continue;
             }
-            if let Some(pt) = proper_intersection(pa, pb, merged_xy[c], merged_xy[d], TOL) {
-                extra_pts.push(pt);
+            if let Some(pt) = proper_intersection(
+                interner.pts[a],
+                interner.pts[b],
+                interner.pts[c],
+                interner.pts[d],
+                TOL,
+            ) {
+                extra_pts.push((p, q, pt));
             }
         }
     }
-    for pt in extra_pts {
-        intern(&mut merged_xy, pt);
+    extra_pts.sort_unstable_by_key(|&(p, q, _)| (p, q));
+    for (_, _, pt) in extra_pts {
+        interner.intern(pt);
     }
+    let merged_xy = interner.pts;
 
-    // Split every segment at any merged vertex lying in its interior.
-    let mut solid_side_tags: HashMap<(usize, [usize; 2]), u32> = HashMap::new();
+    // Split every segment at any merged vertex lying in its interior, using
+    // axis-sorted AABB filtering to test only nearby vertices.
+    let mut xy_by_x: Vec<(f64, f64, usize)> = merged_xy
+        .iter()
+        .enumerate()
+        .map(|(k, &[x, y])| (x, y, k))
+        .collect();
+    xy_by_x.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
+    let mut xy_by_y: Vec<(f64, f64, usize)> = merged_xy
+        .iter()
+        .enumerate()
+        .map(|(k, &[x, y])| (y, x, k))
+        .collect();
+    xy_by_y.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
+
+    let mut solid_side_tags: HashMap<(usize, [usize; 2]), u32, foldhash::fast::RandomState> =
+        HashMap::with_hasher(foldhash::fast::RandomState::default());
     let mut unique_segments: Vec<[usize; 2]> = Vec::new();
-    let mut seg_seen: HashSet<[usize; 2]> = HashSet::new();
+    let mut seg_seen: HashSet<[usize; 2], foldhash::fast::RandomState> =
+        HashSet::with_hasher(foldhash::fast::RandomState::default());
+    let mut splits: Vec<(f64, usize)> = Vec::new();
     for (solid_idx, edges) in body_edges.iter().enumerate() {
         for &(a, b, tag) in edges {
             let pa = merged_xy[a];
@@ -1314,15 +1448,25 @@ pub fn mesh_prism_assembly(
             if len <= TOL {
                 continue;
             }
-            let mut splits = vec![(0.0_f64, a), (1.0_f64, b)];
-            for (k, &pk) in merged_xy.iter().enumerate() {
+            splits.clear();
+            splits.push((0.0_f64, a));
+            splits.push((1.0_f64, b));
+            let x_lo = pa[0].min(pb[0]) - 2.0 * TOL;
+            let x_hi = pa[0].max(pb[0]) + 2.0 * TOL;
+            let y_lo = pa[1].min(pb[1]) - 2.0 * TOL;
+            let y_hi = pa[1].max(pb[1]) + 2.0 * TOL;
+            let x_start = xy_by_x.partition_point(|&(x, _, _)| x < x_lo);
+            let x_end = xy_by_x.partition_point(|&(x, _, _)| x <= x_hi);
+            let y_start = xy_by_y.partition_point(|&(y, _, _)| y < y_lo);
+            let y_end = xy_by_y.partition_point(|&(y, _, _)| y <= y_hi);
+            let mut try_split = |k: usize, pk: [f64; 2]| {
                 if k == a || k == b {
-                    continue;
+                    return;
                 }
                 let rel = [pk[0] - pa[0], pk[1] - pa[1]];
                 let t = (rel[0] * d[0] + rel[1] * d[1]) / len2;
                 if t <= 0. || t >= 1. {
-                    continue;
+                    return;
                 }
                 let perp = (rel[0] * d[1] - rel[1] * d[0]).abs() / len;
                 if perp <= TOL
@@ -1330,6 +1474,19 @@ pub fn mesh_prism_assembly(
                     && (pk[0] - pb[0]).hypot(pk[1] - pb[1]) > TOL
                 {
                     splits.push((t, k));
+                }
+            };
+            if x_end - x_start <= y_end - y_start {
+                for &(x, y, k) in &xy_by_x[x_start..x_end] {
+                    if y >= y_lo && y <= y_hi {
+                        try_split(k, [x, y]);
+                    }
+                }
+            } else {
+                for &(y, x, k) in &xy_by_y[y_start..y_end] {
+                    if x >= x_lo && x <= x_hi {
+                        try_split(k, [x, y]);
+                    }
                 }
             }
             splits.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
@@ -1404,24 +1561,43 @@ pub fn mesh_prism_assembly(
         })
         .collect();
 
-    // Classify every (slab, triangle) against each solid; reject overlaps.
+    // Precompute planar body containment per triangle centroid once with AABB quick-reject,
+    // then classify every (slab, triangle) against active solids and reject overlaps.
+    let mut tri_body_offsets = Vec::with_capacity(cdt_tris.len() + 1);
+    let mut tri_bodies = Vec::with_capacity(cdt_tris.len());
+    tri_body_offsets.push(0);
+    for &tri in &cdt_tris {
+        let c2 = [
+            (cdt_xy[tri[0]][0] + cdt_xy[tri[1]][0] + cdt_xy[tri[2]][0]) / 3.,
+            (cdt_xy[tri[0]][1] + cdt_xy[tri[1]][1] + cdt_xy[tri[2]][1]) / 3.,
+        ];
+        for (m, body) in bodies.iter().enumerate() {
+            if c2[0] >= body.x_lo - TOL
+                && c2[0] <= body.x_hi + TOL
+                && c2[1] >= body.y_lo - TOL
+                && c2[1] <= body.y_hi + TOL
+                && point_in_segments(c2, &body.pip_segments)
+            {
+                tri_bodies.push(m);
+            }
+        }
+        tri_body_offsets.push(tri_bodies.len());
+    }
+
     let n_slabs = slab_layers.len();
     let mut slab_owner: Vec<Vec<Option<usize>>> = vec![vec![None; cdt_tris.len()]; n_slabs];
     let mut solid_cells = vec![0usize; bodies.len()];
     let mut total_tets = 0usize;
+    let mut active = vec![false; bodies.len()];
     for s in 0..n_slabs {
         let z_mid = 0.5 * (z_levels[s] + z_levels[s + 1]);
-        for (ti, &tri) in cdt_tris.iter().enumerate() {
-            let c2 = [
-                (cdt_xy[tri[0]][0] + cdt_xy[tri[1]][0] + cdt_xy[tri[2]][0]) / 3.,
-                (cdt_xy[tri[0]][1] + cdt_xy[tri[1]][1] + cdt_xy[tri[2]][1]) / 3.,
-            ];
+        for (flag, body) in active.iter_mut().zip(&bodies) {
+            *flag = z_mid > body.z_lo && z_mid < body.z_hi;
+        }
+        for ti in 0..cdt_tris.len() {
             let mut owner = None;
-            for (m, body) in bodies.iter().enumerate() {
-                if z_mid > body.z_lo
-                    && z_mid < body.z_hi
-                    && point_in_segments(c2, &body.pip_segments)
-                {
+            for &m in &tri_bodies[tri_body_offsets[ti]..tri_body_offsets[ti + 1]] {
+                if active[m] {
                     if owner.is_some() {
                         return Err("Overlapping assembly solids".into());
                     }
@@ -1458,7 +1634,8 @@ pub fn mesh_prism_assembly(
     z_planes.push(*z_levels.last().unwrap());
 
     let mut result = PrismAssembly::default();
-    let mut node_map: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut node_map: HashMap<(usize, usize), usize, foldhash::fast::RandomState> =
+        HashMap::with_hasher(foldhash::fast::RandomState::default());
     let mut node_id = |layer: usize, vid: usize, points: &mut Vec<Point>| -> usize {
         *node_map.entry((layer, vid)).or_insert_with(|| {
             let id = points.len();
@@ -1714,5 +1891,132 @@ mod tests {
         let mut extra = sleeve();
         extra.seam_angles.push(0.01);
         assert!(mesh_revolution(extra, 10., 144, 24).is_err());
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_cad_prism_assembly_check() {
+        fn fnv_u64(hash: &mut u64, x: u64) {
+            *hash ^= x;
+            *hash = hash.wrapping_mul(0x100000001b3);
+        }
+        let make_profiles = || {
+            let mut profiles = Vec::new();
+            let mut face_counts = Vec::new();
+            let gx = 4usize;
+            let gy = 4usize;
+            for ix in 0..gx {
+                for iy in 0..gy {
+                    let x0 = ix as f64;
+                    let y0 = iy as f64;
+                    let z_split = 1.0 + 0.15 * (ix * gy + iy) as f64;
+                    // Vary wall subdivisions slightly between neighbors to exercise interning & splitting.
+                    let n_sub = if (ix + iy) % 2 == 0 { 4 } else { 3 };
+                    let mut xy = Vec::new();
+                    let mut segments = Vec::new();
+                    let mut side_tags = Vec::new();
+                    for s in 0..n_sub {
+                        xy.push([x0 + s as f64 / n_sub as f64, y0]);
+                        side_tags.push(1);
+                    }
+                    for s in 0..n_sub {
+                        xy.push([x0 + 1.0, y0 + s as f64 / n_sub as f64]);
+                        side_tags.push(2);
+                    }
+                    for s in 0..n_sub {
+                        xy.push([x0 + 1.0 - s as f64 / n_sub as f64, y0 + 1.0]);
+                        side_tags.push(3);
+                    }
+                    for s in 0..n_sub {
+                        xy.push([x0, y0 + 1.0 - s as f64 / n_sub as f64]);
+                        side_tags.push(4);
+                    }
+                    let nv = xy.len();
+                    for i in 0..nv {
+                        segments.push([i, (i + 1) % nv]);
+                    }
+                    profiles.push(PrismProfile {
+                        origin: [0., 0., 0.],
+                        u: [1., 0., 0.],
+                        v: [0., 1., 0.],
+                        sweep: [0., 0., z_split],
+                        xy: xy.clone(),
+                        segments: segments.clone(),
+                        side_tags: side_tags.clone(),
+                        cap_tags: [5, 6],
+                    });
+                    face_counts.push(6);
+                    profiles.push(PrismProfile {
+                        origin: [0., 0., z_split],
+                        u: [1., 0., 0.],
+                        v: [0., 1., 0.],
+                        sweep: [0., 0., 4.0 - z_split],
+                        xy,
+                        segments,
+                        side_tags,
+                        cap_tags: [5, 6],
+                    });
+                    face_counts.push(6);
+                }
+            }
+            (profiles, face_counts)
+        };
+        let mut times = Vec::new();
+        let mut hash = 0xcbf29ce484222325u64;
+        let mut n_pts = 0;
+        let mut n_tets = 0;
+        let mut n_surf = 0;
+        let mut n_if = 0;
+        for run in 0..3 {
+            let (profiles, face_counts) = make_profiles();
+            let start = std::time::Instant::now();
+            let asm = mesh_prism_assembly(profiles, &face_counts, 0.22, 300_000).unwrap();
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            if run == 0 {
+                n_pts = asm.points.len();
+                n_tets = asm.tetrahedra.len();
+                n_surf = asm.surface.len();
+                n_if = asm.interfaces.len();
+                for pt in &asm.points {
+                    for x in pt {
+                        fnv_u64(&mut hash, x.to_bits());
+                    }
+                }
+                for tet in &asm.tetrahedra {
+                    for &v in tet {
+                        fnv_u64(&mut hash, v as u64);
+                    }
+                }
+                for &s in &asm.solid_ids {
+                    fnv_u64(&mut hash, u64::from(s));
+                }
+                for f in &asm.surface {
+                    for &v in f {
+                        fnv_u64(&mut hash, v as u64);
+                    }
+                }
+                for &t in &asm.boundary_tags {
+                    fnv_u64(&mut hash, u64::from(t));
+                }
+                for f in &asm.interfaces {
+                    for &v in f {
+                        fnv_u64(&mut hash, v as u64);
+                    }
+                }
+                for s in &asm.interface_solids {
+                    fnv_u64(&mut hash, u64::from(s[0]));
+                    fnv_u64(&mut hash, u64::from(s[1]));
+                }
+                for t in &asm.interface_tags {
+                    fnv_u64(&mut hash, u64::from(t[0]));
+                    fnv_u64(&mut hash, u64::from(t[1]));
+                }
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "BENCH cad_prism_assembly: pts={} tets={} surf={} ifaces={} median_ms={:.3} all_ms={:.3?} hash={:016x}",
+            n_pts, n_tets, n_surf, n_if, times[1], times, hash
+        );
     }
 }
