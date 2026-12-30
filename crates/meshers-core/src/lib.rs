@@ -1,8 +1,9 @@
 //! Experimental direct, lattice-based meshing of a smooth gyroid band.
 //! This is not an implementation of the certified isosurface-stuffing stencils.
 //! CPU-only dependencies; export and accelerator implementations live in adapters.
+use foldhash::HashMap as FastMap;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
 pub mod accelerator;
@@ -178,12 +179,65 @@ pub struct Metrics {
     pub periodic_nodes_and_triangles: [bool; 3],
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct ClipPoly {
+    verts: [usize; 8],
+    len: usize,
+}
+impl ClipPoly {
+    const EMPTY: Self = Self {
+        verts: [0; 8],
+        len: 0,
+    };
+    fn from_slice(s: &[usize]) -> Self {
+        let mut verts = [0; 8];
+        verts[..s.len()].copy_from_slice(s);
+        Self {
+            verts,
+            len: s.len(),
+        }
+    }
+    #[inline]
+    pub(crate) fn as_slice(&self) -> &[usize] {
+        &self.verts[..self.len]
+    }
+    #[inline]
+    fn push(&mut self, v: usize) {
+        self.verts[self.len] = v;
+        self.len += 1;
+    }
+}
+
+pub(crate) struct ClipFaces {
+    faces: [ClipPoly; 8],
+    len: usize,
+}
+impl ClipFaces {
+    pub(crate) fn from_tet(tet: Tet) -> Self {
+        let mut faces = [ClipPoly::EMPTY; 8];
+        faces[0] = ClipPoly::from_slice(&[tet[0], tet[1], tet[2]]);
+        faces[1] = ClipPoly::from_slice(&[tet[0], tet[3], tet[1]]);
+        faces[2] = ClipPoly::from_slice(&[tet[0], tet[2], tet[3]]);
+        faces[3] = ClipPoly::from_slice(&[tet[1], tet[3], tet[2]]);
+        Self { faces, len: 4 }
+    }
+    #[inline]
+    pub(crate) fn as_slice(&self) -> &[ClipPoly] {
+        &self.faces[..self.len]
+    }
+    #[inline]
+    fn push(&mut self, poly: ClipPoly) {
+        self.faces[self.len] = poly;
+        self.len += 1;
+    }
+}
+
 struct Builder<'a, G: Geometry> {
     geometry: &'a G,
     points: Vec<Point>,
     values: Vec<f64>,
-    edges: HashMap<(usize, usize, i8), usize>,
-    presolved_edges: HashMap<(usize, usize, i8), Point>,
+    edges: FastMap<(usize, usize, i8), usize>,
+    presolved_edges: FastMap<(usize, usize, i8), Point>,
     threshold: f64,
 }
 impl<G: Geometry> Builder<'_, G> {
@@ -238,15 +292,21 @@ impl<G: Geometry> Builder<'_, G> {
         self.edges.insert(key, i);
         i
     }
-    fn clip(&mut self, faces: Vec<Vec<usize>>, side: i8) -> Vec<Vec<usize>> {
-        let mut out = Vec::new();
-        let mut cap_edges = Vec::new();
-        for face in faces {
-            let mut poly = Vec::new();
-            let mut cuts = Vec::new();
-            for k in 0..face.len() {
-                let a = face[k];
-                let b = face[(k + 1) % face.len()];
+    fn clip_stack(&mut self, faces: &ClipFaces, side: i8) -> ClipFaces {
+        let mut out = ClipFaces {
+            faces: [ClipPoly::EMPTY; 8],
+            len: 0,
+        };
+        let mut cap_edges = [(0usize, 0usize); 8];
+        let mut cap_edges_len = 0usize;
+        for face in faces.as_slice() {
+            let f = face.as_slice();
+            let mut poly = ClipPoly::EMPTY;
+            let mut cuts = [0usize; 8];
+            let mut cuts_len = 0usize;
+            for k in 0..f.len() {
+                let a = f[k];
+                let b = f[(k + 1) % f.len()];
                 let da = f64::from(side) * self.values[a] - self.threshold;
                 let db = f64::from(side) * self.values[b] - self.threshold;
                 let ia = da <= 1e-12;
@@ -257,30 +317,52 @@ impl<G: Geometry> Builder<'_, G> {
                 if ia != ib {
                     let p = self.intersection(a, b, side);
                     poly.push(p);
-                    cuts.push(p);
+                    cuts[cuts_len] = p;
+                    cuts_len += 1;
                 }
             }
-            poly.dedup();
-            if poly.len() > 1 && poly.first() == poly.last() {
-                poly.pop();
+            // Deduplicate consecutive vertices and wrap-around.
+            let mut dedup_len = 0usize;
+            for idx in 0..poly.len {
+                let v = poly.verts[idx];
+                if dedup_len == 0 || poly.verts[dedup_len - 1] != v {
+                    poly.verts[dedup_len] = v;
+                    dedup_len += 1;
+                }
             }
-            if poly.len() >= 3 {
+            if dedup_len > 1 && poly.verts[0] == poly.verts[dedup_len - 1] {
+                dedup_len -= 1;
+            }
+            poly.len = dedup_len;
+            if poly.len >= 3 {
                 out.push(poly);
             }
-            cuts.sort_unstable();
-            cuts.dedup();
-            if cuts.len() == 2 {
-                cap_edges.push((cuts[0], cuts[1]));
+            if cuts_len > 0 {
+                let slice = &mut cuts[..cuts_len];
+                slice.sort_unstable();
+                let mut u = 1usize;
+                for idx in 1..cuts_len {
+                    if slice[idx] != slice[u - 1] {
+                        slice[u] = slice[idx];
+                        u += 1;
+                    }
+                }
+                if u == 2 {
+                    cap_edges[cap_edges_len] = (slice[0], slice[1]);
+                    cap_edges_len += 1;
+                }
             }
         }
         // Recover the cap's cycle from face intersections, avoiding angle sorting.
-        if cap_edges.len() >= 3 {
-            let first = cap_edges[0].0;
-            let mut cap = vec![first];
+        if cap_edges_len >= 3 {
+            let edges = &cap_edges[..cap_edges_len];
+            let first = edges[0].0;
+            let mut cap = ClipPoly::EMPTY;
+            cap.push(first);
             let mut cur = first;
             let mut prev = usize::MAX;
-            for _ in 0..cap_edges.len() {
-                let next = cap_edges.iter().find_map(|&(a, b)| {
+            for _ in 0..cap_edges_len {
+                let next = edges.iter().find_map(|&(a, b)| {
                     if a == cur && b != prev {
                         Some(b)
                     } else if b == cur && a != prev {
@@ -297,11 +379,25 @@ impl<G: Geometry> Builder<'_, G> {
                 prev = cur;
                 cur = next;
             }
-            if cap.len() >= 3 {
+            if cap.len >= 3 {
                 out.push(cap);
             }
         }
         out
+    }
+    fn triangulate_stack(&self, face: &[usize], out: &mut [[usize; 3]; 10]) -> usize {
+        let pivot = (0..face.len())
+            .min_by_key(|&i| self.geometry.rank(self.points[face[i]]))
+            .unwrap();
+        let count = face.len() - 2;
+        for k in 1..face.len() - 1 {
+            out[k - 1] = [
+                face[pivot],
+                face[(pivot + k) % face.len()],
+                face[(pivot + k + 1) % face.len()],
+            ];
+        }
+        count
     }
     fn triangulate(&self, face: &[usize]) -> Vec<[usize; 3]> {
         let pivot = (0..face.len())
@@ -356,8 +452,8 @@ fn generate_impl(
         geometry: &geometry::Legacy,
         points: Vec::new(),
         values: Vec::new(),
-        edges: HashMap::new(),
-        presolved_edges: HashMap::new(),
+        edges: FastMap::default(),
+        presolved_edges: FastMap::default(),
         threshold: o.threshold,
     };
     // Align coordinate planes with analytic gyroid intersections on cube edges.
@@ -498,29 +594,27 @@ fn generate_impl(
                         if determinant(tet.map(|i| b.points[i])).abs() < h * h * h * 0.01 {
                             return Err("snapping degenerated a background tetrahedron".into());
                         }
-                        let faces = vec![
-                            vec![tet[0], tet[1], tet[2]],
-                            vec![tet[0], tet[3], tet[1]],
-                            vec![tet[0], tet[2], tet[3]],
-                            vec![tet[1], tet[3], tet[2]],
-                        ];
-                        let faces = b.clip(faces, 1);
-                        let faces = b.clip(faces, -1);
+                        let faces = ClipFaces::from_tet(tet);
+                        let faces = b.clip_stack(&faces, 1);
+                        let faces = b.clip_stack(&faces, -1);
                         let Some(anchor) = faces
+                            .as_slice()
                             .iter()
-                            .flatten()
-                            .copied()
+                            .flat_map(|f| f.as_slice().iter().copied())
                             .min_by_key(|&i| rank(b.points[i]))
                         else {
                             continue;
                         };
                         // Pulling triangulation uses one global ordering, including on
                         // shared and periodic faces. It needs no new interior vertices.
-                        for f in faces {
-                            if f.contains(&anchor) {
+                        let mut tris = [[0usize; 3]; 10];
+                        for f in faces.as_slice() {
+                            let fs = f.as_slice();
+                            if fs.contains(&anchor) {
                                 continue;
                             }
-                            for tri in b.triangulate(&f) {
+                            let count = b.triangulate_stack(fs, &mut tris);
+                            for &tri in &tris[..count] {
                                 let mut t = [anchor, tri[0], tri[1], tri[2]];
                                 let det = determinant(t.map(|i| b.points[i]));
                                 if det.abs() < 1e-22 {

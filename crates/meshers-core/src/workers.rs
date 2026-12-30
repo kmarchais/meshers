@@ -71,4 +71,66 @@ impl Workers {
         });
         out
     }
+
+    pub(crate) fn gradients(
+        &self,
+        field: &dyn ScalarField,
+        points: &[Point],
+    ) -> Vec<Option<Point>> {
+        if points.len() < 512 || self.limit <= 1 || !field.parallel_batches() {
+            return field.gradients(points);
+        }
+        let Ok(Some(pool)) = self.pool() else {
+            return field.gradients(points);
+        };
+        let mut out = vec![None; points.len()];
+        let chunk = points.len().div_ceil(self.limit * 4).max(64);
+        pool.install(|| {
+            points
+                .par_chunks(chunk)
+                .zip(out.par_chunks_mut(chunk))
+                .for_each(|(p, dst)| {
+                    let grads = field.gradients(p);
+                    if grads.len() == dst.len() {
+                        dst.copy_from_slice(&grads);
+                    } else {
+                        dst.fill(Some([f64::NAN; 3]));
+                    }
+                });
+        });
+        out
+    }
+
+    pub(crate) fn values_and_gradients(
+        &self,
+        field: &dyn ScalarField,
+        points: &[Point],
+    ) -> (Vec<f64>, Vec<Option<Point>>) {
+        if points.len() < 512 || self.limit <= 1 || !field.parallel_batches() {
+            return field.values_and_gradients(points);
+        }
+        let Ok(Some(pool)) = self.pool() else {
+            return field.values_and_gradients(points);
+        };
+        let mut vals = vec![0.; points.len()];
+        let mut grads = vec![None; points.len()];
+        let chunk = points.len().div_ceil(self.limit * 4).max(64);
+        pool.install(|| {
+            points
+                .par_chunks(chunk)
+                .zip(vals.par_chunks_mut(chunk))
+                .zip(grads.par_chunks_mut(chunk))
+                .for_each(|((p, v_dst), g_dst)| {
+                    let (v, g) = field.values_and_gradients(p);
+                    if v.len() == v_dst.len() && g.len() == g_dst.len() {
+                        v_dst.copy_from_slice(&v);
+                        g_dst.copy_from_slice(&g);
+                    } else {
+                        v_dst.fill(f64::NAN);
+                        g_dst.fill(Some([f64::NAN; 3]));
+                    }
+                });
+        });
+        (vals, grads)
+    }
 }

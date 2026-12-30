@@ -7,8 +7,38 @@ pub use seeded::adapt_intersection;
 use crate::error::TrialError;
 use crate::geometry::wall_distance;
 use crate::{Mesh, MeshingError, Point, determinant, dot, geometry::Geometry, norm, quality, sub};
+use foldhash::{HashMap as FastMap, HashSet as FastSet};
+use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+/// Fast MMG-normalized quality `quality(p).powf(1.5)` using a precomputed
+/// determinant, avoiding two fractional `powf` calls in hot loops.
+#[inline]
+fn mmg_from_det(p: [Point; 4], det: f64) -> f64 {
+    if det <= 0. {
+        return 0.;
+    }
+    let e01 = sub(p[0], p[1]);
+    let e02 = sub(p[0], p[2]);
+    let e03 = sub(p[0], p[3]);
+    let e12 = sub(p[1], p[2]);
+    let e13 = sub(p[1], p[3]);
+    let e23 = sub(p[2], p[3]);
+    let s = dot(e01, e01)
+        + dot(e02, e02)
+        + dot(e03, e03)
+        + dot(e12, e12)
+        + dot(e13, e13)
+        + dot(e23, e23);
+    const TWELVE_SQRT_THREE: f64 = 20.784_609_690_826_528;
+    let q = TWELVE_SQRT_THREE * det / (s * s.sqrt());
+    if q.is_finite() && q > 0. {
+        q
+    } else {
+        quality(p).powf(1.5)
+    }
+}
 
 /// A deterministic spatial function. Values and optional gradients must be finite.
 /// The function must be defined in a small neighborhood of the box for numerical derivatives.
@@ -17,6 +47,11 @@ pub trait ScalarField: Sync {
     /// Optional global upper bound on the change in field value per unit
     /// distance. The gap search uses it to exclude edges without a crossing.
     fn lipschitz_bound(&self) -> Option<f64> {
+        None
+    }
+    /// Optional upper bound on `|f(p + t * delta) - ((1 - t) f(p) + t f(p + delta))|`
+    /// for `t in [0, 1]`, in raw field units (e.g. `max |f''| / 8`).
+    fn edge_deviation_bound(&self, _delta: Point) -> Option<f64> {
         None
     }
     /// Prefer bounded vector evaluation in optimization. Scalar implementations keep their path.
@@ -342,7 +377,7 @@ impl<F: ScalarField> Geometry for Context<'_, F> {
     fn gradients(&self, points: &[Point]) -> Vec<Point> {
         // Equal periodic traces can meet with different physical normal derivatives.
         // Keep the closed-cell side when evaluating normals, including exact caps.
-        let gradients = self.field.gradients(points);
+        let gradients = self.workers.gradients(self.field, points);
         if gradients.len() != points.len() {
             self.invalid.store(true, Ordering::Relaxed);
             return vec![[0.; 3]; points.len()];
@@ -373,30 +408,50 @@ impl<F: ScalarField> Geometry for Context<'_, F> {
         }
     }
     fn values_and_gradients(&self, points: &[Point]) -> (Vec<f64>, Vec<Point>) {
-        if self.options.periodic == [false; 3] || points.iter().all(|&p| self.canonical(p) == p) {
-            let (raw_values, raw_grads) = self.field.values_and_gradients(points);
-            if raw_values.len() != points.len() || raw_grads.len() != points.len() {
-                self.invalid.store(true, Ordering::Relaxed);
-                return (vec![0.; points.len()], vec![[0.; 3]; points.len()]);
-            }
-            let values = raw_values
-                .into_iter()
-                .map(|v| self.checked((v - self.center) / self.scale))
-                .collect();
-            let grads = raw_grads
-                .into_iter()
-                .zip(points)
-                .map(|(g, &p)| {
-                    g.map_or_else(
-                        || self.gradient(p),
-                        |g| g.map(|x| self.checked(x / self.scale)),
-                    )
-                })
-                .collect();
-            (values, grads)
-        } else {
-            (self.values(points), self.gradients(points))
+        // Evaluate the full batch through the fused worker path for physical-side
+        // gradients and values, then overwrite only the few values whose periodic
+        // canonical point differs from their physical point.
+        let (raw_values, raw_grads) = self.workers.values_and_gradients(self.field, points);
+        if raw_values.len() != points.len() || raw_grads.len() != points.len() {
+            self.invalid.store(true, Ordering::Relaxed);
+            return (vec![0.; points.len()], vec![[0.; 3]; points.len()]);
         }
+        let mut values: Vec<f64> = raw_values
+            .into_iter()
+            .map(|v| self.checked((v - self.center) / self.scale))
+            .collect();
+        if self.options.periodic != [false; 3] {
+            let mut remap_idx = Vec::new();
+            let mut remap_pts = Vec::new();
+            for (i, &p) in points.iter().enumerate() {
+                let c = self.canonical(p);
+                if c != p {
+                    remap_idx.push(i);
+                    remap_pts.push(c);
+                }
+            }
+            if !remap_pts.is_empty() {
+                let canonical_vals = self.workers.values(self.field, &remap_pts);
+                if canonical_vals.len() != remap_idx.len() {
+                    self.invalid.store(true, Ordering::Relaxed);
+                } else {
+                    for (i, v) in remap_idx.into_iter().zip(canonical_vals) {
+                        values[i] = self.checked((v - self.center) / self.scale);
+                    }
+                }
+            }
+        }
+        let grads = raw_grads
+            .into_iter()
+            .zip(points)
+            .map(|(g, &p)| {
+                g.map_or_else(
+                    || self.gradient(p),
+                    |g| g.map(|x| self.checked(x / self.scale)),
+                )
+            })
+            .collect();
+        (values, grads)
     }
     fn value(&self, p: Point) -> f64 {
         self.checked((self.field.value(self.canonical(p)) - self.center) / self.scale)
@@ -850,30 +905,48 @@ fn generate_internal<F: ScalarField>(
     let gaps_resolved = context.background.is_none()
         && context.constraints.is_none()
         && context.halfspaces.is_none();
-    let refined = if gaps_resolved {
-        resolve_gaps(&context).map_err(MeshingError::GenerationFailed)?
+    let gap_resolution = if gaps_resolved {
+        Some(resolve_gaps(&context).map_err(MeshingError::GenerationFailed)?)
     } else {
         None
     };
-    let refined_lattice_edges = refined.as_ref().map_or(0, |r| r.2);
-    let context = match &refined {
-        Some((points, tetrahedra, _)) => Context {
-            background: Some(Background {
-                points,
-                tetrahedra,
-                #[cfg(feature = "experimental-quads")]
-                observer: None,
-            }),
-            gaps_resolved,
-            ..context
-        },
-        None => Context {
-            gaps_resolved,
-            ..context
-        },
+    let refined_lattice_edges = match &gap_resolution {
+        Some(GapResolution::Refined { splits, .. }) => *splits,
+        _ => 0,
+    };
+    let (context, initial_lattice) = match &gap_resolution {
+        Some(GapResolution::Refined {
+            points, tetrahedra, ..
+        }) => (
+            Context {
+                background: Some(Background {
+                    points,
+                    tetrahedra,
+                    #[cfg(feature = "experimental-quads")]
+                    observer: None,
+                }),
+                gaps_resolved,
+                ..context
+            },
+            None,
+        ),
+        Some(GapResolution::Unchanged { points, values }) => (
+            Context {
+                gaps_resolved,
+                ..context
+            },
+            Some((points.as_slice(), values.as_slice())),
+        ),
+        None => (
+            Context {
+                gaps_resolved,
+                ..context
+            },
+            None,
+        ),
     };
     // The refined lattice is not an input: only a caller's background is checked.
-    if refined.is_none()
+    if !matches!(gap_resolution, Some(GapResolution::Refined { .. }))
         && let Some(background) = context.background
     {
         validate_background(background, &context).map_err(MeshingError::InvalidOptions)?;
@@ -887,7 +960,7 @@ fn generate_internal<F: ScalarField>(
     // mesh of the same field is returned instead, and says so.
     let lattice = context.without_adaptation();
     let mut adaptation_abandoned = false;
-    let mut attempt = build(&context);
+    let mut attempt = build(&context, initial_lattice);
     // Retained constraints and half-spaces have no lattice route to fall back on.
     if options.adapt.is_some()
         && context.constraints.is_none()
@@ -909,7 +982,7 @@ fn generate_internal<F: ScalarField>(
             .any(|gate| error.contains(gate))
         })
     {
-        let fallback = build(&lattice);
+        let fallback = build(&lattice, initial_lattice);
         if fallback.is_ok() {
             adaptation_abandoned = true;
             attempt = fallback;
@@ -1280,7 +1353,7 @@ fn check<F: ScalarField>(
             worst_point = point;
         }
     };
-    let mut samples = Vec::new();
+    let mut unmeasured_facets = Vec::new();
     let [lo, hi] = g.bounds();
     for (index, f) in mesh.surface.iter().enumerate() {
         let p = f.map(|i| mesh.points[i]);
@@ -1314,8 +1387,8 @@ fn check<F: ScalarField>(
             // wall, which can pass much closer outside the box, so it under-reports
             // curve error. Only the adaptive path, which refines curve chords by this
             // measure, holds its samples in the plane.
-            for sample in facet_samples(p, [lo, hi], g.holds_samples()) {
-                if let Some(fields) = g.constraints.filter(|_| constraints.is_some()) {
+            if let Some(fields) = g.constraints.filter(|_| constraints.is_some()) {
+                for sample in facet_samples(p, [lo, hi], g.holds_samples()) {
                     let distance = if features == 0 {
                         crate::projection::positive_constraint_distance(
                             fields,
@@ -1332,19 +1405,22 @@ fn check<F: ScalarField>(
                         )
                     };
                     observe_distance(sample.0, distance);
-                } else {
-                    samples.push(sample);
                 }
-            }
-            // Whole facets only: the batch bounds each facet by its vertices.
-            if samples.len() >= 4096 {
-                distance_batch(g, &samples, &mut observe_distance)?;
-                samples.clear();
+            } else {
+                unmeasured_facets.push(*f);
             }
         }
     }
-    if !samples.is_empty() {
-        distance_batch(g, &samples, &mut observe_distance)?;
+    if !unmeasured_facets.is_empty() {
+        measure_facets_dedup(
+            &mesh.points,
+            &unmeasured_facets,
+            g,
+            g.holds_samples(),
+            |_, d, at| {
+                observe_distance(at, d);
+            },
+        )?;
     }
     if !nonmanifold_vertices(&mesh.surface, mesh.points.len()).is_empty() {
         return Err(Rejected(
@@ -1450,46 +1526,168 @@ fn gap_side(value: f64, band: bool, threshold: f64) -> i8 {
     }
 }
 
-/// The BCC lattice with every edge that hides two walls split inside the gap,
-/// and the number of splits; `None` when no edge does.
-///
-/// An edge whose ends lie on one side of the wall can still pass through the
-/// other side: two walls closer than a cell. Unsplit, the lattice either
-/// bridges the gap with elements or drops the film of solid inside it.
-/// Samples are taken at canonical points, so periodic images split alike.
-#[allow(clippy::type_complexity)]
-fn resolve_gaps<F: ScalarField>(
+enum GapResolution {
+    Unchanged {
+        points: Vec<Point>,
+        values: Vec<f64>,
+    },
+    Refined {
+        points: Vec<Point>,
+        tetrahedra: Vec<crate::Tet>,
+        splits: usize,
+    },
+}
+
+/// Enumerate every unique BCC lattice edge `(a, b)` with `a < b` directly,
+/// along with its direction slot (`0..13`) and physical length, avoiding
+/// constructing the full 12-tets-per-cell BCC mesh when no gap exists.
+fn for_each_bcc_edge<F: ScalarField>(
+    points: &[Point],
     g: &Context<F>,
-) -> Result<Option<(Vec<Point>, Vec<crate::Tet>, usize)>, String> {
-    let o = g.options;
-    let [nx, ny, nz] = o.cells;
-    let [lo, hi] = o.bounds;
-    let step: Point = std::array::from_fn(|a| (hi[a] - lo[a]) / o.cells[a] as f64);
-    let mut points = Vec::with_capacity((nx + 1) * (ny + 1) * (nz + 1) + nx * ny * nz);
+    step: Point,
+    mut visit: impl FnMut([usize; 2], usize, f64) -> Result<(), String>,
+) -> Result<(), String> {
+    let [nx, ny, nz] = g.options.cells;
+    let center_start = (nx + 1) * (ny + 1) * (nz + 1);
+    let id = |x: usize, y: usize, z: usize| x + (nx + 1) * (y + (ny + 1) * z);
+    let center = |x: usize, y: usize, z: usize| center_start + x + nx * (y + ny * z);
+    let diag_len = 0.5 * (step[0] * step[0] + step[1] * step[1] + step[2] * step[2]).sqrt();
+    let xy_len = step[0].hypot(step[1]);
+    let xz_len = step[0].hypot(step[2]);
+    let yz_len = step[1].hypot(step[2]);
+
+    // 0, 1, 2: grid axis edges.
     for z in 0..=nz {
+        g.check()?;
+        for y in 0..=ny {
+            for x in 0..nx {
+                visit([id(x, y, z), id(x + 1, y, z)], 0, step[0])?;
+            }
+        }
+    }
+    for z in 0..=nz {
+        g.check()?;
+        for y in 0..ny {
+            for x in 0..=nx {
+                visit([id(x, y, z), id(x, y + 1, z)], 1, step[1])?;
+            }
+        }
+    }
+    for z in 0..nz {
+        g.check()?;
         for y in 0..=ny {
             for x in 0..=nx {
-                let ijk = [x, y, z];
-                points.push(std::array::from_fn(|a| {
-                    if ijk[a] == o.cells[a] {
-                        hi[a]
-                    } else {
-                        lo[a] + ijk[a] as f64 * step[a]
-                    }
-                }));
+                visit([id(x, y, z), id(x, y, z + 1)], 2, step[2])?;
             }
         }
     }
-    let center_start = points.len();
+    // 3, 4, 5, 6: corner-to-center body diagonals (4 unsigned directions).
     for z in 0..nz {
+        g.check()?;
         for y in 0..ny {
             for x in 0..nx {
-                points.push(std::array::from_fn(|a| {
-                    lo[a] + ([x, y, z][a] as f64 + 0.5) * step[a]
-                }));
+                let c = center(x, y, z);
+                // (dx, dy, dz) -> direction slot based on signs of (0.5-dx, 0.5-dy, 0.5-dz) up to negation:
+                // (0,0,0)/(1,1,1) -> 3; (1,0,0)/(0,1,1) -> 4; (0,1,0)/(1,0,1) -> 5; (0,0,1)/(1,1,0) -> 6.
+                let corners = [
+                    (id(x, y, z), 3),
+                    (id(x + 1, y, z), 4),
+                    (id(x, y + 1, z), 5),
+                    (id(x + 1, y + 1, z), 6),
+                    (id(x, y, z + 1), 6),
+                    (id(x + 1, y, z + 1), 5),
+                    (id(x, y + 1, z + 1), 4),
+                    (id(x + 1, y + 1, z + 1), 3),
+                ];
+                for (corner, dir) in corners {
+                    visit([corner, c], dir, diag_len)?;
+                }
             }
         }
     }
+    // Center-to-center axis edges share direction slots 0, 1, 2.
+    for z in 0..nz {
+        g.check()?;
+        for y in 0..ny {
+            for x in 0..nx.saturating_sub(1) {
+                visit([center(x, y, z), center(x + 1, y, z)], 0, step[0])?;
+            }
+            if y + 1 < ny {
+                for x in 0..nx {
+                    visit([center(x, y, z), center(x, y + 1, z)], 1, step[1])?;
+                }
+            }
+            if z + 1 < nz {
+                for x in 0..nx {
+                    visit([center(x, y, z), center(x, y, z + 1)], 2, step[2])?;
+                }
+            }
+        }
+    }
+    // 7..13: rank-selected boundary face diagonals.
+    // z = 0 and z = nz (slots 7: +x+y, 8: +x-y)
+    for zb in [0, nz] {
+        for y in 0..ny {
+            for x in 0..nx {
+                let face = [
+                    id(x, y, zb),
+                    id(x + 1, y, zb),
+                    id(x + 1, y + 1, zb),
+                    id(x, y + 1, zb),
+                ];
+                let pivot = (0..4).min_by_key(|&i| g.rank(points[face[i]])).unwrap();
+                let (u, v) = (face[pivot], face[(pivot + 2) % 4]);
+                let e = [u.min(v), u.max(v)];
+                let dir = if pivot % 2 == 0 { 7 } else { 8 };
+                visit(e, dir, xy_len)?;
+            }
+        }
+    }
+    // y = 0 and y = ny (slots 9: +x+z, 10: +x-z)
+    for yb in [0, ny] {
+        for z in 0..nz {
+            for x in 0..nx {
+                let face = [
+                    id(x, yb, z),
+                    id(x + 1, yb, z),
+                    id(x + 1, yb, z + 1),
+                    id(x, yb, z + 1),
+                ];
+                let pivot = (0..4).min_by_key(|&i| g.rank(points[face[i]])).unwrap();
+                let (u, v) = (face[pivot], face[(pivot + 2) % 4]);
+                let e = [u.min(v), u.max(v)];
+                let dir = if pivot % 2 == 0 { 9 } else { 10 };
+                visit(e, dir, xz_len)?;
+            }
+        }
+    }
+    // x = 0 and x = nx (slots 11: +y+z, 12: +y-z)
+    for xb in [0, nx] {
+        for z in 0..nz {
+            for y in 0..ny {
+                let face = [
+                    id(xb, y, z),
+                    id(xb, y + 1, z),
+                    id(xb, y + 1, z + 1),
+                    id(xb, y, z + 1),
+                ];
+                let pivot = (0..4).min_by_key(|&i| g.rank(points[face[i]])).unwrap();
+                let (u, v) = (face[pivot], face[(pivot + 2) % 4]);
+                let e = [u.min(v), u.max(v)];
+                let dir = if pivot % 2 == 0 { 11 } else { 12 };
+                visit(e, dir, yz_len)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn build_bcc_tets<F: ScalarField>(
+    points: &[Point],
+    g: &Context<F>,
+) -> Result<Vec<crate::Tet>, String> {
+    let [nx, ny, nz] = g.options.cells;
+    let center_start = (nx + 1) * (ny + 1) * (nz + 1);
     let id = |x: usize, y: usize, z: usize| x + (nx + 1) * (y + (ny + 1) * z);
     let cube_faces = [
         [0, 3, 2, 1],
@@ -1499,7 +1697,7 @@ fn resolve_gaps<F: ScalarField>(
         [0, 4, 7, 3],
         [1, 2, 6, 5],
     ];
-    let mut tets: Vec<crate::Tet> = Vec::new();
+    let mut tets: Vec<crate::Tet> = Vec::with_capacity(nx * ny * nz * 12);
     for z in 0..nz {
         g.check()?;
         for y in 0..ny {
@@ -1542,13 +1740,185 @@ fn resolve_gaps<F: ScalarField>(
             }
         }
     }
+    Ok(tets)
+}
+
+/// The BCC lattice with every edge that hides two walls split inside the gap,
+/// and the number of splits; or the unchanged initial lattice and values when
+/// no edge hides a gap so `build` can reuse them without re-evaluating.
+///
+/// An edge whose ends lie on one side of the wall can still pass through the
+/// other side: two walls closer than a cell. Unsplit, the lattice either
+/// bridges the gap with elements or drops the film of solid inside it.
+/// Samples are taken at canonical points, so periodic images split alike.
+fn resolve_gaps<F: ScalarField>(g: &Context<F>) -> Result<GapResolution, String> {
+    let mut profile = crate::profile::Profile::new("resolve_gaps");
+    let o = g.options;
+    let [nx, ny, nz] = o.cells;
+    let [lo, hi] = o.bounds;
+    let step: Point = std::array::from_fn(|a| (hi[a] - lo[a]) / o.cells[a] as f64);
+    let mut points = Vec::with_capacity((nx + 1) * (ny + 1) * (nz + 1) + nx * ny * nz);
+    for z in 0..=nz {
+        for y in 0..=ny {
+            for x in 0..=nx {
+                let ijk = [x, y, z];
+                points.push(std::array::from_fn(|a| {
+                    if ijk[a] == o.cells[a] {
+                        hi[a]
+                    } else {
+                        lo[a] + ijk[a] as f64 * step[a]
+                    }
+                }));
+            }
+        }
+    }
+    for z in 0..nz {
+        for y in 0..ny {
+            for x in 0..nx {
+                points.push(std::array::from_fn(|a| {
+                    lo[a] + ([x, y, z][a] as f64 + 0.5) * step[a]
+                }));
+            }
+        }
+    }
     let residual = |v: f64| if g.band() { v.abs() - g.threshold() } else { v };
     let side = |v| gap_side(v, g.band(), g.threshold());
     let mut values: Vec<f64> = Vec::with_capacity(points.len());
     for chunk in points.chunks(1 << 16) {
         g.check()?;
         values.extend(g.values(chunk));
+        if g.invalid.load(Ordering::Relaxed) {
+            return Err("nonfinite field batch".into());
+        }
     }
+    profile.mark("initial_lattice_eval");
+
+    let bound = g
+        .field
+        .lipschitz_bound()
+        .filter(|l| l.is_finite() && *l >= 0.);
+    // Precompute exact 2nd-order linear-interpolation deviation bounds along
+    // the 13 distinct BCC edge directions when the field provides one.
+    let edge_dirs: [Point; 13] = [
+        [step[0], 0., 0.],
+        [0., step[1], 0.],
+        [0., 0., step[2]],
+        [0.5 * step[0], 0.5 * step[1], 0.5 * step[2]],
+        [-0.5 * step[0], 0.5 * step[1], 0.5 * step[2]],
+        [0.5 * step[0], -0.5 * step[1], 0.5 * step[2]],
+        [0.5 * step[0], 0.5 * step[1], -0.5 * step[2]],
+        [step[0], step[1], 0.],
+        [step[0], -step[1], 0.],
+        [step[0], 0., step[2]],
+        [step[0], 0., -step[2]],
+        [0., step[1], step[2]],
+        [0., step[1], -step[2]],
+    ];
+    let dev_bounds: [Option<f64>; 13] = edge_dirs.map(|d| {
+        g.field
+            .edge_deviation_bound(d)
+            .filter(|b| b.is_finite() && *b >= 0.)
+            .map(|b| (b / g.scale) * (1. + 1e-12) + 1e-14)
+    });
+    let steepest = if let Some(l) = bound {
+        0.5 * l / g.scale
+    } else if dev_bounds.iter().all(Option::is_some) {
+        f64::INFINITY
+    } else {
+        let mut steepest: f64 = 0.;
+        for_each_bcc_edge(&points, g, step, |[a, b], _, len| {
+            let slope = (values[a] - values[b]).abs() / len;
+            if slope.is_finite() {
+                steepest = steepest.max(slope);
+            }
+            Ok(())
+        })?;
+        steepest
+    };
+    let mut hidden: Vec<([usize; 2], Point, f64)> = Vec::new();
+    let mut edges: Vec<[usize; 2]> = Vec::new();
+    let mut samples: Vec<Point> = Vec::new();
+    let flush_batch = |edges: &mut Vec<[usize; 2]>,
+                       samples: &mut Vec<Point>,
+                       values: &[f64],
+                       hidden: &mut Vec<([usize; 2], Point, f64)>|
+     -> Result<(), String> {
+        if samples.is_empty() {
+            return Ok(());
+        }
+        g.check()?;
+        let sampled = g.values(samples);
+        for (i, e) in edges.iter().enumerate() {
+            let ends = side(values[e[0]]);
+            let deepest = (0..GAP_SAMPLES)
+                .map(|k| i * GAP_SAMPLES + k)
+                .filter(|&k| side(sampled[k]) != 0 && side(sampled[k]) != ends)
+                .max_by(|&a, &b| {
+                    residual(sampled[a])
+                        .abs()
+                        .total_cmp(&residual(sampled[b]).abs())
+                });
+            if let Some(k) = deepest {
+                hidden.push((*e, samples[k], sampled[k]));
+            }
+        }
+        edges.clear();
+        samples.clear();
+        Ok(())
+    };
+    let mut probed_edges = 0usize;
+    for_each_bcc_edge(&points, g, step, |[a, b], dir, len| {
+        if side(values[a]) == 0 || side(values[a]) != side(values[b]) {
+            return Ok(());
+        }
+        let nearest = residual(values[a]).abs().min(residual(values[b]).abs());
+        if let Some(dev) = dev_bounds[dir]
+            && nearest > dev
+        {
+            return Ok(());
+        }
+        if (bound.is_some() || values[a] != values[b]) && nearest > steepest * len {
+            return Ok(());
+        }
+        let (p, q) = (points[a], points[b]);
+        edges.push([a, b]);
+        probed_edges += 1;
+        for k in 1..=GAP_SAMPLES {
+            let w = k as f64 / (GAP_SAMPLES + 1) as f64;
+            samples.push(std::array::from_fn(|c| p[c] + w * (q[c] - p[c])));
+        }
+        if samples.len() >= 4096 {
+            flush_batch(&mut edges, &mut samples, &values, &mut hidden)?;
+        }
+        Ok(())
+    })?;
+    flush_batch(&mut edges, &mut samples, &values, &mut hidden)?;
+    profile.count("probed_edges_pass1", probed_edges);
+    let hidden: Vec<_> = if hidden.is_empty() {
+        Vec::new()
+    } else {
+        let at: Vec<Point> = hidden.iter().map(|h| h.1).collect();
+        let gradients = g.gradients(&at);
+        let mut filtered: Vec<_> = hidden
+            .into_iter()
+            .zip(gradients)
+            .filter(|((_, _, v), gradient)| {
+                wall_distance(residual(*v), *gradient, [false; 3])
+                    > GAP_DEPTH * o.geometry_tolerance
+            })
+            .map(|(h, _)| h)
+            .collect();
+        // Match the original ascending `(a, b)` traversal order when applying splits.
+        filtered.sort_unstable_by_key(|h| h.0);
+        filtered
+    };
+    profile.mark("pass1_direct_scan");
+    if hidden.is_empty() {
+        return Ok(GapResolution::Unchanged { points, values });
+    }
+
+    // Only materialize the full BCC mesh and incidence when a gap is discovered.
+    let mut tets = build_bcc_tets(&points, g)?;
     let mut incident = vec![Vec::new(); points.len()];
     for (t, tet) in tets.iter().enumerate() {
         if t % (1 << 16) == 0 {
@@ -1560,117 +1930,12 @@ fn resolve_gaps<F: ScalarField>(
     }
     let lattice = tets.len();
     let mut splits = 0;
-    for _ in 0..2 {
-        g.check()?;
-        // Edges are listed from their lower vertex, a few thousand vertices at
-        // a time: a lattice of a hundred cells has tens of millions of them.
-        let neighbours =
-            |a: usize, incident: &[Vec<usize>], tets: &[crate::Tet], near: &mut Vec<usize>| {
-                near.clear();
-                for b in incident[a].iter().flat_map(|&t| tets[t]) {
-                    if b > a && !near.contains(&b) {
-                        near.push(b);
-                    }
-                }
-                near.sort_unstable();
-            };
-        let mut near = Vec::new();
-        // The steepest sampled slope helps screen edges. A callback can
-        // still have steeper slopes between probes.
-        let bound = g
-            .field
-            .lipschitz_bound()
-            .filter(|l| l.is_finite() && *l >= 0.);
-        let steepest = if let Some(l) = bound {
-            // Every point lies within half the edge length of an endpoint.
-            0.5 * l / g.scale
-        } else {
-            let mut steepest: f64 = 0.;
-            for (t, tet) in tets.iter().enumerate() {
-                if t % 4096 == 0 {
-                    g.check()?;
-                }
-                for [i, j] in [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] {
-                    let (a, b) = (tet[i], tet[j]);
-                    let slope = (values[a] - values[b]).abs() / norm(sub(points[a], points[b]));
-                    if slope.is_finite() {
-                        steepest = steepest.max(slope);
-                    }
-                }
-            }
-            steepest
-        };
-        // The deepest sample on the other side of each edge.
-        let mut hidden: Vec<([usize; 2], Point, f64)> = Vec::new();
-        let mut edges: Vec<[usize; 2]> = Vec::new();
-        let mut samples: Vec<Point> = Vec::new();
-        let mut flush = |edges: &mut Vec<[usize; 2]>,
-                         samples: &mut Vec<Point>,
-                         values: &[f64]|
-         -> Result<(), String> {
-            g.check()?;
-            let sampled = g.values(samples);
-            for (i, e) in edges.iter().enumerate() {
-                let ends = side(values[e[0]]);
-                let deepest = (0..GAP_SAMPLES)
-                    .map(|k| i * GAP_SAMPLES + k)
-                    .filter(|&k| side(sampled[k]) != 0 && side(sampled[k]) != ends)
-                    .max_by(|&a, &b| {
-                        residual(sampled[a])
-                            .abs()
-                            .total_cmp(&residual(sampled[b]).abs())
-                    });
-                if let Some(k) = deepest {
-                    hidden.push((*e, samples[k], sampled[k]));
-                }
-            }
-            edges.clear();
-            samples.clear();
-            Ok(())
-        };
-        for a in 0..points.len() {
-            if a % POLL == 0 {
-                g.check()?;
-            }
-            neighbours(a, &incident, &tets, &mut near);
-            for &b in &near {
-                if side(values[a]) == 0 || side(values[a]) != side(values[b]) {
-                    continue;
-                }
-                let (p, q) = (points[a], points[b]);
-                let nearest = residual(values[a]).abs().min(residual(values[b]).abs());
-                // Flat endpoints can both be on a clipped plateau. The sampled
-                // slope gives no bound on a hidden excursion there.
-                if (bound.is_some() || values[a] != values[b])
-                    && nearest > steepest * norm(sub(p, q))
-                {
-                    continue;
-                }
-                edges.push([a, b]);
-                for k in 1..=GAP_SAMPLES {
-                    let w = k as f64 / (GAP_SAMPLES + 1) as f64;
-                    samples.push(std::array::from_fn(|c| p[c] + w * (q[c] - p[c])));
-                }
-            }
-            if samples.len() >= 4096 {
-                flush(&mut edges, &mut samples, &values)?;
-            }
-        }
-        flush(&mut edges, &mut samples, &values)?;
-        let at: Vec<Point> = hidden.iter().map(|h| h.1).collect();
-        let gradients = g.gradients(&at);
-        let hidden: Vec<_> = hidden
-            .into_iter()
-            .zip(gradients)
-            .filter(|((_, _, v), gradient)| {
-                wall_distance(residual(*v), *gradient, [false; 3])
-                    > GAP_DEPTH * o.geometry_tolerance
-            })
-            .map(|(h, _)| h)
-            .collect();
-        if hidden.is_empty() {
-            break;
-        }
+    let apply_splits = |hidden: Vec<([usize; 2], Point, f64)>,
+                        points: &mut Vec<Point>,
+                        values: &mut Vec<f64>,
+                        tets: &mut Vec<crate::Tet>,
+                        incident: &mut Vec<Vec<usize>>,
+                        splits: &mut usize| {
         for (e, p, v) in hidden {
             let m = points.len();
             points.push(p);
@@ -1695,15 +1960,118 @@ fn resolve_gaps<F: ScalarField>(
                     }
                 }
             }
-            splits += 1;
+            *splits += 1;
         }
-        // The budget bounds the mesh of the solid, not the lattice of the
-        // box it is cut from: only what the splits add counts against it.
-        if tets.len() - lattice > o.max_tetrahedra {
-            return Err("resolving narrow gaps exceeds max_tetrahedra".into());
+    };
+    apply_splits(
+        hidden,
+        &mut points,
+        &mut values,
+        &mut tets,
+        &mut incident,
+        &mut splits,
+    );
+    if tets.len() - lattice > o.max_tetrahedra {
+        return Err("resolving narrow gaps exceeds max_tetrahedra".into());
+    }
+
+    // Second pass on the split mesh.
+    {
+        g.check()?;
+        let neighbours =
+            |a: usize, incident: &[Vec<usize>], tets: &[crate::Tet], near: &mut Vec<usize>| {
+                near.clear();
+                for b in incident[a].iter().flat_map(|&t| tets[t]) {
+                    if b > a && !near.contains(&b) {
+                        near.push(b);
+                    }
+                }
+                near.sort_unstable();
+            };
+        let mut near = Vec::new();
+        let steepest = if let Some(l) = bound {
+            0.5 * l / g.scale
+        } else {
+            let mut steepest: f64 = 0.;
+            for (t, tet) in tets.iter().enumerate() {
+                if t % 4096 == 0 {
+                    g.check()?;
+                }
+                for [i, j] in [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] {
+                    let (a, b) = (tet[i], tet[j]);
+                    let slope = (values[a] - values[b]).abs() / norm(sub(points[a], points[b]));
+                    if slope.is_finite() {
+                        steepest = steepest.max(slope);
+                    }
+                }
+            }
+            steepest
+        };
+        let mut hidden: Vec<([usize; 2], Point, f64)> = Vec::new();
+        for a in 0..points.len() {
+            if a % POLL == 0 {
+                g.check()?;
+            }
+            neighbours(a, &incident, &tets, &mut near);
+            for &b in &near {
+                if side(values[a]) == 0 || side(values[a]) != side(values[b]) {
+                    continue;
+                }
+                let (p, q) = (points[a], points[b]);
+                let nearest = residual(values[a]).abs().min(residual(values[b]).abs());
+                let delta = sub(q, p);
+                if let Some(dev) = g
+                    .field
+                    .edge_deviation_bound(delta)
+                    .filter(|d| d.is_finite() && *d >= 0.)
+                    && nearest > (dev / g.scale) * (1. + 1e-12) + 1e-14
+                {
+                    continue;
+                }
+                if (bound.is_some() || values[a] != values[b]) && nearest > steepest * norm(delta) {
+                    continue;
+                }
+                edges.push([a, b]);
+                for k in 1..=GAP_SAMPLES {
+                    let w = k as f64 / (GAP_SAMPLES + 1) as f64;
+                    samples.push(std::array::from_fn(|c| p[c] + w * (q[c] - p[c])));
+                }
+            }
+            if samples.len() >= 4096 {
+                flush_batch(&mut edges, &mut samples, &values, &mut hidden)?;
+            }
+        }
+        flush_batch(&mut edges, &mut samples, &values, &mut hidden)?;
+        if !hidden.is_empty() {
+            let at: Vec<Point> = hidden.iter().map(|h| h.1).collect();
+            let gradients = g.gradients(&at);
+            let hidden: Vec<_> = hidden
+                .into_iter()
+                .zip(gradients)
+                .filter(|((_, _, v), gradient)| {
+                    wall_distance(residual(*v), *gradient, [false; 3])
+                        > GAP_DEPTH * o.geometry_tolerance
+                })
+                .map(|(h, _)| h)
+                .collect();
+            apply_splits(
+                hidden,
+                &mut points,
+                &mut values,
+                &mut tets,
+                &mut incident,
+                &mut splits,
+            );
+            if tets.len() - lattice > o.max_tetrahedra {
+                return Err("resolving narrow gaps exceeds max_tetrahedra".into());
+            }
         }
     }
-    Ok((splits > 0).then_some((points, tets, splits)))
+    Ok(GapResolution::Refined {
+        points,
+        tetrahedra: tets,
+        splits,
+    })
 }
 
 fn validate_background<F: ScalarField>(
@@ -1767,7 +2135,10 @@ fn validate_background<F: ScalarField>(
     Ok(())
 }
 
-fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
+fn build<F: ScalarField>(
+    g: &Context<F>,
+    initial_lattice: Option<(&[Point], &[f64])>,
+) -> Result<Output, String> {
     let o = g.options;
     if let Some(fields) = g.constraints {
         let seed = intersection::generate(
@@ -1872,52 +2243,58 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         geometry: g,
         points: Vec::new(),
         values: Vec::new(),
-        edges: HashMap::new(),
-        presolved_edges: HashMap::new(),
+        edges: FastMap::default(),
+        presolved_edges: FastMap::default(),
         threshold,
     };
-    if let Some(background) = g.background {
-        for &p in background.points {
-            b.add(p, 0.);
-        }
+    if let Some((cached_points, cached_values)) = initial_lattice {
+        b.points.extend_from_slice(cached_points);
+        b.values.extend_from_slice(cached_values);
     } else {
-        for z in 0..=nz {
-            for y in 0..=ny {
-                for x in 0..=nx {
-                    let ijk = [x, y, z];
-                    let p = std::array::from_fn(|a| {
-                        if ijk[a] == o.cells[a] {
-                            hi[a]
-                        } else {
-                            lo[a] + ijk[a] as f64 * step[a]
-                        }
-                    });
-                    b.add(p, 0.);
+        if let Some(background) = g.background {
+            for &p in background.points {
+                b.add(p, 0.);
+            }
+        } else {
+            for z in 0..=nz {
+                for y in 0..=ny {
+                    for x in 0..=nx {
+                        let ijk = [x, y, z];
+                        let p = std::array::from_fn(|a| {
+                            if ijk[a] == o.cells[a] {
+                                hi[a]
+                            } else {
+                                lo[a] + ijk[a] as f64 * step[a]
+                            }
+                        });
+                        b.add(p, 0.);
+                    }
+                }
+            }
+            for z in 0..nz {
+                g.check()?;
+                for y in 0..ny {
+                    for x in 0..nx {
+                        let p =
+                            std::array::from_fn(|a| lo[a] + ([x, y, z][a] as f64 + 0.5) * step[a]);
+                        b.add(p, 0.);
+                    }
                 }
             }
         }
-        for z in 0..nz {
+        for (points, values) in b.points.chunks(4096).zip(b.values.chunks_mut(4096)) {
             g.check()?;
-            for y in 0..ny {
-                for x in 0..nx {
-                    let p = std::array::from_fn(|a| lo[a] + ([x, y, z][a] as f64 + 0.5) * step[a]);
-                    b.add(p, 0.);
-                }
+            let canonical: Vec<_> = points.iter().map(|&p| g.canonical(p)).collect();
+            let sampled = g.workers.values(g.field, &canonical);
+            if sampled.len() != values.len() {
+                return Err("field batch has wrong length".into());
             }
-        }
-    }
-    for (points, values) in b.points.chunks(4096).zip(b.values.chunks_mut(4096)) {
-        g.check()?;
-        let canonical: Vec<_> = points.iter().map(|&p| g.canonical(p)).collect();
-        let sampled = g.workers.values(g.field, &canonical);
-        if sampled.len() != values.len() {
-            return Err("field batch has wrong length".into());
-        }
-        for (target, value) in values.iter_mut().zip(sampled) {
-            *target = g.checked((value - g.center) / g.scale);
-        }
-        if g.invalid.load(Ordering::Relaxed) {
-            return Err("nonfinite field batch".into());
+            for (target, value) in values.iter_mut().zip(sampled) {
+                *target = g.checked((value - g.center) / g.scale);
+            }
+            if g.invalid.load(Ordering::Relaxed) {
+                return Err("nonfinite field batch".into());
+            }
         }
     }
     let original_points = b.points.clone();
@@ -1927,12 +2304,7 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
         snap_batch(&mut b.points, &mut b.values, g, threshold, o.snap * h)?;
     } else if o.snap > 0. {
         let max_snap = o.snap * h;
-        for i in 0..b.points.len() {
-            if i % 256 == 0 {
-                g.check()?;
-            }
-            let original = b.points[i];
-            let value = b.values[i];
+        let snap_one = |original: Point, value: f64| -> Option<(Point, f64)> {
             let level = g.level(value, threshold);
             let locked = g.locked(original);
             let mut grad = g.gradient(original);
@@ -1943,29 +2315,62 @@ fn build<F: ScalarField>(g: &Context<F>) -> Result<Output, String> {
             }
             let gnorm = norm(grad);
             if gnorm < 1e-12 || (value - level).abs() / gnorm > max_snap {
-                continue;
+                return None;
             }
             let mut p = original;
-            for _ in 0..8 {
-                let f = g.value(p) - level;
-                let mut grad = g.gradient(p);
-                for (a, component) in grad.iter_mut().enumerate() {
-                    if locked[a] {
-                        *component = 0.;
+            // Iteration 0 reuses the initial lattice value and gradient.
+            let g2_0 = dot(grad, grad);
+            if g2_0 >= 1e-20 {
+                let f0 = value - level;
+                p = std::array::from_fn(|a| p[a] - f0 * grad[a] / g2_0);
+                for _ in 1..8 {
+                    let (raw, mut grad) = g.value_and_gradient(p);
+                    let f = raw - level;
+                    for (a, component) in grad.iter_mut().enumerate() {
+                        if locked[a] {
+                            *component = 0.;
+                        }
                     }
+                    let g2 = dot(grad, grad);
+                    if g2 < 1e-20 {
+                        break;
+                    }
+                    p = std::array::from_fn(|a| p[a] - f * grad[a] / g2);
                 }
-                let g2 = dot(grad, grad);
-                if g2 < 1e-20 {
-                    break;
-                }
-                p = std::array::from_fn(|a| p[a] - f * grad[a] / g2);
             }
-            if g.contains(p)
+            (g.contains(p)
                 && norm(sub(p, original)) <= max_snap
-                && (g.value(p) - level).abs() < 1e-11
-            {
-                b.points[i] = p;
-                b.values[i] = level;
+                && (g.value(p) - level).abs() < 1e-11)
+                .then_some((p, level))
+        };
+        if g.workers.limit > 1
+            && g.field.parallel_batches()
+            && let Ok(Some(pool)) = g.workers.pool()
+        {
+            g.check()?;
+            let snapped: Vec<Option<(Point, f64)>> = pool.install(|| {
+                original_points
+                    .par_iter()
+                    .zip(original_values.par_iter())
+                    .map(|(&p, &v)| snap_one(p, v))
+                    .collect()
+            });
+            for (i, moved) in snapped.into_iter().enumerate() {
+                if let Some((p, v)) = moved {
+                    b.points[i] = p;
+                    b.values[i] = v;
+                }
+            }
+            g.check()?;
+        } else {
+            for i in 0..b.points.len() {
+                if i % 256 == 0 {
+                    g.check()?;
+                }
+                if let Some((p, v)) = snap_one(original_points[i], original_values[i]) {
+                    b.points[i] = p;
+                    b.values[i] = v;
+                }
             }
         }
     }
@@ -2252,6 +2657,10 @@ fn improve_shapes<F: ScalarField>(
     h: f64,
 ) -> Result<(Mesh, usize), String> {
     let o = g.options;
+    // A caller who sets no quality floor gets the mesh as the lattice cut it.
+    if o.optimize_passes == 0 || o.minimum_quality <= 0. {
+        return Ok((mesh, 0));
+    }
     let shapes = |mesh: &Mesh| {
         mesh.tets
             .iter()
@@ -2261,8 +2670,7 @@ fn improve_shapes<F: ScalarField>(
             })
     };
     let (below, worst) = shapes(&mesh);
-    // A caller who sets no quality floor gets the mesh as the lattice cut it.
-    if o.optimize_passes == 0 || o.minimum_quality <= 0. || below == 0 {
+    if below == 0 {
         return Ok((mesh, 0));
     }
     let mut trial = copy_mesh(&mesh);
@@ -2481,9 +2889,11 @@ fn clip_lattice<F: ScalarField>(
         [1, 2, 6, 5],
     ];
     let mut tets = Vec::new();
-    let mut pending_tets: Vec<(crate::Tet, bool)> = Vec::new();
+    let mut pending_tets: Vec<(crate::Tet, bool, f64)> = Vec::new();
     let band = g.band();
     let batched = g.batched();
+    let parallel_edges = !batched && g.workers.limit > 1 && g.field.parallel_batches();
+    let batch_edges = batched || parallel_edges;
     let batch_limit = 4096.min(g.options.max_tetrahedra.saturating_add(1).max(64));
     for z in 0..nz {
         g.check()?;
@@ -2514,9 +2924,10 @@ fn clip_lattice<F: ScalarField>(
                     let mut background = [[0usize; 4]; 4];
                     let bg_len;
                     if boundary_face {
-                        let tris = b.triangulate(&face);
-                        bg_len = tris.len();
-                        for (k, tri) in tris.into_iter().enumerate() {
+                        let mut tris = [[0usize; 3]; 10];
+                        bg_len = b.triangulate_stack(&face, &mut tris);
+                        for k in 0..bg_len {
+                            let tri = tris[k];
                             background[k] = [c, tri[0], tri[1], tri[2]];
                         }
                     } else if positive {
@@ -2554,16 +2965,16 @@ fn clip_lattice<F: ScalarField>(
                                 && v1 >= -threshold - 1e-12
                                 && v2 >= -threshold - 1e-12
                                 && v3 >= -threshold - 1e-12);
-                        if batched {
-                            pending_tets.push((tet, hi_in && lo_in));
+                        if batch_edges {
+                            pending_tets.push((tet, hi_in && lo_in, h));
                             if pending_tets.len() >= batch_limit {
                                 flush_pending_tets(
                                     b,
                                     g,
                                     &mut pending_tets,
                                     &mut tets,
-                                    h,
                                     threshold,
+                                    batched,
                                 )?;
                             }
                         } else if hi_in && lo_in {
@@ -2577,7 +2988,7 @@ fn clip_lattice<F: ScalarField>(
         }
     }
     if !pending_tets.is_empty() {
-        flush_pending_tets(b, g, &mut pending_tets, &mut tets, h, threshold)?;
+        flush_pending_tets(b, g, &mut pending_tets, &mut tets, threshold, batched)?;
     }
 
     clipped_mesh(b, tets)
@@ -2621,22 +3032,55 @@ fn emit_inside_tet<F: ScalarField>(
     Ok(())
 }
 
+fn solve_edge_secant<F: ScalarField>(
+    pa: Point,
+    pb: Point,
+    va: f64,
+    vb: f64,
+    level: f64,
+    g: &Context<F>,
+) -> Point {
+    let (mut lo, mut hi) = (0., 1.);
+    let (mut flo, mut fhi) = (va - level, vb - level);
+    let mut t = flo / (flo - fhi);
+    for _ in 0..40 {
+        let p = std::array::from_fn(|k| pa[k] + t * (pb[k] - pa[k]));
+        let f = g.value(p) - level;
+        if f.abs() < 1e-13 {
+            break;
+        }
+        if f.signum() == flo.signum() {
+            lo = t;
+            flo = f;
+        } else {
+            hi = t;
+            fhi = f;
+        }
+        let secant = (lo * fhi - hi * flo) / (fhi - flo);
+        t = if secant > lo + 0.05 * (hi - lo) && secant < hi - 0.05 * (hi - lo) {
+            secant
+        } else {
+            (lo + hi) / 2.
+        };
+    }
+    std::array::from_fn(|k| pa[k] + t * (pb[k] - pa[k]))
+}
+
 fn flush_pending_tets<F: ScalarField>(
     b: &mut crate::Builder<'_, Context<'_, F>>,
     g: &Context<F>,
-    pending_tets: &mut Vec<(crate::Tet, bool)>,
+    pending_tets: &mut Vec<(crate::Tet, bool, f64)>,
     tets: &mut Vec<crate::Tet>,
-    h: f64,
     threshold: f64,
+    batched: bool,
 ) -> Result<(), String> {
     let band = g.band();
-    // Pre-solve crossing edges for this bounded batch so Python callbacks do
-    // not cross the FFI boundary once per secant iteration per edge, while
-    // preserving exact (z, y, x) emission order and enforcing max_tetrahedra
-    // during traversal.
+    // Pre-solve crossing edges for this bounded batch: vector callbacks avoid
+    // per-edge FFI round trips, and multicore native fields solve independent
+    // secant roots in parallel while preserving exact emission order.
     let mut edge_keys = Vec::new();
-    let mut seen = HashMap::<(usize, usize, i8), ()>::new();
-    for &(tet, inside) in pending_tets.iter() {
+    let mut seen = FastMap::<(usize, usize, i8), ()>::default();
+    for &(tet, inside, _) in pending_tets.iter() {
         if inside {
             continue;
         }
@@ -2668,89 +3112,111 @@ fn flush_pending_tets<F: ScalarField>(
         }
     }
     if !edge_keys.is_empty() {
-        struct EdgeState {
-            key: (usize, usize, i8),
-            pa: Point,
-            pb: Point,
-            level: f64,
-            lo: f64,
-            hi: f64,
-            flo: f64,
-            fhi: f64,
-            t: f64,
-        }
-        let mut states: Vec<EdgeState> = edge_keys
-            .into_iter()
-            .map(|key @ (a, c, side)| {
-                let level = threshold * f64::from(side);
-                let flo = b.values[a] - level;
-                let fhi = b.values[c] - level;
-                let t = flo / (flo - fhi);
-                EdgeState {
-                    key,
-                    pa: b.points[a],
-                    pb: b.points[c],
-                    level,
-                    lo: 0.,
-                    hi: 1.,
-                    flo,
-                    fhi,
-                    t,
-                }
-            })
-            .collect();
-        let mut active: Vec<usize> = (0..states.len()).collect();
-        for _ in 0..40 {
-            if active.is_empty() {
-                break;
+        if !batched && let Ok(Some(pool)) = g.workers.pool() {
+            g.check()?;
+            let points = &b.points;
+            let values = &b.values;
+            let solved: Vec<((usize, usize, i8), Point)> = pool.install(|| {
+                edge_keys
+                    .par_iter()
+                    .map(|&key @ (a, c, side)| {
+                        let level = threshold * f64::from(side);
+                        (
+                            key,
+                            solve_edge_secant(points[a], points[c], values[a], values[c], level, g),
+                        )
+                    })
+                    .collect()
+            });
+            for (key, pt) in solved {
+                b.presolved_edges.insert(key, pt);
             }
             g.check()?;
-            let mut next = Vec::new();
-            for chunk in active.chunks(4096) {
-                let pts: Vec<Point> = chunk
-                    .iter()
-                    .map(|&idx| {
-                        let s = &states[idx];
-                        std::array::from_fn(|k| s.pa[k] + s.t * (s.pb[k] - s.pa[k]))
-                    })
-                    .collect();
-                let vals = g.values(&pts);
-                for (&idx, raw) in chunk.iter().zip(vals) {
-                    let s = &mut states[idx];
-                    let f = raw - s.level;
-                    if f.abs() < 1e-13 {
-                        continue;
-                    }
-                    if f.signum() == s.flo.signum() {
-                        s.lo = s.t;
-                        s.flo = f;
-                    } else {
-                        s.hi = s.t;
-                        s.fhi = f;
-                    }
-                    let secant = (s.lo * s.fhi - s.hi * s.flo) / (s.fhi - s.flo);
-                    s.t = if secant > s.lo + 0.05 * (s.hi - s.lo)
-                        && secant < s.hi - 0.05 * (s.hi - s.lo)
-                    {
-                        secant
-                    } else {
-                        (s.lo + s.hi) / 2.
-                    };
-                    next.push(idx);
-                }
+        } else {
+            struct EdgeState {
+                key: (usize, usize, i8),
+                pa: Point,
+                pb: Point,
+                level: f64,
+                lo: f64,
+                hi: f64,
+                flo: f64,
+                fhi: f64,
+                t: f64,
             }
-            active = next;
-        }
-        for s in states {
-            let pt = std::array::from_fn(|k| s.pa[k] + s.t * (s.pb[k] - s.pa[k]));
-            b.presolved_edges.insert(s.key, pt);
+            let mut states: Vec<EdgeState> = edge_keys
+                .into_iter()
+                .map(|key @ (a, c, side)| {
+                    let level = threshold * f64::from(side);
+                    let flo = b.values[a] - level;
+                    let fhi = b.values[c] - level;
+                    let t = flo / (flo - fhi);
+                    EdgeState {
+                        key,
+                        pa: b.points[a],
+                        pb: b.points[c],
+                        level,
+                        lo: 0.,
+                        hi: 1.,
+                        flo,
+                        fhi,
+                        t,
+                    }
+                })
+                .collect();
+            let mut active: Vec<usize> = (0..states.len()).collect();
+            for _ in 0..40 {
+                if active.is_empty() {
+                    break;
+                }
+                g.check()?;
+                let mut next = Vec::new();
+                for chunk in active.chunks(4096) {
+                    let pts: Vec<Point> = chunk
+                        .iter()
+                        .map(|&idx| {
+                            let s = &states[idx];
+                            std::array::from_fn(|k| s.pa[k] + s.t * (s.pb[k] - s.pa[k]))
+                        })
+                        .collect();
+                    let vals = g.values(&pts);
+                    for (&idx, raw) in chunk.iter().zip(vals) {
+                        let s = &mut states[idx];
+                        let f = raw - s.level;
+                        if f.abs() < 1e-13 {
+                            continue;
+                        }
+                        if f.signum() == s.flo.signum() {
+                            s.lo = s.t;
+                            s.flo = f;
+                        } else {
+                            s.hi = s.t;
+                            s.fhi = f;
+                        }
+                        let secant = (s.lo * s.fhi - s.hi * s.flo) / (s.fhi - s.flo);
+                        s.t = if secant > s.lo + 0.05 * (s.hi - s.lo)
+                            && secant < s.hi - 0.05 * (s.hi - s.lo)
+                        {
+                            secant
+                        } else {
+                            (s.lo + s.hi) / 2.
+                        };
+                        next.push(idx);
+                    }
+                }
+                active = next;
+            }
+            for s in states {
+                let pt = std::array::from_fn(|k| s.pa[k] + s.t * (s.pb[k] - s.pa[k]));
+                b.presolved_edges.insert(s.key, pt);
+            }
         }
     }
-    for (tet, inside) in pending_tets.drain(..) {
+    for (tet, inside, local_h) in pending_tets.drain(..) {
         if inside {
-            emit_inside_tet(b, g, tet, h, tets)?;
+            emit_inside_tet(b, g, tet, local_h, tets)?;
         } else {
-            clip_background_tet(b, g, tet, h, threshold, tets)?;
+            clip_background_tet(b, g, tet, local_h, threshold, tets)?;
         }
     }
     Ok(())
@@ -2861,6 +3327,13 @@ fn clip_background<F: ScalarField>(
     background: Background<'_>,
 ) -> Result<(Mesh, Vec<usize>), String> {
     let mut tets = Vec::new();
+    let mut pending_tets: Vec<(crate::Tet, bool, f64)> = Vec::new();
+    let threshold = g.threshold();
+    let band = g.band();
+    let batched = g.batched();
+    let parallel_edges = !batched && g.workers.limit > 1 && g.field.parallel_batches();
+    let batch_edges = batched || parallel_edges;
+    let batch_limit = 4096.min(g.options.max_tetrahedra.saturating_add(1).max(64));
     for (index, &tet) in background.tetrahedra.iter().enumerate() {
         if index % 256 == 0 {
             g.check()?;
@@ -2873,8 +3346,45 @@ fn clip_background<F: ScalarField>(
         if snapped_determinant <= 0. {
             return Err("snapping inverted a supplied background tetrahedron".into());
         }
+        let v0 = b.values[tet[0]];
+        let v1 = b.values[tet[1]];
+        let v2 = b.values[tet[2]];
+        let v3 = b.values[tet[3]];
+        let hi_out = v0 > threshold + 1e-12
+            && v1 > threshold + 1e-12
+            && v2 > threshold + 1e-12
+            && v3 > threshold + 1e-12;
+        let lo_out = band
+            && v0 < -threshold - 1e-12
+            && v1 < -threshold - 1e-12
+            && v2 < -threshold - 1e-12
+            && v3 < -threshold - 1e-12;
+        if hi_out || lo_out {
+            continue;
+        }
         let local_h = (2. * original_determinant).cbrt();
-        clip_background_tet(b, g, tet, local_h, g.threshold(), &mut tets)?;
+        let hi_in = v0 <= threshold + 1e-12
+            && v1 <= threshold + 1e-12
+            && v2 <= threshold + 1e-12
+            && v3 <= threshold + 1e-12;
+        let lo_in = !band
+            || (v0 >= -threshold - 1e-12
+                && v1 >= -threshold - 1e-12
+                && v2 >= -threshold - 1e-12
+                && v3 >= -threshold - 1e-12);
+        if batch_edges {
+            pending_tets.push((tet, hi_in && lo_in, local_h));
+            if pending_tets.len() >= batch_limit {
+                flush_pending_tets(b, g, &mut pending_tets, &mut tets, threshold, batched)?;
+            }
+        } else if hi_in && lo_in {
+            emit_inside_tet(b, g, tet, local_h, &mut tets)?;
+        } else {
+            clip_background_tet(b, g, tet, local_h, threshold, &mut tets)?;
+        }
+    }
+    if !pending_tets.is_empty() {
+        flush_pending_tets(b, g, &mut pending_tets, &mut tets, threshold, batched)?;
     }
     clipped_mesh(b, tets)
 }
@@ -2895,29 +3405,31 @@ fn clip_background_tet<F: ScalarField>(
     if determinant(tet.map(|i| b.points[i])).abs() < h * h * h * 0.01 {
         return Err("snapping degenerated a background tetrahedron".into());
     }
-    let faces = vec![
-        vec![tet[0], tet[1], tet[2]],
-        vec![tet[0], tet[3], tet[1]],
-        vec![tet[0], tet[2], tet[3]],
-        vec![tet[1], tet[3], tet[2]],
-    ];
-    let faces = b.clip(faces, 1);
-    let faces = if g.band() { b.clip(faces, -1) } else { faces };
+    let faces = crate::ClipFaces::from_tet(tet);
+    let faces = b.clip_stack(&faces, 1);
+    let faces = if g.band() {
+        b.clip_stack(&faces, -1)
+    } else {
+        faces
+    };
     let Some(anchor) = faces
+        .as_slice()
         .iter()
-        .flatten()
-        .copied()
+        .flat_map(|f| f.as_slice().iter().copied())
         .min_by_key(|&i| g.rank(b.points[i]))
     else {
         return Ok(());
     };
     // Pulling triangulation uses one global ordering, including on
     // shared and periodic faces. It needs no new interior vertices.
-    for f in faces {
-        if f.contains(&anchor) {
+    let mut tris = [[0usize; 3]; 10];
+    for f in faces.as_slice() {
+        let fs = f.as_slice();
+        if fs.contains(&anchor) {
             continue;
         }
-        for tri in b.triangulate(&f) {
+        let count = b.triangulate_stack(fs, &mut tris);
+        for &tri in &tris[..count] {
             let mut t = [anchor, tri[0], tri[1], tri[2]];
             let det = determinant(t.map(|i| b.points[i]));
             if det.abs() < h * h * h * 1e-14 {
@@ -3040,22 +3552,78 @@ fn clipped_wall_distances<F: ScalarField>(
     g.gate_distances(samples, g.threshold(), g.options.geometry_tolerance)
 }
 
-fn distance_batch<F: ScalarField>(
+/// Evaluate `facet_samples` across `facets`, deduplicating shared vertices and
+/// shared edge midpoints while computing the exact same `facet_distance` per facet.
+fn measure_facets_dedup<F: ScalarField>(
+    points: &[Point],
+    facets: &[[usize; 3]],
     g: &Context<F>,
-    samples: &[(Point, [bool; 3])],
-    observe: &mut impl FnMut(Point, f64),
+    in_plane: bool,
+    mut observe: impl FnMut(usize, f64, Point),
 ) -> Result<(), String> {
-    g.check()?;
-    let points: Vec<Point> = samples.iter().map(|s| s.0).collect();
-    let estimates = clipped_wall_distances(g, samples)?;
-    for (d, p) in estimates
-        .as_chunks::<FACET_SAMPLES>()
-        .0
-        .iter()
-        .zip(points.as_chunks::<FACET_SAMPLES>().0)
-    {
-        let (distance, at) = facet_distance([p[0], p[1], p[2]], d);
-        observe(at, distance);
+    if facets.is_empty() {
+        return Ok(());
+    }
+    let [lo, hi] = g.bounds();
+    let lock_pt = |p: Point| -> [bool; 3] {
+        std::array::from_fn(|a| in_plane && (p[a] == lo[a] || p[a] == hi[a]))
+    };
+    let lock_edge = |p: Point, q: Point| -> [bool; 3] {
+        std::array::from_fn(|a| {
+            in_plane && ((p[a] == lo[a] && q[a] == lo[a]) || (p[a] == hi[a] && q[a] == hi[a]))
+        })
+    };
+    let mut samples: Vec<(Point, [bool; 3])> = Vec::with_capacity(facets.len() * 3);
+    let mut vert_slot = FastMap::<usize, usize>::default();
+    let mut edge_slot = FastMap::<[usize; 2], usize>::default();
+    let mut refs: Vec<[usize; FACET_SAMPLES]> = Vec::with_capacity(facets.len());
+    for &f in facets {
+        let mut idx = [0usize; FACET_SAMPLES];
+        for k in 0..3 {
+            let v = f[k];
+            idx[k] = *vert_slot.entry(v).or_insert_with(|| {
+                let s = samples.len();
+                samples.push((points[v], lock_pt(points[v])));
+                s
+            });
+        }
+        let p = f.map(|i| points[i]);
+        idx[3] = samples.len();
+        samples.push((
+            std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.),
+            [false; 3],
+        ));
+        for (slot, (i, j)) in [(4, (0, 1)), (5, (1, 2)), (6, (2, 0))] {
+            let key = [f[i].min(f[j]), f[i].max(f[j])];
+            idx[slot] = *edge_slot.entry(key).or_insert_with(|| {
+                let s = samples.len();
+                let (pa, pb) = (points[key[0]], points[key[1]]);
+                samples.push((
+                    std::array::from_fn(|a| (pa[a] + pb[a]) / 2.),
+                    lock_edge(pa, pb),
+                ));
+                s
+            });
+        }
+        refs.push(idx);
+    }
+    let mut estimates = Vec::with_capacity(samples.len());
+    for chunk in samples.chunks(4096) {
+        g.check()?;
+        estimates.extend(clipped_wall_distances(g, chunk)?);
+    }
+    for (fi, (&f, idx)) in facets.iter().zip(refs).enumerate() {
+        let d = [
+            estimates[idx[0]],
+            estimates[idx[1]],
+            estimates[idx[2]],
+            estimates[idx[3]],
+            estimates[idx[4]],
+            estimates[idx[5]],
+            estimates[idx[6]],
+        ];
+        let (distance, at) = facet_distance(f.map(|i| points[i]), &d);
+        observe(fi, distance, at);
     }
     g.check()
 }
@@ -3117,7 +3685,7 @@ fn balance_volume_trial<F: ScalarField>(
         .enumerate()
         .filter(|(_, f)| !g.cap(f.map(|i| mesh.points[i])))
         .unzip();
-    let mut edges = HashMap::<[usize; 2], usize>::new();
+    let mut edges = FastMap::<[usize; 2], usize>::default();
     let mut samples = Vec::new();
     for f in &wall {
         for [i, j] in [[0, 1], [1, 2], [2, 0]] {
@@ -3135,10 +3703,10 @@ fn balance_volume_trial<F: ScalarField>(
     let mut offset = Vec::with_capacity(samples.len());
     for chunk in samples.chunks(4096) {
         g.check()?;
-        let points: Vec<Point> = chunk.iter().map(|s| s.0).collect();
-        let distances = clipped_wall_distances(g, chunk)?;
+        let (distances, vals) =
+            g.gate_distances_with_values(chunk, g.threshold(), g.options.geometry_tolerance)?;
         // Positive where the wall lies outside the facet.
-        offset.extend(g.values(&points).into_iter().zip(distances).map(|(v, d)| {
+        offset.extend(vals.into_iter().zip(distances).map(|(v, d)| {
             let residual = if g.band() { v.abs() - g.threshold() } else { v };
             if d.is_finite() {
                 -residual.signum() * d
@@ -3169,7 +3737,7 @@ fn balance_volume_trial<F: ScalarField>(
         groups.entry(g.rank(mesh.points[v])).or_default().push(v);
     }
     // An edge image with no incident wall facets has no balancing offset.
-    let mut cap_only = HashMap::<[i64; 3], Vec<usize>>::new();
+    let mut cap_only = FastMap::<[i64; 3], Vec<usize>>::default();
     if o.periodic.contains(&true) {
         for (v, &p) in mesh.points.iter().enumerate() {
             if area[v] == 0. && (0..3).any(|a| o.periodic[a] && on_plane(p, a)) {
@@ -3198,11 +3766,8 @@ fn balance_volume_trial<F: ScalarField>(
     let floor = o.minimum_quality.max(0.2);
     let shape = |points: &[Point], t: usize| {
         let p = mesh.tets[t].map(|i| points[i]);
-        if determinant(p) > 0. {
-            quality(p).powf(1.5)
-        } else {
-            0.
-        }
+        let det = determinant(p);
+        mmg_from_det(p, det)
     };
     let initial: Vec<f64> = (0..mesh.tets.len())
         .map(|t| shape(&mesh.points, t))
@@ -3251,11 +3816,8 @@ fn balance_volume_trial<F: ScalarField>(
                 .iter()
                 .map(|&t| {
                     let p = mesh.tets[t as usize].map(|i| points[i]);
-                    if determinant(p) > 0. {
-                        quality(p).powf(1.5)
-                    } else {
-                        0.
-                    }
+                    let det = determinant(p);
+                    mmg_from_det(p, det)
                 })
                 .fold(f64::INFINITY, f64::min)
         };
@@ -3310,25 +3872,24 @@ fn balance_volume_trial<F: ScalarField>(
         let mut undo: Vec<usize> = Vec::new();
         measured.facets.clear();
         measured.facets.resize(mesh.surface.len(), None);
-        for (facets, indices) in wall.chunks(1024).zip(wall_index.chunks(1024)) {
-            g.check()?;
-            let samples: Vec<_> = facets
-                .iter()
-                .flat_map(|f| facet_samples(f.map(|i| mesh.points[i]), [lo, hi], o.adapt.is_some()))
-                .collect();
-            let estimates = clipped_wall_distances(g, &samples)?;
-            for ((f, d), &index) in facets
-                .iter()
-                .zip(estimates.as_chunks::<FACET_SAMPLES>().0)
-                .zip(indices)
-            {
-                let (error, at) = facet_distance(f.map(|i| mesh.points[i]), d);
+        measure_facets_dedup(
+            &mesh.points,
+            &wall,
+            g,
+            o.adapt.is_some(),
+            |fi, error, at| {
+                let index = wall_index[fi];
                 measured.facets[index] = Some((error, at));
                 if error > WORKING_TOLERANCE * o.geometry_tolerance {
-                    undo.extend(f.iter().filter_map(moved_by).filter(|&i| !reverted[i]));
+                    undo.extend(
+                        wall[fi]
+                            .iter()
+                            .filter_map(moved_by)
+                            .filter(|&i| !reverted[i]),
+                    );
                 }
-            }
-        }
+            },
+        )?;
         if undo.is_empty() {
             measured.points.clone_from(&mesh.points);
             break;
@@ -3389,7 +3950,7 @@ fn balance_volume_trial<F: ScalarField>(
         .map(|(&index, _)| &groups[index]);
     let moved = retained.clone().map(Vec::len).sum();
     if !cap_only.is_empty() {
-        let mut junction = std::collections::HashSet::<usize>::new();
+        let mut junction = FastSet::<usize>::default();
         for members in retained {
             if let Some(partners) = cap_only.get(&g.rank(start[members[0]])) {
                 junction.extend(members);
@@ -3586,48 +4147,114 @@ fn wall_coverage<F: ScalarField>(wall: &[[Point; 3]], g: &Context<F>) -> Result<
     // wide, so every facet within reach of a point is listed in the cell of
     // that point or in one of the twenty-six around it.
     let cell = reach.max(h);
-    let key =
-        |p: Point| -> [i64; 3] { std::array::from_fn(|a| ((p[a] - lo[a]) / cell).floor() as i64) };
-    let mut bins = HashMap::<[i64; 3], Vec<u32>>::new();
+    let dims: [usize; 3] = std::array::from_fn(|a| (((hi[a] - lo[a]) / cell).floor() as usize) + 1);
+    let bin_coord = |p: Point| -> [usize; 3] {
+        std::array::from_fn(|a| {
+            let v = ((p[a] - lo[a]) / cell).floor();
+            if v <= 0. {
+                0
+            } else {
+                (v as usize).min(dims[a] - 1)
+            }
+        })
+    };
+    let bin_index = |x: usize, y: usize, z: usize| x + dims[0] * (y + dims[1] * z);
+    let mut bins = vec![Vec::<u32>::new(); dims[0] * dims[1] * dims[2]];
     for (f, t) in wall.iter().enumerate() {
-        let low = key(std::array::from_fn(|a| {
+        let low = bin_coord(std::array::from_fn(|a| {
             t.iter().map(|p| p[a]).fold(f64::INFINITY, f64::min)
         }));
-        let high = key(std::array::from_fn(|a| {
+        let high = bin_coord(std::array::from_fn(|a| {
             t.iter().map(|p| p[a]).fold(f64::NEG_INFINITY, f64::max)
         }));
-        for x in low[0]..=high[0] {
+        for z in low[2]..=high[2] {
             for y in low[1]..=high[1] {
-                for z in low[2]..=high[2] {
-                    bins.entry([x, y, z]).or_default().push(f as u32);
+                for x in low[0]..=high[0] {
+                    bins[bin_index(x, y, z)].push(f as u32);
                 }
             }
         }
     }
-    let mut worst: f64 = 0.;
-    'roots: for (index, root) in roots.into_iter().enumerate() {
-        if index % POLL == 0 {
-            g.check()?;
-        }
-        let [x, y, z] = key(root);
-        let mut nearest = reach;
-        for dx in [0, -1, 1] {
-            for dy in [0, -1, 1] {
-                for dz in [0, -1, 1] {
-                    for &f in bins.get(&[x + dx, y + dy, z + dz]).into_iter().flatten() {
+    let reach2 = reach * reach;
+    let search_root = |root: Point, worst2: f64| -> f64 {
+        let [cx, cy, cz] = bin_coord(root);
+        let mut nearest2 = reach2;
+        let xs = [cx, cx.wrapping_sub(1), cx + 1];
+        let ys = [cy, cy.wrapping_sub(1), cy + 1];
+        let zs = [cz, cz.wrapping_sub(1), cz + 1];
+        for x in xs {
+            if x >= dims[0] {
+                continue;
+            }
+            for y in ys {
+                if y >= dims[1] {
+                    continue;
+                }
+                for z in zs {
+                    if z >= dims[2] {
+                        continue;
+                    }
+                    for &f in &bins[bin_index(x, y, z)] {
                         let on = closest_on_triangle(root, wall[f as usize]);
-                        nearest = nearest.min(norm(sub(on, root)));
-                        // One triangle this close proves this root cannot increase the maximum.
-                        if nearest <= worst {
-                            continue 'roots;
+                        let d = sub(on, root);
+                        let d2 = dot(d, d);
+                        if d2 < nearest2 {
+                            nearest2 = d2;
+                            // One triangle this close proves this root cannot increase the maximum.
+                            if nearest2 <= worst2 {
+                                return worst2;
+                            }
                         }
                     }
                 }
             }
         }
-        worst = worst.max(nearest);
-    }
-    Ok(worst)
+        nearest2
+    };
+    let worst2 = if g.workers.limit > 1
+        && roots.len() >= 512
+        && let Ok(Some(pool)) = g.workers.pool()
+    {
+        g.check()?;
+        // Non-negative finite IEEE-754 floats preserve numeric order in their bit pattern.
+        let shared_worst2 = AtomicU64::new(0.0_f64.to_bits());
+        let max2 = pool.install(|| {
+            roots
+                .par_chunks(256)
+                .map(|chunk| {
+                    let mut local_worst2 = f64::from_bits(shared_worst2.load(Ordering::Relaxed));
+                    for &root in chunk {
+                        let d2 = search_root(root, local_worst2);
+                        if d2 > local_worst2 {
+                            local_worst2 = d2;
+                            shared_worst2.fetch_max(d2.to_bits(), Ordering::Relaxed);
+                        } else {
+                            let global = f64::from_bits(shared_worst2.load(Ordering::Relaxed));
+                            if global > local_worst2 {
+                                local_worst2 = global;
+                            }
+                        }
+                    }
+                    local_worst2
+                })
+                .reduce(|| 0., f64::max)
+        });
+        g.check()?;
+        max2
+    } else {
+        let mut worst2: f64 = 0.;
+        for (index, root) in roots.into_iter().enumerate() {
+            if index % POLL == 0 {
+                g.check()?;
+            }
+            let d2 = search_root(root, worst2);
+            if d2 > worst2 {
+                worst2 = d2;
+            }
+        }
+        worst2
+    };
+    Ok(worst2.sqrt())
 }
 
 /// Elements with the centroid or an edge midpoint outside the solid by more
@@ -3657,7 +4284,8 @@ fn elements_outside<F: ScalarField>(
             (c, nearest)
         })
         .collect();
-    let mut edges = BTreeMap::new();
+    let mut edges = FastMap::<[usize; 2], usize>::default();
+    edges.reserve(mesh.tets.len() * 2);
     for t in &mesh.tets {
         for [i, j] in PAIRS {
             let key = [t[i].min(t[j]), t[i].max(t[j])];
@@ -3676,16 +4304,18 @@ fn elements_outside<F: ScalarField>(
     for (chunk, start) in samples.chunks(4096).zip((0..).step_by(4096)) {
         g.check()?;
         let points: Vec<Point> = chunk.iter().map(|s| s.0).collect();
-        let outside: Vec<usize> = g
+        let outside: Vec<(usize, f64)> = g
             .values(&points)
             .into_iter()
             .enumerate()
-            .filter_map(|(i, v)| (residual(v) > 0.).then_some(i))
+            .filter_map(|(i, v)| (residual(v) > 0.).then_some((i, v)))
             .collect();
-        let points: Vec<Point> = outside.iter().map(|&i| points[i]).collect();
-        let values = g.values(&points);
-        let gradients = g.gradients(&points);
-        for ((&i, v), gradient) in outside.iter().zip(values).zip(gradients) {
+        if outside.is_empty() {
+            continue;
+        }
+        let outside_points: Vec<Point> = outside.iter().map(|&(i, _)| points[i]).collect();
+        let gradients = g.gradients(&outside_points);
+        for (&(i, v), gradient) in outside.iter().zip(gradients) {
             distance[start + i] = wall_distance(residual(v), gradient, [false; 3]).min(chunk[i].1);
         }
     }
@@ -4089,9 +4719,9 @@ mod topology_tests {
             geometry: &context,
             points: moved,
             values,
-            edges: std::collections::HashMap::new(),
+            edges: super::FastMap::default(),
             threshold: 1.,
-            presolved_edges: std::collections::HashMap::new(),
+            presolved_edges: super::FastMap::default(),
         };
         let reverted =
             super::restore_background_snaps(&mut builder, &context, background, original_values, 3)
@@ -4452,8 +5082,8 @@ mod topology_tests {
             geometry: &context,
             points: points.to_vec(),
             values: vec![-1.; 4],
-            edges: std::collections::HashMap::new(),
-            presolved_edges: std::collections::HashMap::new(),
+            edges: super::FastMap::default(),
+            presolved_edges: super::FastMap::default(),
             threshold: 0.,
         };
         // The old absolute cell-scale check rejects even this untouched,
