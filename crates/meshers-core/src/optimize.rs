@@ -218,12 +218,19 @@ pub(crate) fn optimize_for(
         }
     }
     cpu_profile.mark("surface_incidence");
+    // Singletons visit their cells in the original incidence order. Only
+    // batch/accelerator clients and periodic groups need separate node lists.
+    let reuse_incidence = accelerator.is_none() && !geometry.batched();
     let groups: Vec<_> = ranked
         .chunk_by(|a, b| a.0 == b.0)
         .map(|chunk| {
             let members: Vec<_> = chunk.iter().map(|&(_, i)| i).collect();
             // The incident cells of a single vertex are already in mesh order.
-            let mut cells = incident[members[0]].clone();
+            let mut cells = if reuse_incidence && members.len() == 1 {
+                std::mem::take(&mut incident[members[0]])
+            } else {
+                incident[members[0]].clone()
+            };
             let mut faces = std::mem::take(&mut surface_incident[members[0]]);
             if members.len() > 1 {
                 for &i in &members[1..] {
@@ -289,13 +296,7 @@ pub(crate) fn optimize_for(
         workers.pool()?
     };
     cpu_profile.mark("thread_pool");
-    let mut node_group = vec![0; mesh.points.len()];
-    for (gi, g) in groups.iter().enumerate() {
-        for &v in &g.0 {
-            node_group[v] = gi;
-        }
-    }
-    let mut assigned = vec![usize::MAX; groups.len()];
+    let mut assigned = vec![usize::MAX; mesh.points.len()];
     let mut colors: Vec<Vec<usize>> = Vec::new();
     let mut used = Vec::new();
     for (gi, g) in groups.iter().enumerate() {
@@ -303,7 +304,7 @@ pub(crate) fn optimize_for(
         used.fill(false);
         for &ci in &g.1 {
             for &v in &mesh.tets[ci] {
-                let color = assigned[node_group[v]];
+                let color = assigned[v];
                 if color < used.len() {
                     used[color] = true;
                 }
@@ -314,14 +315,24 @@ pub(crate) fn optimize_for(
             colors.push(Vec::new());
         }
         colors[color].push(gi);
-        assigned[gi] = color;
+        for &v in &g.0 {
+            assigned[v] = color;
+        }
     }
     cpu_profile.mark("coloring");
     cpu_profile.count("colors", colors.len());
     let topology_seconds = stage_start.elapsed().as_secs_f64();
     let mut gpu = accelerator
-        .map(|factory| factory.create(mesh, &groups, &incident, &node_group))
+        .map(|factory| {
+            for (gi, group) in groups.iter().enumerate() {
+                for &v in &group.0 {
+                    assigned[v] = gi;
+                }
+            }
+            factory.create(mesh, &groups, &incident, &assigned)
+        })
         .transpose()?;
+    drop(assigned);
     let mut wall_search = geometry.wall_search(mesh, &groups)?;
     cpu_profile.mark("backend_setup");
     for pass in 0..passes {
@@ -523,11 +534,16 @@ fn hybrid_proposals(
     pool: &rayon::ThreadPool,
     search: &mut dyn crate::accelerator::WallSearch,
 ) -> Result<Vec<Point>, String> {
-    let (wall, local): (Vec<_>, Vec<_>) = (0..color.len()).partition(|&slot| {
+    let checked = search.device_acceptance();
+    // A contiguous prefix keeps nearby vertices together on each processor.
+    let split = (color.len() as f64 * search.interior_fraction()) as usize;
+    let (device, local): (Vec<_>, Vec<_>) = (0..color.len()).partition(|&slot| {
         let group = &groups[color[slot]];
-        group.0.len() == 1 && !group.2.is_empty()
+        group.0.len() == 1
+            && ((checked && slot < split) || !group.2.is_empty())
+            && !geometry.locked(mesh.points[group.0[0]]).contains(&true)
     });
-    let ids: Vec<_> = wall.iter().map(|&slot| color[slot]).collect();
+    let ids: Vec<_> = device.iter().map(|&slot| color[slot]).collect();
     let mut updates = vec![[0.; 3]; color.len()];
     let candidates = pool.in_place_scope(|scope| {
         scope.spawn(|_| {
@@ -556,8 +572,17 @@ fn hybrid_proposals(
             search.candidates(&mesh.points, &ids, h, weight, pass)
         }
     })?;
-    if candidates.len() != wall.len() {
+    if candidates.len() != device.len() {
         return Err("wall search returned an invalid point count".into());
+    }
+    if checked {
+        for ((&slot, &id), p) in device.iter().zip(&ids).zip(candidates) {
+            if !geometry.contains(p) || !p.iter().all(|v| v.is_finite()) {
+                return Err("invalid device vertex position".into());
+            }
+            updates[slot] = sub(p, mesh.points[groups[id].0[0]]);
+        }
+        return Ok(updates);
     }
     let accepted: Result<Vec<_>, String> = pool.install(|| {
         ids.par_iter()
@@ -590,7 +615,7 @@ fn hybrid_proposals(
             })
             .collect()
     });
-    for (&slot, delta) in wall.iter().zip(accepted?) {
+    for (&slot, delta) in device.iter().zip(accepted?) {
         updates[slot] = delta;
     }
     Ok(updates)
@@ -647,7 +672,12 @@ fn proposal(
     let mut count = 0;
     for &member in members {
         let shift = sub(mesh.points[member], original);
-        for &ci in &incident[member] {
+        let cells = if members.len() == 1 {
+            &group.1
+        } else {
+            &incident[member]
+        };
+        for &ci in cells {
             for &j in &mesh.tets[ci] {
                 if j != member {
                     for a in 0..3 {

@@ -318,7 +318,15 @@ impl<F: ScalarField> Geometry for Context<'_, F> {
         let (factory, scale) = self
             .wall_kernels()
             .ok_or("wall search requires a periodic unit cube with a single negative region")?;
-        factory.prepare(mesh, groups, scale).map(Some)
+        factory
+            .prepare_vertices(
+                mesh,
+                groups,
+                scale,
+                self.geometry_tolerance().unwrap(),
+                self.minimum_quality() > 0.,
+            )
+            .map(Some)
     }
 
     fn constraints(&self) -> Option<&[&dyn ScalarField]> {

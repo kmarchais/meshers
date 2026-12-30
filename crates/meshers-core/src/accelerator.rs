@@ -36,9 +36,20 @@ pub trait Optimizer {
     fn synchronize_updates(&mut self, mesh: &Mesh, nodes: &[usize]) -> Result<(), String>;
 }
 
-/// Optional candidate search for unit-periodic, negative-level spline walls.
-/// Each call sees one independent color. The host checks and applies the moves.
+/// Optional search for a unit-periodic, negative-level spline. Each call
+/// sees one independent color. The host always applies moves in color order.
 pub trait WallSearch: Send {
+    /// Trusted implementations repeat the FP64 quality and surface guards on
+    /// the device. Ordinary wall callbacks always get full host validation.
+    fn device_acceptance(&self) -> bool {
+        false
+    }
+    /// Include unlocked, non-wall singletons in the same color. This
+    /// requires device acceptance, including the stalled interior search.
+    fn interior_fraction(&self) -> f64 {
+        0.
+    }
+
     /// Return absolute positions in the order of the requested group indices.
     fn candidates(
         &mut self,
@@ -91,6 +102,18 @@ pub trait WallFactory: Sync {
     /// Cell-center residuals in x-fastest order for the reverse coverage check.
     fn coverage(&self, _scale: f64, _grid: [usize; 3]) -> Result<Option<Vec<f32>>, String> {
         Ok(None)
+    }
+
+    /// Provide the optimizer's actual surface limits to trusted devices.
+    fn prepare_vertices(
+        &self,
+        mesh: &Mesh,
+        groups: &[Group],
+        scale: f64,
+        _tolerance: f64,
+        _guard_orientation: bool,
+    ) -> Result<Box<dyn WallSearch>, String> {
+        self.prepare(mesh, groups, scale)
     }
 
     fn prepare(
