@@ -1,6 +1,9 @@
 //! Tensor product cubic B-splines with one period per unit interval.
-use meshers_core::Point;
-use numpy::{AllowTypeChange, IntoPyArray, PyArray1, PyArrayLike2, PyArrayLike3};
+use meshers_core::{
+    Mesh, Point,
+    accelerator::{Group, WallFactory, WallSearch},
+};
+use numpy::{AllowTypeChange, IntoPyArray, PyArray1, PyArrayLike2, PyArrayLike3, PyReadonlyArray2};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::sync::Arc;
 
@@ -11,12 +14,17 @@ pub(super) struct PeriodicSplineField(pub Arc<Spline>);
 pub(super) struct Spline {
     size: usize,
     padded: Vec<f64>,
+    pub(super) search: Option<Py<PyAny>>,
 }
 
 #[pymethods]
 impl PeriodicSplineField {
     #[new]
-    fn new(coefficients: PyArrayLike3<'_, f64, AllowTypeChange>) -> PyResult<Self> {
+    #[pyo3(signature = (coefficients, *, wall_search=None))]
+    fn new(
+        coefficients: PyArrayLike3<'_, f64, AllowTypeChange>,
+        wall_search: Option<Py<PyAny>>,
+    ) -> PyResult<Self> {
         let grid = coefficients.as_array();
         let size = grid.shape()[0];
         if size == 0 || grid.shape() != [size; 3] || !grid.iter().all(|v| v.is_finite()) {
@@ -37,7 +45,11 @@ impl PeriodicSplineField {
                 }
             }
         }
-        Ok(Self(Arc::new(Spline { size, padded })))
+        Ok(Self(Arc::new(Spline {
+            size,
+            padded,
+            search: wall_search,
+        })))
     }
 
     fn values<'py>(
@@ -125,5 +137,83 @@ impl Spline {
             }
         }
         (value, gradient.map(|v| v * n))
+    }
+}
+
+// The callable owns its arrays. The worker never borrows Rust storage across
+// a Python call and all positions are checked again by the mesher.
+struct Search(Py<PyAny>);
+
+impl WallFactory for Spline {
+    fn prepare(
+        &self,
+        mesh: &Mesh,
+        groups: &[Group],
+        scale: f64,
+    ) -> Result<Box<dyn WallSearch>, String> {
+        let mut records = Vec::with_capacity(groups.len() * 5);
+        let mut cells = Vec::new();
+        let mut faces = Vec::new();
+        for (members, incident, boundary) in groups {
+            let start = cells.len() / 4;
+            let surface = faces.len() / 3;
+            if members.len() == 1 && !boundary.is_empty() {
+                for &i in incident {
+                    cells.extend(mesh.tets[i]);
+                }
+                faces.extend_from_slice(boundary.as_flattened());
+            }
+            records.extend([members[0], start, cells.len() / 4, surface, faces.len() / 3]);
+        }
+        let factory = self.search.as_ref().ok_or("missing wall search")?;
+        Python::attach(|py| {
+            let engine = factory
+                .call1(
+                    py,
+                    (
+                        self.padded.clone().into_pyarray(py),
+                        self.size,
+                        scale,
+                        records.into_pyarray(py),
+                        cells.into_pyarray(py),
+                        faces.into_pyarray(py),
+                    ),
+                )
+                .map_err(|e| e.to_string())?;
+            Ok(Box::new(Search(engine)) as Box<dyn WallSearch>)
+        })
+    }
+}
+
+impl WallSearch for Search {
+    fn candidates(
+        &mut self,
+        points: &[Point],
+        groups: &[usize],
+        h: f64,
+        weight: f64,
+        pass: usize,
+    ) -> Result<Vec<Point>, String> {
+        Python::attach(|py| -> PyResult<_> {
+            let result = self.0.call1(
+                py,
+                (
+                    points.as_flattened().to_vec().into_pyarray(py),
+                    groups.to_vec().into_pyarray(py),
+                    h,
+                    weight,
+                    pass,
+                ),
+            )?;
+            let data = result.extract::<PyReadonlyArray2<'_, f64>>(py)?;
+            let array = data.as_array();
+            if array.shape() != [groups.len(), 3] {
+                return Err(PyValueError::new_err(
+                    "expected one 3D wall point per group",
+                ));
+            }
+            Ok(array.outer_iter().map(|p| [p[0], p[1], p[2]]).collect())
+        })
+        .map_err(|e| e.to_string())
     }
 }

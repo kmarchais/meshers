@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Kevin Marchais
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
@@ -102,8 +102,17 @@ class PeriodicSplineField:
 
     Pass an (N, N, N) array of coefficients, without duplicate endpoints.
     Samples at grid points need a spline prefilter before use as coefficients.
+
+    The optional wall_search factory proposes wall positions for multithreaded
+    meshing of a negative region with all three unit axes periodic. Meshers
+    checks each proposal before moving a node. Use at least two CPU workers.
     """
-    def __init__(self, coefficients: ArrayLike) -> None: ...
+    def __init__(
+        self,
+        coefficients: ArrayLike,
+        *,
+        wall_search: Callable[..., Callable[..., NDArray[np.float64]]] | None = None,
+    ) -> None: ...
     def values(self, points: ArrayLike) -> NDArray[np.float64]:
         """Evaluate the spline at an (N, 3) array of positions."""
     def gradient(self, x: float, y: float, z: float) -> list[float]:

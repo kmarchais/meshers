@@ -230,6 +230,13 @@ impl Field {
     }
 }
 impl ScalarField for Field {
+    fn wall_factory(&self) -> Option<&dyn meshers_core::accelerator::WallFactory> {
+        match &self.native {
+            Some(Native::Spline(spline)) if spline.search.is_some() => Some(spline.as_ref()),
+            _ => None,
+        }
+    }
+
     fn lipschitz_bound(&self) -> Option<f64> {
         match &self.native {
             Some(Native::Struts(field)) => field.lipschitz_bound(),

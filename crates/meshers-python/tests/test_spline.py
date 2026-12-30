@@ -61,3 +61,40 @@ def test_spline_validation():
     assert np.isnan(spline.values([[0, np.inf, 0]])[0])
     with pytest.raises(ValueError, match="gradient"):
         meshers.generate(spline, cells=4, gradient=lambda x, y, z: np.column_stack((x, y, z)))
+
+
+@pytest.mark.parametrize(
+    ("bad_output", "message"),
+    [
+        ("count", "expected one 3D wall point"),
+        ("nan", "invalid projected wall point"),
+        ("off_wall", "invalid projected wall point"),
+    ],
+)
+def test_reject_invalid_wall_search(bad_output, message):
+    x, y, z = np.indices((8, 8, 8)) * (np.pi / 4)
+
+    def prepare(padded, size, scale, *topology: np.ndarray):
+        rings, cells, faces = topology
+        assert len(padded) == (size + 3) ** 3
+        assert scale > 0
+        assert len(cells) % 4 == 0
+        assert len(faces) % 3 == 0
+
+        def propose(points, ids, *_settings: float):
+            active = rings.reshape(-1, 5)[ids]
+            assert np.all(active[:, 4] > active[:, 3])
+            positions = points.reshape(-1, 3)[active[:, 0]]
+            if bad_output == "count":
+                return positions[:-1]
+            positions[0] = np.nan if bad_output == "nan" else 0.5
+            return positions
+
+        return propose
+
+    field = meshers.PeriodicSplineField(
+        np.cos(x) + np.cos(y) + np.cos(z) - 0.3,
+        wall_search=prepare,
+    )
+    with pytest.raises(meshers.MeshingError, match=message):
+        meshers.generate(field, cells=10, periodic=(True,) * 3, threads=2, geometry_tolerance=0.04)
