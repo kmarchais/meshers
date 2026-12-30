@@ -72,9 +72,10 @@ impl ScalarField for Sphere {
 }
 #[test]
 fn nonperiodic_sphere_batches_preserve_mesh() {
-    for threads in [0, 1] {
+    for (threads, minimum_quality) in [(0, 0.), (1, 0.), (1, 0.1)] {
         let options = Options {
             cells: [10; 3],
+            minimum_quality,
             geometry_tolerance: 0.03,
             optimize_passes: 2,
             threads,

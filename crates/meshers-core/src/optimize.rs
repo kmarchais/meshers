@@ -63,6 +63,14 @@ fn tet_l2_grad(p: [Point; 4], corner: usize) -> Point {
     ]
 }
 
+fn finite_difference(lo: f64, hi: f64) -> f64 {
+    if lo.is_finite() && hi.is_finite() {
+        lo - hi
+    } else {
+        0.
+    }
+}
+
 fn project_direction(mut g: Point, locked: [bool; 3], wall_normal: Option<Point>) -> Point {
     for a in 0..3 {
         if locked[a] {
@@ -128,12 +136,8 @@ fn project(
             if g2 < 1e-16 {
                 return None;
             }
-            let step = value / g2;
             for a in 0..3 {
-                p[a] -= step * g[a];
-            }
-            if value * step < 1e-26 {
-                break;
+                p[a] -= value * g[a] / g2;
             }
         }
         if (geometry.value(p) - level).abs() > 1e-11 {
@@ -564,12 +568,46 @@ fn proposal(
             }));
         }
     }
-    let wall_normal = level.map(|_| orig_grad);
-    let projected_grad = project_direction(grad, locked, wall_normal);
-    let direction = if projected_grad.iter().all(|v| v.is_finite()) {
-        [-projected_grad[0], -projected_grad[1], -projected_grad[2]]
+    // A tangent gradient freezes the surface penalty denominator and
+    // linearizes projection. For quality-constrained walls, differentiate
+    // the full projected objective to preserve the accepted geometry.
+    let direction = if !faces.is_empty() && geometry.minimum_quality() > 0. {
+        std::array::from_fn(|a| {
+            if locked[a] {
+                return 0.;
+            }
+            let probe = |sign: f64| {
+                let mut pt = original;
+                pt[a] += sign * (h * 0.002);
+                project(pt, original, level, geometry).map_or(old_cost, |p| {
+                    evaluate_cavity_bounded(
+                        mesh,
+                        group,
+                        &cavity,
+                        &face_cache,
+                        threshold,
+                        h,
+                        surface_weight,
+                        p,
+                        0.,
+                        f64::INFINITY,
+                        &mut [(0., [0.; 3]); EDGE_SLOTS],
+                        &mut 0,
+                        geometry,
+                    )
+                    .1
+                })
+            };
+            finite_difference(probe(-1.), probe(1.))
+        })
     } else {
-        [0.; 3]
+        let wall_normal = level.map(|_| orig_grad);
+        let projected_grad = project_direction(grad, locked, wall_normal);
+        if projected_grad.iter().all(|v| v.is_finite()) {
+            [-projected_grad[0], -projected_grad[1], -projected_grad[2]]
+        } else {
+            [0.; 3]
+        }
     };
     let length = norm(direction);
     if length > 1e-15 {
@@ -874,7 +912,7 @@ fn prepare_cavity(
                 last_gl = gl;
             }
         }
-        if moving_count == 1 {
+        if moving_count == 1 && (faces.is_empty() || geometry.minimum_quality() == 0.) {
             cavity.push(CavityCell::Single {
                 det0: det,
                 det_grad: last_gd,

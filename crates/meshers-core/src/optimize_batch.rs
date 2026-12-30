@@ -43,12 +43,8 @@ fn project(
                 result[i] = None;
                 continue;
             }
-            let step = residual / g2;
             let p = result[i].unwrap();
-            result[i] = Some(std::array::from_fn(|a| p[a] - step * grad[a]));
-            if residual * step < 1e-26 {
-                continue;
-            }
+            result[i] = Some(std::array::from_fn(|a| p[a] - residual * grad[a] / g2));
             next.push(i);
         }
         active = next;
@@ -307,7 +303,7 @@ pub(super) fn proposals(
                     last_gl = gl;
                 }
             }
-            if moving_count == 1 {
+            if moving_count == 1 && (faces.is_empty() || g.minimum_quality() == 0.) {
                 cavity.push(super::CavityCell::Single {
                     det0: det,
                     det_grad: last_gd,
@@ -456,6 +452,54 @@ pub(super) fn proposals(
             });
         }
     }
+    // Batch the same full-cost probes as the scalar quality-constrained path.
+    let mut differences = Vec::new();
+    if g.minimum_quality() > 0. {
+        let mut probes = Vec::new();
+        let mut slots = Vec::new();
+        for (i, group) in groups.iter().enumerate() {
+            differences.push([old[i].1; 6]);
+            if group.2.is_empty() {
+                continue;
+            }
+            for (a, locked) in g.locked(origins[i]).into_iter().enumerate() {
+                if locked {
+                    continue;
+                }
+                for (side, sign) in [-1., 1.].into_iter().enumerate() {
+                    let mut p = origins[i];
+                    p[a] += sign * (h * 0.002);
+                    probes.push(p);
+                    slots.push((i, 2 * a + side));
+                }
+            }
+        }
+        let projected = project(
+            &probes,
+            &slots.iter().map(|&(i, _)| origins[i]).collect::<Vec<_>>(),
+            &slots.iter().map(|&(i, _)| levels[i]).collect::<Vec<_>>(),
+            g,
+        )?;
+        let valid: Vec<_> = slots
+            .into_iter()
+            .zip(projected)
+            .filter_map(|((i, slot), p)| Some((i, slot, p?)))
+            .collect();
+        let queries: Vec<_> = valid
+            .iter()
+            .map(|&(i, _, candidate)| EvalQuery {
+                group: groups[i],
+                candidate,
+                cavity: &cavities[i],
+                cache: &face_caches[i],
+                floor: 0.,
+            })
+            .collect();
+        let scores = evaluate_cached(mesh, &queries, threshold, h, weight, g)?;
+        for ((i, slot, _), (_, cost)) in valid.into_iter().zip(scores) {
+            differences[i][slot] = cost;
+        }
+    }
     let mut best = origins.clone();
     let mut best_cost: Vec<_> = old.iter().map(|v| v.1).collect();
     let mut candidates = Vec::new();
@@ -492,7 +536,11 @@ pub(super) fn proposals(
         }
         let wall_normal = levels[i].map(|_| origin_grads[i]);
         let projected_grad = super::project_direction(grads[i], g.locked(original), wall_normal);
-        let d = if projected_grad.iter().all(|v| v.is_finite()) {
+        let d = if !group.2.is_empty() && !differences.is_empty() {
+            std::array::from_fn(|a| {
+                super::finite_difference(differences[i][2 * a], differences[i][2 * a + 1])
+            })
+        } else if projected_grad.iter().all(|v| v.is_finite()) {
             [-projected_grad[0], -projected_grad[1], -projected_grad[2]]
         } else {
             [0.; 3]
