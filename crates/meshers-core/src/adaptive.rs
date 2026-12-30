@@ -258,6 +258,15 @@ pub(crate) fn refine_for(
         geometry.check()?;
         let mut profile = crate::profile::Profile::new("adaptive_round");
         profile.count("input_tetrahedra", mesh.tets.len());
+        // Only a certificate for every wall facet can skip a round. Otherwise
+        // the host scores and splits the complete surface in its normal order.
+        if let Some((kernels, scale)) = geometry.wall_kernels()
+            && kernels.resolved(scale, mesh, tolerance, CREASE_COSINE)?
+        {
+            profile.mark("surface_scoring");
+            profile.count("candidate_orbits", 0);
+            break;
+        }
         let mut scores = BTreeMap::<_, f64>::new();
         let mut surface_edges = BTreeMap::<_, Vec<Edge>>::new();
         let mut samples = Vec::new();

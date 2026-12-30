@@ -289,14 +289,8 @@ impl<F: ScalarField> Context<'_, F> {
 }
 
 impl<F: ScalarField> Geometry for Context<'_, F> {
-    fn wall_search(
-        &self,
-        mesh: &Mesh,
-        groups: &[crate::accelerator::Group],
-    ) -> Result<Option<Box<dyn crate::accelerator::WallSearch>>, String> {
-        let Some(factory) = self.field.wall_factory() else {
-            return Ok(None);
-        };
+    fn wall_kernels(&self) -> Option<(&dyn crate::accelerator::WallFactory, f64)> {
+        let factory = self.field.wall_factory()?;
         if self.band()
             || self.options.bounds != [[0.; 3], [1.; 3]]
             || self.options.periodic != [true; 3]
@@ -304,13 +298,27 @@ impl<F: ScalarField> Geometry for Context<'_, F> {
             || self.halfspaces.is_some()
             || self.size_field.is_some()
             || self.options.adapt.is_some()
-            || self.background.is_some()
+            // The gap resolver can replace the original lattice with a split
+            // one. Only a caller-supplied background is unsupported.
+            || (self.background.is_some() && !self.gaps_resolved)
         {
-            return Err(
-                "wall search requires a periodic unit cube with a single negative region".into(),
-            );
+            return None;
         }
-        factory.prepare(mesh, groups, self.scale).map(Some)
+        Some((factory, self.scale))
+    }
+
+    fn wall_search(
+        &self,
+        mesh: &Mesh,
+        groups: &[crate::accelerator::Group],
+    ) -> Result<Option<Box<dyn crate::accelerator::WallSearch>>, String> {
+        if self.field.wall_factory().is_none() {
+            return Ok(None);
+        }
+        let (factory, scale) = self
+            .wall_kernels()
+            .ok_or("wall search requires a periodic unit cube with a single negative region")?;
+        factory.prepare(mesh, groups, scale).map(Some)
     }
 
     fn constraints(&self) -> Option<&[&dyn ScalarField]> {
@@ -1312,14 +1320,27 @@ fn check<F: ScalarField>(
     let mut volume = 0.;
     let mut minimum: f64 = 1.;
     let mut elements_below_quality_01 = 0;
-    for t in &mesh.tets {
+    // Evaluate independent determinants and shapes in parallel but
+    // accumulate the volume and report the first failing cell in mesh order.
+    let evaluate = |t: &crate::Tet| {
         let p = t.map(|i| mesh.points[i]);
-        let det = determinant(p);
+        (determinant(p), quality(p).powf(1.5))
+    };
+    let metrics: Vec<_> = if mesh.tets.len() >= 65536
+        && g.wall_kernels().is_some()
+        && let Ok(Some(pool)) = g.workers.pool()
+    {
+        use rayon::prelude::*;
+        pool.install(|| mesh.tets.par_iter().map(evaluate).collect())
+    } else {
+        Vec::new()
+    };
+    for (i, t) in mesh.tets.iter().enumerate() {
+        let (det, q) = metrics.get(i).copied().unwrap_or_else(|| evaluate(t));
         if !det.is_finite() || det <= 0. {
             return Err(Rejected("invalid or inverted tetrahedron".into()));
         }
         volume += det / 6.;
-        let q = quality(p).powf(1.5);
         if !q.is_finite() || q <= 0. {
             return Err(Rejected(
                 "nonfinite or nonpositive tetrahedron quality".into(),
@@ -1328,6 +1349,7 @@ fn check<F: ScalarField>(
         minimum = minimum.min(q);
         elements_below_quality_01 += usize::from(q < 0.1);
     }
+    drop(metrics);
     let mut tags = Vec::new();
     let mut error: f64 = 0.;
     let mut worst_point = [0.; 3];
@@ -1546,6 +1568,21 @@ fn resolve_gaps<F: ScalarField>(
                 }));
             }
         }
+    }
+    // Test the unsplit BCC edges before materializing the full lattice and
+    // vertex-to-cell incidence. A possible hidden gap needs the ordinary path.
+    if points.len() <= i32::MAX as usize
+        && let Some((kernels, scale)) = g.wall_kernels()
+        && kernels.gaps_clear(
+            scale,
+            &points,
+            o.cells,
+            GAP_SAMPLES,
+            GAP_DEPTH * o.geometry_tolerance,
+        )?
+    {
+        g.check()?;
+        return Ok(None);
     }
     let id = |x: usize, y: usize, z: usize| x + (nx + 1) * (y + (ny + 1) * z);
     let cube_faces = [
@@ -2317,9 +2354,12 @@ fn improve_shapes<F: ScalarField>(
                 (below + usize::from(q < SHAPE_TARGET), worst.min(q))
             })
     };
+    // No shape scan is needed when recovery is disabled.
+    if o.optimize_passes == 0 || o.minimum_quality <= 0. {
+        return Ok((mesh, 0));
+    }
     let (below, worst) = shapes(&mesh);
-    // A caller who sets no quality floor gets the mesh as the lattice cut it.
-    if o.optimize_passes == 0 || o.minimum_quality <= 0. || below == 0 {
+    if below == 0 {
         return Ok((mesh, 0));
     }
     let mut trial = copy_mesh(&mesh);
@@ -2541,7 +2581,22 @@ fn clip_lattice<F: ScalarField>(
     let mut pending_tets: Vec<(crate::Tet, bool)> = Vec::new();
     let band = g.band();
     let batched = g.batched() || (!band && g.field.parallel_batches() && g.workers.limit > 1);
-    let batch_limit = 4096.min(g.options.max_tetrahedra.saturating_add(1).max(64));
+    // Every interior tet ranks the same lattice vertices. Cache their
+    // canonical keys after snapping. Clipping only appends vertices.
+    let accelerated = g.wall_kernels().is_some();
+    let ranks: Vec<_> = if accelerated {
+        use rayon::prelude::*;
+        let points = &b.points;
+        if let Ok(Some(pool)) = g.workers.pool() {
+            pool.install(|| points.par_iter().map(|&p| g.rank(p)).collect())
+        } else {
+            points.iter().map(|&p| g.rank(p)).collect()
+        }
+    } else {
+        Vec::new()
+    };
+    let batch = if accelerated { 65536 } else { 4096 };
+    let batch_limit = batch.min(g.options.max_tetrahedra.saturating_add(1).max(64));
     for z in 0..nz {
         g.check()?;
         for y in 0..ny {
@@ -2617,6 +2672,7 @@ fn clip_lattice<F: ScalarField>(
                                 flush_pending_tets(
                                     b,
                                     g,
+                                    &ranks,
                                     &mut pending_tets,
                                     &mut tets,
                                     h,
@@ -2624,7 +2680,7 @@ fn clip_lattice<F: ScalarField>(
                                 )?;
                             }
                         } else if hi_in && lo_in {
-                            emit_inside_tet(b, g, tet, h, &mut tets)?;
+                            emit_inside_tet(b, g, &ranks, tet, h, &mut tets)?;
                         } else {
                             clip_background_tet(b, g, tet, h, threshold, &mut tets)?;
                         }
@@ -2634,7 +2690,7 @@ fn clip_lattice<F: ScalarField>(
         }
     }
     if !pending_tets.is_empty() {
-        flush_pending_tets(b, g, &mut pending_tets, &mut tets, h, threshold)?;
+        flush_pending_tets(b, g, &ranks, &mut pending_tets, &mut tets, h, threshold)?;
     }
 
     clipped_mesh(b, tets)
@@ -2643,6 +2699,7 @@ fn clip_lattice<F: ScalarField>(
 fn emit_inside_tet<F: ScalarField>(
     b: &crate::Builder<'_, Context<'_, F>>,
     g: &Context<F>,
+    ranks: &[[i64; 3]],
     tet: crate::Tet,
     h: f64,
     tets: &mut Vec<crate::Tet>,
@@ -2650,14 +2707,15 @@ fn emit_inside_tet<F: ScalarField>(
     if determinant(tet.map(|i| b.points[i])).abs() < h * h * h * 0.01 {
         return Err("snapping degenerated a background tetrahedron".into());
     }
-    let anchor_idx = (0..4).min_by_key(|&k| g.rank(b.points[tet[k]])).unwrap();
+    let rank = |i: usize| ranks.get(i).copied().unwrap_or_else(|| g.rank(b.points[i]));
+    let anchor_idx = (0..4).min_by_key(|&k| rank(tet[k])).unwrap();
     let face = match anchor_idx {
         0 => [tet[1], tet[3], tet[2]],
         1 => [tet[0], tet[2], tet[3]],
         2 => [tet[0], tet[3], tet[1]],
         _ => [tet[0], tet[1], tet[2]],
     };
-    let pivot = (0..3).min_by_key(|&k| g.rank(b.points[face[k]])).unwrap();
+    let pivot = (0..3).min_by_key(|&k| rank(face[k])).unwrap();
     let mut t = [
         tet[anchor_idx],
         face[pivot],
@@ -2681,6 +2739,7 @@ fn emit_inside_tet<F: ScalarField>(
 fn flush_pending_tets<F: ScalarField>(
     b: &mut crate::Builder<'_, Context<'_, F>>,
     g: &Context<F>,
+    ranks: &[[i64; 3]],
     pending_tets: &mut Vec<(crate::Tet, bool)>,
     tets: &mut Vec<crate::Tet>,
     h: f64,
@@ -2727,9 +2786,27 @@ fn flush_pending_tets<F: ScalarField>(
     if !edge_keys.is_empty() && !g.batched() {
         use rayon::prelude::*;
 
+        if let Some((kernels, scale)) = g.wall_kernels() {
+            let rows: Vec<_> = edge_keys
+                .iter()
+                .map(|&(a, b_idx, _)| {
+                    let [x, y, z] = b.points[a];
+                    let [u, v, w] = b.points[b_idx];
+                    [x, y, z, u, v, w, b.values[a], b.values[b_idx]]
+                })
+                .collect();
+            if let Some(points) = kernels.crossings(scale, &rows)? {
+                if points.len() != rows.len() || points.iter().any(|&p| !g.contains(p)) {
+                    return Err("invalid crossing positions".into());
+                }
+                b.presolved_edges.extend(edge_keys.drain(..).zip(points));
+            }
+        }
         // Only solve the independent roots here. Assign IDs later, in the
         // original clipping order, including roots shared by adjacent batches.
-        if let Ok(Some(pool)) = g.workers.pool() {
+        if !edge_keys.is_empty()
+            && let Ok(Some(pool)) = g.workers.pool()
+        {
             g.check()?;
             let points: Vec<_> = pool.install(|| {
                 edge_keys
@@ -2821,7 +2898,7 @@ fn flush_pending_tets<F: ScalarField>(
     }
     for (tet, inside) in pending_tets.drain(..) {
         if inside {
-            emit_inside_tet(b, g, tet, h, tets)?;
+            emit_inside_tet(b, g, ranks, tet, h, tets)?;
         } else {
             clip_background_tet(b, g, tet, h, threshold, tets)?;
         }
@@ -3025,7 +3102,16 @@ fn clipped_mesh<F: ScalarField>(
             *i = remap[*i];
         }
     }
-    let surface = crate::boundary(&tets)?;
+    let surface = if !tets.is_empty()
+        && points.len() <= 1 << 21
+        && tets.len() < i32::MAX as usize / 4
+        && let Some((kernels, _)) = b.geometry.wall_kernels()
+        && let Some(mates) = kernels.face_mates(&tets)?
+    {
+        crate::paired_boundary(&tets, &mates)?
+    } else {
+        crate::boundary(&tets)?
+    };
     let mesh = Mesh {
         points,
         tets,
@@ -3277,9 +3363,21 @@ fn balance_volume_trial<F: ScalarField>(
             0.
         }
     };
-    let initial: Vec<f64> = (0..mesh.tets.len())
-        .map(|t| shape(&mesh.points, t))
-        .collect();
+    let indices = 0..mesh.tets.len();
+    let initial: Vec<f64> = if mesh.tets.len() >= 65536
+        && g.wall_kernels().is_some()
+        && let Ok(Some(pool)) = g.workers.pool()
+    {
+        use rayon::prelude::*;
+        pool.install(|| {
+            indices
+                .into_par_iter()
+                .map(|t| shape(&mesh.points, t))
+                .collect()
+        })
+    } else {
+        indices.map(|t| shape(&mesh.points, t)).collect()
+    };
     // No move may leave an element worse than the worst the mesh had.
     let floor = floor.max(initial.iter().copied().fold(f64::INFINITY, f64::min));
     // Moves are recorded as the group they moved, by its place in `applied`.
@@ -3575,21 +3673,31 @@ fn wall_coverage<F: ScalarField>(wall: &[[Point; 3]], g: &Context<F>) -> Result<
             lo[2] + (k as f64 + 0.5) * step[2],
         ]
     };
-    let mut grid: Vec<f32> = Vec::with_capacity(n[0] * n[1] * n[2]);
-    let mut batch = Vec::with_capacity(4096);
-    for k in 0..n[2] {
-        for j in 0..n[1] {
-            for i in 0..n[0] {
-                batch.push(node(i, j, k));
-                if batch.len() == 4096 {
-                    g.check()?;
-                    grid.extend(g.values(&batch).into_iter().map(|v| residual(v) as f32));
-                    batch.clear();
+    let grid = if let Some((kernels, scale)) = g.wall_kernels()
+        && let Some(values) = kernels.coverage(scale, n)?
+    {
+        if values.len() != n[0] * n[1] * n[2] || values.iter().any(|v| !v.is_finite()) {
+            return Err("invalid coverage samples".into());
+        }
+        values
+    } else {
+        let mut grid: Vec<f32> = Vec::with_capacity(n[0] * n[1] * n[2]);
+        let mut batch = Vec::with_capacity(4096);
+        for k in 0..n[2] {
+            for j in 0..n[1] {
+                for i in 0..n[0] {
+                    batch.push(node(i, j, k));
+                    if batch.len() == 4096 {
+                        g.check()?;
+                        grid.extend(g.values(&batch).into_iter().map(|v| residual(v) as f32));
+                        batch.clear();
+                    }
                 }
             }
         }
-    }
-    grid.extend(g.values(&batch).into_iter().map(|v| residual(v) as f32));
+        grid.extend(g.values(&batch).into_iter().map(|v| residual(v) as f32));
+        grid
+    };
     if wall.is_empty() {
         // Opposite signs on the coverage grid witness an implicit wall that the mesh lost.
         if grid.iter().any(|&v| v < 0.) && grid.iter().any(|&v| v > 0.) {

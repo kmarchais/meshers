@@ -1,6 +1,9 @@
 //! Internal geometry context shared by specialized and generic algorithms.
 use crate::Point;
 pub(crate) trait Geometry: Sync {
+    fn wall_kernels(&self) -> Option<(&dyn crate::accelerator::WallFactory, f64)> {
+        None
+    }
     fn wall_search(
         &self,
         _mesh: &crate::Mesh,

@@ -622,6 +622,53 @@ fn face_key(mut f: [usize; 3]) -> [usize; 3] {
 fn face_parity(f: [usize; 3]) -> u8 {
     ((f[0] > f[1]) as u8 + (f[0] > f[2]) as u8 + (f[1] > f[2]) as u8) % 2
 }
+/// Check a device-computed matching before extracting the original, oriented faces.
+/// The unpaired faces must also be distinct. Keep the CPU's output ordering.
+fn paired_boundary(tets: &[Tet], mates: &[i32]) -> Result<Vec<[usize; 3]>, String> {
+    let mut surface = Vec::new();
+    visit_faces(tets, mates, |i, j| {
+        if j.is_none() {
+            surface.push(tet_faces(&tets[i / 4])[i % 4]);
+        }
+    })?;
+    surface.sort_unstable_by_key(|&f| face_key(f));
+    if surface.windows(2).any(|p| face_key(p[0]) == face_key(p[1])) {
+        return Err("duplicate unpaired face".into());
+    }
+    surface.sort_unstable();
+    Ok(surface)
+}
+
+/// Visit each exterior or matched face once, after checking its mate.
+fn visit_faces(
+    tets: &[Tet],
+    mates: &[i32],
+    mut visit: impl FnMut(usize, Option<usize>),
+) -> Result<(), String> {
+    if mates.len() != 4 * tets.len() {
+        return Err("invalid half-face count".into());
+    }
+    for (i, &other) in mates.iter().enumerate() {
+        if other == -1 {
+            visit(i, None);
+            continue;
+        }
+        let j = usize::try_from(other).map_err(|_| "invalid face mate")?;
+        if j == i || j >= mates.len() || mates[j] as usize != i {
+            return Err("invalid face mate".into());
+        }
+        if j > i {
+            let a = tet_faces(&tets[i / 4])[i % 4];
+            let b = tet_faces(&tets[j / 4])[j % 4];
+            if face_key(a) != face_key(b) || face_parity(a) == face_parity(b) {
+                return Err("inconsistent orientation across a shared face".into());
+            }
+            visit(i, Some(j));
+        }
+    }
+    Ok(())
+}
+
 fn boundary(tets: &[Tet]) -> Result<Vec<[usize; 3]>, String> {
     let mut faces: Vec<_> = tets
         .iter()
@@ -739,6 +786,26 @@ pub mod tet_adapt;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn face_pairing_checks_orientation_and_reciprocity() {
+        let tets = [[0, 1, 2, 3], [0, 2, 1, 4]];
+        let mut mates = [-1; 8];
+        assert!(paired_boundary(&tets, &mates).is_err());
+        mates[3] = 7;
+        assert!(paired_boundary(&tets, &mates).is_err());
+        mates[7] = 3;
+        assert_eq!(
+            paired_boundary(&tets, &mates).unwrap(),
+            boundary(&tets).unwrap()
+        );
+        assert!(paired_boundary(&[tets[0], [0, 1, 2, 4]], &mates).is_err());
+        assert!(paired_boundary(&[tets[0], [0, 2, 5, 4]], &mates).is_err());
+        for invalid in [-2, 3, 8] {
+            mates[3] = invalid;
+            assert!(paired_boundary(&tets, &mates).is_err());
+        }
+    }
+
     #[test]
     fn aligned_optimization_preserves_geometry_and_periodicity() {
         for (resolution, threshold) in [(24, 0.5), (25, 0.6)] {

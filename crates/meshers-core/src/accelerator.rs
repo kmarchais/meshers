@@ -52,10 +52,75 @@ pub trait WallSearch: Send {
 
 /// Build immutable incidence data once per optimization stage.
 pub trait WallFactory: Sync {
+    /// A certificate that the background lattice needs no hidden-gap splits.
+    /// False leaves the full host search and all refinement decisions intact.
+    fn gaps_clear(
+        &self,
+        _scale: f64,
+        _points: &[Point],
+        _cells: [usize; 3],
+        _samples: usize,
+        _depth: f64,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// Optional bulk kernels use the same normalized field as the optimizer.
+    /// Each row contains endpoint A, endpoint B and their two normalized values.
+    fn crossings(&self, _scale: f64, _rows: &[[f64; 8]]) -> Result<Option<Vec<Point>>, String> {
+        Ok(None)
+    }
+
+    /// Return the matching half-face index, or -1 for exterior faces.
+    /// Reject faces with more than two incidents. The host checks pairings.
+    fn face_mates(&self, _tets: &[crate::Tet]) -> Result<Option<Vec<i32>>, String> {
+        Ok(None)
+    }
+
+    /// True only when no wall error or fold can trigger a split.
+    fn resolved(
+        &self,
+        _scale: f64,
+        _mesh: &Mesh,
+        _tolerance: f64,
+        _cosine: f64,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// Cell-center residuals in x-fastest order for the reverse coverage check.
+    fn coverage(&self, _scale: f64, _grid: [usize; 3]) -> Result<Option<Vec<f32>>, String> {
+        Ok(None)
+    }
+
     fn prepare(
         &self,
         mesh: &Mesh,
         groups: &[Group],
         scale: f64,
     ) -> Result<Box<dyn WallSearch>, String>;
+}
+
+/// Visit the shared faces of the final conforming mesh for a component check.
+/// Connectivity may have changed since clipping, so match again on the final cells.
+pub fn visit_neighbors(
+    kernel: &dyn WallFactory,
+    cells: &[crate::Tet],
+    mut join: impl FnMut(usize, usize),
+) -> Result<bool, String> {
+    if cells.is_empty()
+        || cells.len() >= i32::MAX as usize / 4
+        || cells.as_flattened().iter().any(|&v| v >= 1 << 21)
+    {
+        return Ok(false);
+    }
+    let Some(mates) = kernel.face_mates(cells)? else {
+        return Ok(false);
+    };
+    crate::visit_faces(cells, &mates, |i, j| {
+        if let Some(j) = j {
+            join(i / 4, j / 4);
+        }
+    })?;
+    Ok(true)
 }
