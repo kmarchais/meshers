@@ -32,12 +32,77 @@ impl Hasher for FxHasher {
         self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x517cc1b727220a95);
     }
     #[inline]
+    fn write_i64(&mut self, i: i64) {
+        self.write_u64(i as u64);
+    }
+    #[inline]
+    fn write_u8(&mut self, i: u8) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(i)).wrapping_mul(0x517cc1b727220a95);
+    }
+    #[inline]
     fn finish(&self) -> u64 {
         self.0
     }
 }
 
 type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
+
+/// Stack-backed buffer for small transient collections, falling back to the heap only on overflow.
+struct InlineBuf<T: Copy, const N: usize> {
+    inline: [T; N],
+    len: usize,
+    heap: Vec<T>,
+}
+
+impl<T: Copy, const N: usize> InlineBuf<T, N> {
+    #[inline]
+    fn new(default: T) -> Self {
+        Self {
+            inline: [default; N],
+            len: 0,
+            heap: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, value: T) {
+        if self.heap.is_empty() {
+            if self.len < N {
+                self.inline[self.len] = value;
+                self.len += 1;
+            } else {
+                self.heap.reserve(N * 2);
+                self.heap.extend_from_slice(&self.inline);
+                self.heap.push(value);
+            }
+        } else {
+            self.heap.push(value);
+        }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[T] {
+        if self.heap.is_empty() {
+            &self.inline[..self.len]
+        } else {
+            &self.heap
+        }
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        if self.heap.is_empty() {
+            self.len
+        } else {
+            self.heap.len()
+        }
+    }
+
+    #[inline]
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
@@ -89,6 +154,8 @@ const SIZING_SAFETY: f64 = 0.8;
 const WALL: u8 = 1;
 
 type Face = [usize; 3];
+type FillTet = ([usize; 4], f64, f64);
+type EdgeSampleKey = ([usize; 2], u8);
 
 /// Bisection preserves the orientation of either a face or a volume cell.
 pub(crate) fn bisect<const N: usize>(
@@ -139,14 +206,126 @@ fn angle(a: Point, b: Point) -> f64 {
 /// MMG-normalized quality: 1 for the regular tetrahedron, 0 when flat or inverted.
 #[inline]
 fn mmg(p: [Point; 4]) -> f64 {
-    if determinant(p) <= 0. {
+    let e01 = sub(p[1], p[0]);
+    let e02 = sub(p[2], p[0]);
+    let e03 = sub(p[3], p[0]);
+    let det = dot(e01, cross(e02, e03));
+    if det <= 0. {
         return 0.;
+    }
+    let e12 = sub(p[2], p[1]);
+    let e13 = sub(p[3], p[1]);
+    let e23 = sub(p[3], p[2]);
+    let s = dot(e01, e01)
+        + dot(e02, e02)
+        + dot(e03, e03)
+        + dot(e12, e12)
+        + dot(e13, e13)
+        + dot(e23, e23);
+    mmg_from_pos_det_s(p, det, s)
+}
+
+#[inline]
+fn mmg_from_pos_det_s(p: [Point; 4], det: f64, s: f64) -> f64 {
+    if s > 1e-150 && s < 1e150 {
+        let val = (12.0 * 3.0_f64.sqrt()) * det / (s * s.sqrt());
+        if val.is_finite() {
+            return val;
+        }
     }
     quality(p).powf(1.5)
 }
 
+/// Returns `(mmg_of_positively_oriented, signed_det)` in a single pass.
+#[inline]
+fn mmg_abs_with_det(p: [Point; 4]) -> (f64, f64) {
+    let e01 = sub(p[1], p[0]);
+    let e02 = sub(p[2], p[0]);
+    let e03 = sub(p[3], p[0]);
+    let det = dot(e01, cross(e02, e03));
+    let abs_det = det.abs();
+    if abs_det == 0. || !abs_det.is_finite() {
+        return (0., det);
+    }
+    let e12 = sub(p[2], p[1]);
+    let e13 = sub(p[3], p[1]);
+    let e23 = sub(p[3], p[2]);
+    let s = dot(e01, e01)
+        + dot(e02, e02)
+        + dot(e03, e03)
+        + dot(e12, e12)
+        + dot(e13, e13)
+        + dot(e23, e23);
+    (mmg_from_pos_det_s(p, abs_det, s), det)
+}
+
+/// Fast threshold check for `mmg(p) >= floor` (`!strict_gt`) or `mmg(p) > floor && mmg(p) > 0.`
+/// (`strict_gt`), avoiding `sqrt` and division outside a narrow band around `floor`.
+/// On pass returns `Some((det, s))` where `s == 0.0` indicates `det` already stores exact `mmg`.
+#[inline]
+fn mmg_check_threshold(
+    p: [Point; 4],
+    floor: f64,
+    floor_sq: f64,
+    strict_gt: bool,
+) -> Option<(f64, f64)> {
+    let e01 = sub(p[1], p[0]);
+    let e02 = sub(p[2], p[0]);
+    let e03 = sub(p[3], p[0]);
+    let det = dot(e01, cross(e02, e03));
+    if det <= 0. {
+        return (!strict_gt && 0. >= floor).then_some((0., 0.));
+    }
+    let e12 = sub(p[2], p[1]);
+    let e13 = sub(p[3], p[1]);
+    let e23 = sub(p[3], p[2]);
+    let s = dot(e01, e01)
+        + dot(e02, e02)
+        + dot(e03, e03)
+        + dot(e12, e12)
+        + dot(e13, e13)
+        + dot(e23, e23);
+    if s > 1e-95 && s < 1e95 && floor >= 0. {
+        let lhs = 432.0 * det * det;
+        let rhs = floor_sq * (s * s * s);
+        if rhs > 1e-280 || floor == 0. {
+            if lhs < rhs * (1.0 - 1e-12) {
+                return None;
+            }
+            if lhs > rhs * (1.0 + 1e-12) {
+                return Some((det, s));
+            }
+        }
+    }
+    let q = mmg_from_pos_det_s(p, det, s);
+    let ok = if strict_gt {
+        q > floor && q > 0.
+    } else {
+        q >= floor
+    };
+    if ok {
+        if s > 1e-150 && s < 1e150 {
+            Some((det, s))
+        } else {
+            Some((q, 0.0))
+        }
+    } else {
+        None
+    }
+}
+
+#[inline]
+fn mmg_from_cached_ds((det, s): (f64, f64)) -> f64 {
+    if s != 0.0 {
+        (12.0 * 3.0_f64.sqrt()) * det / (s * s.sqrt())
+    } else {
+        det
+    }
+}
+
 struct Tets<'g, G: Geometry> {
     g: &'g G,
+    bounds: [Point; 2],
     threshold: f64,
     points: Vec<Point>,
     /// Bit 0: implicit wall. Bits 2 + 2a + side: box plane.
@@ -157,14 +336,24 @@ struct Tets<'g, G: Geometry> {
     frozen: Vec<bool>,
     tets: Vec<[usize; 4]>,
     alive: Vec<bool>,
+    /// Cached MMG quality per tetrahedron, synchronized on creation and local modification.
+    tet_mmg: Vec<f64>,
     live_tetrahedra: usize,
     vt: Vec<Vec<usize>>,
     /// Boundary faces (sorted) and their label: 0 wall, 2.. box plane.
     faces: FastMap<Face, u8>,
     constraint_faces: Option<FastMap<Face, u64>>,
-    vb: Vec<Vec<Face>>,
+    /// Incident boundary faces per vertex paired with their cached face label.
+    vb: Vec<Vec<(Face, u8)>>,
     /// Box length along periodic axes.
     period: [Option<f64>; 3],
+    any_periodic: bool,
+    /// Generation-stamped vertex scratch array for O(deg) deduplication and link tests.
+    stamp: Vec<u32>,
+    stamp_gen: u32,
+    /// Reusable scratch buffers to avoid per-attempt stack zeroing or heap allocation.
+    trial_mmg: Vec<(f64, f64)>,
+    shell_scratch: Vec<usize>,
     /// Wall vertices inserted short of the surface, still to be projected.
     pending: Vec<usize>,
     /// Let two crossings of the wall with one box edge merge along that edge.
@@ -183,13 +372,16 @@ impl<'g, G: Geometry> Tets<'g, G> {
         periodic: [bool; 3],
         constraints: Option<&[crate::implicit::intersection::ConstraintMask]>,
     ) -> Self {
-        let [lo, hi] = g.bounds();
+        let bounds = g.bounds();
+        let [lo, hi] = bounds;
         let period = std::array::from_fn(|a| periodic[a].then(|| hi[a] - lo[a]));
+        let any_periodic = periodic.iter().any(|&axis| axis);
         // Coordinate buckets identify periodic copies, not distinct vertices of a
         // nonperiodic seed. Even an ulp-wide valid cell must retain its topology.
-        let (points, map): (Vec<Point>, Vec<usize>) = if periodic.iter().any(|&axis| axis) {
-            let mut index = HashMap::new();
-            let mut points = Vec::new();
+        let (points, map): (Vec<Point>, Vec<usize>) = if any_periodic {
+            let mut index: FastMap<[i64; 3], usize> =
+                FastMap::with_capacity_and_hasher(mesh.points.len(), Default::default());
+            let mut points = Vec::with_capacity(mesh.points.len());
             let map: Vec<usize> = mesh
                 .points
                 .iter()
@@ -218,6 +410,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
         let tets: Vec<[usize; 4]> = mesh.tets.iter().map(|t| t.map(|i| map[i])).collect();
         let mut s = Self {
             g,
+            bounds,
             threshold,
             points,
             masks: vec![0; n],
@@ -231,6 +424,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             normals: vec![[0.; 3]; n],
             frozen: vec![false; n],
             alive: vec![true; tets.len()],
+            tet_mmg: Vec::with_capacity(tets.len()),
             live_tetrahedra: tets.len(),
             tets,
             vt: vec![Vec::new(); n],
@@ -238,6 +432,11 @@ impl<'g, G: Geometry> Tets<'g, G> {
             constraint_faces: constraints.map(|_| FastMap::default()),
             vb: vec![Vec::new(); n],
             period,
+            any_periodic,
+            stamp: vec![0; n],
+            stamp_gen: 0,
+            trial_mmg: Vec::with_capacity(64),
+            shell_scratch: Vec::with_capacity(16),
             pending: Vec::new(),
             merge_corners: false,
         };
@@ -246,6 +445,11 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 s.vt[v].push(t);
             }
         }
+        s.tet_mmg = s
+            .tets
+            .iter()
+            .map(|&tet| mmg(s.tet_points(tet, None)))
+            .collect();
         for &f in &mesh.surface {
             let p = f.map(|i| mesh.points[i]);
             let mut label = 0;
@@ -288,50 +492,121 @@ impl<'g, G: Geometry> Tets<'g, G> {
         s
     }
 
+    #[inline]
+    fn next_stamp(&mut self) -> u32 {
+        if self.stamp_gen == u32::MAX {
+            self.stamp.fill(0);
+            self.stamp_gen = 1;
+        } else {
+            self.stamp_gen += 1;
+        }
+        self.stamp_gen
+    }
+
+    #[inline]
+    fn next_stamp_pair(&mut self) -> (u32, u32) {
+        if self.stamp_gen >= u32::MAX - 1 {
+            self.stamp.fill(0);
+            self.stamp_gen = 2;
+            (1, 2)
+        } else {
+            let a = self.stamp_gen + 1;
+            let b = a + 1;
+            self.stamp_gen = b;
+            (a, b)
+        }
+    }
+
     /// Whether moving `v` to `q` keeps every incident tetrahedron inside one
     /// periodic cell. The torus mesh stays valid when a tetrahedron straddles a
     /// periodic plane, but unfolding needs that plane resolved by faces.
     fn keeps_cells(&self, v: usize, q: Point) -> bool {
+        if !self.any_periodic {
+            return true;
+        }
         self.vt[v].iter().all(|&t| {
-            self.in_one_cell(
-                self.tets[t].map(|i| if i == v { Some(q) } else { None }),
-                self.tets[t],
-                v,
-            )
+            let tet = self.tets[t];
+            let (p, moved_idx) = self.tet_points_moved(tet, v, q);
+            self.in_one_cell_local(p, Some(moved_idx), tet, v)
         })
     }
 
     fn in_one_cell(&self, moved: [Option<Point>; 4], tet: [usize; 4], v: usize) -> bool {
-        let [lo, hi] = self.g.bounds();
+        if !self.any_periodic {
+            return true;
+        }
         let raw: [Point; 4] = std::array::from_fn(|k| moved[k].unwrap_or(self.points[tet[k]]));
-        let p = self.local(raw);
-        (0..3).all(|a| {
-            let Some(l) = self.period[a] else { return true };
-            let c = p.iter().map(|q| q[a]).sum::<f64>() / 4.;
-            let shift = ((c - lo[a]) / l).floor() * l;
+        let moved_idx = (0..4).find(|&k| moved[k].is_some());
+        self.in_one_cell_local(self.local(raw), moved_idx, tet, v)
+    }
+
+    #[inline]
+    fn in_one_cell_local(
+        &self,
+        p: [Point; 4],
+        moved_idx: Option<usize>,
+        tet: [usize; 4],
+        v: usize,
+    ) -> bool {
+        if !self.any_periodic {
+            return true;
+        }
+        let [lo, hi] = self.bounds;
+        for a in 0..3 {
+            let Some(l) = self.period[a] else { continue };
+            let c = (p[0][a] + p[1][a] + p[2][a] + p[3][a]) * 0.25;
+            let shift = if c >= lo[a] && c < hi[a] - 1e-12 * l {
+                0.0
+            } else {
+                ((c - lo[a]) / l).floor() * l
+            };
             let eps = 1e-9 * l;
-            (0..4).all(|k| {
+            let lo_eps = lo[a] - eps;
+            let hi_eps = hi[a] + eps;
+            let strict_mask = v != usize::MAX && (self.masks[v] >> (2 + 2 * a)) & 3 == 0;
+            for k in 0..4 {
                 let x = p[k][a] - shift;
-                if moved[k].is_some() && tet[k] == v && (self.masks[v] >> (2 + 2 * a)) & 3 == 0 {
-                    x > lo[a] && x < hi[a]
-                } else {
-                    x >= lo[a] - eps && x <= hi[a] + eps
+                if strict_mask && moved_idx == Some(k) && tet[k] == v {
+                    if !(x > lo[a] && x < hi[a]) {
+                        return false;
+                    }
+                } else if !(x >= lo_eps && x <= hi_eps) {
+                    return false;
                 }
-            })
-        })
+            }
+        }
+        true
     }
 
     /// Minimal-image displacement from `a` to `b`.
+    #[inline]
     fn delta(&self, a: Point, b: Point) -> Point {
-        std::array::from_fn(|k| {
-            let d = b[k] - a[k];
-            self.period[k].map_or(d, |l| d - l * (d / l).round())
-        })
+        if !self.any_periodic {
+            return [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        }
+        std::array::from_fn(|k| self.delta_axis(k, a[k], b[k]))
+    }
+
+    #[inline]
+    fn delta_axis(&self, a: usize, from: f64, to: f64) -> f64 {
+        let d = to - from;
+        if let Some(l) = self.period[a] {
+            if d.abs() < 0.5 * l {
+                d
+            } else {
+                d - l * (d / l).round()
+            }
+        } else {
+            d
+        }
     }
 
     /// Bring a point into the box along periodic axes.
     fn wrap(&self, mut p: Point) -> Point {
-        let [lo, _] = self.g.bounds();
+        if !self.any_periodic {
+            return p;
+        }
+        let [lo, _] = self.bounds;
         for a in 0..3 {
             if let Some(l) = self.period[a] {
                 p[a] = lo[a] + (p[a] - lo[a]).rem_euclid(l);
@@ -341,12 +616,25 @@ impl<'g, G: Geometry> Tets<'g, G> {
     }
 
     /// Unwrapped coordinates of a simplex, relative to its first vertex.
-    fn local<const N: usize>(&self, raw: [Point; N]) -> [Point; N] {
+    #[inline]
+    fn local<const N: usize>(&self, mut raw: [Point; N]) -> [Point; N] {
+        if !self.any_periodic || N <= 1 {
+            return raw;
+        }
         let base = raw[0];
-        raw.map(|p| {
-            let d = self.delta(base, p);
-            std::array::from_fn(|k| base[k] + d[k])
-        })
+        for a in 0..3 {
+            if let Some(l) = self.period[a] {
+                let half = 0.5 * l;
+                let b0 = base[a];
+                for p in &mut raw[1..] {
+                    let d = p[a] - b0;
+                    if d.abs() >= half {
+                        p[a] = b0 + (d - l * (d / l).round());
+                    }
+                }
+            }
+        }
+        raw
     }
 
     fn add_feature_face(&mut self, f: Face, label: u8, features: u64) {
@@ -356,7 +644,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
         }
         self.faces.insert(key, label);
         for v in key {
-            self.vb[v].push(key);
+            self.vb[v].push((key, label));
             self.masks[v] |= if label == 0 { WALL } else { 1 << label };
         }
     }
@@ -367,7 +655,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             faces.remove(&key);
         }
         for v in key {
-            self.vb[v].retain(|&f| f != key);
+            self.vb[v].retain(|&(f, _)| f != key);
         }
         Some(label)
     }
@@ -386,21 +674,20 @@ impl<'g, G: Geometry> Tets<'g, G> {
     fn refresh_inner(&mut self, v: usize, moved: bool, known_normal: Option<Point>) {
         let old_mask = self.masks[v];
         let mut mask = 0;
-        for f in &self.vb[v] {
-            let label = self.faces[f];
+        for &(_, label) in &self.vb[v] {
             mask |= if label == 0 { WALL } else { 1 << label };
         }
         self.masks[v] = mask;
         if let Some(faces) = &self.constraint_faces {
-            self.features[v] = self.vb[v].iter().fold(0, |mask, f| mask | faces[f]);
+            self.features[v] = self.vb[v].iter().fold(0, |mask, (f, _)| mask | faces[f]);
         }
         if let Some(planes) = self.g.halfspaces() {
             let tolerance = self.feature_tolerance();
             self.features[v] = if self.g.halfspace_regions().is_some() {
                 self.vb[v]
                     .iter()
-                    .filter(|face| self.faces[*face] == 0)
-                    .fold(0, |mask, face| {
+                    .filter(|&&(_, label)| label == 0)
+                    .fold(0, |mask, (face, _)| {
                         mask | face.iter().fold(u64::MAX, |common, &w| {
                             common & crate::polyhedral::active(planes, self.points[w], tolerance)
                         })
@@ -457,26 +744,31 @@ impl<'g, G: Geometry> Tets<'g, G> {
     }
 
     fn feature_tolerance(&self) -> f64 {
-        let [lo, hi] = self.g.bounds();
+        let [lo, hi] = self.bounds;
         (0..3).map(|a| hi[a] - lo[a]).fold(0., f64::max) * 1e-11
     }
 
     fn outward(&self, p: Point) -> Point {
-        let sign = if self.g.band() && self.g.value(p) < 0. {
-            -1.
+        if self.g.band() {
+            let (v, g) = self.g.value_and_gradient(p);
+            let sign = if v < 0. { -1. } else { 1. };
+            unit(g.map(|x| sign * x))
         } else {
-            1.
-        };
-        unit(self.g.gradient(p).map(|x| sign * x))
+            unit(self.g.gradient(p))
+        }
     }
 
     fn level(&self, p: Point) -> f64 {
-        self.g.level(self.g.value(p), self.threshold)
+        if self.g.band() {
+            self.g.level(self.g.value(p), self.threshold)
+        } else {
+            0.
+        }
     }
 
     /// Newton projection onto the wall through `p`, holding box coordinates in `mask`.
     fn project(&self, mut p: Point, mask: u8, level: f64, features: u64) -> Option<Point> {
-        let [lo, hi] = self.g.bounds();
+        let [lo, hi] = self.bounds;
         let locked: [bool; 3] = std::array::from_fn(|a| (mask >> (2 + 2 * a)) & 3 != 0);
         for a in 0..3 {
             if mask & (1 << (2 + 2 * a)) != 0 {
@@ -487,8 +779,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             }
         }
         if let Some(fields) = self.g.constraints() {
-            let p =
-                crate::projection::onto_constraints(fields, features, p, locked, self.g.bounds())?;
+            let p = crate::projection::onto_constraints(fields, features, p, locked, self.bounds)?;
             return (self.g.contains(p)
                 && fields.iter().all(|field| {
                     let residual = field.value(p);
@@ -536,11 +827,27 @@ impl<'g, G: Geometry> Tets<'g, G> {
         None
     }
 
+    #[inline]
     fn tet_points(&self, t: [usize; 4], moved: Option<(usize, Point)>) -> [Point; 4] {
         self.local(t.map(|i| match moved {
             Some((j, q)) if i == j => q,
             _ => self.points[i],
         }))
+    }
+
+    #[inline]
+    fn tet_points_moved(&self, t: [usize; 4], moved_v: usize, q: Point) -> ([Point; 4], usize) {
+        let mut raw = [[0.0; 3]; 4];
+        let mut moved_idx = 4;
+        for k in 0..4 {
+            if t[k] == moved_v {
+                raw[k] = q;
+                moved_idx = k;
+            } else {
+                raw[k] = self.points[t[k]];
+            }
+        }
+        (self.local(raw), moved_idx)
     }
 
     fn shell(&self, u: usize, v: usize) -> Vec<usize> {
@@ -549,6 +856,17 @@ impl<'g, G: Geometry> Tets<'g, G> {
             .copied()
             .filter(|&t| self.tets[t].contains(&v))
             .collect()
+    }
+
+    #[inline]
+    fn shell_inline(&self, u: usize, v: usize) -> InlineBuf<usize, 16> {
+        let mut out = InlineBuf::new(0);
+        for &t in &self.vt[u] {
+            if self.tets[t].contains(&v) {
+                out.push(t);
+            }
+        }
+        out
     }
 
     #[inline]
@@ -563,7 +881,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
 
     #[inline]
     fn has_edge_face(&self, u: usize, v: usize) -> bool {
-        self.masks[u] != 0 && self.masks[v] != 0 && self.vb[u].iter().any(|f| f.contains(&v))
+        self.masks[u] != 0 && self.masks[v] != 0 && self.vb[u].iter().any(|(f, _)| f.contains(&v))
     }
 
     fn adjacent(&self, u: usize) -> Vec<usize> {
@@ -577,6 +895,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
         out
     }
 
+    #[cfg(test)]
     fn edges(&self) -> Vec<[usize; 2]> {
         let mut out = Vec::with_capacity(self.live_tetrahedra * 2);
         let mut neighbors = Vec::with_capacity(32);
@@ -601,19 +920,60 @@ impl<'g, G: Geometry> Tets<'g, G> {
         out
     }
 
+    fn edges_with_lengths(&mut self) -> Vec<([usize; 2], f64)> {
+        let mut out = Vec::with_capacity(self.live_tetrahedra * 2);
+        for u in 0..self.points.len() {
+            if self.vt[u].is_empty() {
+                continue;
+            }
+            let s = self.next_stamp();
+            let pu = self.points[u];
+            for idx in 0..self.vt[u].len() {
+                let tet = self.tets[self.vt[u][idx]];
+                for w in tet {
+                    if w > u && self.stamp[w] != s {
+                        self.stamp[w] = s;
+                        out.push(([u, w], norm(self.delta(pu, self.points[w]))));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[inline]
     fn length(&self, u: usize, v: usize) -> f64 {
         norm(self.delta(self.points[u], self.points[v]))
+    }
+
+    #[inline]
+    fn length_sq(&self, u: usize, v: usize) -> f64 {
+        let d = self.delta(self.points[u], self.points[v]);
+        dot(d, d)
     }
 
     /// Boundary faces containing edge `uv`.
     fn edge_faces(&self, u: usize, v: usize) -> Vec<Face> {
         self.vb[u]
             .iter()
-            .copied()
-            .filter(|f| f.contains(&v))
+            .filter_map(|&(f, _)| f.contains(&v).then_some(f))
             .collect()
     }
 
+    #[inline]
+    fn edge_faces_inline(&self, u: usize, v: usize) -> (InlineBuf<Face, 8>, u8) {
+        let mut out = InlineBuf::new([0; 3]);
+        let mut mask = 0u8;
+        for &(f, label) in &self.vb[u] {
+            if f.contains(&v) {
+                out.push(f);
+                mask |= if label == 0 { WALL } else { 1 << label };
+            }
+        }
+        (out, mask)
+    }
+
+    #[cfg(test)]
     fn edge_mask(&self, faces: &[Face]) -> u8 {
         faces.iter().fold(0, |m, f| {
             let label = self.faces[f];
@@ -624,19 +984,20 @@ impl<'g, G: Geometry> Tets<'g, G> {
     /// A canonical cut-plane vertex can represent the opposite endpoint image.
     /// Use that side's wall normal for the edge, without changing its node identity.
     fn edge_image_normal(&self, p: Point, toward: Point, normal: Point) -> Point {
-        let [lo, hi] = self.g.bounds();
+        if !self.any_periodic || normal == [0.; 3] {
+            return normal;
+        }
+        let [lo, hi] = self.bounds;
         let mut image = p;
+        let mut changed = false;
         for a in 0..3 {
-            if let Some(period) = self.period[a]
-                && p[a] == lo[a]
+            if self.period[a].is_some() && p[a] == lo[a] && self.delta_axis(a, p[a], toward[a]) < 0.
             {
-                let difference = toward[a] - p[a];
-                if difference - period * (difference / period).round() < 0. {
-                    image[a] = hi[a];
-                }
+                image[a] = hi[a];
+                changed = true;
             }
         }
-        if image == p || normal == [0.; 3] {
+        if !changed {
             normal
         } else {
             self.outward(image)
@@ -650,15 +1011,24 @@ impl<'g, G: Geometry> Tets<'g, G> {
         )
     }
 
+    #[cfg(test)]
     fn sag(&self, pu: Point, nu: Point, pv: Point, nv: Point) -> f64 {
-        if norm(nu) == 0. || norm(nv) == 0. {
+        if dot(nu, nu) == 0. || dot(nv, nv) == 0. {
             return 0.;
         }
         norm(self.delta(pu, pv)) * self.edge_turn(pu, nu, pv, nv) / 6.
     }
 
+    #[inline]
+    fn sag_with_len(&self, pu: Point, nu: Point, pv: Point, nv: Point, len: f64) -> f64 {
+        if dot(nu, nu) == 0. || dot(nv, nv) == 0. {
+            return 0.;
+        }
+        len * self.edge_turn(pu, nu, pv, nv) / 6.
+    }
+
     fn constraint_gradient(&self, field: &dyn crate::implicit::ScalarField, p: Point) -> Point {
-        let [lo, hi] = self.g.bounds();
+        let [lo, hi] = self.bounds;
         let step = (0..3).map(|a| hi[a] - lo[a]).fold(0., f64::max) * 1e-5;
         field.gradient(p).unwrap_or_else(|| {
             std::array::from_fn(|a| {
@@ -671,7 +1041,20 @@ impl<'g, G: Geometry> Tets<'g, G> {
         })
     }
 
+    #[cfg(test)]
     fn sizes(&self, o: &Options, edges: &[[usize; 2]]) -> Result<Vec<f64>, String> {
+        let with_lengths: Vec<([usize; 2], f64)> = edges
+            .iter()
+            .map(|&[u, v]| ([u, v], self.length(u, v)))
+            .collect();
+        self.sizes_with_lengths(o, &with_lengths)
+    }
+
+    fn sizes_with_lengths(
+        &self,
+        o: &Options,
+        edges: &[([usize; 2], f64)],
+    ) -> Result<Vec<f64>, String> {
         let tol = o.tolerance * SIZING_SAFETY;
         let mut size = vec![o.max_length; self.points.len()];
         if let Some(targets) = self.g.target_lengths(&self.points) {
@@ -686,48 +1069,47 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 *length = length.min(target);
             }
         }
-        for &[u, v] in edges {
-            // Flat patches and straight feature lines have zero curvature.
-            // Endpoint subgradients across their junction are not a curvature metric.
-            if self.g.halfspaces().is_some() {
-                continue;
-            }
-            if self.masks[u] & self.masks[v] & WALL == 0 || !self.has_edge_face(u, v) {
-                continue;
-            }
-            let l = self.length(u, v);
-            let theta = if let Some(fields) = self.g.constraints() {
-                let common = self.feature_mask(u) & self.feature_mask(v);
-                fields
-                    .iter()
-                    .enumerate()
-                    .filter(|(j, _)| common & (1u64 << j) != 0)
-                    .map(|(_, field)| {
-                        angle(
-                            unit(self.constraint_gradient(*field, self.points[u])),
-                            unit(self.constraint_gradient(*field, self.points[v])),
-                        )
-                    })
-                    .fold(0., f64::max)
-            } else {
-                self.edge_turn(
-                    self.points[u],
-                    self.normals[u],
-                    self.points[v],
-                    self.normals[v],
-                )
-            };
-            let mut target = (6. * tol * l / theta.max(1e-12)).sqrt();
-            let locked = self.locked(u, v);
-            if locked.iter().filter(|&&x| x).count() == 1 {
-                // Curve chord: it sags with the curve's in-plane turning, which can far
-                // exceed the wall's where the wall meets the plane at a shallow angle.
-                let (t, s) = (self.curve_tangent(u, locked), self.curve_tangent(v, locked));
-                let turn = norm(cross(t, s)).atan2(dot(t, s).abs());
-                target = target.min((8. * tol * l / turn.max(1e-12)).sqrt());
-            }
-            for w in [u, v] {
-                size[w] = size[w].min(target);
+        // Flat patches and straight feature lines have zero curvature.
+        // Endpoint subgradients across their junction are not a curvature metric.
+        if self.g.halfspaces().is_none() {
+            let constraints = self.g.constraints();
+            for &([u, v], l) in edges {
+                if self.masks[u] & self.masks[v] & WALL == 0 || !self.has_edge_face(u, v) {
+                    continue;
+                }
+                let theta = if let Some(fields) = constraints {
+                    let common = self.feature_mask(u) & self.feature_mask(v);
+                    fields
+                        .iter()
+                        .enumerate()
+                        .filter(|(j, _)| common & (1u64 << j) != 0)
+                        .map(|(_, field)| {
+                            angle(
+                                unit(self.constraint_gradient(*field, self.points[u])),
+                                unit(self.constraint_gradient(*field, self.points[v])),
+                            )
+                        })
+                        .fold(0., f64::max)
+                } else {
+                    self.edge_turn(
+                        self.points[u],
+                        self.normals[u],
+                        self.points[v],
+                        self.normals[v],
+                    )
+                };
+                let mut target = (6. * tol * l / theta.max(1e-12)).sqrt();
+                let locked = self.locked(u, v);
+                if locked.iter().filter(|&&x| x).count() == 1 {
+                    // Curve chord: it sags with the curve's in-plane turning, which can far
+                    // exceed the wall's where the wall meets the plane at a shallow angle.
+                    let (t, s) = (self.curve_tangent(u, locked), self.curve_tangent(v, locked));
+                    let turn = norm(cross(t, s)).atan2(dot(t, s).abs());
+                    target = target.min((8. * tol * l / turn.max(1e-12)).sqrt());
+                }
+                for w in [u, v] {
+                    size[w] = size[w].min(target);
+                }
             }
         }
         if o.layers > 0. && self.g.band() {
@@ -741,13 +1123,20 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 }
             }
         }
+        let mut min_s = f64::INFINITY;
+        let mut max_s = f64::NEG_INFINITY;
         for s in &mut size {
             *s = s.clamp(o.min_length, o.max_length);
+            min_s = min_s.min(*s);
+            max_s = max_s.max(*s);
+        }
+        if min_s == max_s {
+            return Ok(size);
         }
         // Lipschitz gradation in one Dijkstra pass from the smallest sizes using a flat CSR graph.
         let n = self.points.len();
         let mut offsets = vec![0usize; n + 1];
-        for &[u, v] in edges {
+        for &([u, v], _) in edges {
             offsets[u + 1] += 1;
             offsets[v + 1] += 1;
         }
@@ -756,11 +1145,12 @@ impl<'g, G: Geometry> Tets<'g, G> {
         }
         let mut adj = vec![(0usize, 0.0f64); offsets[n]];
         let mut cursor = offsets[..n].to_vec();
-        for &[u, v] in edges {
-            let l = self.length(u, v);
-            adj[cursor[u]] = (v, l);
+        let grad = o.gradation;
+        for &([u, v], l) in edges {
+            let step = grad * l;
+            adj[cursor[u]] = (v, step);
             cursor[u] += 1;
-            adj[cursor[v]] = (u, l);
+            adj[cursor[v]] = (u, step);
             cursor[v] += 1;
         }
         let mut heap: std::collections::BinaryHeap<_> = size
@@ -773,8 +1163,8 @@ impl<'g, G: Geometry> Tets<'g, G> {
             if h > size[v] {
                 continue;
             }
-            for &(w, l) in &adj[offsets[v]..offsets[v + 1]] {
-                let limit = h + o.gradation * l;
+            for &(w, step) in &adj[offsets[v]..offsets[v + 1]] {
+                let limit = h + step;
                 if limit < size[w] {
                     size[w] = limit;
                     heap.push(std::cmp::Reverse((Ordered(limit), w)));
@@ -784,21 +1174,38 @@ impl<'g, G: Geometry> Tets<'g, G> {
         Ok(size)
     }
 
+    #[inline]
     fn worst(&self, tets: &[usize]) -> f64 {
-        tets.iter()
-            .map(|&t| mmg(self.tet_points(self.tets[t], None)))
-            .fold(1., f64::min)
+        tets.iter().map(|&t| self.tet_mmg[t]).fold(1., f64::min)
     }
 
     fn add_tet(&mut self, t: [usize; 4]) -> usize {
+        let q = mmg(self.tet_points(t, None));
+        self.add_tet_with_mmg(t, q)
+    }
+
+    #[inline]
+    fn add_tet_with_mmg(&mut self, t: [usize; 4], q: f64) -> usize {
         self.live_tetrahedra += 1;
         let i = self.tets.len();
         self.tets.push(t);
         self.alive.push(true);
+        self.tet_mmg.push(q);
         for v in t {
             self.vt[v].push(i);
         }
         i
+    }
+
+    fn set_point(&mut self, v: usize, p: Point) {
+        self.points[v] = p;
+        self.refresh_vertex_tets(v);
+    }
+
+    fn refresh_vertex_tets(&mut self, v: usize) {
+        for &t in &self.vt[v] {
+            self.tet_mmg[t] = mmg(self.tet_points(self.tets[t], None));
+        }
     }
 
     fn kill_tet(&mut self, t: usize) {
@@ -819,19 +1226,19 @@ impl<'g, G: Geometry> Tets<'g, G> {
         self.frozen.push(false);
         self.vt.push(Vec::new());
         self.vb.push(Vec::new());
+        self.stamp.push(0);
         self.points.len() - 1
     }
 
     fn split(&mut self, u: usize, v: usize, guard: f64, during_sizing: bool) -> Option<usize> {
-        let shell = self.shell(u, v);
+        let shell = self.shell_inline(u, v);
         if shell.is_empty() {
             return None;
         }
-        let bfaces = self.edge_faces(u, v);
-        let mask = self.edge_mask(&bfaces);
+        let (bfaces, mask) = self.edge_faces_inline(u, v);
         let d = self.delta(self.points[u], self.points[v]);
         // Midpoint children are naturally worse than their parent; only reject slivers.
-        let floor = (0.5 * self.worst(&shell).min(guard))
+        let floor = (0.5 * self.worst(shell.as_slice()).min(guard))
             .max(self.g.minimum_quality())
             .max(1e-9);
         let level = if mask & WALL != 0 {
@@ -847,6 +1254,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
         } else {
             &[0.5]
         };
+        let [lo, hi] = self.bounds;
         'positions: for &along in positions {
             let mid = self.wrap(std::array::from_fn(|a| self.points[u][a] + along * d[a]));
             let Some(target) = self.project(
@@ -862,30 +1270,39 @@ impl<'g, G: Geometry> Tets<'g, G> {
             let offset = self.delta(mid, target);
             for fraction in [1., 0.75, 0.5, 0.25] {
                 let p = self.wrap(std::array::from_fn(|a| mid[a] + fraction * offset[a]));
-                let mut planned = Vec::new();
-                let valid = shell.iter().all(|&t| {
+                // A wall midpoint off the cap curve must stay strictly inside.
+                if self.any_periodic
+                    && !(0..3).all(|a| {
+                        self.period[a].is_none()
+                            || (mask >> (2 + 2 * a)) & 3 != 0
+                            || (p[a] > lo[a] && p[a] < hi[a])
+                    })
+                {
+                    continue;
+                }
+                let mut planned = InlineBuf::<(usize, [usize; 4], [usize; 4], f64, f64), 16>::new(
+                    (0, [0; 4], [0; 4], 0., 0.),
+                );
+                let mut valid = true;
+                for &t in shell.as_slice() {
                     let tet = self.tets[t];
                     let [a, b] = bisect(tet, [v, u], usize::MAX);
-                    planned.push((t, a, b));
-                    [a, b].iter().all(|c| {
-                        mmg(self.local(c.map(|i| if i == usize::MAX { p } else { self.points[i] })))
-                            >= floor
-                            && (self.in_one_cell(
-                                    c.map(|i| (i == usize::MAX).then_some(p)),
-                                    c.map(|i| if i == usize::MAX { u } else { i }),
-                                    usize::MAX,
-                                )
-                                // A wall midpoint off the cap curve must stay strictly inside.
-                                && (0..3).all(|a| {
-                                    self.period[a].is_none()
-                                        || (mask >> (2 + 2 * a)) & 3 != 0
-                                        || {
-                                            let [lo, hi] = self.g.bounds();
-                                            p[a] > lo[a] && p[a] < hi[a]
-                                        }
-                                }))
-                    })
-                });
+                    let pa =
+                        self.local(a.map(|i| if i == usize::MAX { p } else { self.points[i] }));
+                    let qa = mmg(pa);
+                    if qa < floor || !self.in_one_cell_local(pa, None, a, usize::MAX) {
+                        valid = false;
+                        break;
+                    }
+                    let pb =
+                        self.local(b.map(|i| if i == usize::MAX { p } else { self.points[i] }));
+                    let qb = mmg(pb);
+                    if qb < floor || !self.in_one_cell_local(pb, None, b, usize::MAX) {
+                        valid = false;
+                        break;
+                    }
+                    planned.push((t, a, b, qa, qb));
+                }
                 if valid {
                     chosen = Some((p, fraction, planned));
                     break 'positions;
@@ -900,12 +1317,12 @@ impl<'g, G: Geometry> Tets<'g, G> {
         if fraction < 1. {
             self.pending.push(m);
         }
-        for (t, a, b) in planned {
+        for &(t, a, b, qa, qb) in planned.as_slice() {
             self.kill_tet(t);
-            self.add_tet(a.map(|i| if i == usize::MAX { m } else { i }));
-            self.add_tet(b.map(|i| if i == usize::MAX { m } else { i }));
+            self.add_tet_with_mmg(a.map(|i| if i == usize::MAX { m } else { i }), qa);
+            self.add_tet_with_mmg(b.map(|i| if i == usize::MAX { m } else { i }), qb);
         }
-        for f in bfaces {
+        for &f in bfaces.as_slice() {
             let features = self.constraint_faces.as_ref().map_or(0, |faces| faces[&f]);
             let label = self.remove_face(f).unwrap();
             let c = f.into_iter().find(|&w| w != u && w != v).unwrap();
@@ -1053,6 +1470,9 @@ impl<'g, G: Geometry> Tets<'g, G> {
             self.add_feature_face([u, m, c], label, features);
             self.add_feature_face([m, v, c], label, features);
         }
+        for w in &affected {
+            self.refresh_vertex_tets(*w);
+        }
         for w in affected.into_iter().chain([u, v, m]) {
             self.refresh(w);
         }
@@ -1061,12 +1481,17 @@ impl<'g, G: Geometry> Tets<'g, G> {
     }
 
     /// Apply the existing guarded short-edge collapses, shortest first.
-    fn coarsen(&mut self, edges: &[[usize; 2]], size: &[f64], o: &Options) -> usize {
+    fn coarsen_with_lengths(
+        &mut self,
+        edges: &[([usize; 2], f64)],
+        size: &[f64],
+        o: &Options,
+    ) -> usize {
         let mut count = 0;
         let mut short: Vec<(f64, [usize; 2])> = edges
             .iter()
-            .filter_map(|&[u, v]| {
-                let r = self.length(u, v) / (0.5 * (size[u] + size[v]));
+            .filter_map(|&([u, v], l)| {
+                let r = l / (0.5 * (size[u] + size[v]));
                 (r < COLLAPSE).then_some((r, [u, v]))
             })
             .collect();
@@ -1104,132 +1529,226 @@ impl<'g, G: Geometry> Tets<'g, G> {
         if self.feature_mask(u) & !self.feature_mask(v) != 0 {
             return false;
         }
-        // Coincident cuts may leave separate copies of the same corner a few
-        // ulps apart. Collapse those through the normal link and quality checks;
-        // freezing both would preserve a roundoff-width sliver forever.
-        let [lo, hi] = self.g.bounds();
-        let roundoff = 64. * f64::EPSILON * (0..3).map(|a| hi[a] - lo[a]).fold(0., f64::max);
-        let same_corner = (self.g.halfspaces().is_some() || self.g.constraints().is_some())
-            && self.feature_mask(u) == self.feature_mask(v)
-            && self.feature_mask(u).count_ones() >= 2
-            && self.length(u, v) <= roundoff;
         // Defeaturing: both ends are crossings of the wall with the same box edge.
         let merging = self.merge_corners && mu == mv && mu.count_ones() >= 3;
-        if !merging && ((self.frozen[u] && !same_corner) || mu.count_ones() >= 3) || mu & !mv != 0 {
+        if !merging {
+            if mu.count_ones() >= 3 || mu & !mv != 0 {
+                return false;
+            }
+            // Coincident cuts may leave separate copies of the same corner a few
+            // ulps apart. Collapse those through the normal link and quality checks;
+            // freezing both would preserve a roundoff-width sliver forever.
+            if self.frozen[u] {
+                let same_corner = (self.g.halfspaces().is_some() || self.g.constraints().is_some())
+                    && self.feature_mask(u) == self.feature_mask(v)
+                    && self.feature_mask(u).count_ones() >= 2
+                    && {
+                        let [lo, hi] = self.bounds;
+                        let roundoff =
+                            64. * f64::EPSILON * (0..3).map(|a| hi[a] - lo[a]).fold(0., f64::max);
+                        self.length(u, v) <= roundoff
+                    };
+                if !same_corner {
+                    return false;
+                }
+            }
+        } else if mu & !mv != 0 {
             return false;
         }
-        let bfaces = self.edge_faces(u, v);
-        if merging && self.edge_mask(&bfaces) & !WALL != mu & !WALL {
+        let mut has_bface = false;
+        let mut bface_mask = 0u8;
+        if !self.vb[u].is_empty() {
+            let [lo, hi] = self.bounds;
+            for &(f, label) in &self.vb[u] {
+                if f.contains(&v) {
+                    has_bface = true;
+                    bface_mask |= if label == 0 { WALL } else { 1 << label };
+                } else {
+                    let common = f
+                        .iter()
+                        .map(|&w| self.masks[if w == u { v } else { w }])
+                        .fold(u8::MAX, |a, b| a & b);
+                    let own = if label == 0 { 0 } else { 1 << label };
+                    if common & !WALL & !own != 0 {
+                        return false;
+                    }
+                    if label == 0 && self.any_periodic {
+                        for a in 0..3 {
+                            if self.period[a].is_some()
+                                && f.iter().all(|&w| {
+                                    let x = self.points[if w == u { v } else { w }][a];
+                                    x == lo[a] || x == hi[a]
+                                })
+                            {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if merging && bface_mask & !WALL != mu & !WALL {
             return false;
         }
-        if mu != 0 && self.edge_mask(&bfaces) != mu && !merging {
+        if mu != 0 && bface_mask != mu && !merging {
             // A boundary vertex may only slide along its own patch or curve.
             return false;
         }
-        if mu == 0 && !bfaces.is_empty() {
+        if mu == 0 && has_bface {
             return false;
         }
-        if self.folds_into_plane(u, v) || self.flattens_onto_plane(u, v) {
-            return false;
-        }
-        // Check quality and cell containment on surviving tets of `u` BEFORE
-        // building full link-condition Vecs, rejecting ~80% of bad collapses early.
-        let before = self.worst(&self.vt[u]).min(o.quality_guard);
+        // Single pass over vt[u]: collect shell into reusable scratch, stamp ring
+        // (s_ring) vs non-ring neighbors (s_u), and reject overlong edges early.
         let pv = self.points[v];
-        for &t in &self.vt[u] {
+        let sv = size[v];
+        let check_len = sv.is_finite();
+        let (s_u, s_ring) = self.next_stamp_pair();
+        self.shell_scratch.clear();
+        for idx in 0..self.vt[u].len() {
+            let t = self.vt[u][idx];
+            let tet = self.tets[t];
+            if tet.contains(&v) {
+                self.shell_scratch.push(t);
+                for w in tet {
+                    if w != u && w != v {
+                        if self.stamp[w] < s_u && check_len {
+                            let lim = SPLIT * 0.5 * (sv + size[w]);
+                            if lim < 1e150 {
+                                if self.length_sq(v, w) > lim * lim {
+                                    return false;
+                                }
+                            } else if self.length(v, w) > lim {
+                                return false;
+                            }
+                        }
+                        self.stamp[w] = s_ring;
+                    }
+                }
+            } else {
+                for w in tet {
+                    if w != u && self.stamp[w] < s_u {
+                        self.stamp[w] = s_u;
+                        if check_len {
+                            let lim = SPLIT * 0.5 * (sv + size[w]);
+                            if lim < 1e150 {
+                                if self.length_sq(v, w) > lim * lim {
+                                    return false;
+                                }
+                            } else if self.length(v, w) > lim {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if self.shell_scratch.is_empty() {
+            return false;
+        }
+        // Volume link condition: common neighbours of u and v must equal the shell ring.
+        for &t in &self.vt[v] {
+            for w in self.tets[t] {
+                if self.stamp[w] == s_u {
+                    return false;
+                }
+            }
+        }
+        // Surface link condition for non-merging collapses.
+        if mu != 0 && !merging {
+            let (sb_u, sb_opp) = self.next_stamp_pair();
+            for &(f, _) in &self.vb[u] {
+                if f.contains(&v) {
+                    for w in f {
+                        if w != u && w != v {
+                            self.stamp[w] = sb_opp;
+                        }
+                    }
+                } else {
+                    for w in f {
+                        if w != u && self.stamp[w] < sb_u {
+                            self.stamp[w] = sb_u;
+                        }
+                    }
+                }
+            }
+            for &(f, _) in &self.vb[v] {
+                for w in f {
+                    if self.stamp[w] == sb_u {
+                        return false;
+                    }
+                }
+            }
+        }
+        // Check quality and cell containment on surviving tets of u, caching (det, s) for commit.
+        let before = self.worst(&self.vt[u]).min(o.quality_guard);
+        let before_sq = before * before;
+        self.trial_mmg.clear();
+        for idx in 0..self.vt[u].len() {
+            let t = self.vt[u][idx];
             let tet = self.tets[t];
             if tet.contains(&v) {
                 continue;
             }
-            let q = self.tet_points(tet, Some((u, pv)));
-            if mmg(q) < before {
+            let (q, _) = self.tet_points_moved(tet, u, pv);
+            let Some(ds) = mmg_check_threshold(q, before, before_sq, false) else {
+                return false;
+            };
+            if !self.in_one_cell_local(q, None, tet, usize::MAX) {
                 return false;
             }
-            if !self.in_one_cell(tet.map(|i| (i == u).then_some(pv)), tet, usize::MAX) {
-                return false;
-            }
-        }
-        // Reject an overlong replacement edge before building the volume and surface links.
-        let au = self.adjacent(u);
-        for &w in &au {
-            if w != v && self.length(v, w) > SPLIT * 0.5 * (size[v] + size[w]) {
-                return false;
-            }
-        }
-        let shell = self.shell(u, v);
-        if shell.is_empty() {
-            return false;
-        }
-        // Link condition, vertex level: common neighbours are exactly the shell ring.
-        let av = self.adjacent(v);
-        let mut ring: Vec<usize> = shell
-            .iter()
-            .flat_map(|&t| self.tets[t])
-            .filter(|&w| w != u && w != v)
-            .collect();
-        ring.sort_unstable();
-        ring.dedup();
-        let common: Vec<usize> = au
-            .iter()
-            .copied()
-            .filter(|w| av.binary_search(w).is_ok())
-            .collect();
-        if common != ring {
-            return false;
+            self.trial_mmg.push(ds);
         }
         // Wall facets of `u` that land on a wall facet of `v`: the two sides
         // of a tongue one element thick, which the merge removes together.
         let mut pinched: Vec<Face> = Vec::new();
         if merging {
-            for &f in &self.vb[u] {
-                let image = sorted(f.map(|i| if i == u { v } else { i }));
-                if f.contains(&v) || !self.faces.contains_key(&image) {
+            for &(f, label) in &self.vb[u] {
+                if f.contains(&v) {
                     continue;
                 }
-                let between = shell
+                let image = sorted(f.map(|i| if i == u { v } else { i }));
+                let Some(&image_label) = self.faces.get(&image) else {
+                    continue;
+                };
+                let between = self
+                    .shell_scratch
                     .iter()
                     .any(|&t| f.iter().all(|w| self.tets[t].contains(w)));
-                if self.faces[&f] != 0 || self.faces[&image] != 0 || !between {
+                if label != 0 || image_label != 0 || !between {
                     return false;
                 }
                 pinched.push(f);
             }
-        }
-        if mu != 0 {
-            // Surface link condition on the boundary triangulation.
-            let bu: Vec<usize> = self.vb[u]
-                .iter()
-                .flatten()
-                .copied()
-                .filter(|&w| w != u)
-                .collect();
-            let bv: Vec<usize> = self.vb[v]
-                .iter()
-                .flatten()
-                .copied()
-                .filter(|&w| w != v)
-                .collect();
-            let mut common: Vec<usize> = bu.iter().copied().filter(|w| bv.contains(w)).collect();
-            common.sort_unstable();
-            common.dedup();
-            let mut opposite: Vec<usize> = bfaces
-                .iter()
-                .flatten()
-                .copied()
-                .filter(|&w| w != u && w != v)
-                .collect();
-            opposite.extend(pinched.iter().flatten().copied().filter(|&w| w != u));
-            opposite.sort_unstable();
-            opposite.dedup();
-            if common != opposite {
-                return false;
+            let (sb_u, sb_opp) = self.next_stamp_pair();
+            for &(f, _) in &self.vb[u] {
+                if f.contains(&v) || pinched.contains(&f) {
+                    for w in f {
+                        if w != u && w != v {
+                            self.stamp[w] = sb_opp;
+                        }
+                    }
+                } else {
+                    for w in f {
+                        if w != u && self.stamp[w] < sb_u {
+                            self.stamp[w] = sb_u;
+                        }
+                    }
+                }
+            }
+            for &(f, _) in &self.vb[v] {
+                for w in f {
+                    if self.stamp[w] == sb_u {
+                        return false;
+                    }
+                }
             }
         }
         if mu & WALL != 0 && self.g.halfspaces().is_none() {
-            let mut checked_w = [usize::MAX; 32];
-            let mut checked_len = 0usize;
-            for f in &self.vb[u] {
-                if f.contains(&v) || self.faces[f] != 0 || pinched.contains(f) {
+            let tol = o.tolerance * SIZING_SAFETY;
+            let sw = self.next_stamp();
+            for i in 0..self.vb[u].len() {
+                let (f, label) = self.vb[u][i];
+                if label != 0 || f.contains(&v) || (!pinched.is_empty() && pinched.contains(&f)) {
                     continue;
                 }
                 let pair = if f[0] == u {
@@ -1240,39 +1759,35 @@ impl<'g, G: Geometry> Tets<'g, G> {
                     [f[0], f[1]]
                 };
                 for w in pair {
-                    if self.masks[w] & WALL == 0 {
+                    if self.masks[w] & WALL == 0 || self.stamp[w] == sw {
                         continue;
                     }
-                    if checked_w[..checked_len].contains(&w) {
-                        continue;
-                    }
-                    if checked_len < checked_w.len() {
-                        checked_w[checked_len] = w;
-                        checked_len += 1;
-                    }
-                    let old_error = self.edge_error(
-                        self.points[u],
-                        self.normals[u],
-                        self.points[w],
-                        self.normals[w],
-                        self.feature_mask(u) & self.feature_mask(w),
-                    );
-                    if self.edge_error(
-                        self.points[v],
+                    self.stamp[w] = sw;
+                    let new_error = self.edge_error(
+                        pv,
                         self.normals[v],
                         self.points[w],
                         self.normals[w],
                         self.feature_mask(v) & self.feature_mask(w),
-                    ) > (o.tolerance * SIZING_SAFETY).max(old_error)
-                    {
-                        return false;
+                    );
+                    if new_error > tol {
+                        let old_error = self.edge_error(
+                            self.points[u],
+                            self.normals[u],
+                            self.points[w],
+                            self.normals[w],
+                            self.feature_mask(u) & self.feature_mask(w),
+                        );
+                        if new_error > old_error {
+                            return false;
+                        }
                     }
                 }
             }
         }
         if let Some(tolerance) = tolerance {
-            for &f in &self.vb[u] {
-                if f.contains(&v) || pinched.contains(&f) {
+            for &(f, _) in &self.vb[u] {
+                if f.contains(&v) || (!pinched.is_empty() && pinched.contains(&f)) {
                     continue;
                 }
                 let features = self.constraint_faces.as_ref().map_or(0, |faces| faces[&f]);
@@ -1282,28 +1797,45 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 }
             }
         }
-        for t in shell {
+        let shell = std::mem::take(&mut self.shell_scratch);
+        for &t in &shell {
             self.kill_tet(t);
         }
-        for t in std::mem::take(&mut self.vt[u]) {
-            self.tets[t] = self.tets[t].map(|i| if i == u { v } else { i });
+        self.shell_scratch = shell;
+        let surviving = std::mem::take(&mut self.vt[u]);
+        debug_assert_eq!(surviving.len(), self.trial_mmg.len());
+        for (idx, t) in surviving.into_iter().enumerate() {
+            let tet = self.tets[t].map(|i| if i == u { v } else { i });
+            self.tets[t] = tet;
             self.vt[v].push(t);
+            self.tet_mmg[t] = mmg_from_cached_ds(self.trial_mmg[idx]);
         }
-        for f in bfaces {
-            self.remove_face(f);
-        }
-        for f in std::mem::take(&mut self.vb[u]) {
-            if pinched.contains(&f) {
-                self.remove_face(f);
-                self.remove_face(sorted(f.map(|i| if i == u { v } else { i })));
-                continue;
+        let mut boundary_neighbors = InlineBuf::<usize, 16>::new(0);
+        if mu != 0 {
+            let sr = self.next_stamp();
+            for (f, _) in std::mem::take(&mut self.vb[u]) {
+                for w in f {
+                    if w != u && w != v && self.stamp[w] != sr {
+                        self.stamp[w] = sr;
+                        boundary_neighbors.push(w);
+                    }
+                }
+                if f.contains(&v) {
+                    self.remove_face(f);
+                    continue;
+                }
+                if !pinched.is_empty() && pinched.contains(&f) {
+                    self.remove_face(f);
+                    self.remove_face(sorted(f.map(|i| if i == u { v } else { i })));
+                    continue;
+                }
+                let features = self.constraint_faces.as_ref().map_or(0, |faces| faces[&f]);
+                let label = self.remove_face(f).unwrap_or(0);
+                self.add_feature_face(f.map(|i| if i == u { v } else { i }), label, features);
             }
-            let features = self.constraint_faces.as_ref().map_or(0, |faces| faces[&f]);
-            let label = self.remove_face(f).unwrap_or(0);
-            self.add_feature_face(f.map(|i| if i == u { v } else { i }), label, features);
         }
         self.masks[u] = 0;
-        for w in au {
+        for &w in boundary_neighbors.as_slice() {
             self.refresh_topology(w);
         }
         self.refresh(v);
@@ -1395,7 +1927,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
     /// Whether collapsing `u` onto `v` lays a boundary facet of `u` entirely
     /// in a box plane other than its own, where it would read as a cap.
     fn folds_into_plane(&self, u: usize, v: usize) -> bool {
-        self.vb[u].iter().any(|f| {
+        self.vb[u].iter().any(|&(f, label)| {
             if f.contains(&v) {
                 return false;
             }
@@ -1403,58 +1935,55 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 .iter()
                 .map(|&w| self.masks[if w == u { v } else { w }])
                 .fold(u8::MAX, |a, b| a & b);
-            let label = self.faces[f];
             let own = if label == 0 { 0 } else { 1 << label };
             common & !WALL & !own != 0
         })
     }
 
-    /// Geometric form of `folds_into_plane`: a wall facet of `u` whose three
-    /// corners would all lie on one periodic plane reads as an unmatched cap.
-    fn flattens_onto_plane(&self, u: usize, v: usize) -> bool {
-        let [lo, hi] = self.g.bounds();
-        self.vb[u].iter().any(|f| {
-            !f.contains(&v)
-                && self.faces[f] == 0
-                && (0..3).any(|a| {
-                    self.period[a].is_some()
-                        && f.iter().all(|&w| {
-                            let x = self.points[if w == u { v } else { w }][a];
-                            x == lo[a] || x == hi[a]
-                        })
-                })
-        })
-    }
-
-    /// Ordered ring of an interior edge's shell; None for boundary edges or odd shells.
-    fn ring(&self, u: usize, v: usize, shell: &[usize]) -> Option<Vec<usize>> {
-        let mut pairs = Vec::new();
-        for &t in shell {
-            let rest: Vec<usize> = self.tets[t]
-                .into_iter()
-                .filter(|&w| w != u && w != v)
-                .collect();
-            pairs.push([rest[0], rest[1]]);
+    /// Ordered ring of an interior edge's shell (size 3..=7); None for boundary edges or odd shells.
+    fn ring_fixed(&self, u: usize, v: usize, shell: &[usize]) -> Option<([usize; 7], usize)> {
+        let n = shell.len();
+        debug_assert!((3..=7).contains(&n));
+        let mut pairs = [[0usize; 2]; 7];
+        for (idx, &t) in shell.iter().enumerate() {
+            let mut k = 0;
+            for w in self.tets[t] {
+                if w != u && w != v {
+                    pairs[idx][k] = w;
+                    k += 1;
+                }
+            }
+            if k != 2 {
+                return None;
+            }
         }
-        let mut ring = vec![pairs[0][0], pairs[0][1]];
-        let mut used = vec![false; pairs.len()];
+        let mut ring = [0usize; 7];
+        ring[0] = pairs[0][0];
+        ring[1] = pairs[0][1];
+        let mut ring_len = 2;
+        let mut used = [false; 7];
         used[0] = true;
-        while ring.len() < pairs.len() {
-            let last = *ring.last().unwrap();
-            let next = (0..pairs.len()).find(|&i| !used[i] && pairs[i].contains(&last))?;
+        while ring_len < n {
+            let last = ring[ring_len - 1];
+            let next =
+                (0..n).find(|&i| !used[i] && (pairs[i][0] == last || pairs[i][1] == last))?;
             used[next] = true;
-            let w = if pairs[next][0] == last {
+            ring[ring_len] = if pairs[next][0] == last {
                 pairs[next][1]
             } else {
                 pairs[next][0]
             };
-            ring.push(w);
+            ring_len += 1;
         }
-        let closing = (0..pairs.len()).find(|&i| !used[i])?;
-        if !(pairs[closing].contains(&ring[0]) && pairs[closing].contains(ring.last().unwrap())) {
+        let closing = (0..n).find(|&i| !used[i])?;
+        let first = ring[0];
+        let last = ring[n - 1];
+        if !((pairs[closing][0] == first && pairs[closing][1] == last)
+            || (pairs[closing][0] == last && pairs[closing][1] == first))
+        {
             return None;
         }
-        Some(ring)
+        Some((ring, n))
     }
 
     /// Replace an interior edge shell by the best triangulation of its ring.
@@ -1462,74 +1991,71 @@ impl<'g, G: Geometry> Tets<'g, G> {
         if self.has_edge_face(u, v) {
             return false;
         }
-        let shell = self.shell(u, v);
+        let shell = self.shell_inline(u, v);
         let n = shell.len();
         if !(3..=7).contains(&n) {
             return false;
         }
-        let Some(ring) = self.ring(u, v, &shell) else {
+        let Some((ring, _)) = self.ring_fixed(u, v, shell.as_slice()) else {
             return false;
         };
-        let before = self.worst(&shell);
+        let before = self.worst(shell.as_slice());
+        let threshold = before + 1e-6;
         if n == 3 {
             // Fast path for the 3-2 swap: a 3-vertex ring has a unique triangulation.
             let [a, b, c] = [ring[0], ring[1], ring[2]];
             let mut tu = [a, b, c, u];
+            let pu = self.tet_points(tu, None);
+            let (qu, mut du) = mmg_abs_with_det(pu);
+            if du == 0. || qu <= threshold {
+                return false;
+            }
             let mut tv = [a, b, c, v];
-            let mut pu = self.tet_points(tu, None);
-            let mut pv = self.tet_points(tv, None);
-            let mut du = determinant(pu);
-            let mut dv = determinant(pv);
-            if du * dv >= 0. {
+            let pv = self.tet_points(tv, None);
+            let (qv, mut dv) = mmg_abs_with_det(pv);
+            if du * dv >= 0. || qv <= threshold {
                 return false;
             }
             if du < 0. {
                 tu.swap(1, 2);
-                pu.swap(1, 2);
                 du = -du;
             }
             if dv < 0. {
                 tv.swap(1, 2);
-                pv.swap(1, 2);
                 dv = -dv;
             }
-            let after = mmg(pu).min(mmg(pv));
-            if after <= before + 1e-6 {
-                return false;
-            }
             let old: f64 = shell
+                .as_slice()
                 .iter()
                 .map(|&t| determinant(self.tet_points(self.tets[t], None)).abs())
                 .sum();
             if ((du + dv) - old).abs() > 1e-9 * old {
                 return false;
             }
-            for t in shell {
+            for &t in shell.as_slice() {
                 self.kill_tet(t);
             }
-            self.add_tet(tu);
-            self.add_tet(tv);
+            self.add_tet_with_mmg(tu, qu);
+            self.add_tet_with_mmg(tv, qv);
             return true;
         }
-        let Some((after, new)) = self.fill(&ring, u, v) else {
+        let Some((_, new)) = self.fill_with_threshold(&ring[..n], u, v, threshold) else {
             return false;
         };
-        if after <= before + 1e-6 {
+        let old: f64 = shell
+            .as_slice()
+            .iter()
+            .map(|&t| determinant(self.tet_points(self.tets[t], None)).abs())
+            .sum();
+        let new_vol: f64 = new.as_slice().iter().map(|&(_, _, abs_det)| abs_det).sum();
+        if (new_vol - old).abs() > 1e-9 * old {
             return false;
         }
-        let volume = |ts: &mut dyn Iterator<Item = [usize; 4]>| -> f64 {
-            ts.map(|t| determinant(self.tet_points(t, None)).abs())
-                .sum()
-        };
-        let old = volume(&mut shell.iter().map(|&t| self.tets[t]));
-        if (volume(&mut new.iter().copied()) - old).abs() > 1e-9 * old {
-            return false;
-        }
-        for t in shell {
+        for &t in shell.as_slice() {
             self.kill_tet(t);
         }
-        for t in new {
-            self.add_tet(t);
+        for &(t, q, _) in new.as_slice() {
+            self.add_tet_with_mmg(t, q);
         }
         true
     }
@@ -1567,41 +2093,32 @@ impl<'g, G: Geometry> Tets<'g, G> {
         if self.has_edge(d, e) {
             return false;
         }
-        let pt = self.tet_points(self.tets[t], None);
-        let ps = self.tet_points(self.tets[s], None);
-        let before = mmg(pt).min(mmg(ps));
-        let old = determinant(pt).abs() + determinant(ps).abs();
-        let mut new = [[0usize; 4]; 3];
-        let mut after = 1_f64;
+        let threshold = self.tet_mmg[t].min(self.tet_mmg[s]) + 1e-6;
+        let mut new = [([0usize; 4], 0.0f64); 3];
         let mut new_vol = 0_f64;
         for (k, [x, y]) in [[a, b], [b, c], [c, a]].into_iter().enumerate() {
             let mut ntet = [x, y, d, e];
-            let mut pts = self.tet_points(ntet, None);
-            let mut det = determinant(pts);
+            let pts = self.tet_points(ntet, None);
+            let (q, det) = mmg_abs_with_det(pts);
+            if det == 0. || q <= threshold {
+                return false;
+            }
             if det < 0. {
                 ntet.swap(0, 1);
-                pts.swap(0, 1);
-                det = -det;
             }
-            if det <= 0. {
-                return false;
-            }
-            new_vol += det;
-            let q = mmg(pts);
-            if q <= before + 1e-6 {
-                return false;
-            }
-            after = after.min(q);
-            new[k] = ntet;
+            new_vol += det.abs();
+            new[k] = (ntet, q);
         }
         // The three new tetrahedra must exactly fill the old pair.
-        if after <= before + 1e-6 || (new_vol - old).abs() > 1e-9 * old {
+        let old = determinant(self.tet_points(self.tets[t], None)).abs()
+            + determinant(self.tet_points(self.tets[s], None)).abs();
+        if (new_vol - old).abs() > 1e-9 * old {
             return false;
         }
         self.kill_tet(t);
         self.kill_tet(s);
-        for tet in new {
-            self.add_tet(tet);
+        for (tet, q) in new {
+            self.add_tet_with_mmg(tet, q);
         }
         true
     }
@@ -1614,77 +2131,95 @@ impl<'g, G: Geometry> Tets<'g, G> {
     /// the fan they form. A single flat element lying on the wall is removed.
     /// The solid changes by the volume between the two pairs of facets.
     fn swap_boundary_edge(&mut self, u: usize, v: usize, tolerance: f64) -> Result<bool, String> {
-        let old = self.edge_faces(u, v);
-        if old.len() != 2
-            || self.faces[&old[0]] != self.faces[&old[1]]
-            || self.constraint_faces.is_some()
-            || self.g.halfspaces().is_some()
-        {
+        let (old, _) = self.edge_faces_inline(u, v);
+        if old.len() != 2 || self.constraint_faces.is_some() || self.g.halfspaces().is_some() {
             return Ok(false);
         }
-        let label = self.faces[&old[0]];
+        let [f0, f1] = [old.as_slice()[0], old.as_slice()[1]];
+        let label = self.faces[&f0];
+        if label != self.faces[&f1] {
+            return Ok(false);
+        }
         // Both sides of a periodic cap belong to the same edge shell.
         if label != 0 && self.period[usize::from(label - 2) / 2].is_some() {
             return Ok(false);
         }
         let apex = |f: &Face| f.iter().copied().find(|&w| w != u && w != v);
-        let (Some(c), Some(d)) = (apex(&old[0]), apex(&old[1])) else {
+        let (Some(c), Some(d)) = (apex(&f0), apex(&f1)) else {
             return Ok(false);
         };
         // A new implicit wall edge must not become a box edge.
         if label == 0 && self.masks[c] & self.masks[d] & !WALL != 0 {
             return Ok(false);
         }
-        let shell = self.shell(u, v);
+        let shell = self.shell_inline(u, v);
         let n = shell.len();
         if !(1..=6).contains(&n) {
             return Ok(false);
         }
         // The fan from one wall facet to the other.
-        let mut fan = vec![c];
-        let mut used = vec![false; n];
-        while fan.len() <= n {
-            let last = fan[fan.len() - 1];
-            let Some((i, next)) = (0..n).filter(|&i| !used[i]).find_map(|i| {
-                let rest: Vec<usize> = self.tets[shell[i]]
-                    .into_iter()
-                    .filter(|&w| w != u && w != v)
-                    .collect();
-                (rest[0] == last)
-                    .then_some(rest[1])
-                    .or((rest[1] == last).then_some(rest[0]))
-                    .map(|next| (i, next))
-            }) else {
+        let mut fan = [0usize; 7];
+        fan[0] = c;
+        let mut fan_len = 1usize;
+        let mut used = [false; 6];
+        while fan_len <= n {
+            let last = fan[fan_len - 1];
+            let mut found = None;
+            for (i, &t) in shell.as_slice().iter().enumerate() {
+                if used[i] {
+                    continue;
+                }
+                let mut rest = [0usize; 2];
+                let mut k = 0;
+                for w in self.tets[t] {
+                    if w != u && w != v {
+                        rest[k] = w;
+                        k += 1;
+                    }
+                }
+                if k == 2 {
+                    if rest[0] == last {
+                        found = Some((i, rest[1]));
+                        break;
+                    } else if rest[1] == last {
+                        found = Some((i, rest[0]));
+                        break;
+                    }
+                }
+            }
+            let Some((i, next)) = found else {
                 return Ok(false);
             };
             used[i] = true;
-            fan.push(next);
+            fan[fan_len] = next;
+            fan_len += 1;
         }
         if fan[n] != d {
             return Ok(false);
         }
-        let before = self.worst(&shell);
+        let before = self.worst(shell.as_slice());
         let new = if n == 1 {
             // The other two faces of the element become the wall.
             if before >= SLIVER_EDGES
-                || !self.edge_faces(c, d).is_empty()
+                || self.has_edge_face(c, d)
                 || self.vt[u].len() < 2
                 || self.vt[v].len() < 2
             {
                 return Ok(false);
             }
-            Vec::new()
+            InlineBuf::new(([0; 4], 0., 0.))
         } else {
-            if self.adjacent(c).contains(&d) {
+            if self.has_edge(c, d) {
                 return Ok(false);
             }
-            let Some((after, new)) = self.fill(&fan, u, v) else {
+            let Some((_, new)) = self.fill_with_threshold(&fan[..=n], u, v, before + 1e-6) else {
                 return Ok(false);
             };
-            if after <= before + 1e-6
-                || new
+            if self.any_periodic
+                && new
+                    .as_slice()
                     .iter()
-                    .any(|&t| !self.in_one_cell([None; 4], t, usize::MAX))
+                    .any(|&(t, _, _)| !self.in_one_cell([None; 4], t, usize::MAX))
             {
                 return Ok(false);
             }
@@ -1693,13 +2228,14 @@ impl<'g, G: Geometry> Tets<'g, G> {
         // Where the solid is convex along the edge, the new facets cut the
         // element between the two diagonals off it and the fan fills the rest.
         // Along a reentrant edge they would pass outside and the fan overlap.
-        let volume = |ts: &mut dyn Iterator<Item = [usize; 4]>| -> f64 {
-            ts.map(|t| determinant(self.tet_points(t, None)).abs())
-                .sum()
-        };
-        let solid = volume(&mut shell.iter().map(|&t| self.tets[t]));
-        let cut = volume(&mut std::iter::once([u, v, c, d]));
-        if (volume(&mut new.iter().copied()) + cut - solid).abs() > 1e-9 * solid {
+        let solid: f64 = shell
+            .as_slice()
+            .iter()
+            .map(|&t| determinant(self.tet_points(self.tets[t], None)).abs())
+            .sum();
+        let cut = determinant(self.tet_points([u, v, c, d], None)).abs();
+        let new_vol: f64 = new.as_slice().iter().map(|&(_, _, abs_det)| abs_det).sum();
+        if (new_vol + cut - solid).abs() > 1e-9 * solid {
             return Ok(false);
         }
         // The four other edges of the new facets stay where they are.
@@ -1714,13 +2250,13 @@ impl<'g, G: Geometry> Tets<'g, G> {
         {
             return Ok(false);
         }
-        for t in shell {
+        for &t in shell.as_slice() {
             self.kill_tet(t);
         }
-        for t in new {
-            self.add_tet(t);
+        for &(t, q, _) in new.as_slice() {
+            self.add_tet_with_mmg(t, q);
         }
-        for f in old {
+        for f in [f0, f1] {
             self.remove_face(f);
         }
         for f in facets {
@@ -1733,29 +2269,40 @@ impl<'g, G: Geometry> Tets<'g, G> {
     }
 
     /// Best triangulation of the polygon `ring` joined to `u` and `v`, which
-    /// lie on either side of it: its worst quality and its elements.
-    fn fill(&self, ring: &[usize], u: usize, v: usize) -> Option<(f64, Vec<[usize; 4]>)> {
+    /// lie on either side of it, pruning any subproblem that cannot beat `threshold`.
+    /// Returns its worst quality and oriented elements `(tet, mmg, |det|)` only when
+    /// the root strictly exceeds `threshold`.
+    fn fill_with_threshold(
+        &self,
+        ring: &[usize],
+        u: usize,
+        v: usize,
+        threshold: f64,
+    ) -> Option<(f64, InlineBuf<FillTet, 12>)> {
         let n = ring.len();
-        let oriented = |a: usize, b: usize, c: usize| -> Option<[[usize; 4]; 2]> {
-            let du = determinant(self.tet_points([a, b, c, u], None));
-            let dv = determinant(self.tet_points([a, b, c, v], None));
+        let oriented = |a: usize, b: usize, c: usize| -> Option<[FillTet; 2]> {
+            let mut tu = [a, b, c, u];
+            let (qu, du) = mmg_abs_with_det(self.tet_points(tu, None));
+            if du == 0. {
+                return None;
+            }
+            let mut tv = [a, b, c, v];
+            let (qv, dv) = mmg_abs_with_det(self.tet_points(tv, None));
             if du * dv >= 0. {
                 return None;
             }
-            let tu = if du > 0. { [a, b, c, u] } else { [a, c, b, u] };
-            let tv = if dv > 0. { [a, b, c, v] } else { [a, c, b, v] };
-            Some([tu, tv])
+            if du < 0. {
+                tu.swap(1, 2);
+            }
+            if dv < 0. {
+                tv.swap(1, 2);
+            }
+            Some([(tu, qu, du.abs()), (tv, qv, dv.abs())])
         };
-        let q = |i: usize, k: usize, j: usize| -> f64 {
-            oriented(ring[i], ring[k], ring[j]).map_or(f64::NEG_INFINITY, |ts| {
-                ts.iter()
-                    .map(|&t| mmg(self.tet_points(t, None)))
-                    .fold(1., f64::min)
-            })
-        };
-        // Dynamic programming over polygon triangulations, maximizing the worst quality.
+        // Dynamic programming over polygon triangulations, maximizing the worst quality
+        // with early pruning at `threshold` and per-pole rejection.
         if n <= 8 {
-            let mut best = [[f64::NEG_INFINITY; 8]; 8];
+            let mut best = [[threshold; 8]; 8];
             let mut split = [[usize::MAX; 8]; 8];
             for i in 0..n - 1 {
                 best[i][i + 1] = f64::INFINITY;
@@ -1763,20 +2310,34 @@ impl<'g, G: Geometry> Tets<'g, G> {
             for gap in 2..n {
                 for i in 0..n - gap {
                     let j = i + gap;
+                    let mut cur = best[i][j];
                     for k in i + 1..j {
                         let bound = best[i][k].min(best[k][j]);
-                        if bound <= best[i][j] {
+                        if bound <= cur {
                             continue;
                         }
-                        let value = bound.min(q(i, k, j));
-                        if value > best[i][j] {
-                            best[i][j] = value;
+                        let (a, b, c) = (ring[i], ring[k], ring[j]);
+                        let (qu, du) = mmg_abs_with_det(self.tet_points([a, b, c, u], None));
+                        if du == 0. || qu <= cur {
+                            continue;
+                        }
+                        let (qv, dv) = mmg_abs_with_det(self.tet_points([a, b, c, v], None));
+                        if du * dv >= 0. || qv <= cur {
+                            continue;
+                        }
+                        let value = bound.min(qu).min(qv);
+                        if value > cur {
+                            cur = value;
                             split[i][j] = k;
                         }
                     }
+                    best[i][j] = cur;
                 }
             }
-            let mut new = Vec::with_capacity(2 * (n - 2));
+            if split[0][n - 1] == usize::MAX || best[0][n - 1] <= threshold {
+                return None;
+            }
+            let mut new = InlineBuf::new(([0; 4], 0., 0.));
             let mut stack = [(0usize, 0usize); 16];
             let mut sp = 1usize;
             stack[0] = (0, n - 1);
@@ -1790,7 +2351,9 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 if k == usize::MAX {
                     return None;
                 }
-                new.extend(oriented(ring[i], ring[k], ring[j])?);
+                let [tu, tv] = oriented(ring[i], ring[k], ring[j])?;
+                new.push(tu);
+                new.push(tv);
                 stack[sp] = (i, k);
                 sp += 1;
                 stack[sp] = (k, j);
@@ -1798,7 +2361,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             }
             return Some((best[0][n - 1], new));
         }
-        let mut best = vec![vec![f64::NEG_INFINITY; n]; n];
+        let mut best = vec![vec![threshold; n]; n];
         let mut split = vec![vec![usize::MAX; n]; n];
         for i in 0..n - 1 {
             best[i][i + 1] = f64::INFINITY;
@@ -1806,20 +2369,34 @@ impl<'g, G: Geometry> Tets<'g, G> {
         for gap in 2..n {
             for i in 0..n - gap {
                 let j = i + gap;
+                let mut cur = best[i][j];
                 for k in i + 1..j {
                     let bound = best[i][k].min(best[k][j]);
-                    if bound <= best[i][j] {
+                    if bound <= cur {
                         continue;
                     }
-                    let value = bound.min(q(i, k, j));
-                    if value > best[i][j] {
-                        best[i][j] = value;
+                    let (a, b, c) = (ring[i], ring[k], ring[j]);
+                    let (qu, du) = mmg_abs_with_det(self.tet_points([a, b, c, u], None));
+                    if du == 0. || qu <= cur {
+                        continue;
+                    }
+                    let (qv, dv) = mmg_abs_with_det(self.tet_points([a, b, c, v], None));
+                    if du * dv >= 0. || qv <= cur {
+                        continue;
+                    }
+                    let value = bound.min(qu).min(qv);
+                    if value > cur {
+                        cur = value;
                         split[i][j] = k;
                     }
                 }
+                best[i][j] = cur;
             }
         }
-        let mut new = Vec::new();
+        if split[0][n - 1] == usize::MAX || best[0][n - 1] <= threshold {
+            return None;
+        }
+        let mut new = InlineBuf::new(([0; 4], 0., 0.));
         let mut stack = vec![(0, n - 1)];
         while let Some((i, j)) = stack.pop() {
             if j - i < 2 {
@@ -1829,7 +2406,9 @@ impl<'g, G: Geometry> Tets<'g, G> {
             if k == usize::MAX {
                 return None;
             }
-            new.extend(oriented(ring[i], ring[k], ring[j])?);
+            let [tu, tv] = oriented(ring[i], ring[k], ring[j])?;
+            new.push(tu);
+            new.push(tv);
             stack.push((i, k));
             stack.push((k, j));
         }
@@ -1842,117 +2421,155 @@ impl<'g, G: Geometry> Tets<'g, G> {
             return false;
         }
         let p = self.points[v];
-        let adj = self.adjacent(v);
-        let mean: Point = adj.iter().fold([0.; 3], |m, &w| {
-            let d = self.delta(p, self.points[w]);
-            std::array::from_fn(|a| m[a] + d[a] / adj.len() as f64)
-        });
-        let centroid: Point = std::array::from_fn(|a| p[a] + mean[a]);
-        let mut target = std::array::from_fn(|a| p[a] + 0.5 * (centroid[a] - p[a]));
+        let s = self.next_stamp();
+        let mut sum = [0.; 3];
+        let mut count = 0usize;
+        for &t in &self.vt[v] {
+            for w in self.tets[t] {
+                if w != v && self.stamp[w] != s {
+                    self.stamp[w] = s;
+                    let d = self.delta(p, self.points[w]);
+                    sum[0] += d[0];
+                    sum[1] += d[1];
+                    sum[2] += d[2];
+                    count += 1;
+                }
+            }
+        }
+        let half_inv = 0.5 / count as f64;
+        let mut target: Point = [
+            p[0] + sum[0] * half_inv,
+            p[1] + sum[1] * half_inv,
+            p[2] + sum[2] * half_inv,
+        ];
         if mask & WALL != 0 {
             let n = self.normals[v];
             let d = sub(target, p);
-            target = std::array::from_fn(|a| p[a] + d[a] - dot(d, n) * n[a]);
+            let dn = dot(d, n);
+            target = [
+                p[0] + d[0] - dn * n[0],
+                p[1] + d[1] - dn * n[1],
+                p[2] + d[2] - dn * n[2],
+            ];
         }
-        let level = if mask & WALL != 0 { self.level(p) } else { 0. };
-        let Some(q) = self.project(target, mask, level, self.feature_mask(v)) else {
-            return false;
-        };
-        let mut before = 1_f64;
-        for &t in &self.vt[v] {
-            before = before.min(mmg(self.tet_points(self.tets[t], None)));
-        }
-        let floor = before.min(o.quality_guard);
-        for &t in &self.vt[v] {
-            let q_val = mmg(self.tet_points(self.tets[t], Some((v, q))));
-            if q_val <= floor || q_val <= 0. {
+        let smooth_free =
+            mask == 0 && self.g.constraints().is_none() && self.g.halfspaces().is_none();
+        let q = if smooth_free {
+            let [lo, hi] = self.bounds;
+            if (0..3).all(|a| target[a] >= lo[a] && target[a] <= hi[a]) {
+                target
+            } else {
                 return false;
             }
-        }
-        if !self.keeps_cells(v, q) {
-            return false;
+        } else {
+            let level = if mask & WALL != 0 { self.level(p) } else { 0. };
+            let Some(q) = self.project(target, mask, level, self.feature_mask(v)) else {
+                return false;
+            };
+            q
+        };
+        let before = self.worst(&self.vt[v]);
+        let floor = before.min(o.quality_guard);
+        let floor_sq = floor * floor;
+        self.trial_mmg.clear();
+        for idx in 0..self.vt[v].len() {
+            let t = self.vt[v][idx];
+            let tet = self.tets[t];
+            let (pts, moved_idx) = self.tet_points_moved(tet, v, q);
+            let Some(ds) = mmg_check_threshold(pts, floor, floor_sq, true) else {
+                return false;
+            };
+            if !self.in_one_cell_local(pts, Some(moved_idx), tet, v) {
+                return false;
+            }
+            self.trial_mmg.push(ds);
         }
         let mut known_normal = None;
         if mask & WALL != 0 && self.g.halfspaces().is_none() {
             let n = self.outward(q);
             known_normal = Some(n);
-            let mut checked_w = [usize::MAX; 32];
-            let mut checked_len = 0usize;
-            for f in &self.vb[v] {
-                if self.faces[f] != 0 {
+            let tol = o.tolerance * SIZING_SAFETY;
+            let sw = self.next_stamp();
+            for i in 0..self.vb[v].len() {
+                let (f, label) = self.vb[v][i];
+                if label != 0 {
                     continue;
                 }
-                for &w in f {
-                    if w == v || self.masks[w] & WALL == 0 {
+                for w in f {
+                    if w == v || self.masks[w] & WALL == 0 || self.stamp[w] == sw {
                         continue;
                     }
-                    if checked_w[..checked_len].contains(&w) {
-                        continue;
-                    }
-                    if checked_len < checked_w.len() {
-                        checked_w[checked_len] = w;
-                        checked_len += 1;
-                    }
-                    if self.edge_error(
-                        q,
-                        n,
-                        self.points[w],
-                        self.normals[w],
-                        self.feature_mask(v) & self.feature_mask(w),
-                    ) > (o.tolerance * SIZING_SAFETY).max(self.edge_error(
-                        p,
-                        self.normals[v],
-                        self.points[w],
-                        self.normals[w],
-                        self.feature_mask(v) & self.feature_mask(w),
-                    )) {
-                        return false;
+                    self.stamp[w] = sw;
+                    let features = self.feature_mask(v) & self.feature_mask(w);
+                    let new_error =
+                        self.edge_error(q, n, self.points[w], self.normals[w], features);
+                    if new_error > tol {
+                        let old_error = self.edge_error(
+                            p,
+                            self.normals[v],
+                            self.points[w],
+                            self.normals[w],
+                            features,
+                        );
+                        if new_error > old_error {
+                            return false;
+                        }
                     }
                 }
             }
         }
         self.points[v] = q;
-        self.refresh_inner(v, true, known_normal);
+        for (idx, &t) in self.vt[v].iter().enumerate() {
+            self.tet_mmg[t] = mmg_from_cached_ds(self.trial_mmg[idx]);
+        }
+        if self.g.halfspaces().is_none() && self.g.constraints().is_none() {
+            if mask & WALL != 0 {
+                self.normals[v] = known_normal.unwrap_or_else(|| self.outward(q));
+            }
+        } else {
+            self.refresh_inner(v, true, known_normal);
+        }
         true
     }
 
     fn edge_error(&self, p: Point, n: Point, q: Point, m: Point, features: u64) -> f64 {
-        let [lo, hi] = self.g.bounds();
+        let [lo, hi] = self.bounds;
         let locked = std::array::from_fn(|a| {
             let p_cap = p[a] == lo[a] || p[a] == hi[a];
             let q_cap = q[a] == lo[a] || q[a] == hi[a];
             p_cap && q_cap && (p[a] == q[a] || self.period[a].is_some())
         });
         let delta = self.delta(p, q);
-        let midpoint = std::array::from_fn(|a| p[a] + 0.5 * delta[a]);
         if self.g.constraints().is_none() {
-            let sag = self.sag(p, n, q, m);
+            let sag = self.sag_with_len(p, n, q, m, norm(delta));
             // Near a tangent cap, a small 3D wall error can hide a much larger
             // error of its trace. Collapse and relocation must preserve that trace.
-            return if locked.iter().any(|&axis| axis) {
+            return if locked[0] || locked[1] || locked[2] {
+                let midpoint = std::array::from_fn(|a| p[a] + 0.5 * delta[a]);
                 sag.max(self.distance(midpoint, locked))
             } else {
                 sag
             };
         }
+        let midpoint = std::array::from_fn(|a| p[a] + 0.5 * delta[a]);
         self.constraint_distance(midpoint, locked, features)
     }
 
     fn constraint_distance(&self, p: Point, locked: [bool; 3], features: u64) -> f64 {
         match self.g.constraints() {
             Some(fields) if features != 0 => {
-                crate::projection::constraint_distance(fields, features, p, locked, self.g.bounds())
+                crate::projection::constraint_distance(fields, features, p, locked, self.bounds)
             }
             _ => self.distance(p, locked),
         }
     }
 
-    /// First-order wall distance moving only along unlocked axes: a chord in a box
-    /// plane must follow the wall/plane curve inside that plane.
-    fn distance(&self, mut p: Point, locked: [bool; 3]) -> f64 {
-        // Local simplices can extend outside the fundamental cell. Evaluate
-        // their actual periodic image, preserving a join's one-sided normal.
-        let [lo, hi] = self.g.bounds();
+    #[inline]
+    fn wrap_sample(&self, mut p: Point) -> Point {
+        if !self.any_periodic {
+            return p;
+        }
+        let [lo, hi] = self.bounds;
         for a in 0..3 {
             if let Some(period) = self.period[a]
                 && (p[a] < lo[a] || p[a] > hi[a])
@@ -1960,8 +2577,16 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 p[a] = lo[a] + (p[a] - lo[a]).rem_euclid(period);
             }
         }
-        let raw = self.g.value(p);
-        let mut g = self.g.gradient(p);
+        p
+    }
+
+    /// First-order wall distance moving only along unlocked axes: a chord in a box
+    /// plane must follow the wall/plane curve inside that plane.
+    fn distance(&self, p: Point, locked: [bool; 3]) -> f64 {
+        // Local simplices can extend outside the fundamental cell. Evaluate
+        // their actual periodic image, preserving a join's one-sided normal.
+        let p = self.wrap_sample(p);
+        let (raw, mut g) = self.g.value_and_gradient(p);
         let r = if self.g.band() {
             (raw.abs() - self.threshold).abs()
         } else {
@@ -1978,6 +2603,67 @@ impl<'g, G: Geometry> Tets<'g, G> {
         r / norm(g)
     }
 
+    fn eval_batch_distances(&self, points: &[Point], locked: &[[bool; 3]]) -> Vec<f64> {
+        let n = points.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let band = self.g.band();
+        let threshold = self.threshold;
+        let compute_d = |raw: f64, mut g: Point, lock: [bool; 3]| -> f64 {
+            let r = if band {
+                (raw.abs() - threshold).abs()
+            } else {
+                raw.abs()
+            };
+            if r == 0. {
+                return 0.;
+            }
+            for a in 0..3 {
+                if lock[a] {
+                    g[a] = 0.;
+                }
+            }
+            r / norm(g)
+        };
+        if !self.any_periodic {
+            let (values, gradients) = self.g.values_and_gradients(points);
+            return values
+                .into_iter()
+                .zip(gradients)
+                .zip(locked)
+                .map(|((raw, g), &lock)| compute_d(raw, g, lock))
+                .collect();
+        }
+        // Keep canonical points in one contiguous batch so Geometry::values_and_gradients
+        // stays on the fused field batch path, while upper-cap seam points evaluate directly.
+        let hi = self.bounds[1];
+        let is_hi = |p: Point| (0..3).any(|a| self.period[a].is_some() && p[a] == hi[a]);
+        let mut out = vec![0.0; n];
+        let mut canon_idx = Vec::with_capacity(n);
+        let mut canon_pts = Vec::with_capacity(n);
+        let mut hi_idx = Vec::new();
+        for (i, &p) in points.iter().enumerate() {
+            if is_hi(p) {
+                hi_idx.push(i);
+            } else {
+                canon_idx.push(i);
+                canon_pts.push(p);
+            }
+        }
+        if !canon_pts.is_empty() {
+            let (values, gradients) = self.g.values_and_gradients(&canon_pts);
+            for ((&i, raw), g) in canon_idx.iter().zip(values).zip(gradients) {
+                out[i] = compute_d(raw, g, locked[i]);
+            }
+        }
+        for i in hi_idx {
+            let (raw, g) = self.g.value_and_gradient(points[i]);
+            out[i] = compute_d(raw, g, locked[i]);
+        }
+        out
+    }
+
     /// Box axes held by both ends of an edge.
     fn locked(&self, u: usize, v: usize) -> [bool; 3] {
         let shared = self.masks[u] & self.masks[v];
@@ -1987,7 +2673,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
     /// Box axes that the final gate holds for a sample of the edge: those of
     /// the box planes both ends lie in, by their coordinates.
     fn held(&self, u: usize, v: usize) -> [bool; 3] {
-        let [lo, hi] = self.g.bounds();
+        let [lo, hi] = self.bounds;
         let (p, q) = (self.points[u], self.points[v]);
         let labelled = self.locked(u, v);
         std::array::from_fn(|a| {
@@ -2094,6 +2780,8 @@ impl<'g, G: Geometry> Tets<'g, G> {
             if let Some(cap) = best {
                 self.points[v] = target;
                 self.points[w] = cap;
+                self.refresh_vertex_tets(v);
+                self.refresh_vertex_tets(w);
                 self.refresh(v);
                 self.refresh(w);
                 return true;
@@ -2116,18 +2804,23 @@ impl<'g, G: Geometry> Tets<'g, G> {
         if self.pending.is_empty() || self.period.iter().any(Option::is_some) {
             return Ok(false);
         }
-        let mut pending = self.pending.clone();
-        let distance = |v: usize| {
-            self.constraint_distance(
-                self.points[v],
-                std::array::from_fn(|a| (self.masks[v] >> (2 + 2 * a)) & 3 != 0),
-                self.feature_mask(v),
-            )
-        };
-        pending.sort_by(|&a, &b| distance(b).total_cmp(&distance(a)).then(a.cmp(&b)));
+        let mut scored: Vec<(f64, usize)> = self
+            .pending
+            .iter()
+            .map(|&v| {
+                let d = self.constraint_distance(
+                    self.points[v],
+                    std::array::from_fn(|a| (self.masks[v] >> (2 + 2 * a)) & 3 != 0),
+                    self.feature_mask(v),
+                );
+                (d, v)
+            })
+            .collect();
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let pending: Vec<usize> = scored.into_iter().map(|(_, v)| v).collect();
         let mut changed = false;
-        let edges = self.edges();
-        let size = self.sizes(o, &edges)?;
+        let edges = self.edges_with_lengths();
+        let size = self.sizes_with_lengths(o, &edges)?;
         for &v in pending.iter().take(32) {
             if self.vt[v].is_empty() || self.vt[v].len() > 4 {
                 continue;
@@ -2166,7 +2859,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
                     .collect(),
                 quality: Default::default(),
             };
-            let bounds = self.g.bounds();
+            let bounds = self.bounds;
             let cell = 0.25 * o.max_length;
             let options = crate::implicit::Options {
                 bounds,
@@ -2194,6 +2887,9 @@ impl<'g, G: Geometry> Tets<'g, G> {
                     .filter_map(|(v, (old, new))| (old != new).then_some(v))
                     .collect();
                 self.points = output.mesh.points;
+                for &v in &affected {
+                    self.refresh_vertex_tets(v);
+                }
                 for v in affected {
                     self.refresh(v);
                 }
@@ -2226,7 +2922,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             let mask = self.masks[v];
             let level = self.level(self.points[v]);
             // Same floor as a split: geometry may not be bought with slivers.
-            let floor = (0.5 * self.worst(&self.vt[v].clone()).min(guard))
+            let floor = (0.5 * self.worst(&self.vt[v]).min(guard))
                 .max(self.g.minimum_quality())
                 .max(1e-6);
             let Some(q) = self.project(self.points[v], mask, level, self.feature_mask(v)) else {
@@ -2245,7 +2941,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             }
             if blocking.is_empty() {
                 changed |= self.points[v] != q;
-                self.points[v] = q;
+                self.set_point(v, q);
                 self.refresh(v);
                 continue;
             }
@@ -2273,7 +2969,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             });
             if let Some(candidate) = partial {
                 changed = true;
-                self.points[v] = candidate;
+                self.set_point(v, candidate);
                 self.refresh(v);
                 self.pending.push(v);
                 continue;
@@ -2293,7 +2989,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 facing.push(best.1);
             }
             for [a, b] in facing {
-                if !self.shell(a, b).is_empty() {
+                if !self.shell_inline(a, b).is_empty() {
                     changed |= self.split(a, b, guard, false).is_some();
                     self.check_budget(maximum)?;
                 }
@@ -2305,45 +3001,166 @@ impl<'g, G: Geometry> Tets<'g, G> {
 
     fn enforce(&mut self, o: &Options, stats: &mut Stats, maximum: usize) -> Result<(), String> {
         let mut coupled_attempts = 0;
+        let hi = self.bounds[1];
+        let mut face_dist_cache: FastMap<Face, f64> = FastMap::default();
+        let mut edge_dist_cache: FastMap<EdgeSampleKey, (f64, f64)> = FastMap::default();
+        let mut dirty_verts: Vec<usize> = Vec::new();
         for _ in 0..16 {
             self.g.check()?;
             let settled = self.settle(o.quality_guard, maximum)?;
+            if settled {
+                face_dist_cache.clear();
+                edge_dist_cache.clear();
+                dirty_verts.clear();
+            } else if !dirty_verts.is_empty() {
+                let s = self.next_stamp();
+                for v in dirty_verts.drain(..) {
+                    self.stamp[v] = s;
+                }
+                let stamp = &self.stamp;
+                face_dist_cache
+                    .retain(|f, _| stamp[f[0]] != s && stamp[f[1]] != s && stamp[f[2]] != s);
+                edge_dist_cache.retain(|(e, _), _| stamp[e[0]] != s && stamp[e[1]] != s);
+            }
             let mut flagged = Vec::new();
             let mut worst = 0f64;
-            let wall: Vec<Face> = self
-                .faces
-                .iter()
-                .filter(|(_, l)| **l == 0)
-                .map(|(f, _)| *f)
-                .collect();
-            for f in wall {
-                let p = self.local(f.map(|i| self.points[i]));
-                let c = std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.);
-                let features = self.constraint_faces.as_ref().map_or(0, |faces| faces[&f]);
-                let dc = self.constraint_distance(c, [false; 3], features);
-                worst = worst.max(dc);
-                let mut any = false;
-                let mut longest = (0., [f[0], f[1]]);
-                for (i, j) in [(0, 1), (1, 2), (0, 2)] {
-                    let m = std::array::from_fn(|a| 0.5 * (p[i][a] + p[j][a]));
-                    let d = self.constraint_distance(
-                        m,
-                        self.locked(f[i], f[j]),
-                        self.feature_mask(f[i]) & self.feature_mask(f[j]),
-                    );
-                    worst = worst.max(d);
-                    let l = self.length(f[i], f[j]);
-                    let edge = [f[i].min(f[j]), f[i].max(f[j])];
-                    if l > longest.0 {
-                        longest = (l, edge);
+            if self.g.constraints().is_none() {
+                let mut wall_records: Vec<(Face, [EdgeSampleKey; 3])> =
+                    Vec::with_capacity(self.faces.len());
+                let mut miss_pts: Vec<Point> = Vec::new();
+                let mut miss_locked: Vec<[bool; 3]> = Vec::new();
+                let mut miss_faces: Vec<Face> = Vec::new();
+                let mut miss_edge_pts: Vec<Point> = Vec::new();
+                let mut miss_edge_locked: Vec<[bool; 3]> = Vec::new();
+                let mut miss_edges: Vec<(EdgeSampleKey, f64)> = Vec::new();
+                let mut seen_miss_edges: FastMap<EdgeSampleKey, ()> = FastMap::default();
+
+                // Single pass over wall faces: gather centroid and deduplicated edge cache misses.
+                for (&f, &label) in &self.faces {
+                    if label != 0 {
+                        continue;
                     }
-                    if d > o.tolerance {
-                        flagged.push((d, l, edge));
-                        any = true;
+                    let p = self.local(f.map(|i| self.points[i]));
+                    if !face_dist_cache.contains_key(&f) {
+                        let c = self.wrap_sample([
+                            (p[0][0] + p[1][0] + p[2][0]) / 3.,
+                            (p[0][1] + p[1][1] + p[2][1]) / 3.,
+                            (p[0][2] + p[1][2] + p[2][2]) / 3.,
+                        ]);
+                        miss_faces.push(f);
+                        miss_pts.push(c);
+                        miss_locked.push([false; 3]);
+                    }
+                    let mut keys = [([0usize; 2], 0u8); 3];
+                    for (slot, (i, j)) in [(0, 1), (1, 2), (0, 2)].into_iter().enumerate() {
+                        let edge = [f[i].min(f[j]), f[i].max(f[j])];
+                        let m = self.wrap_sample([
+                            0.5 * (p[i][0] + p[j][0]),
+                            0.5 * (p[i][1] + p[j][1]),
+                            0.5 * (p[i][2] + p[j][2]),
+                        ]);
+                        let mut hi_bits = 0u8;
+                        if self.any_periodic {
+                            for a in 0..3 {
+                                if self.period[a].is_some() && m[a] == hi[a] {
+                                    hi_bits |= 1 << a;
+                                }
+                            }
+                        }
+                        let key = (edge, hi_bits);
+                        keys[slot] = key;
+                        if !edge_dist_cache.contains_key(&key)
+                            && seen_miss_edges.insert(key, ()).is_none()
+                        {
+                            miss_edges.push((key, norm(sub(p[j], p[i]))));
+                            miss_edge_pts.push(m);
+                            miss_edge_locked.push(self.locked(f[i], f[j]));
+                        }
+                    }
+                    wall_records.push((f, keys));
+                }
+                let n_mf = miss_faces.len();
+                miss_pts.extend(miss_edge_pts);
+                miss_locked.extend(miss_edge_locked);
+                if !miss_pts.is_empty() {
+                    let distances = self.eval_batch_distances(&miss_pts, &miss_locked);
+                    for (i, f) in miss_faces.into_iter().enumerate() {
+                        face_dist_cache.insert(f, distances[i]);
+                    }
+                    for (i, (key, len)) in miss_edges.into_iter().enumerate() {
+                        edge_dist_cache.insert(key, (distances[n_mf + i], len));
                     }
                 }
-                if dc > o.tolerance && !any {
-                    flagged.push((dc, longest.0, longest.1));
+                for (f, keys) in wall_records {
+                    let dc = face_dist_cache[&f];
+                    worst = worst.max(dc);
+                    let mut any = false;
+                    let mut longest = (0., keys[0].0);
+                    for key in keys {
+                        let (d, l) = edge_dist_cache[&key];
+                        worst = worst.max(d);
+                        if l > longest.0 {
+                            longest = (l, key.0);
+                        }
+                        if d > o.tolerance {
+                            flagged.push((d, l, key.0));
+                            any = true;
+                        }
+                    }
+                    if dc > o.tolerance && !any {
+                        flagged.push((dc, longest.0, longest.1));
+                    }
+                }
+            } else {
+                let wall: Vec<Face> = self
+                    .faces
+                    .iter()
+                    .filter(|(_, l)| **l == 0)
+                    .map(|(f, _)| *f)
+                    .collect();
+                let mut edge_cache: FastMap<([usize; 2], u8), (f64, f64)> =
+                    FastMap::with_capacity_and_hasher(wall.len() * 2, Default::default());
+                for f in wall {
+                    let p = self.local(f.map(|i| self.points[i]));
+                    let c = std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.);
+                    let features = self.constraint_faces.as_ref().map_or(0, |faces| faces[&f]);
+                    let dc = self.constraint_distance(c, [false; 3], features);
+                    worst = worst.max(dc);
+                    let mut any = false;
+                    let mut longest = (0., [f[0], f[1]]);
+                    for (i, j) in [(0, 1), (1, 2), (0, 2)] {
+                        let edge = [f[i].min(f[j]), f[i].max(f[j])];
+                        let m = std::array::from_fn(|a| 0.5 * (p[i][a] + p[j][a]));
+                        let mut hi_bits = 0u8;
+                        if self.any_periodic {
+                            let mw = self.wrap_sample(m);
+                            for a in 0..3 {
+                                if self.period[a].is_some() && mw[a] == hi[a] {
+                                    hi_bits |= 1 << a;
+                                }
+                            }
+                        }
+                        let (d, l) = *edge_cache.entry((edge, hi_bits)).or_insert_with(|| {
+                            let d = self.constraint_distance(
+                                m,
+                                self.locked(f[i], f[j]),
+                                self.feature_mask(f[i]) & self.feature_mask(f[j]),
+                            );
+                            let l = norm(sub(p[j], p[i]));
+                            (d, l)
+                        });
+                        worst = worst.max(d);
+                        if l > longest.0 {
+                            longest = (l, edge);
+                        }
+                        if d > o.tolerance {
+                            flagged.push((d, l, edge));
+                            any = true;
+                        }
+                    }
+                    if dc > o.tolerance && !any {
+                        flagged.push((dc, longest.0, longest.1));
+                    }
                 }
             }
             stats.maximum_error = worst;
@@ -2362,7 +3179,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
             let mut progress = settled;
             let mut blocked_vertices = Vec::new();
             for (_, _, [a, b]) in flagged {
-                let shell = self.shell(a, b);
+                let shell = self.shell_inline(a, b);
                 if shell.is_empty() {
                     continue;
                 }
@@ -2379,7 +3196,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
                     stats.error_splits += 1;
                     progress = true;
                 } else {
-                    for t in shell {
+                    for &t in shell.as_slice() {
                         blocked_vertices.extend(self.tets[t]);
                     }
                 }
@@ -2391,6 +3208,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 blocked_vertices.dedup();
                 for v in blocked_vertices {
                     if self.relocate(v, o) {
+                        dirty_verts.push(v);
                         stats.moves += 1;
                         progress = true;
                     }
@@ -2516,6 +3334,9 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 }
                 self.points = output.mesh.points;
                 stats.moves += affected.len();
+                for &v in &affected {
+                    self.refresh_vertex_tets(v);
+                }
                 for v in affected {
                     self.refresh(v);
                 }
@@ -2594,54 +3415,110 @@ impl<'g, G: Geometry> Tets<'g, G> {
         ),
         crate::error::TrialError,
     > {
-        let [lo, hi] = self.g.bounds();
-        let mut map = HashMap::<(usize, [u8; 3]), usize>::new();
-        let mut points = Vec::new();
-        let mut constraints = Vec::new();
-        let mut tets = Vec::new();
-        for (t, tet) in self.tets.iter().enumerate() {
-            if !self.alive[t] {
-                continue;
-            }
-            let mut p = self.tet_points(*tet, None);
-            for a in 0..3 {
-                if let Some(l) = self.period[a] {
-                    let c = p.iter().map(|q| q[a]).sum::<f64>() / 4.;
-                    let shift = ((c - lo[a]) / l).floor() * l;
-                    for q in &mut p {
-                        q[a] -= shift;
-                    }
+        let [lo, hi] = self.bounds;
+        let track_constraints = self.g.constraints().is_some();
+        let mut base_map = vec![usize::MAX; self.points.len()];
+        let mut shifted_map: FastMap<(usize, [u8; 3]), usize> = FastMap::default();
+        let mut points = Vec::with_capacity(self.points.len());
+        let mut constraints = if track_constraints {
+            Vec::with_capacity(self.points.len())
+        } else {
+            Vec::new()
+        };
+        let mut tets = Vec::with_capacity(self.live_tetrahedra);
+        if !self.any_periodic {
+            for (t, tet) in self.tets.iter().enumerate() {
+                if !self.alive[t] {
+                    continue;
                 }
+                let mut out = [0; 4];
+                for (k, &v) in tet.iter().enumerate() {
+                    let mapped = base_map[v];
+                    out[k] = if mapped != usize::MAX {
+                        mapped
+                    } else {
+                        let id = points.len();
+                        points.push(self.points[v]);
+                        if track_constraints {
+                            constraints.push(self.feature_mask(v)
+                                as crate::implicit::intersection::ConstraintMask);
+                        }
+                        base_map[v] = id;
+                        id
+                    };
+                }
+                tets.push(out);
             }
-            let mut out = [0; 4];
-            for (k, &v) in tet.iter().enumerate() {
-                let mut image = [0u8; 3];
-                let mut q = self.points[v];
+        } else {
+            for (t, tet) in self.tets.iter().enumerate() {
+                if !self.alive[t] {
+                    continue;
+                }
+                let mut p = self.tet_points(*tet, None);
                 for a in 0..3 {
                     if let Some(l) = self.period[a] {
-                        let m = ((p[k][a] - q[a]) / l).round();
-                        if m == 1. && q[a] == lo[a] {
-                            image[a] = 1;
-                            q[a] = hi[a];
-                        } else if m != 0. {
-                            return Err(crate::error::TrialError::Rejected(format!(
-                                "a tetrahedron crosses a periodic plane: tet={t}, vertex={v}, axis={a}, image={m}, canonical={q:?}, local={:?}, mask={}, tet_points={:?}",
-                                p[k],
-                                self.masks[v],
-                                tet.map(|vertex| self.points[vertex])
-                            )));
+                        let c = (p[0][a] + p[1][a] + p[2][a] + p[3][a]) * 0.25;
+                        if !(c >= lo[a] && c < hi[a] - 1e-12 * l) {
+                            let shift = ((c - lo[a]) / l).floor() * l;
+                            if shift != 0. {
+                                for q in &mut p {
+                                    q[a] -= shift;
+                                }
+                            }
                         }
                     }
                 }
-                out[k] = *map.entry((v, image)).or_insert_with(|| {
-                    points.push(q);
-                    constraints
-                            .push(self.feature_mask(v)
-                                as crate::implicit::intersection::ConstraintMask);
-                    points.len() - 1
-                });
+                let mut out = [0; 4];
+                for (k, &v) in tet.iter().enumerate() {
+                    let mut image = [0u8; 3];
+                    let mut q = self.points[v];
+                    for a in 0..3 {
+                        if let Some(l) = self.period[a] {
+                            let diff = p[k][a] - q[a];
+                            if diff.abs() >= 0.5 * l {
+                                let m = (diff / l).round();
+                                if m == 1. && q[a] == lo[a] {
+                                    image[a] = 1;
+                                    q[a] = hi[a];
+                                } else if m != 0. {
+                                    return Err(crate::error::TrialError::Rejected(format!(
+                                        "a tetrahedron crosses a periodic plane: tet={t}, vertex={v}, axis={a}, image={m}, canonical={q:?}, local={:?}, mask={}, tet_points={:?}",
+                                        p[k],
+                                        self.masks[v],
+                                        tet.map(|vertex| self.points[vertex])
+                                    )));
+                                }
+                            }
+                        }
+                    }
+                    out[k] = if image == [0, 0, 0] {
+                        let mapped = base_map[v];
+                        if mapped != usize::MAX {
+                            mapped
+                        } else {
+                            let id = points.len();
+                            points.push(q);
+                            if track_constraints {
+                                constraints.push(self.feature_mask(v)
+                                    as crate::implicit::intersection::ConstraintMask);
+                            }
+                            base_map[v] = id;
+                            id
+                        }
+                    } else {
+                        *shifted_map.entry((v, image)).or_insert_with(|| {
+                            let id = points.len();
+                            points.push(q);
+                            if track_constraints {
+                                constraints.push(self.feature_mask(v)
+                                    as crate::implicit::intersection::ConstraintMask);
+                            }
+                            id
+                        })
+                    };
+                }
+                tets.push(out);
             }
-            tets.push(out);
         }
         let surface = crate::boundary(&tets).map_err(crate::error::TrialError::Rejected)?;
         Ok((
@@ -2650,7 +3527,7 @@ impl<'g, G: Geometry> Tets<'g, G> {
                 tets,
                 surface,
             },
-            self.g.constraints().is_some().then_some(constraints),
+            track_constraints.then_some(constraints),
         ))
     }
 }
@@ -2720,7 +3597,7 @@ pub(crate) fn remove_slivers(
         let seeded = |s: &Tets<_>, limit: f64| -> Vec<(f64, [usize; 2])> {
             let mut edges = Vec::new();
             for t in 0..s.tets.len() {
-                if s.alive[t] && mmg(s.tet_points(s.tets[t], None)) < limit {
+                if s.alive[t] && s.tet_mmg[t] < limit {
                     let tet = s.tets[t];
                     for i in 0..4 {
                         for j in i + 1..4 {
@@ -2812,13 +3689,14 @@ pub(crate) fn remove_slivers(
                         .filter(|t| !shell.contains(t))
                         .collect();
                     let done = [0.5, 0.25, 0.75, 0.].into_iter().any(|along| {
-                        s.points[v] = s.wrap(std::array::from_fn(|a| pv[a] + along * d[a]));
+                        let moved = s.wrap(std::array::from_fn(|a| pv[a] + along * d[a]));
+                        s.set_point(v, moved);
                         s.worst(&kept) > o.quality_guard
                             && !s.folds_into_plane(u, v)
                             && s.collapse(u, v, &unbounded, &o)
                     });
                     if !done {
-                        s.points[v] = pv;
+                        s.set_point(v, pv);
                     }
                     done
                 });
@@ -2828,11 +3706,11 @@ pub(crate) fn remove_slivers(
                 }
             }
             s.merge_corners = false;
-            let [lo, hi] = s.g.bounds();
+            let [lo, hi] = s.bounds;
             // A crossing next to a box corner cannot be merged away: slide
             // it along its box edge, staying within the tolerance of the wall.
             let mut crossings: Vec<usize> = (0..s.tets.len())
-                .filter(|&t| s.alive[t] && mmg(s.tet_points(s.tets[t], None)) < SLIVER_EDGES)
+                .filter(|&t| s.alive[t] && s.tet_mmg[t] < SLIVER_EDGES)
                 .flat_map(|t| s.tets[t])
                 .filter(|&v| s.masks[v] & WALL != 0 && s.masks[v].count_ones() == 3)
                 .collect();
@@ -2853,14 +3731,14 @@ pub(crate) fn remove_slivers(
                     if p[axis] <= lo[axis] || p[axis] >= hi[axis] {
                         continue;
                     }
-                    s.points[v] = p;
+                    s.set_point(v, p);
                     let fits = s.near_wall(v, tolerance)?;
                     let q = s.worst(&star);
                     if fits && q > 1.05 * best.0 {
                         best = (q, s.points[v]);
                     }
                 }
-                s.points[v] = best.1;
+                s.set_point(v, best.1);
                 if best.1 != start {
                     s.refresh(v);
                     changed += 1;
@@ -2870,7 +3748,7 @@ pub(crate) fn remove_slivers(
             // Envelope: any other wall vertex of a poor element may
             // leave the wall by up to the tolerance, inside its box planes.
             let mut loose: Vec<usize> = (0..s.tets.len())
-                .filter(|&t| s.alive[t] && mmg(s.tet_points(s.tets[t], None)) < SLIVER_EDGES)
+                .filter(|&t| s.alive[t] && s.tet_mmg[t] < SLIVER_EDGES)
                 .flat_map(|t| s.tets[t])
                 .filter(|&v| s.masks[v] & WALL != 0 && s.masks[v].count_ones() < 3)
                 .collect();
@@ -2882,9 +3760,10 @@ pub(crate) fn remove_slivers(
                 let mut best = (s.worst(&star), start);
                 let mut step = 0.5 * tolerance;
                 let bound_travel = envelope.bound_cap_travel && s.masks[v] & !WALL != 0;
+                let mask_v = s.masks[v];
                 for _ in 0..4 {
                     let centre = best.1;
-                    for axis in (0..3).filter(|a| (s.masks[v] >> (2 + 2 * a)) & 3 == 0) {
+                    for axis in (0..3).filter(|a| (mask_v >> (2 + 2 * a)) & 3 == 0) {
                         for sign in [-1., 1.] {
                             let mut p = centre;
                             p[axis] += sign * step;
@@ -2895,7 +3774,7 @@ pub(crate) fn remove_slivers(
                             {
                                 continue;
                             }
-                            s.points[v] = p;
+                            s.set_point(v, p);
                             let q = s.worst(&star);
                             if q > 1.05 * best.0 && s.near_wall(v, tolerance)? {
                                 best = (q, s.points[v]);
@@ -2906,7 +3785,7 @@ pub(crate) fn remove_slivers(
                         step *= 0.5;
                     }
                 }
-                s.points[v] = best.1;
+                s.set_point(v, best.1);
                 if best.1 != start {
                     s.refresh(v);
                     changed += 1;
@@ -2919,8 +3798,8 @@ pub(crate) fn remove_slivers(
             if length <= SLIVER_LONG * h {
                 break;
             }
-            if !s.shell(u, v).is_empty()
-                && s.edge_mask(&s.edge_faces(u, v)) & WALL == 0
+            if !s.shell_inline(u, v).is_empty()
+                && s.edge_faces_inline(u, v).1 & WALL == 0
                 && s.split(u, v, 0.3, false).is_some()
             {
                 changed += 1;
@@ -2932,7 +3811,7 @@ pub(crate) fn remove_slivers(
             }
         }
         for t in 0..s.tets.len() {
-            if !s.alive[t] || mmg(s.tet_points(s.tets[t], None)) >= SLIVER {
+            if !s.alive[t] || s.tet_mmg[t] >= SLIVER {
                 continue;
             }
             for i in 0..4 {
@@ -3027,13 +3906,13 @@ pub(crate) fn adapt_with_constraints(
     };
     for _ in 0..o.iterations {
         g.check()?;
-        let edges = s.edges();
-        let size = s.sizes(o, &edges)?;
+        let edges = s.edges_with_lengths();
+        let size = s.sizes_with_lengths(o, &edges)?;
         lap(&mut stats, 0);
         let mut long: Vec<(f64, [usize; 2])> = edges
             .iter()
-            .filter_map(|&[u, v]| {
-                let r = s.length(u, v) / (0.5 * (size[u] + size[v]));
+            .filter_map(|&([u, v], l)| {
+                let r = l / (0.5 * (size[u] + size[v]));
                 (r > SPLIT).then_some((r, [u, v]))
             })
             .collect();
@@ -3041,16 +3920,17 @@ pub(crate) fn adapt_with_constraints(
         let mut reclaimed_budget = false;
         let mut splits_in_iter = 0usize;
         for (_, [u, v]) in long {
-            if !reclaimed_budget && s.live_tetrahedra.saturating_add(s.shell(u, v).len()) > maximum
+            if !reclaimed_budget
+                && s.live_tetrahedra.saturating_add(s.shell_inline(u, v).len()) > maximum
             {
                 // A split adds one cell per incident tet. Reclaim overresolved
                 // cells before failing the cap, using the normal size, link,
                 // feature, geometry and quality guards. Try once per pass.
                 lap(&mut stats, 1);
-                let edges = s.edges();
-                let size = s.sizes(o, &edges)?;
+                let edges = s.edges_with_lengths();
+                let size = s.sizes_with_lengths(o, &edges)?;
                 lap(&mut stats, 0);
-                stats.collapses += s.coarsen(&edges, &size, o);
+                stats.collapses += s.coarsen_with_lengths(&edges, &size, o);
                 lap(&mut stats, 2);
                 reclaimed_budget = true;
             }
@@ -3062,19 +3942,19 @@ pub(crate) fn adapt_with_constraints(
         }
         lap(&mut stats, 1);
         let (edges, size) = if splits_in_iter > 0 || reclaimed_budget {
-            let e = s.edges();
-            let sz = s.sizes(o, &e)?;
+            let e = s.edges_with_lengths();
+            let sz = s.sizes_with_lengths(o, &e)?;
             lap(&mut stats, 0);
             (e, sz)
         } else {
             (edges, size)
         };
-        stats.collapses += s.coarsen(&edges, &size, o);
+        stats.collapses += s.coarsen_with_lengths(&edges, &size, o);
         lap(&mut stats, 2);
         // Edge removal only pays off around poor elements.
         let mut candidates = Vec::new();
         for t in 0..s.tets.len() {
-            if s.alive[t] && mmg(s.tet_points(s.tets[t], None)) < 0.4 {
+            if s.alive[t] && s.tet_mmg[t] < 0.4 {
                 let tet = s.tets[t];
                 for i in 0..4 {
                     for j in i + 1..4 {
@@ -3093,7 +3973,7 @@ pub(crate) fn adapt_with_constraints(
         }
         lap(&mut stats, 3);
         for t in 0..s.tets.len() {
-            if !s.alive[t] || mmg(s.tet_points(s.tets[t], None)) > 0.5 {
+            if !s.alive[t] || s.tet_mmg[t] > 0.5 {
                 continue;
             }
             for i in 0..4 {
@@ -4344,7 +5224,7 @@ mod tests {
             let pu = state.points[u];
             let old_normal = state.normals[v];
             let moved = unit(std::array::from_fn(|a| 0.5 * (pu[a] + pv[a]))).map(|x| x * 0.35);
-            state.points[v] = moved;
+            state.set_point(v, moved);
             if state.collapse(u, v, &unbounded, &adapt_opts) {
                 let expected = state.outward(state.points[v]);
                 assert!(
@@ -4360,11 +5240,141 @@ mod tests {
                 tested = true;
                 break;
             }
-            state.points[v] = pv;
+            state.set_point(v, pv);
         }
         assert!(
             tested,
             "failed to exercise moved-survivor collapse on sphere"
         );
+    }
+
+    #[test]
+    fn fast_mmg_matches_reference_across_scales_and_orientations() {
+        let regular = [
+            [0., 0., 0.],
+            [1., 0., 0.],
+            [0.5, 0.75_f64.sqrt(), 0.],
+            [0.5, (1.0 / 12.0_f64).sqrt(), (2.0 / 3.0_f64).sqrt()],
+        ];
+        let skewed = [
+            [0.1, -0.2, 0.3],
+            [0.45, -0.18, 0.31],
+            [0.12, 0.05, 0.34],
+            [0.15, -0.19, 0.48],
+        ];
+        let inverted = [regular[0], regular[2], regular[1], regular[3]];
+        let flat = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0.5, 0.5, 0.]];
+        assert_eq!(super::mmg(inverted), 0.);
+        assert_eq!(super::mmg(flat), 0.);
+        for base in [regular, skewed] {
+            for scale in [1e-120, 1e-60, 1e-6, 1.0, 1e6, 1e60, 1e120] {
+                let p = base.map(|pt| pt.map(|x| x * scale));
+                let got = super::mmg(p);
+                let expected = if crate::determinant(p) <= 0. {
+                    0.
+                } else {
+                    crate::quality(p).powf(1.5)
+                };
+                if expected.is_finite() {
+                    assert!(
+                        (got - expected).abs() <= 1e-12,
+                        "scale={scale:e}: got={got} expected={expected}"
+                    );
+                }
+                if scale > 1e-40 && scale < 1e40 {
+                    let floor = got * 0.99;
+                    let pass = super::mmg_check_threshold(p, floor, floor * floor, false);
+                    assert!(pass.is_some());
+                    assert!((super::mmg_from_cached_ds(pass.unwrap()) - got).abs() <= 1e-13);
+                    let high = (got * 1.01).min(1.0001);
+                    if high > got {
+                        assert!(super::mmg_check_threshold(p, high, high * high, false).is_none());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tet_mmg_cache_stays_consistent_through_local_operations() {
+        let field = |p: Point| crate::norm(p) - 0.35;
+        let out = generate(
+            &field,
+            Options {
+                bounds: [[-0.5; 3], [0.5; 3]],
+                cells: [10; 3],
+                geometry_tolerance: 0.02,
+                optimize_passes: 1,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        struct Sphere;
+        impl crate::geometry::Geometry for Sphere {
+            fn value(&self, p: Point) -> f64 {
+                crate::norm(p) - 0.35
+            }
+            fn gradient(&self, p: Point) -> Point {
+                super::unit(p)
+            }
+            fn bounds(&self) -> [Point; 2] {
+                [[-0.5; 3], [0.5; 3]]
+            }
+            fn rank(&self, p: Point) -> [i64; 3] {
+                p.map(|x| (x * 1e11).round() as i64)
+            }
+            fn band(&self) -> bool {
+                false
+            }
+        }
+        let mut state = super::Tets::new(&out.mesh, &Sphere, 0., [false; 3]);
+        let check_cache = |s: &super::Tets<Sphere>| {
+            assert_eq!(s.tet_mmg.len(), s.tets.len());
+            for (t, &tet) in s.tets.iter().enumerate() {
+                if s.alive[t] {
+                    let expected = super::mmg(s.tet_points(tet, None));
+                    assert!(
+                        (s.tet_mmg[t] - expected).abs() <= 1e-13,
+                        "tet {t}: cached {} != computed {expected}",
+                        s.tet_mmg[t]
+                    );
+                }
+            }
+        };
+        check_cache(&state);
+        let opts = super::Options {
+            tolerance: 0.01,
+            min_length: 0.02,
+            max_length: 0.15,
+            iterations: 1,
+            ..Default::default()
+        };
+        let edges = state.edges_with_lengths();
+        if let Some(&([u, v], _)) = edges.first() {
+            let _ = state.split(u, v, opts.quality_guard, true);
+        }
+        check_cache(&state);
+        let edges = state.edges_with_lengths();
+        let size = state.sizes_with_lengths(&opts, &edges).unwrap();
+        let _ = state.coarsen_with_lengths(&edges, &size, &opts);
+        check_cache(&state);
+        for [u, v] in state.edges().into_iter().take(64) {
+            let _ = state.remove_edge(u, v);
+        }
+        check_cache(&state);
+        for t in 0..state.tets.len().min(64) {
+            if state.alive[t] {
+                for i in 0..4 {
+                    if state.alive[t] && state.swap_face(t, i) {
+                        break;
+                    }
+                }
+            }
+        }
+        check_cache(&state);
+        for v in 0..state.points.len() {
+            let _ = state.relocate(v, &opts);
+        }
+        check_cache(&state);
     }
 }
