@@ -2,6 +2,7 @@
 
 """Periodic spline coefficients, derivatives and volume meshing."""
 
+from collections.abc import Callable
 from itertools import starmap
 
 import meshers
@@ -165,3 +166,51 @@ def test_wall_search_after_hidden_gap_refinement():
     assert mesh.diagnostics["refined_lattice_edges"] > 0
     positions = mesh.points[mesh.tetrahedra, 0]
     assert np.all((positions.max(axis=1) <= 0.5) | (positions.min(axis=1) >= 0.5))
+
+
+@pytest.mark.parametrize("invalid", [np.nan, 1.01])
+def test_device_vertex_guards(invalid):
+    class Backend:
+        def __call__(self, *_args: object) -> Callable:
+            pytest.fail("expected the vertex engine")
+
+        @staticmethod
+        def prepare_vertices(_padded, _size, _scale, topology, checks) -> Callable:
+            rings, cells, faces, incidence = topology
+            assert checks == (0.9 * 0.04, True)
+            assert all(a.dtype == np.int32 for a in topology)
+            owners, start, end, first, last = rings.reshape(-1, 5).T
+            np.testing.assert_array_equal(
+                (cells.reshape(-1, 4)[incidence] == np.repeat(owners, end - start)[:, None]).sum(
+                    axis=1,
+                ),
+                1,
+            )
+            assert len(faces) == 3 * last[-1]
+            assert np.any((end > start) & (last == first))
+
+            class Engine:
+                interior_fraction = 1.0
+
+                def __call__(self, points, ids, *_settings: float) -> np.ndarray:
+                    moved = points.reshape(-1, 3)[owners[ids]]
+                    assert np.all((moved > 0) & (moved < 1))
+                    moved[0, 0] = invalid
+                    return moved
+
+            return Engine()
+
+    x, y, z = np.indices((8, 8, 8)) * (np.pi / 4)
+    field = meshers.PeriodicSplineField(
+        np.cos(x) + np.cos(y) + np.cos(z) - 0.3,
+        wall_search=Backend(),
+    )
+    with pytest.raises(meshers.MeshingError, match="invalid device vertex position"):
+        meshers.generate(
+            field,
+            cells=10,
+            periodic=(True,) * 3,
+            threads=2,
+            geometry_tolerance=0.04,
+            minimum_quality=0.1,
+        )

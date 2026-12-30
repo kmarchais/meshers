@@ -103,9 +103,10 @@ class PeriodicSplineField:
     Pass an (N, N, N) array of coefficients, without duplicate endpoints.
     Samples at grid points need a spline prefilter before use as coefficients.
 
-    The optional wall_search factory proposes wall positions for multithreaded
-    meshing of a negative region with all three unit axes periodic. Meshers
-    checks each proposal before moving a node. Use at least two CPU workers.
+    The optional wall_search factory supports a negative region with all
+    three unit axes periodic and at least two CPU workers. Meshers checks
+    wall proposals on the host. A trusted factory with prepare_vertices
+    takes over the local quality and surface checks for its own moves.
     """
     def __init__(
         self,

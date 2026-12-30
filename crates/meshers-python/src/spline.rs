@@ -144,8 +144,12 @@ impl Spline {
 }
 
 // The callable owns its arrays. The worker never borrows Rust storage across
-// a Python call and all positions are checked again by the mesher.
-struct Search(Py<PyAny>);
+// a Python call. Only prepare_vertices opts into device acceptance.
+struct Search {
+    engine: Py<PyAny>,
+    checked: bool,
+    interior_fraction: f64,
+}
 
 impl Spline {
     // Older factories implement only the per-color callback. Optional bulk
@@ -264,6 +268,70 @@ impl WallFactory for Spline {
         })
     }
 
+    fn prepare_vertices(
+        &self,
+        mesh: &Mesh,
+        groups: &[Group],
+        scale: f64,
+        tolerance: f64,
+        guard_orientation: bool,
+    ) -> Result<Box<dyn WallSearch>, String> {
+        let limit = i32::MAX as usize;
+        if mesh.tets.len() > limit / 4
+            || mesh.points.len() > limit / 5
+            || mesh.surface.len() > limit / 3
+        {
+            return self.prepare(mesh, groups, scale);
+        }
+        let search = self.stage("prepare_vertices", |py, func| {
+            // Keep each tet once. The CSR entries follow the CPU summation order.
+            let mut records = Vec::with_capacity(groups.len() * 5);
+            let mut incidence = Vec::with_capacity(4 * mesh.tets.len());
+            let mut faces = Vec::new();
+            for (members, incident, boundary) in groups {
+                let start = incidence.len() as i32;
+                let surface = (faces.len() / 3) as i32;
+                if members.len() == 1 {
+                    incidence.extend(incident.iter().map(|&i| i as i32));
+                    faces.extend(boundary.as_flattened().iter().map(|&i| i as i32));
+                }
+                records.extend([
+                    members[0] as i32,
+                    start,
+                    incidence.len() as i32,
+                    surface,
+                    (faces.len() / 3) as i32,
+                ]);
+            }
+            let cells: Vec<_> = mesh.tets.as_flattened().iter().map(|&i| i as i32).collect();
+            let engine = func.call1((
+                self.padded.clone().into_pyarray(py),
+                self.size,
+                scale,
+                (
+                    records.into_pyarray(py),
+                    cells.into_pyarray(py),
+                    faces.into_pyarray(py),
+                    incidence.into_pyarray(py),
+                ),
+                (tolerance, guard_orientation),
+            ))?;
+            let interior_fraction = engine.getattr("interior_fraction")?.extract::<f64>()?;
+            if !(0.0..=1.0).contains(&interior_fraction) {
+                return Err(PyValueError::new_err("invalid interior vertex fraction"));
+            }
+            Ok(Box::new(Search {
+                engine: engine.unbind(),
+                checked: true,
+                interior_fraction,
+            }) as Box<dyn WallSearch>)
+        })?;
+        match search {
+            Some(search) => Ok(search),
+            None => self.prepare(mesh, groups, scale),
+        }
+    }
+
     fn prepare(
         &self,
         mesh: &Mesh,
@@ -299,12 +367,24 @@ impl WallFactory for Spline {
                     ),
                 )
                 .map_err(|e| e.to_string())?;
-            Ok(Box::new(Search(engine)) as Box<dyn WallSearch>)
+            Ok(Box::new(Search {
+                engine,
+                checked: false,
+                interior_fraction: 0.,
+            }) as Box<dyn WallSearch>)
         })
     }
 }
 
 impl WallSearch for Search {
+    fn device_acceptance(&self) -> bool {
+        self.checked
+    }
+
+    fn interior_fraction(&self) -> f64 {
+        self.interior_fraction
+    }
+
     fn candidates(
         &mut self,
         points: &[Point],
@@ -314,7 +394,7 @@ impl WallSearch for Search {
         pass: usize,
     ) -> Result<Vec<Point>, String> {
         Python::attach(|py| -> PyResult<_> {
-            let result = self.0.call1(
+            let result = self.engine.call1(
                 py,
                 (
                     points.as_flattened().to_vec().into_pyarray(py),
