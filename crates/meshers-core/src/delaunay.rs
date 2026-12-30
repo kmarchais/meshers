@@ -7,11 +7,11 @@ use robust::{Coord3D, insphere, orient3d};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod parallel;
-pub use parallel::generate_parallel;
 #[cfg(feature = "experimental-cavities")]
 pub use parallel::resident::{
     CavityEngine, CavityStats, ResidentEngine, ResidentReport, ResidentRun, verify_delaunay,
 };
+pub use parallel::{IncrementalHull, generate_parallel};
 
 type Face = [usize; 3];
 type Shell = BTreeMap<Face, Face>;
