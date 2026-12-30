@@ -707,12 +707,38 @@ fn face_parity(f: [usize; 3]) -> u8 {
     ((f[0] > f[1]) as u8 + (f[0] > f[2]) as u8 + (f[1] > f[2]) as u8) % 2
 }
 fn boundary(tets: &[Tet]) -> Result<Vec<[usize; 3]>, String> {
-    let mut faces: Vec<_> = tets
-        .iter()
-        .flat_map(tet_faces)
-        .map(|f| (face_key(f), f))
-        .collect();
-    faces.sort_unstable_by_key(|v| v.0);
+    boundary_checked(tets, &|| Ok(()))
+}
+
+fn boundary_checked(
+    tets: &[Tet],
+    check: &impl Fn() -> Result<(), String>,
+) -> Result<Vec<[usize; 3]>, String> {
+    type FaceEntry = ([usize; 3], [usize; 3]);
+    // Keep the caller available for signal checks during multi-million-face
+    // sorts. The median partitions have the same ordering as a full key sort,
+    // including equal keys on either side of the pivot.
+    fn sort_faces(
+        faces: &mut [FaceEntry],
+        check: &impl Fn() -> Result<(), String>,
+    ) -> Result<(), String> {
+        check()?;
+        if faces.len() <= 262_144 {
+            faces.sort_unstable_by_key(|v| v.0);
+        } else {
+            let (left, _, right) = faces.select_nth_unstable_by_key(faces.len() / 2, |v| v.0);
+            sort_faces(left, check)?;
+            sort_faces(right, check)?;
+        }
+        Ok(())
+    }
+    let mut faces = Vec::with_capacity(tets.len() * 4);
+    for chunk in tets.chunks(65_536) {
+        check()?;
+        faces.extend(chunk.iter().flat_map(tet_faces).map(|f| (face_key(f), f)));
+    }
+    sort_faces(&mut faces, check)?;
+    check()?;
     let mut surface = Vec::new();
     let mut i = 0;
     while i < faces.len() {

@@ -1,4 +1,4 @@
-// The driver prepends the production Tet alias and all four boundary helpers.
+// The driver prepends the production Tet alias and all boundary helpers.
 use std::collections::{BTreeMap, BTreeSet};
 
 type Face = [usize; 3];
@@ -86,9 +86,19 @@ fn main() {
 
     // Exercise both sorts beyond the small-array path with disjoint two-cell patches.
     let mut patches = Vec::new();
-    for i in (0..256).rev().map(|n| n * 5) {
+    for i in (0..32_769).rev().map(|n| n * 5) {
         patches.push([i, i + 1, i + 2, i + 3]);
         patches.push([i, i + 1, i + 4, i + 2]);
     }
     assert_eq!(check(&patches), 0);
+    // Two input chunks and the root partition precede the first child.
+    let polls = std::cell::Cell::new(0);
+    let stopped = boundary_checked(&patches, &|| {
+        polls.set(polls.get() + 1);
+        if polls.get() == 4 {
+            return Err("interrupted".into());
+        }
+        Ok(())
+    });
+    assert_eq!(stopped.unwrap_err(), "interrupted");
 }

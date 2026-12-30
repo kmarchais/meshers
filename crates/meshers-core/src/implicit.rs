@@ -3464,7 +3464,7 @@ fn clipped_mesh<F: ScalarField>(
             *i = remap[*i];
         }
     }
-    let surface = crate::boundary(&tets)?;
+    let surface = crate::boundary_checked(&tets, &|| b.geometry.check())?;
     let mesh = Mesh {
         points,
         tets,
