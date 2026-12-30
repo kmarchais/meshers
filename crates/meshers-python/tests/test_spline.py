@@ -98,3 +98,70 @@ def test_reject_invalid_wall_search(bad_output, message):
     )
     with pytest.raises(meshers.MeshingError, match=message):
         meshers.generate(field, cells=10, periodic=(True,) * 3, threads=2, geometry_tolerance=0.04)
+
+
+@pytest.mark.parametrize(
+    ("stage", "message"),
+    [
+        ("crossings", "invalid crossing positions"),
+        ("face_mates", "invalid half-face count"),
+        ("coverage", "invalid coverage samples"),
+    ],
+)
+def test_invalid_bulk_spline_result(stage, message):
+    x, y, z = np.indices((8, 8, 8)) * (np.pi / 4)
+
+    def prepare(*_args: object):
+        pytest.fail("No wall proposals when optimize_passes is zero")
+
+    def invalid(*args: object):
+        if stage == "crossings":
+            return np.full((np.asarray(args[-1]).size // 8, 3), np.nan)
+        if stage == "coverage":
+            return np.full(np.prod(np.asarray(args[-1])), np.nan, dtype=np.float32)
+        return np.empty(0, dtype=np.int32)
+
+    setattr(prepare, stage, invalid)
+    field = meshers.PeriodicSplineField(
+        np.cos(x) + np.cos(y) + np.cos(z) - 0.3,
+        wall_search=prepare,
+    )
+    with pytest.raises(meshers.MeshingError, match=message):
+        meshers.generate(
+            field,
+            cells=10,
+            periodic=(True,) * 3,
+            threads=2,
+            optimize_passes=0,
+            geometry_tolerance=0.04,
+        )
+
+
+def test_wall_search_after_hidden_gap_refinement():
+    # Two spheres separated by 0.03 in a lattice with step 1/12.
+    x, y, z = np.indices((48, 48, 48)) / 48 - 0.5
+    coefficients = np.sqrt((np.abs(x) - 0.215) ** 2 + y**2 + z**2) - 0.2
+    calls = []
+
+    def prepare(_padded, _size, _scale, *topology: np.ndarray):
+        owners = topology[0].reshape(-1, 5)[:, 0]
+
+        def keep_wall(points, ids, *_settings: float):
+            calls.append(len(ids))
+            return points.reshape(-1, 3)[owners[ids]]
+
+        return keep_wall
+
+    field = meshers.PeriodicSplineField(coefficients, wall_search=prepare)
+    mesh = meshers.generate(
+        field,
+        cells=12,
+        periodic=(True,) * 3,
+        threads=2,
+        expected_components=2,
+        geometry_tolerance=0.02,
+    )
+    assert calls
+    assert mesh.diagnostics["refined_lattice_edges"] > 0
+    positions = mesh.points[mesh.tetrahedra, 0]
+    assert np.all((positions.max(axis=1) <= 0.5) | (positions.min(axis=1) >= 0.5))

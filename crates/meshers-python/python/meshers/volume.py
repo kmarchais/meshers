@@ -33,9 +33,13 @@ Field = Callable[
 ]
 
 
-def _check_components(mesh: Mesh, expected_components: int | None) -> Mesh:
+def _check_components(
+    mesh: Mesh,
+    expected_components: int | None,
+    spline: PeriodicSplineField | None = None,
+) -> Mesh:
     if expected_components is not None:
-        count = _meshers.face_components(mesh.tetrahedra)
+        count = _meshers.face_components(mesh.tetrahedra, spline)
         if count != expected_components:
             msg = f"Expected {expected_components} face-connected components, found {count}"
             raise MeshingError(msg)
@@ -421,7 +425,11 @@ def generate(
             UserWarning,
             stacklevel=2,
         )
-    return _check_components(_volume_mesh(result), expected_components)
+    return _check_components(
+        _volume_mesh(result),
+        expected_components,
+        field if isinstance(field, PeriodicSplineField) else None,
+    )
 
 
 def _warn_defeaturing(diagnostics: dict, minimum_quality: float) -> None:

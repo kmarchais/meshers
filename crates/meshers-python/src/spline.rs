@@ -3,7 +3,10 @@ use meshers_core::{
     Mesh, Point,
     accelerator::{Group, WallFactory, WallSearch},
 };
-use numpy::{AllowTypeChange, IntoPyArray, PyArray1, PyArrayLike2, PyArrayLike3, PyReadonlyArray2};
+use numpy::{
+    AllowTypeChange, IntoPyArray, PyArray1, PyArrayLike2, PyArrayLike3, PyReadonlyArray1,
+    PyReadonlyArray2,
+};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::sync::Arc;
 
@@ -144,7 +147,123 @@ impl Spline {
 // a Python call and all positions are checked again by the mesher.
 struct Search(Py<PyAny>);
 
+impl Spline {
+    // Older factories implement only the per-color callback. Optional bulk
+    // methods own all their arrays and must report device errors to Python.
+    fn stage<T>(
+        &self,
+        name: &str,
+        run: impl FnOnce(Python<'_>, &Bound<'_, PyAny>) -> PyResult<T>,
+    ) -> Result<Option<T>, String> {
+        Python::attach(|py| {
+            let Some(factory) = self.search.as_ref() else {
+                return Ok(None);
+            };
+            let factory = factory.bind(py);
+            if !factory.hasattr(name)? {
+                return Ok(None);
+            }
+            if self.padded.len() > i32::MAX as usize {
+                return Err(PyValueError::new_err("spline indices must fit in int32"));
+            }
+            run(py, &factory.getattr(name)?).map(Some)
+        })
+        .map_err(|e: PyErr| e.to_string())
+    }
+}
+
 impl WallFactory for Spline {
+    fn gaps_clear(
+        &self,
+        scale: f64,
+        points: &[Point],
+        cells: [usize; 3],
+        samples: usize,
+        depth: f64,
+    ) -> Result<bool, String> {
+        self.stage("gaps_clear", |py, func| {
+            func.call1((
+                self.padded.clone().into_pyarray(py),
+                (self.size, scale),
+                points.as_flattened().to_vec().into_pyarray(py),
+                cells,
+                (samples, depth),
+            ))?
+            .extract()
+        })
+        .map(Option::unwrap_or_default)
+    }
+
+    fn crossings(&self, scale: f64, rows: &[[f64; 8]]) -> Result<Option<Vec<Point>>, String> {
+        self.stage("crossings", |py, func| {
+            let result = func.call1((
+                self.padded.clone().into_pyarray(py),
+                self.size,
+                scale,
+                rows.as_flattened().to_vec().into_pyarray(py),
+            ))?;
+            let data = result.extract::<PyReadonlyArray2<'_, f64>>()?;
+            if data.as_array().shape() != [rows.len(), 3] {
+                return Err(PyValueError::new_err("invalid crossing shape"));
+            }
+            Ok(data
+                .as_array()
+                .outer_iter()
+                .map(|p| [p[0], p[1], p[2]])
+                .collect())
+        })
+    }
+
+    fn face_mates(&self, tets: &[meshers_core::Tet]) -> Result<Option<Vec<i32>>, String> {
+        self.stage("face_mates", |py, func| {
+            // The caller limits point indices to 21 bits.
+            let cells: Vec<_> = tets.as_flattened().iter().map(|&v| v as i32).collect();
+            let result = func.call1((cells.into_pyarray(py),))?;
+            let data = result.extract::<PyReadonlyArray1<'_, i32>>()?;
+            Ok(data.as_slice()?.to_vec())
+        })
+    }
+
+    fn resolved(
+        &self,
+        scale: f64,
+        mesh: &Mesh,
+        tolerance: f64,
+        cosine: f64,
+    ) -> Result<bool, String> {
+        if mesh.surface.is_empty() || mesh.surface.len() > i32::MAX as usize {
+            return Ok(false);
+        }
+        self.stage("resolved", |py, func| {
+            let faces: Vec<_> = mesh
+                .surface
+                .as_flattened()
+                .iter()
+                .map(|&v| i32::try_from(v))
+                .collect::<Result<_, _>>()?;
+            func.call1((
+                self.padded.clone().into_pyarray(py),
+                self.size,
+                scale,
+                mesh.points.as_flattened().to_vec().into_pyarray(py),
+                faces.into_pyarray(py),
+                tolerance,
+                cosine,
+            ))?
+            .extract()
+        })
+        .map(Option::unwrap_or_default)
+    }
+
+    fn coverage(&self, scale: f64, grid: [usize; 3]) -> Result<Option<Vec<f32>>, String> {
+        self.stage("coverage", |py, func| {
+            let result =
+                func.call1((self.padded.clone().into_pyarray(py), self.size, scale, grid))?;
+            let data = result.extract::<PyReadonlyArray1<'_, f32>>()?;
+            Ok(data.as_slice()?.to_vec())
+        })
+    }
+
     fn prepare(
         &self,
         mesh: &Mesh,

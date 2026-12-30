@@ -1009,7 +1009,11 @@ fn _periodic_affine_traces(
 
 /// Count connected solid components through shared corner triangles of conforming tets.
 #[pyfunction]
-fn face_components(tetrahedra: PyReadonlyArray2<'_, i64>) -> PyResult<usize> {
+#[pyo3(signature = (tetrahedra, spline=None))]
+fn face_components(
+    tetrahedra: PyReadonlyArray2<'_, i64>,
+    spline: Option<&spline::PeriodicSplineField>,
+) -> PyResult<usize> {
     use std::collections::HashMap;
     fn root(parent: &mut [usize], mut i: usize) -> usize {
         while parent[i] != i {
@@ -1024,18 +1028,36 @@ fn face_components(tetrahedra: PyReadonlyArray2<'_, i64>) -> PyResult<usize> {
     }
     let mut components = cells.nrows();
     let mut parent: Vec<_> = (0..components).collect();
+    let mut join = |i, j| {
+        let left = root(&mut parent, i);
+        let right = root(&mut parent, j);
+        if left != right {
+            parent[left] = right;
+            components -= 1;
+        }
+    };
+    if let Some(field) = spline
+        && field.0.search.is_some()
+        && cells.ncols() == 4
+    {
+        let tets: Vec<_> = cells
+            .rows()
+            .into_iter()
+            .map(|row| std::array::from_fn(|i| row[i] as usize))
+            .collect();
+        if meshers_core::accelerator::visit_neighbors(field.0.as_ref(), &tets, &mut join)
+            .map_err(MeshingFailure::new_err)?
+        {
+            return Ok(components);
+        }
+    }
     let mut faces = HashMap::new();
     for (i, cell) in cells.rows().into_iter().enumerate() {
         for [a, b, c] in [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]] {
             let mut face = [cell[a], cell[b], cell[c]];
             face.sort_unstable();
             if let Some(j) = faces.remove(&face) {
-                let left = root(&mut parent, i);
-                let right = root(&mut parent, j);
-                if left != right {
-                    parent[left] = right;
-                    components -= 1;
-                }
+                join(i, j);
             } else {
                 faces.insert(face, i);
             }
