@@ -158,7 +158,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # rustc 1.101.0 crashes in codegen for numpy on Windows MSVC.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ runner.os == 'Windows' && '1.100.0' || 'stable' }}
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
