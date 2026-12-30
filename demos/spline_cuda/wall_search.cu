@@ -120,10 +120,12 @@ struct Mesh {
     double h, weight;
     int count;
 
+    const int *incidence;
+    __device__ int4 cell(int i) const { return cells[incidence ? incidence[i] : i]; }
     __device__ Point average(Ring ring) const {
         Point total{};
         for (int i = ring.first_cell; i < ring.end_cell; i++) {
-            const int4 c = cells[i];
+            const int4 c = cell(i);
             for (int id : {c.x, c.y, c.z, c.w})
                 if (id != ring.center)
                     total = total + points[id];
@@ -169,9 +171,46 @@ template <bool line_search> __global__ void project_trials(Mesh mesh, Trial *tri
     }
 }
 
+// The opposite midpoint stays fixed for all thirteen trials. Adjacent
+// oriented faces also share a moving midpoint. Use the other lane's value
+// when both faces fit in one eight-lane batch.
+struct Edge {
+    double fixed;
+    int source;
+};
+static_assert(sizeof(Edge) == 2 * sizeof(double));
+__device__ int next_vertex(int3 f, int center) {
+    return f.x == center ? f.y : f.y == center ? f.z : f.x;
+}
+__device__ int previous_vertex(int3 f, int center) {
+    return f.x == center ? f.z : f.y == center ? f.x : f.y;
+}
+
+__global__ void cache_edges(Mesh mesh, Edge *cache) {
+    const int slot = blockIdx.x * blockDim.y + threadIdx.y;
+    if (slot >= mesh.count)
+        return;
+    const Ring ring = mesh.rings[mesh.ids[slot]];
+    const int lane = threadIdx.x;
+    for (int first = ring.first_face; first < ring.end_face; first += 8) {
+        const int i = first + lane;
+        if (i >= ring.end_face)
+            break;
+        const int3 f = mesh.faces[i];
+        const int next = next_vertex(f, ring.center);
+        const int prev = previous_vertex(f, ring.center);
+        int source = -1;
+        for (int j = first; j < min(first + 8, ring.end_face); ++j) {
+            if (next_vertex(mesh.faces[j], ring.center) == prev)
+                source = j - first;
+        }
+        cache[i] = {mesh.spline.residual((mesh.points[next] + mesh.points[prev]) * .5), source};
+    }
+}
+
 // Eight lanes score one candidate. Evaluate samples concurrently but sum in
 // the CPU incidence order: tiny rounding changes can select different moves.
-__global__ void score(Mesh mesh, Trial *trials, int offset) {
+__global__ void score(Mesh mesh, Trial *trials, int offset, const Edge *cache) {
     const unsigned mask = 0xffu << (8 * (threadIdx.y % 4));
     const int lane = threadIdx.x, slot = blockIdx.x * blockDim.y + threadIdx.y;
     if (slot >= mesh.count)
@@ -190,7 +229,7 @@ __global__ void score(Mesh mesh, Trial *trials, int offset) {
     for (int first = ring.first_cell; first < ring.end_cell; first += 8) {
         const int active = min(8, ring.end_cell - first);
         if (lane < active) {
-            const int4 tet = mesh.cells[first + lane];
+            const int4 tet = mesh.cell(first + lane);
             const Point a = vertex(tet.x), b = vertex(tet.y), c = vertex(tet.z), d = vertex(tet.w);
             const double det = dot(b - a, cross(c - a, d - a));
             const double l2 = squared(a - b) + squared(a - c) + squared(a - d) + squared(b - c) +
@@ -221,9 +260,17 @@ __global__ void score(Mesh mesh, Trial *trials, int offset) {
                 return mesh.weight * err * err;
             };
             values[4 * lane] = penalty(r);
-            values[4 * lane + 1] = penalty(mesh.spline.residual((a + b) * 0.5));
-            values[4 * lane + 2] = penalty(mesh.spline.residual((b + c) * 0.5));
-            values[4 * lane + 3] = penalty(mesh.spline.residual((c + a) * 0.5));
+            const bool x = face.x == ring.center, y = face.y == ring.center;
+            const Edge edge = cache[first + lane];
+            const double next = mesh.spline.residual((moved + (x ? b : y ? c : a)) * .5);
+            const unsigned live = ((1u << active) - 1) << (8 * (threadIdx.y % 4));
+            const double neighbor = __shfl_sync(live, next, max(edge.source, 0), 8);
+            const Point other = x ? c : y ? a : b;
+            const double prev =
+                edge.source >= 0 ? neighbor : mesh.spline.residual((moved + other) * .5);
+            values[4 * lane + 1] = penalty(x ? next : y ? prev : edge.fixed);
+            values[4 * lane + 2] = penalty(x ? edge.fixed : y ? next : prev);
+            values[4 * lane + 3] = penalty(x ? prev : y ? edge.fixed : next);
         }
         __syncwarp(mask);
         if (lane == 0)
@@ -237,7 +284,49 @@ __global__ void score(Mesh mesh, Trial *trials, int offset) {
     }
 }
 
-__global__ void choose(int count, const Trial *trials, Point *out) {
+// Match surface_moves: a bad old face may improve, but a good one
+// cannot flip or cross the geometry tolerance.
+struct FaceCheck {
+    double error;
+    bool outward;
+};
+__device__ FaceCheck inspect(Spline field, Point a, Point b, Point c) {
+    Point grad;
+    const Point center = (a + b + c) / 3.;
+    auto distance = [&](Point p) {
+        const double r = field.sample<true>(p, grad);
+        return r == 0 ? 0. : fabs(r) / sqrt(squared(grad));
+    };
+    double error = distance(center);
+    const bool outward = dot(cross(b - a, c - a), grad) > 0;
+    for (Point mid : {(a + b) * .5, (b + c) * .5, (c + a) * .5})
+        error = fmax(error, distance(mid));
+    return {error, outward};
+}
+
+__device__ bool accept_wall(Mesh mesh, Ring ring, Point candidate, double tolerance, bool guard) {
+    const Point origin = mesh.points[ring.center], moved = origin + (candidate - origin);
+    if (!Spline::inside(candidate) || !(fabs(mesh.spline.residual(candidate)) <= 1e-11))
+        return false;
+    auto vertex = [&](int id) { return id == ring.center ? moved : mesh.points[id]; };
+    for (int i = ring.first_face; i < ring.end_face; i++) {
+        const int3 f = mesh.faces[i];
+        const FaceCheck after = inspect(mesh.spline, vertex(f.x), vertex(f.y), vertex(f.z));
+        if (!isfinite(after.error))
+            return false;
+        if (after.error > tolerance || (guard && !after.outward)) {
+            const FaceCheck before =
+                inspect(mesh.spline, mesh.points[f.x], mesh.points[f.y], mesh.points[f.z]);
+            if (after.error > fmax(tolerance, before.error) ||
+                (guard && before.outward && !after.outward))
+                return false;
+        }
+    }
+    return true;
+}
+
+__global__ void choose(Mesh mesh, const Trial *trials, Point *out, double tolerance, bool guard) {
+    const int count = mesh.count;
     const int slot = blockIdx.x * blockDim.x + threadIdx.x;
     if (slot >= count)
         return;
@@ -248,8 +337,129 @@ __global__ void choose(int count, const Trial *trials, Point *out) {
         if (test.worst >= limit && test.cost < best.cost)
             best = test;
     }
+    if (tolerance >= 0. && best.cost < trials[slot].cost &&
+        !accept_wall(mesh, mesh.rings[mesh.ids[slot]], best.point, tolerance, guard))
+        best = trials[slot];
     out[slot] = best.point;
 }
+
+// A free vertex has no surface cost. Its tetrahedral quality gradient
+// replaces the six projected finite differences used for wall vertices.
+__device__ Point det_gradient(int4 ids, int center, Point e1, Point e2, Point e3) {
+    if (ids.y == center)
+        return cross(e2, e3);
+    if (ids.z == center)
+        return cross(e3, e1);
+    if (ids.w == center)
+        return cross(e1, e2);
+    return (cross(e2, e3) + cross(e3, e1) + cross(e1, e2)) * -1.;
+}
+
+template <bool gradient>
+__device__ Trial interior_cost(Mesh mesh, Ring ring, Point p, Point &grad, double floor,
+                               double cap) {
+    const Point origin = mesh.points[ring.center], moved = origin + (p - origin);
+    const auto vertex = [&](int id) { return id == ring.center ? moved : mesh.points[id]; };
+    Trial trial{p, 1., 0.};
+    for (int i = ring.first_cell; i < ring.end_cell; ++i) {
+        const int4 ids = mesh.cell(i);
+        const Point a = vertex(ids.x), b = vertex(ids.y), c = vertex(ids.z), d = vertex(ids.w);
+        const double det = dot(b - a, cross(c - a, d - a));
+        if (det <= mesh.h * mesh.h * mesh.h * 1e-8) {
+            if constexpr (gradient)
+                grad = {};
+            return {p, 0., INFINITY};
+        }
+        const double l2 = squared(a - b) + squared(a - c) + squared(a - d) + squared(b - c) +
+                          squared(b - d) + squared(c - d);
+        const double q = 432. * det * det / (l2 * l2 * l2);
+        trial.worst = fmin(trial.worst, q);
+        if (trial.worst < floor)
+            return {p, trial.worst, INFINITY};
+        const double cost = 1. / (q * q);
+        trial.cost += cost;
+        if constexpr (gradient) {
+            const Point gd = det_gradient(ids, ring.center, b - a, c - a, d - a);
+            const Point gl = (origin * 4. - (a + b + c + d)) * 2.;
+            grad = grad + (gl * (6. * cost / l2) - gd * (4. * cost / det));
+        } else if (trial.cost >= cap)
+            break;
+    }
+    return trial;
+}
+
+// Keep the separate worst-element search for poor, stalled cavities.
+__device__ Point improve_worst(Mesh mesh, Ring ring, bool project, double old) {
+    const Point origin = mesh.points[ring.center];
+    auto quality = [&](Point &p) {
+        if (!(project ? mesh.spline.project(p) : Spline::inside(p)))
+            return old;
+        Point unused;
+        return interior_cost<false>(mesh, ring, p, unused, 0., INFINITY).worst;
+    };
+    Point dir;
+    for (int i = 0; i < 3; i++) {
+        Point hi = origin, lo = origin;
+        hi[i] += mesh.h * .002;
+        lo[i] -= mesh.h * .002;
+        dir[i] = quality(hi) - quality(lo);
+    }
+    Point best = origin;
+    double best_q = old;
+    const double length = sqrt(squared(dir));
+    if (length > 1e-15) {
+        for (double step : {.2, .1, .05, .025, .0125}) {
+            Point p = origin + dir * (mesh.h * step * (1. / length));
+            const double q = quality(p);
+            if (q > best_q + 1e-12) {
+                best = p;
+                best_q = q;
+            }
+        }
+    }
+    return best;
+}
+
+__global__ void interior_moves(Mesh mesh, int count, double step, Point *out) {
+    const int slot = blockIdx.x * blockDim.x + threadIdx.x;
+    if (slot >= count)
+        return;
+    const Ring ring = mesh.rings[mesh.ids[slot]];
+    const Point origin = mesh.points[ring.center];
+    Point grad{};
+    Trial best = interior_cost<true>(mesh, ring, origin, grad, 0., INFINITY);
+    if (best.worst > .8 * .8 * .8) {
+        out[slot] = origin;
+        return;
+    }
+    const double old = best.worst, limit = fmin(old, .65 * .65 * .65) - 1e-12;
+    // A vertex within the projection band can have no listed wall faces.
+    Point normal;
+    const bool project = fabs(mesh.spline.sample<true>(origin, normal)) < 1e-8;
+    if (project && squared(normal) > 1e-16)
+        grad = grad - normal * (dot(grad, normal) / squared(normal));
+    const auto attempt = [&](Point p) {
+        if (!(project ? mesh.spline.project(p) : Spline::inside(p)))
+            return;
+        Point unused;
+        const Trial trial = interior_cost<false>(mesh, ring, p, unused, limit, best.cost);
+        if (trial.worst >= limit && trial.cost < best.cost)
+            best = trial;
+    };
+    const Point delta = mesh.average(ring) - origin;
+    attempt(origin + delta * .5);
+    attempt(origin + delta * .25);
+    const double length = sqrt(squared(grad));
+    if (length > 1e-15) {
+        for (int j = 0; j < 4; j++)
+            attempt(origin - grad * (mesh.h * (step / (1 << j)) * (1. / length)));
+    }
+    out[slot] = old < .65 * .65 * .65 && best.point.x == origin.x && best.point.y == origin.y &&
+                        best.point.z == origin.z
+                    ? improve_worst(mesh, ring, project, old)
+                    : best.point;
+}
+
 } // namespace
 
 #ifdef _WIN32
@@ -258,17 +468,28 @@ __global__ void choose(int count, const Trial *trials, Point *out) {
 #define EXPORT __attribute__((visibility("default")))
 #endif
 
-extern "C" EXPORT int search_wall(cudaStream_t stream, const double *coeff, int n, double scale,
-                                  const Ring *rings, const int4 *cells, const int3 *faces,
-                                  const Point *points, const int *ids, int count, double h,
-                                  double weight, int pass, Trial *scratch, Point *result) {
-    Mesh mesh{points, rings, cells, faces, ids, {coeff, n, scale}, h, weight, count};
+extern "C" EXPORT int optimize_vertices(cudaStream_t stream, const double *coeff, int n,
+                                        double scale, const Ring *rings, const int4 *cells,
+                                        const int3 *faces, const Point *points, const int *ids,
+                                        int count, double h, double weight, int pass,
+                                        Trial *scratch, Point *result, const int *incidence,
+                                        int interior, double tolerance, int guard, Edge *cache) {
+    Mesh mesh{points, rings, cells, faces, ids, {coeff, n, scale}, h, weight, count, incidence};
+    if (interior > 0) {
+        Mesh free = mesh;
+        free.ids += count;
+        interior_moves<<<(interior + 63) / 64, 64, 0, stream>>>(
+            free, interior, pass < 3 ? 0.2 : 0.1, result + count);
+    }
+    if (count == 0)
+        return int(cudaGetLastError());
     const int blocks = (count + 63) / 64;
+    cache_edges<<<(count + 15) / 16, dim3(8, 16), 0, stream>>>(mesh, cache);
     project_trials<false><<<dim3(blocks, 9), 64, 0, stream>>>(mesh, scratch, 0.0);
-    score<<<dim3((count + 15) / 16, 9), dim3(8, 16), 0, stream>>>(mesh, scratch, 0);
+    score<<<dim3((count + 15) / 16, 9), dim3(8, 16), 0, stream>>>(mesh, scratch, 0, cache);
     project_trials<true><<<dim3(blocks, 4), 64, 0, stream>>>(mesh, scratch, pass < 3 ? 0.2 : 0.1);
-    score<<<dim3((count + 15) / 16, 4), dim3(8, 16), 0, stream>>>(mesh, scratch, 9);
-    choose<<<blocks, 64, 0, stream>>>(count, scratch, result);
+    score<<<dim3((count + 15) / 16, 4), dim3(8, 16), 0, stream>>>(mesh, scratch, 9, cache);
+    choose<<<blocks, 64, 0, stream>>>(mesh, scratch, result, tolerance, guard);
     return int(cudaGetLastError());
 }
 

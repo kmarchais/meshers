@@ -17,22 +17,34 @@ if TYPE_CHECKING:
 
     from numpy.typing import NDArray
 
+DEFAULT_INTERIOR_FRACTION = 0.25
 TRIAL_COUNT = 13
 TRIAL_WIDTH = 5
 INDEX_LIMIT = np.iinfo(np.int32).max
 
 
-def wall_search(library: Path, device: str = "cuda:0") -> Callable:
+def wall_search(
+    library: Path,
+    device: str = "cuda:0",
+    *,
+    interior_fraction: float = DEFAULT_INTERIOR_FRACTION,
+) -> Callable:
     """Load a trusted local build of the CUDA search and bind its stream.
+
+    The GPU checks wall moves and a fraction of the interior in parallel
+    with CPU work. Use zero for CPU interiors or one for all free vertices.
 
     Returns:
         A factory for the optional wall_search argument of PeriodicSplineField.
 
     Raises:
-        ValueError: If the selected Warp device is not a CUDA device.
+        ValueError: For a non-CUDA device or a fraction outside [0, 1].
     """
+    if not 0 <= interior_fraction <= 1:
+        msg = "Interior fraction must be in [0, 1]"
+        raise ValueError(msg)
     dll = CDLL(str(library.resolve(strict=True)))
-    kernel = dll.search_wall
+    kernel = dll.optimize_vertices
     kernel.argtypes = [
         c_void_p,
         c_void_p,
@@ -49,85 +61,94 @@ def wall_search(library: Path, device: str = "cuda:0") -> Callable:
         c_int,
         c_void_p,
         c_void_p,
+        c_void_p,
+        c_int,
+        c_double,
+        c_int,
+        c_void_p,
     ]
     kernel.restype = c_int
     if not wp.get_device(device).is_cuda:
         msg = "Wall search requires a CUDA device"
         raise ValueError(msg)
 
-    def upload(indices: NDArray[np.uintp]) -> wp.array:
-        if indices.size and int(np.max(indices)) > INDEX_LIMIT:
-            msg = "Mesh indices must fit in int32"
-            raise OverflowError(msg)
-        return wp.array(indices.astype(np.int32), dtype=wp.int32)
+    return _Stages(dll, device, interior_fraction)
 
-    def prepare(
-        padded: NDArray[np.float64],
-        size: int,
-        scale: float,
-        *topology: NDArray[np.uintp],
-    ) -> Callable:
-        """Upload each new topology once, including any refinement.
 
-        Returns:
-            A callable for the current mesh stage.
+class _Vertices:
+    """Hold one immutable topology through all colors of an optimization stage."""
 
-        Raises:
-            OverflowError: If the spline cannot be indexed using int32.
-        """
-        if padded.size > INDEX_LIMIT:
-            msg = "Spline indices must fit in int32"
-            raise OverflowError(msg)
-        with wp.ScopedDevice(device):
-            spline = wp.array(padded, dtype=wp.float64)
-            rings, tetrahedra, triangles = map(upload, topology)
+    def __init__(
+        self,
+        owner: _Stages,
+        field: tuple[NDArray[np.float64], int, float],
+        topology: Sequence[NDArray[np.int32]],
+        checks: tuple[float, bool] = (-1.0, False),
+    ) -> None:
+        padded, self.size, self.scale = field
+        self.owner = owner
+        self.checks = checks
+        records, cells, faces, *index = topology
+        self.interior_fraction = owner.interior_fraction if index else 0.0
+        rings = records.reshape(-1, 5)
+        self.wall = rings[:, 3] != rings[:, 4]
+        with wp.ScopedDevice(owner.device):
+            self.spline = wp.array(padded, dtype=wp.float64)
+            self.rings = wp.array(records, dtype=wp.int32)
+            self.cells = wp.array(cells, dtype=wp.int32)
+            self.faces = wp.array(faces, dtype=wp.int32)
+            self.edges = wp.empty(2 * (faces.size // 3), dtype=wp.float64)
+            self.index = wp.array(index[0], dtype=wp.int32) if index else None
 
-        def propose(
-            points: NDArray[np.float64],
-            ids: NDArray[np.uintp],
-            h: float,
-            weight: float,
-            iteration: int,
-        ) -> NDArray[np.float64]:
-            count = len(ids)
-            with wp.ScopedDevice(device):
-                vertices = wp.array(points, dtype=wp.float64)
-                active = upload(ids)
-                trials = wp.empty(count * TRIAL_COUNT * TRIAL_WIDTH, dtype=wp.float64)
-                result = wp.empty((count, 3), dtype=wp.float64)
-                status = kernel(
-                    wp.get_stream().cuda_stream,
-                    spline.ptr,
-                    size,
-                    scale,
-                    rings.ptr,
-                    tetrahedra.ptr,
-                    triangles.ptr,
-                    vertices.ptr,
-                    active.ptr,
-                    count,
-                    h,
-                    weight,
-                    iteration,
-                    trials.ptr,
-                    result.ptr,
-                )
-                if status:
-                    msg = f"CUDA wall search failed with status {status}"
-                    raise RuntimeError(msg)
-                return result.numpy()
-
-        return propose
-
-    return _Stages(dll, device, prepare)
+    def __call__(
+        self,
+        points: NDArray[np.float64],
+        ids: NDArray[np.uintp],
+        h: float,
+        weight: float,
+        iteration: int,
+    ) -> NDArray[np.float64]:
+        # Only wall trials need the thirteen projected candidate slots.
+        wall = self.wall[ids]
+        order = np.concatenate((np.flatnonzero(wall), np.flatnonzero(~wall)))
+        count = int(wall.sum())
+        with wp.ScopedDevice(self.owner.device):
+            vertices = wp.array(points, dtype=wp.float64)
+            active = wp.array(ids[order].astype(np.int32), dtype=wp.int32)
+            trials = wp.empty(count * TRIAL_COUNT * TRIAL_WIDTH, dtype=wp.float64)
+            result = wp.empty((len(ids), 3), dtype=wp.float64)
+            self.owner.optimize(
+                self.spline.ptr,
+                self.size,
+                self.scale,
+                self.rings.ptr,
+                self.cells.ptr,
+                self.faces.ptr,
+                vertices.ptr,
+                active.ptr,
+                count,
+                h,
+                weight,
+                iteration,
+                trials.ptr,
+                result.ptr,
+                self.index.ptr if self.index is not None else None,
+                len(ids) - count,
+                *self.checks,
+                self.edges.ptr,
+            )
+            sorted_points = result.numpy()
+        positions = np.empty_like(sorted_points)
+        positions[order] = sorted_points
+        return positions
 
 
 class _Stages:
     """Bind the auxiliary kernels to the same device as wall optimization."""
 
-    def __init__(self, library: CDLL, device: str, prepare: Callable) -> None:
-        self._device = device
-        self._prepare = prepare
+    def __init__(self, library: CDLL, device: str, interior_fraction: float) -> None:
+        self.interior_fraction = interior_fraction
+        self.device = device
         self._lib = library
         spline = [c_void_p, c_void_p, c_int, c_double]
         library.screen_lattice.argtypes = [
@@ -153,8 +174,38 @@ class _Stages:
         ]
         library.coverage_grid.argtypes = [*spline, c_int, c_int, c_int, c_void_p]
 
-    def __call__(self, *args: object) -> Callable:
-        return self._prepare(*args)
+    def __call__(
+        self,
+        padded: NDArray[np.float64],
+        size: int,
+        scale: float,
+        *topology: NDArray[np.uintp],
+    ) -> Callable:
+        if padded.size > INDEX_LIMIT or any(
+            a.size and int(np.max(a)) > INDEX_LIMIT for a in topology
+        ):
+            msg = "Spline and mesh indices must fit in int32"
+            raise OverflowError(msg)
+        return _Vertices(self, (padded, size, scale), [a.astype(np.int32) for a in topology])
+
+    def prepare_vertices(
+        self,
+        padded: NDArray[np.float64],
+        size: int,
+        scale: float,
+        topology: Sequence[NDArray[np.int32]],
+        checks: tuple[float, bool],
+    ) -> _Vertices:
+        """Bind the host's surface tolerance and orientation guard to this topology.
+
+        Returns:
+            The per-color engine for both wall and interior vertices.
+        """
+        return _Vertices(self, (padded, size, scale), topology, checks)
+
+    def optimize(self, *args: object) -> None:
+        """Run the vertex kernels in the current stream."""
+        self._launch(self._lib.optimize_vertices, *args)
 
     @staticmethod
     def _launch(kernel: Callable, *args: object) -> None:
@@ -176,7 +227,7 @@ class _Stages:
         Returns:
             True when none of the sampled edges needs gap refinement.
         """
-        with wp.ScopedDevice(self._device):
+        with wp.ScopedDevice(self.device):
             spline = wp.array(padded, dtype=wp.float64)
             vertices = wp.array(points, dtype=wp.float64)
             retry = wp.zeros(1, dtype=wp.int32)
@@ -203,7 +254,7 @@ class _Stages:
         Returns:
             One xyz position per edge.
         """
-        with wp.ScopedDevice(self._device):
+        with wp.ScopedDevice(self.device):
             spline = wp.array(padded, dtype=wp.float64)
             edges = wp.array(rows, dtype=wp.float64)
             count = rows.size // 8
@@ -217,7 +268,7 @@ class _Stages:
         Returns:
             Mate indices, with -1 for each exterior face.
         """
-        with wp.ScopedDevice(self._device):
+        with wp.ScopedDevice(self.device):
             count = cells.size
             tets = wp.array(cells, dtype=wp.int32)
             keys = wp.zeros(count, dtype=wp.uint64)
@@ -241,7 +292,7 @@ class _Stages:
         Returns:
             True if the host can skip splitting this round.
         """
-        with wp.ScopedDevice(self._device):
+        with wp.ScopedDevice(self.device):
             spline = wp.array(padded, dtype=wp.float64)
             vertices = wp.array(points, dtype=wp.float64)
             triangles = wp.array(faces, dtype=wp.int32)
@@ -272,7 +323,7 @@ class _Stages:
         Returns:
             Flat residuals in the storage precision of the host grid.
         """
-        with wp.ScopedDevice(self._device):
+        with wp.ScopedDevice(self.device):
             spline = wp.array(padded, dtype=wp.float64)
             samples = wp.empty(math.prod(grid), dtype=wp.float32)
             self._launch(self._lib.coverage_grid, spline.ptr, size, scale, *grid, samples.ptr)

@@ -7,7 +7,7 @@ to use the CPU. The extension adds no dependency to the default installation.
 | --- | --- | --- |
 | Lattice | Check for hidden walls and solve edge crossings | Split suspect edges, assign vertex IDs |
 | Surface | Check facet centers, edge midpoints and folds | Score and split if any check is inconclusive |
-| Quality | Score candidate wall positions | Check and apply moves in order, optimize the interior and seams |
+| Vertices | Score and check wall moves and a share of interior moves | Optimize the remaining interior and periodic seams, apply each color in order |
 | Validation | Pair matching faces and sample the coverage grid | Check pair orientation, connectivity, distance, volume and quality |
 
 The lattice check samples same-side edges, including both candidate
@@ -27,6 +27,8 @@ nvcc -O3 -std=c++20 -arch=native --fmad=false --shared demos/spline_cuda/wall_se
 uv run --no-sync python -m demos.spline_cuda ./wall_search.dll
 ```
 
+Rebuild the DLL and the Meshers wheel together after updating the source.
+To check all free interior vertices on CUDA, append `--interior-fraction 1`.
 The example checks coordinates, tetrahedra, surface labels, periodic pairs,
 component count and geometry diagnostics against a CPU mesh. Keep
 `--fmad=false` for the FP64 kernels.
@@ -50,6 +52,18 @@ mesh = meshers.generate(
     expected_components=1,
 )
 ```
+
+The GPU checks wall moves and processes interior vertices in the
+first quarter of each independent set (color). CPU workers handle the
+remaining interior vertices concurrently. They move periodic copies
+together. Set `interior_fraction=0.0` for CPU interiors or `1.0` to send
+all free interior vertices to CUDA. Time the full mesh on your machine
+when choosing a split.
+
+The CUDA search uses the same FP64 quality floor, determinant guard and
+surface tolerance as the CPU. Only the trusted `prepare_vertices` hook
+takes over local acceptance checks. Meshers still validates the final
+mesh and checks wall candidates from older callbacks on the CPU.
 
 For the Fedoo-Warp starting gyroid, set `cells=128` and
 `max_tetrahedra=12_000_000` for the large case. The latter raises the
