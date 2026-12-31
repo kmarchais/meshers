@@ -1,6 +1,9 @@
 //! Candidate patches are compact. No full-mesh clone or solver call during search.
 use super::*;
 use crate::boundary;
+use foldhash::fast::RandomState;
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -76,6 +79,63 @@ fn scores(points: &[Point], cells: &[Tet], goal: Objective, targets: &[f64]) -> 
         "volume":volume, "violations":missed, "cells":cells.len()}))
 }
 
+#[derive(Clone, Copy)]
+struct RefineCandidate {
+    length: f64,
+    cell: usize,
+    generation: u32,
+    edge: [usize; 2],
+}
+
+impl PartialEq for RefineCandidate {
+    fn eq(&self, other: &Self) -> bool {
+        self.length.total_cmp(&other.length).is_eq()
+            && self.cell == other.cell
+            && self.generation == other.generation
+    }
+}
+
+impl Eq for RefineCandidate {}
+
+impl PartialOrd for RefineCandidate {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for RefineCandidate {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.length
+            .total_cmp(&other.length)
+            .then_with(|| other.cell.cmp(&self.cell))
+            .then_with(|| self.generation.cmp(&other.generation))
+    }
+}
+
+fn cell_best_edge(
+    points: &[Point],
+    t: Tet,
+    h: f64,
+    fixed: &HashSet<[usize; 2], RandomState>,
+) -> Option<(f64, [usize; 2])> {
+    if (determinant(t.map(|v| points[v])) / 6.).cbrt() <= h {
+        return None;
+    }
+    let mut best = None;
+    let mut longest = 0.;
+    for j in 1..4 {
+        for &v in &t[..j] {
+            let edge = [v.min(t[j]), v.max(t[j])];
+            let length = norm(sub(points[edge[0]], points[edge[1]])) / h;
+            if length > longest && !fixed.contains(&edge) {
+                longest = length;
+                best = Some(edge);
+            }
+        }
+    }
+    best.map(|edge| (longest, edge))
+}
+
 // Split complete interior edge stars. Cutting a patch-shell edge would
 // leave a hanging node on a neighbor outside the user's region.
 fn refine(
@@ -85,45 +145,99 @@ fn refine(
     limit: usize,
     edits: usize,
 ) -> Result<usize> {
-    let mut fixed = HashSet::new();
+    let mut fixed = HashSet::with_hasher(RandomState::default());
     for [a, b, c] in boundary(cells)? {
         fixed.extend([[a, b], [a, c], [b, c]].map(|mut e| {
             e.sort_unstable();
             e
         }));
     }
+    if edits == 0 {
+        return Ok(0);
+    }
+    let mut stars = vec![Vec::new(); points.len()];
+    let mut generations = vec![0u32; cells.len()];
+    let mut heap = BinaryHeap::new();
+    for (i, (&t, &h)) in cells.iter().zip(targets.iter()).enumerate() {
+        for v in t {
+            stars[v].push(i);
+        }
+        if let Some((length, edge)) = cell_best_edge(points, t, h, &fixed) {
+            heap.push(RefineCandidate {
+                length,
+                cell: i,
+                generation: 0,
+                edge,
+            });
+        }
+    }
+    let mut incident = Vec::new();
     for count in 0..edits {
-        let mut best = None;
-        let mut longest = 0.;
-        for (t, &h) in cells.iter().zip(targets.iter()) {
-            if (determinant(t.map(|v| points[v])) / 6.).cbrt() <= h {
-                continue;
+        let best = loop {
+            let Some(cand) = heap.pop() else {
+                break None;
+            };
+            if generations[cand.cell] == cand.generation {
+                break Some(cand.edge);
             }
-            for j in 1..4 {
-                for &v in &t[..j] {
-                    let [a, b] = [v.min(t[j]), v.max(t[j])];
-                    let length = norm(sub(points[a], points[b])) / h;
-                    if length > longest && !fixed.contains(&[a, b]) {
-                        longest = length;
-                        best = Some([a, b]);
-                    }
-                }
+        };
+        let Some([a, b]) = best else { return Ok(count) };
+        let (probe, other) = if stars[a].len() <= stars[b].len() {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        incident.clear();
+        for &i in &stars[probe] {
+            if cells[i].contains(&other) {
+                incident.push(i);
             }
         }
-        let Some([a, b]) = best else { return Ok(count) };
+        incident.sort_unstable();
         let mid = points.len();
         points.push(std::array::from_fn(|k| {
             points[a][k] * 0.5 + points[b][k] * 0.5
         }));
-        for i in 0..cells.len() {
+        stars.push(Vec::with_capacity(incident.len() * 2));
+        for &i in &incident {
+            if cells.len() == limit {
+                return Err("refinement exceeds patch cell budget".into());
+            }
             let t = cells[i];
-            if t.contains(&a) && t.contains(&b) {
-                if cells.len() == limit {
-                    return Err("refinement exceeds patch cell budget".into());
+            let updated = t.map(|v| if v == a { mid } else { v });
+            let appended = t.map(|v| if v == b { mid } else { v });
+            let new_idx = cells.len();
+            let h = targets[i];
+            cells[i] = updated;
+            cells.push(appended);
+            targets.push(h);
+            generations[i] += 1;
+            generations.push(0);
+            if let Some(slot) = stars[a].iter_mut().find(|c| **c == i) {
+                *slot = new_idx;
+            }
+            for v in t {
+                if v != a && v != b {
+                    stars[v].push(new_idx);
                 }
-                cells[i] = t.map(|v| if v == a { mid } else { v });
-                cells.push(t.map(|v| if v == b { mid } else { v }));
-                targets.push(targets[i]);
+            }
+            stars[mid].push(i);
+            stars[mid].push(new_idx);
+            if let Some((length, edge)) = cell_best_edge(points, updated, h, &fixed) {
+                heap.push(RefineCandidate {
+                    length,
+                    cell: i,
+                    generation: generations[i],
+                    edge,
+                });
+            }
+            if let Some((length, edge)) = cell_best_edge(points, appended, h, &fixed) {
+                heap.push(RefineCandidate {
+                    length,
+                    cell: new_idx,
+                    generation: 0,
+                    edge,
+                });
             }
         }
     }
@@ -243,9 +357,12 @@ impl Session {
             .enumerate()
             .filter_map(|(i, &v)| (points[i] != mesh.points[v]).then_some((v, points[i])))
             .collect();
-        for &(v, _) in &moved {
-            if self.stars[v].iter().any(|i| !chosen.contains(i)) {
-                return Err("moved node affects cells outside patch".into());
+        if !moved.is_empty() {
+            let chosen_set: HashSet<usize, RandomState> = chosen.iter().copied().collect();
+            for &(v, _) in &moved {
+                if self.stars[v].iter().any(|i| !chosen_set.contains(i)) {
+                    return Err("moved node affects cells outside patch".into());
+                }
             }
         }
         let added = points.split_off(nodes.len());
@@ -305,16 +422,43 @@ impl Session {
 
     pub(super) fn candidate(&self, token: u64) -> Result<Bundle> {
         let patch = self.patch(token)?;
-        let mut data = self.mesh.clone();
-        data.revision = data.revision.checked_add(1).ok_or("revision overflow")?;
-        data.analysis = None;
-        data.fields.clear();
-        if patch.keep_pick {
-            data.selection
-                .retain(|id| patch.removed.binary_search(&self.ids[id]).is_err());
+        let revision = self
+            .mesh
+            .revision
+            .checked_add(1)
+            .ok_or("revision overflow")?;
+        let selection = if patch.keep_pick {
+            self.mesh
+                .selection
+                .iter()
+                .copied()
+                .filter(|id| patch.removed.binary_search(&self.ids[id]).is_err())
+                .collect()
         } else {
-            data.selection.clear();
-        }
+            Vec::new()
+        };
+        // Avoid cloning analysis and field arrays that are immediately invalidated.
+        let mut data = Bundle {
+            version: self.mesh.version,
+            revision,
+            length_unit: self.mesh.length_unit.clone(),
+            points: self.mesh.points.clone(),
+            cells: self.mesh.cells.clone(),
+            node_ids: self.mesh.node_ids.clone(),
+            cell_ids: self.mesh.cell_ids.clone(),
+            materials: self.mesh.materials.clone(),
+            faces: self.mesh.faces.clone(),
+            tags: self.mesh.tags.clone(),
+            names: self.mesh.names.clone(),
+            pairs: self.mesh.pairs.clone(),
+            locked: self.mesh.locked.clone(),
+            cylinders: self.mesh.cylinders.clone(),
+            selection,
+            analysis: None,
+            fields: BTreeMap::new(),
+        };
+        data.points.reserve(patch.added.len());
+        data.node_ids.reserve(patch.added.len());
         let mut id = data.node_ids.iter().copied().max().unwrap_or_default();
         for &p in &patch.added {
             id = id.checked_add(1).ok_or("node ID overflow")?;
@@ -329,6 +473,12 @@ impl Session {
             data.cells.swap_remove(i);
             data.cell_ids.swap_remove(i);
             data.materials.swap_remove(i);
+        }
+        data.cells.reserve(patch.cells.len());
+        data.cell_ids.reserve(patch.cells.len());
+        data.materials.reserve(patch.materials.len());
+        if patch.keep_pick {
+            data.selection.reserve(patch.cells.len());
         }
         for (&t, &mat) in patch.cells.iter().zip(&patch.materials) {
             id = id.checked_add(1).ok_or("cell ID overflow")?;
@@ -387,5 +537,190 @@ impl Session {
         restored.serial = self.serial;
         *self = restored;
         Ok(json!({"revision":self.mesh.revision}))
+    }
+}
+
+#[cfg(test)]
+mod bench_tests {
+    use super::*;
+
+    fn fnv_u64(hash: &mut u64, x: u64) {
+        *hash ^= x;
+        *hash = hash.wrapping_mul(0x100000001b3);
+    }
+
+    fn kuhn_grid(n: usize) -> (Vec<Point>, Vec<Tet>) {
+        let m = n + 1;
+        let vid = |i: usize, j: usize, k: usize| (i * m + j) * m + k;
+        let mut pts = Vec::with_capacity(m * m * m);
+        for i in 0..m {
+            for j in 0..m {
+                for k in 0..m {
+                    pts.push([i as f64, j as f64, k as f64]);
+                }
+            }
+        }
+        let mut tets = Vec::with_capacity(6 * n * n * n);
+        for i in 0..n {
+            for j in 0..n {
+                for k in 0..n {
+                    let v000 = vid(i, j, k);
+                    let v100 = vid(i + 1, j, k);
+                    let v010 = vid(i, j + 1, k);
+                    let v110 = vid(i + 1, j + 1, k);
+                    let v001 = vid(i, j, k + 1);
+                    let v101 = vid(i + 1, j, k + 1);
+                    let v011 = vid(i, j + 1, k + 1);
+                    let v111 = vid(i + 1, j + 1, k + 1);
+                    tets.extend([
+                        [v000, v100, v110, v111],
+                        [v000, v110, v010, v111],
+                        [v000, v010, v011, v111],
+                        [v000, v011, v001, v111],
+                        [v000, v001, v101, v111],
+                        [v000, v101, v100, v111],
+                    ]);
+                }
+            }
+        }
+        (pts, tets)
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_agent_repair_check() {
+        let (base_pts, base_cells) = kuhn_grid(15);
+        let base_targets = vec![0.40_f64; base_cells.len()];
+        let mut times = Vec::new();
+        let mut hash = 0xcbf29ce484222325u64;
+        let mut edits_out = 0;
+        let mut cells_out = 0;
+        for run in 0..3 {
+            let mut p = base_pts.clone();
+            let mut c = base_cells.clone();
+            let mut t = base_targets.clone();
+            let start = std::time::Instant::now();
+            let edits = refine(&mut p, &mut c, &mut t, 50_000, 300).unwrap();
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            if run == 0 {
+                edits_out = edits;
+                cells_out = c.len();
+                for pt in &p {
+                    for x in pt {
+                        fnv_u64(&mut hash, x.to_bits());
+                    }
+                }
+                for tet in &c {
+                    for &v in tet {
+                        fnv_u64(&mut hash, v as u64);
+                    }
+                }
+                for &h in &t {
+                    fnv_u64(&mut hash, h.to_bits());
+                }
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "BENCH agent_repair_refine: cells_in={} edits={} cells_out={} median_ms={:.3} all_ms={:.3?} hash={:016x}",
+            base_cells.len(),
+            edits_out,
+            cells_out,
+            times[1],
+            times,
+            hash
+        );
+
+        // Benchmark candidate() with heavy analysis and fields
+        let (pts, cells) = kuhn_grid(12);
+        let n_cells = cells.len();
+        let n_pts = pts.len();
+        let mut fields = BTreeMap::new();
+        for f in 0..8 {
+            fields.insert(
+                format!("field_{f}"),
+                Field {
+                    unit: "mm".into(),
+                    values: (0..n_cells)
+                        .map(|i| Some(0.4 + (i % 7) as f64 * 0.01))
+                        .collect(),
+                },
+            );
+        }
+        let analysis = Analysis {
+            revision: 0,
+            load_case: "lc1".into(),
+            step: "s1".into(),
+            precision: "float64".into(),
+            converged: true,
+            stress_unit: "MPa".into(),
+            frame: "global".into(),
+            stress_location: "raw_cell".into(),
+            stress: (0..n_cells as u64)
+                .map(|id| (id, [[1., 0., 0.], [0., 2., 0.], [0., 0., 3.]]))
+                .collect(),
+            displacement: (0..n_pts as u64)
+                .map(|id| (id, [0.01, 0.02, 0.03]))
+                .collect(),
+            free_tags: vec![0],
+            forces: (0..n_pts as u64).map(|id| (id, [1., 2., 3.])).collect(),
+            force_unit: Some("N".into()),
+        };
+        let bundle = Bundle {
+            version: 1,
+            revision: 0,
+            length_unit: "mm".into(),
+            points: pts,
+            cells,
+            node_ids: vec![],
+            cell_ids: vec![],
+            materials: vec![],
+            faces: vec![],
+            tags: vec![],
+            names: BTreeMap::new(),
+            pairs: vec![],
+            locked: vec![],
+            cylinders: vec![],
+            selection: (0..n_cells as u64).collect(),
+            analysis: Some(analysis),
+            fields,
+        };
+        let mut session = Session::new(bundle).unwrap();
+        let report = session
+            .propose(Repair {
+                region: Region::default(),
+                objective: Objective::Size,
+                target: 0.4,
+                max_cells: 50_000,
+                max_edits: 8,
+                search_budget: 100,
+                size_field: None,
+            })
+            .unwrap();
+        let token = report["proposal"].as_u64().unwrap();
+        let mut ctimes = Vec::new();
+        let mut chash = 0xcbf29ce484222325u64;
+        for run in 0..5 {
+            let start = std::time::Instant::now();
+            let mut last = None;
+            for _ in 0..20 {
+                last = Some(session.candidate(token).unwrap());
+            }
+            ctimes.push(start.elapsed().as_secs_f64() * 1000.0);
+            if run == 0 {
+                let cand = last.unwrap();
+                fnv_u64(&mut chash, cand.revision);
+                fnv_u64(&mut chash, cand.points.len() as u64);
+                fnv_u64(&mut chash, cand.cells.len() as u64);
+                fnv_u64(&mut chash, cand.selection.len() as u64);
+                assert!(cand.analysis.is_none());
+                assert!(cand.fields.is_empty());
+            }
+        }
+        ctimes.sort_by(f64::total_cmp);
+        println!(
+            "BENCH agent_candidate_20x: cells={} median_ms={:.3} all_ms={:.3?} hash={:016x}",
+            n_cells, ctimes[2], ctimes, chash
+        );
     }
 }
