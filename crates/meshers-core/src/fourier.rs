@@ -35,6 +35,7 @@ struct Factored {
     steps_y: Vec<AxisStep>,
     steps_z: Vec<AxisStep>,
     max_axis_freqs: usize,
+    max_frequency: Point,
     modes: Vec<FactoredMode>,
 }
 
@@ -45,7 +46,7 @@ impl Factored {
         for (i, &f) in freqs.iter().enumerate() {
             let mut found = None;
             for j in 0..i {
-                if depth[j] < 3 && (f - 2. * freqs[j]).abs() <= 1e-13 * f {
+                if depth[j] < 3 && f == 2. * freqs[j] {
                     found = Some((AxisStep::Double(j as u8), depth[j] + 1));
                     break;
                 }
@@ -54,7 +55,8 @@ impl Factored {
                 'pairs: for a in 0..i {
                     for b in a + 1..i {
                         let d = depth[a].max(depth[b]) + 1;
-                        if d <= 3 && (f - (freqs[a] + freqs[b])).abs() <= 1e-13 * f {
+                        // Subtract the larger term to reject rounded sums.
+                        if d <= 3 && f == freqs[a] + freqs[b] && f - freqs[b] == freqs[a] {
                             found = Some((AxisStep::Sum(a as u8, b as u8), d));
                             break 'pairs;
                         }
@@ -75,6 +77,14 @@ impl Factored {
         steps
     }
 
+    // Keep phase roundoff small when splitting the argument across axes.
+    // Above this scale use the original order of operations and range reduction.
+    const MAX_ARGUMENT: f64 = 4096.;
+
+    fn supports(&self, p: Point) -> bool {
+        (0..3).all(|a| self.max_frequency[a] * p[a].abs() <= Self::MAX_ARGUMENT)
+    }
+
     fn try_build(modes: &[Mode]) -> Option<Self> {
         let mut freqs_x = Vec::new();
         let mut freqs_y = Vec::new();
@@ -93,7 +103,10 @@ impl Factored {
             freqs.push(mag);
             Some(())
         };
-        for &[kx, ky, kz, _, _] in modes {
+        for &[kx, ky, kz, phase, _] in modes {
+            if phase.abs() > Self::MAX_ARGUMENT {
+                return None;
+            }
             collect(&mut freqs_x, kx)?;
             collect(&mut freqs_y, ky)?;
             collect(&mut freqs_z, kz)?;
@@ -143,6 +156,7 @@ impl Factored {
             steps_y: Self::build_axis_steps(&freqs_y),
             steps_z: Self::build_axis_steps(&freqs_z),
             max_axis_freqs,
+            max_frequency: [&freqs_x, &freqs_y, &freqs_z].map(|v| v.last().copied().unwrap_or(0.)),
             modes: factored_modes,
         })
     }
@@ -363,7 +377,7 @@ impl ScalarField for Fourier {
     }
     fn value(&self, p: Point) -> f64 {
         if let Some(factored) = &self.factored
-            && p.iter().all(|v| v.is_finite())
+            && factored.supports(p)
         {
             return factored.value(p);
         }
@@ -371,7 +385,7 @@ impl ScalarField for Fourier {
     }
     fn gradient(&self, p: Point) -> Option<Point> {
         if let Some(factored) = &self.factored
-            && p.iter().all(|v| v.is_finite())
+            && factored.supports(p)
         {
             return Some(factored.gradient(p));
         }
@@ -379,7 +393,7 @@ impl ScalarField for Fourier {
     }
     fn value_and_gradient(&self, p: Point) -> (f64, Option<Point>) {
         if let Some(factored) = &self.factored
-            && p.iter().all(|v| v.is_finite())
+            && factored.supports(p)
         {
             let (v, g) = factored.value_and_gradient(p);
             return (v, Some(g));
@@ -403,6 +417,31 @@ impl ScalarField for Fourier {
 mod tests {
     use super::*;
     use std::f64::consts::TAU;
+
+    #[test]
+    fn near_harmonics_preserve_field_sign_and_gradient() {
+        let steps = Factored::build_axis_steps(&[1., 2., 2. + 1e-13, 3. + 1e-13]);
+        assert!(matches!(steps[1], AxisStep::Double(_)));
+        assert!(matches!(steps[2], AxisStep::SinCos(_)));
+        assert!(matches!(
+            Factored::build_axis_steps(&[1., 2., 3. + 1e-13])[2],
+            AxisStep::SinCos(_)
+        ));
+        for k in [2e13 + 1., 3e13 + 1.] {
+            let field = Fourier::new(vec![
+                [1e13, 0., 0., 0., 1.],
+                [1e13, 0., 0., 0., -1.],
+                [2e13, 0., 0., 0., 0.],
+                [k, 0., 0., 0., 1.],
+            ])
+            .unwrap();
+            let p = [1., 0., 0.];
+            let (value, gradient) = field.value_and_gradient_direct(p);
+            assert_eq!(field.value(p), value);
+            assert_eq!(field.gradient(p), Some(gradient));
+            assert_eq!(field.value_and_gradient(p), (value, Some(gradient)));
+        }
+    }
 
     #[test]
     fn factored_evaluation_matches_direct_sum() {
