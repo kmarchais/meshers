@@ -1,5 +1,6 @@
 //! Internal geometry context shared by specialized and generic algorithms.
 use crate::Point;
+pub(crate) type WallWalks = Vec<(f64, Point)>;
 pub(crate) trait Geometry: Sync {
     fn constraints(&self) -> Option<&[&dyn crate::implicit::ScalarField]> {
         None
@@ -114,18 +115,28 @@ pub(crate) trait Geometry: Sync {
         threshold: f64,
         tolerance: f64,
     ) -> Result<Vec<f64>, String> {
+        Ok(self
+            .gate_distances_with_values(samples, threshold, tolerance)?
+            .0)
+    }
+    /// Like `gate_distances`, also returning the initial field value at each sample.
+    fn gate_distances_with_values(
+        &self,
+        samples: &[(Point, [bool; 3])],
+        threshold: f64,
+        tolerance: f64,
+    ) -> Result<(Vec<f64>, Vec<f64>), String> {
         // Walks matter where an estimate could reach the tolerance.
         let settled = 0.25 * tolerance;
-        let mut distances = self.wall_distances(samples, threshold, settled)?;
+        let (walks, initial_values) = self.wall_walks_with_values(samples, threshold, settled)?;
+        let mut distances: Vec<f64> = walks.into_iter().map(|walk| walk.0).collect();
         let held: Vec<usize> = (0..samples.len())
             .filter(|&i| samples[i].1 != [false; 3])
             .collect();
         if held.is_empty() {
-            return Ok(distances);
+            return Ok((distances, initial_values));
         }
         let free: Vec<_> = held.iter().map(|&i| (samples[i].0, [false; 3])).collect();
-        let points: Vec<Point> = free.iter().map(|s| s.0).collect();
-        let values = self.values(&points);
         let walks = self.wall_walks(&free, threshold, settled)?;
         // Across a periodic plane the wall is that of the next cell, as
         // real as the one inside: only a plane that ends the solid hides it.
@@ -133,7 +144,8 @@ pub(crate) trait Geometry: Sync {
         let periodic = self.periodic();
         let reachable =
             |end: Point| (0..3).all(|a| periodic[a] || (lo[a]..=hi[a]).contains(&end[a]));
-        for ((&i, value), (distance, end)) in held.iter().zip(values).zip(walks) {
+        for (&i, (distance, end)) in held.iter().zip(walks) {
+            let value = initial_values[i];
             let residual = if self.band() {
                 value.abs() - threshold
             } else {
@@ -155,7 +167,7 @@ pub(crate) trait Geometry: Sync {
             })
             .collect();
         if capped.is_empty() {
-            return Ok(distances);
+            return Ok((distances, initial_values));
         }
         let in_caps: Vec<_> = capped
             .iter()
@@ -173,7 +185,7 @@ pub(crate) trait Geometry: Sync {
                 distances[i] = distances[i].min(distance);
             }
         }
-        Ok(distances)
+        Ok((distances, initial_values))
     }
     /// `wall_distances` with the point each walk ended at.
     fn wall_walks(
@@ -182,6 +194,15 @@ pub(crate) trait Geometry: Sync {
         threshold: f64,
         settled: f64,
     ) -> Result<Vec<(f64, Point)>, String> {
+        Ok(self.wall_walks_with_values(samples, threshold, settled)?.0)
+    }
+    /// `wall_walks` together with the initial field value at each sample.
+    fn wall_walks_with_values(
+        &self,
+        samples: &[(Point, [bool; 3])],
+        threshold: f64,
+        settled: f64,
+    ) -> Result<(WallWalks, Vec<f64>), String> {
         let g = self;
         const STEPS: usize = 8;
         let [lo, hi] = g.bounds();
@@ -210,7 +231,7 @@ pub(crate) trait Geometry: Sync {
             })
             .collect();
         let mut at = start.clone();
-        let mut state: Vec<(f64, Point)> = values.into_iter().zip(gradients).collect();
+        let mut state: Vec<(f64, Point)> = values.iter().copied().zip(gradients).collect();
         for _ in 0..STEPS {
             if active.is_empty() {
                 break;
@@ -224,9 +245,9 @@ pub(crate) trait Geometry: Sync {
                 at[i] = std::array::from_fn(|a| at[i][a] - step * gradient[a]);
             }
             let moved: Vec<Point> = active.iter().map(|&i| at[i]).collect();
-            let (values, gradients) = g.values_and_gradients(&moved);
+            let (step_values, step_gradients) = g.values_and_gradients(&moved);
             let mut next = Vec::with_capacity(active.len());
-            for ((&i, value), gradient) in active.iter().zip(values).zip(gradients) {
+            for ((&i, value), gradient) in active.iter().zip(step_values).zip(step_gradients) {
                 state[i] = (value, gradient);
                 let residual = wall_distance(value - levels[i], gradient, samples[i].1);
                 if residual <= resolved {
@@ -237,7 +258,7 @@ pub(crate) trait Geometry: Sync {
             }
             active = next;
         }
-        Ok(distance.into_iter().zip(at).collect())
+        Ok((distance.into_iter().zip(at).collect(), values))
     }
     /// Whether each facet faces out of the solid at its centroid.
     /// On a band's lower wall the solid lies on the increasing-field side.

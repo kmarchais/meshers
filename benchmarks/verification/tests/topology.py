@@ -19,14 +19,14 @@ def boundary(lib):
     Raises:
         RuntimeError: The code that prepares or sorts the faces changed.
     """
-    code = function(lib, "boundary")
+    code = function(lib, "boundary_checked")
     start = code.index("let mut surface")
     end = code.index("surface.sort_unstable();")
     # The standard iterator and sort calls sit outside the proof. Require
     # review if the source of the keys, grouping or output order changes.
-    surrounding = function(lib, "face_key") + code[:start] + code[end:]
+    surrounding = function(lib, "face_key") + function(lib, "boundary") + code[:start] + code[end:]
     digest = sha256(surrounding.encode()).hexdigest()
-    if digest != "64192777f209027246dd504cb39b86ddd691262c8045473f17db4a5cef6b993c":
+    if digest != "05be22d3d4711db2b66c2d260f2db770f1225b893587a4ad7be5dccdcf53f438":
         msg = f"Review boundary sorting assumptions, digest {digest}"
         raise RuntimeError(msg)
 
@@ -72,7 +72,7 @@ def contracts():
 
 def check_boundary(temp):
     lib = (CORE / "lib.rs").read_text()
-    helpers = ["tet_faces", "face_key", "face_parity", "boundary"]
+    helpers = ["tet_faces", "face_key", "face_parity", "boundary", "boundary_checked"]
     source = "\n".join([
         next(line for line in lib.splitlines() if line.startswith("pub type Tet = ")),
         *(function(lib, name) for name in helpers),

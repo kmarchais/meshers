@@ -15,10 +15,14 @@ impl ScalarField for Maximum<'_> {
         maximum
     }
     fn gradient(&self, p: Point) -> Option<Point> {
-        self.0
-            .iter()
-            .max_by(|a, b| a.value(p).total_cmp(&b.value(p)))?
-            .gradient(p)
+        let mut winner: Option<(f64, &dyn ScalarField)> = None;
+        for &field in self.0 {
+            let value = field.value(p);
+            if winner.is_none_or(|(best, _)| value.total_cmp(&best).is_ge()) {
+                winner = Some((value, field));
+            }
+        }
+        winner?.1.gradient(p)
     }
     fn check(&self) -> Result<(), String> {
         for field in self.0 {

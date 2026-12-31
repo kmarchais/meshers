@@ -1,6 +1,7 @@
 //! Conforming surface-edge bisection, applied to whole periodic edge orbits.
 use crate::{Mesh, Point, boundary, determinant, dot, norm, quality, sub};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use foldhash::{HashMap as FastMap, HashSet as FastSet};
+use std::collections::BTreeMap;
 type Edge = [usize; 2];
 fn edge(a: usize, b: usize) -> Edge {
     if a < b { [a, b] } else { [b, a] }
@@ -19,7 +20,7 @@ pub(crate) fn refine_interior(
         return Ok(0);
     }
     geometry.check()?;
-    let boundary_edges: HashSet<_> = mesh
+    let boundary_edges: FastSet<_> = mesh
         .surface
         .iter()
         .flat_map(|f| [edge(f[0], f[1]), edge(f[1], f[2]), edge(f[2], f[0])])
@@ -158,11 +159,11 @@ fn project(
     let [a, b] = e.map(|i| mesh.points[i]);
     let level = geometry.level(geometry.value(a), t);
     for _ in 0..12 {
-        let value = geometry.value(p) - level;
+        let (raw, mut g) = geometry.value_and_gradient(p);
+        let value = raw - level;
         if value.abs() < 1e-13 {
             break;
         }
-        let mut g = geometry.gradient(p);
         for i in 0..3 {
             if a[i] == b[i] && geometry.locked(a)[i] {
                 g[i] = 0.;
@@ -188,7 +189,7 @@ fn project(
 fn crease(
     mesh: &Mesh,
     e: Edge,
-    normals: &HashMap<usize, Point>,
+    normals: &FastMap<usize, Point>,
     geometry: &impl crate::geometry::Geometry,
 ) -> Option<(f64, Point)> {
     let [a, b] = e.map(|i| mesh.points[i]);
@@ -260,24 +261,35 @@ pub(crate) fn refine_for(
         profile.count("input_tetrahedra", mesh.tets.len());
         let mut scores = BTreeMap::<_, f64>::new();
         let mut surface_edges = BTreeMap::<_, Vec<Edge>>::new();
+        // Deduplicate shared wall-edge midpoints so each edge is evaluated once.
         let mut samples = Vec::new();
+        let mut edge_sample_index = FastMap::<Edge, usize>::default();
+        let mut wall_faces: Vec<([Edge; 3], usize, [usize; 3])> = Vec::new();
         for f in &mesh.surface {
             let p = f.map(|i| mesh.points[i]);
             if geometry.cap(p) {
                 continue;
             }
+            let center_idx = samples.len();
             samples.push((
                 std::array::from_fn(|a| (p[0][a] + p[1][a] + p[2][a]) / 3.),
                 [false; 3],
             ));
-            for [i, j] in [[0, 1], [1, 2], [2, 0]] {
-                // Index-sorted, so both facets of an edge sample the same point.
-                let e = edge(f[i], f[j]);
-                samples.push((
-                    std::array::from_fn(|a| (mesh.points[e[0]][a] + mesh.points[e[1]][a]) * 0.5),
-                    [false; 3],
-                ));
+            let face_edges = [edge(f[0], f[1]), edge(f[1], f[2]), edge(f[2], f[0])];
+            let mut mid_indices = [0usize; 3];
+            for (slot, e) in face_edges.iter().enumerate() {
+                mid_indices[slot] = *edge_sample_index.entry(*e).or_insert_with(|| {
+                    let idx = samples.len();
+                    samples.push((
+                        std::array::from_fn(|a| {
+                            (mesh.points[e[0]][a] + mesh.points[e[1]][a]) * 0.5
+                        }),
+                        [false; 3],
+                    ));
+                    idx
+                });
             }
+            wall_faces.push((face_edges, center_idx, mid_indices));
         }
         // The measure of the final geometry gate, so both agree on a facet.
         let mut errors = Vec::with_capacity(samples.len());
@@ -286,13 +298,8 @@ pub(crate) fn refine_for(
             errors.extend(geometry.wall_distances(chunk, threshold, 0.25 * tolerance)?);
         }
         drop(samples);
-        let mut errors = errors.into_iter();
-        for f in &mesh.surface {
-            if geometry.cap(f.map(|i| mesh.points[i])) {
-                continue;
-            }
-            let center_error = errors.next().unwrap();
-            let face_edges = [edge(f[0], f[1]), edge(f[1], f[2]), edge(f[2], f[0])];
+        for (face_edges, center_idx, mid_indices) in wall_faces {
+            let center_error = errors[center_idx];
             let longest = *face_edges
                 .iter()
                 .max_by(|a, b| {
@@ -300,14 +307,10 @@ pub(crate) fn refine_for(
                         .total_cmp(&norm(sub(mesh.points[b[0]], mesh.points[b[1]])))
                 })
                 .unwrap();
-            for e in face_edges {
+            for (e, mid_idx) in face_edges.into_iter().zip(mid_indices) {
                 let key = orbit(mesh, e, geometry);
                 surface_edges.entry(key).or_default().push(e);
-                let score =
-                    errors
-                        .next()
-                        .unwrap()
-                        .max(if e == longest { center_error * 0.8 } else { 0. });
+                let score = errors[mid_idx].max(if e == longest { center_error * 0.8 } else { 0. });
                 if score > tolerance {
                     scores
                         .entry(key)
@@ -315,6 +318,11 @@ pub(crate) fn refine_for(
                         .or_insert(score);
                 }
             }
+        }
+        // Deduplicate copies per orbit so crease checks run once per physical edge.
+        for copies in surface_edges.values_mut() {
+            copies.sort_unstable();
+            copies.dedup();
         }
         // Folds of the wall that facets span.
         let mut wall: Vec<usize> = surface_edges
@@ -326,7 +334,8 @@ pub(crate) fn refine_for(
         wall.sort_unstable();
         wall.dedup();
         let positions: Vec<Point> = wall.iter().map(|&v| mesh.points[v]).collect();
-        let mut normals = HashMap::new();
+        let mut normals = FastMap::default();
+        normals.reserve(wall.len());
         for (ids, chunk) in wall.chunks(4096).zip(positions.chunks(4096)) {
             geometry.check()?;
             normals.extend(ids.iter().copied().zip(geometry.gradients(chunk)));
@@ -356,7 +365,7 @@ pub(crate) fn refine_for(
             geometry.check()?;
             turns.extend(geometry.gradients(chunk));
         }
-        let mut folds = HashMap::new();
+        let mut folds = FastMap::default();
         for ((key, e, depth, at), sides) in suspects.into_iter().zip(turns.chunks(2)) {
             let cosine = dot(sides[0], sides[1]) / (norm(sides[0]) * norm(sides[1]));
             if cosine < CREASE_COSINE {
@@ -372,17 +381,19 @@ pub(crate) fn refine_for(
         let mut candidates: Vec<_> = scores.into_iter().collect();
         candidates.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         profile.mark("candidate_sort");
-        let mut edges: HashMap<Edge, Vec<usize>> = HashMap::new();
+        let mut edges: FastMap<Edge, Vec<usize>> = FastMap::default();
         for (key, _) in &candidates {
             for &e in &surface_edges[key] {
                 edges.entry(e).or_default();
             }
         }
-        for (ci, t) in mesh.tets.iter().enumerate() {
-            for i in 0..4 {
-                for j in i + 1..4 {
-                    if let Some(cells) = edges.get_mut(&edge(t[i], t[j])) {
-                        cells.push(ci);
+        if !edges.is_empty() {
+            for (ci, t) in mesh.tets.iter().enumerate() {
+                for i in 0..4 {
+                    for j in i + 1..4 {
+                        if let Some(cells) = edges.get_mut(&edge(t[i], t[j])) {
+                            cells.push(ci);
+                        }
                     }
                 }
             }
@@ -390,19 +401,18 @@ pub(crate) fn refine_for(
         profile.mark("edge_incidence");
         profile.count("unique_edges", edges.len());
 
-        let mut removed = HashSet::new();
+        let mut removed = vec![false; mesh.tets.len()];
+        let mut removed_count = 0usize;
         let mut additions = Vec::new();
         let mut changed = 0;
         for (key, _) in candidates {
-            let mut copies = surface_edges[&key].clone();
-            copies.sort_unstable();
-            copies.dedup();
+            let copies = &surface_edges[&key];
             let cells: Vec<_> = copies
                 .iter()
                 .flat_map(|e| edges[e].iter().copied())
                 .collect();
-            if cells.iter().any(|ci| removed.contains(ci))
-                || mesh.tets.len() + additions.len() - removed.len() + cells.len() > max_tets
+            if cells.iter().any(|&ci| removed[ci])
+                || mesh.tets.len() + additions.len() - removed_count + cells.len() > max_tets
             {
                 continue;
             }
@@ -474,7 +484,12 @@ pub(crate) fn refine_for(
                 }
             }
             if valid {
-                removed.extend(cells);
+                for ci in cells {
+                    if !removed[ci] {
+                        removed[ci] = true;
+                        removed_count += 1;
+                    }
+                }
                 mesh.points.extend(new_points);
                 additions.extend(new_tets);
                 changed += 1;
@@ -489,14 +504,14 @@ pub(crate) fn refine_for(
             .tets
             .iter()
             .enumerate()
-            .filter_map(|(i, t)| removed.contains(&i).then_some(*t))
+            .filter_map(|(i, t)| removed[i].then_some(*t))
             .collect();
         let surface = update_boundary(&mesh.surface, &deleted, &additions)?;
         mesh.tets = mesh
             .tets
             .iter()
             .enumerate()
-            .filter_map(|(ci, &t)| (!removed.contains(&ci)).then_some(t))
+            .filter_map(|(ci, &t)| (!removed[ci]).then_some(t))
             .chain(additions)
             .collect();
         profile.mark("tetrahedron_compaction");
@@ -510,7 +525,7 @@ pub(crate) fn refine_for(
         accepted += changed;
     }
     // Retain a full final manifold/orientation audit of the volume topology.
-    if mesh.surface != boundary(&mesh.tets)? {
+    if accepted > 0 && mesh.surface != boundary(&mesh.tets)? {
         return Err("incremental boundary disagrees with final volume topology".into());
     }
     Ok(accepted)
