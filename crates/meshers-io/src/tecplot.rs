@@ -4,6 +4,7 @@
 //! current format both accept: the nodes one per line, then the elements by
 //! one-based node numbers local to the zone.
 use crate::{CellType, Error, Mesh, Number, region_name};
+use std::collections::BTreeMap;
 use std::io::Write;
 
 pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> {
@@ -42,44 +43,50 @@ pub(crate) fn write<W: Write>(mesh: &Mesh, writer: &mut W) -> Result<(), Error> 
         }
         return Ok(());
     }
-    let mut regions = mesh.regions.clone();
-    regions.sort_unstable();
-    regions.dedup();
-    // Local number of each node in the zone being written, 0 when it is not used.
+    let mut by_region: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    for (cell_idx, &region) in mesh.regions.iter().take(mesh.cell_count()).enumerate() {
+        by_region.entry(region).or_default().push(cell_idx);
+    }
+    // Generation-stamped membership and local 1-based node indices for the active zone.
+    let mut seen = vec![0_usize; mesh.points.len()];
     let mut local = vec![0_usize; mesh.points.len()];
-    for region in regions {
-        local.fill(0);
-        let cells = || {
-            mesh.cells
-                .chunks_exact(nodes)
-                .zip(&mesh.regions)
-                .filter(move |(_, r)| **r == region)
-                .map(|(cell, _)| cell)
-        };
-        for v in cells().flatten() {
-            local[*v as usize] = 1;
+    let mut used_nodes = Vec::new();
+    for (zone_idx, (region, cell_indices)) in by_region.into_iter().enumerate() {
+        let stamp = zone_idx + 1;
+        used_nodes.clear();
+        for &cell_idx in &cell_indices {
+            let start = cell_idx * nodes;
+            for &v in &mesh.cells[start..start + nodes] {
+                let idx = v as usize;
+                if seen[idx] != stamp {
+                    seen[idx] = stamp;
+                    used_nodes.push(idx);
+                }
+            }
         }
         // Nodes keep the order they have in the mesh.
-        let mut count = 0;
-        for slot in &mut local {
-            if *slot != 0 {
-                count += 1;
-                *slot = count;
-            }
+        used_nodes.sort_unstable();
+        for (local_idx, &global_idx) in used_nodes.iter().enumerate() {
+            local[global_idx] = local_idx + 1;
         }
         writeln!(
             writer,
-            "ZONE T=\"region_{}\", N={count}, E={}, F=FEPOINT, ET={element}",
+            "ZONE T=\"region_{}\", N={}, E={}, F=FEPOINT, ET={element}",
             region_name(region),
-            cells().count()
+            used_nodes.len(),
+            cell_indices.len(),
         )?;
-        for (point, slot) in mesh.points.iter().zip(&local) {
-            if *slot != 0 {
-                node(writer, point)?;
-            }
+        for &global_idx in &used_nodes {
+            node(writer, &mesh.points[global_idx])?;
         }
-        for cell in cells() {
-            cell_line(writer, cell.iter().map(|v| local[*v as usize]))?;
+        for &cell_idx in &cell_indices {
+            let start = cell_idx * nodes;
+            cell_line(
+                writer,
+                mesh.cells[start..start + nodes]
+                    .iter()
+                    .map(|v| local[*v as usize]),
+            )?;
         }
     }
     Ok(())
@@ -202,5 +209,56 @@ ZONE T="region_5", N=3, E=1, F=FEPOINT, ET=TRIANGLE
             Err(Error::Unsupported(_))
         ));
         assert!(data.is_empty());
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_tecplot_100_regions_check() {
+        let n_pts = 25_000u32;
+        let n_cells = 100_000usize;
+        let points: Vec<[f64; 3]> = (0..n_pts)
+            .map(|i| {
+                let x = f64::from(i % 50);
+                let y = f64::from((i / 50) % 50);
+                let z = f64::from(i / 2500);
+                [x, y, z]
+            })
+            .collect();
+        let mut cells = Vec::with_capacity(n_cells * 4);
+        let mut regions = Vec::with_capacity(n_cells);
+        for c in 0..n_cells {
+            let r = c % 100;
+            let base = (r as u32) * 250 + ((c / 100) as u32 % 246);
+            cells.extend([base, base + 1, base + 2, base + 3]);
+            regions.push(if r == 99 { NO_REGION } else { (r as u32) * 3 });
+        }
+        let mesh = crate::Mesh {
+            points,
+            cell_type: crate::CellType::Tet4,
+            cells,
+            regions,
+            ..crate::Mesh::default()
+        };
+        let mut times = Vec::new();
+        let mut hash = 0xcbf29ce484222325u64;
+        let mut bytes_len = 0usize;
+        for run in 0..3 {
+            let mut buf = Vec::with_capacity(12 * 1024 * 1024);
+            let start = std::time::Instant::now();
+            write(&mesh, &mut buf, Format::Tecplot).unwrap();
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            if run == 0 {
+                bytes_len = buf.len();
+                for &b in &buf {
+                    hash ^= u64::from(b);
+                    hash = hash.wrapping_mul(0x100000001b3);
+                }
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "BENCH tecplot_100_regions: pts={} cells={} bytes={} median_ms={:.3} all_ms={:.3?} hash={:016x}",
+            n_pts, n_cells, bytes_len, times[1], times, hash
+        );
     }
 }

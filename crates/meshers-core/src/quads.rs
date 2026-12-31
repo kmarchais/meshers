@@ -560,30 +560,56 @@ fn regularize_impl<F: ScalarField>(
     passes: usize,
     allow_neutral: bool,
 ) -> Result<usize> {
+    #[derive(Clone, Copy)]
+    enum EdgeFaces {
+        One((usize, usize)),
+        Two((usize, usize), (usize, usize)),
+        Many,
+    }
+
     geometry.constraints(mesh)?;
     let mut changed = 0;
+    let mut offsets = vec![0usize; mesh.points.len() + 1];
+    let mut cursor = vec![0usize; mesh.points.len()];
+    let mut incident = vec![0usize; mesh.quads.len() * 4];
     for _ in 0..passes {
-        let mut adjacency: BTreeMap<(usize, usize), Vec<(usize, usize)>> = BTreeMap::new();
         let mut valence = vec![0_i32; mesh.points.len()];
+        for q in &mesh.quads {
+            for &v in q {
+                valence[v] += 1;
+            }
+        }
+        let mut total = 0usize;
+        for (v, &val) in valence.iter().enumerate() {
+            offsets[v] = total;
+            cursor[v] = total;
+            total += val as usize;
+        }
+        offsets[mesh.points.len()] = total;
+        let mut adjacency: BTreeMap<(usize, usize), EdgeFaces> = BTreeMap::new();
         for (i, q) in mesh.quads.iter().enumerate() {
             for j in 0..4 {
-                valence[q[j]] += 1;
                 let a = q[j];
                 let b = q[(j + 1) % 4];
+                incident[cursor[a]] = i;
+                cursor[a] += 1;
                 adjacency
                     .entry((a.min(b), a.max(b)))
-                    .or_default()
-                    .push((i, j));
+                    .and_modify(|entry| {
+                        *entry = match *entry {
+                            EdgeFaces::One(first) => EdgeFaces::Two(first, (i, j)),
+                            EdgeFaces::Two(..) | EdgeFaces::Many => EdgeFaces::Many,
+                        };
+                    })
+                    .or_insert(EdgeFaces::One((i, j)));
             }
         }
         let mut touched = vec![false; mesh.quads.len()];
         let mut step = 0;
-        for (&(a, b), faces) in &adjacency {
-            if faces.len() != 2 {
+        for (&(a, b), &faces) in &adjacency {
+            let EdgeFaces::Two((i, ei), (j, ej)) = faces else {
                 continue;
-            }
-            let (i, ei) = faces[0];
-            let (j, ej) = faces[1];
+            };
             if touched[i] || touched[j] || mesh.labels[i] != mesh.labels[j] {
                 continue;
             }
@@ -667,12 +693,8 @@ fn regularize_impl<F: ScalarField>(
                 step += 1;
                 // Prevent use of stale adjacency at any neighboring face.
                 for &v in &hex {
-                    for (&(u, w), neighbors) in &adjacency {
-                        if u == v || w == v {
-                            for &(face, _) in neighbors {
-                                touched[face] = true;
-                            }
-                        }
+                    for &face in &incident[offsets[v]..offsets[v + 1]] {
+                        touched[face] = true;
                     }
                 }
             }
@@ -1700,5 +1722,59 @@ mod tests {
         assert_eq!(mesh.quads.len(), 30);
         assert_eq!(mesh.points.len(), 32);
         assert!(quality(&mesh, &geometry).unwrap().is_valid());
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_quads_regularize_check() {
+        fn fnv_u64(hash: &mut u64, x: u64) {
+            *hash ^= x;
+            *hash = hash.wrapping_mul(0x100000001b3);
+        }
+        let f = |p: Point| dot(p, p);
+        let geometry = Band {
+            field: &f,
+            bounds: [[-1.2; 3], [1.2; 3]],
+            levels: [-1.0, 1.0],
+        };
+        let base = extract_candidate(&geometry, 44).unwrap();
+        let mut times = Vec::new();
+        let mut hash = 0xcbf29ce484222325u64;
+        let mut flips_reg = 0;
+        let mut flips_imp = 0;
+        for run in 0..3 {
+            let mut mesh = base.clone();
+            let start = std::time::Instant::now();
+            let r = regularize(&mut mesh, &geometry, 6).unwrap();
+            let imp = improve_layout(&mut mesh, &geometry, 6).unwrap();
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            if run == 0 {
+                flips_reg = r;
+                flips_imp = imp;
+                for pt in &mesh.points {
+                    for c in pt {
+                        fnv_u64(&mut hash, c.to_bits());
+                    }
+                }
+                for q in &mesh.quads {
+                    for &v in q {
+                        fnv_u64(&mut hash, v as u64);
+                    }
+                }
+                for &l in &mesh.labels {
+                    fnv_u64(&mut hash, u64::from(l));
+                }
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "BENCH quads_regularize: quads={} flips_reg={} flips_imp={} median_ms={:.3} all_ms={:.3?} hash={:016x}",
+            base.quads.len(),
+            flips_reg,
+            flips_imp,
+            times[1],
+            times,
+            hash
+        );
     }
 }
