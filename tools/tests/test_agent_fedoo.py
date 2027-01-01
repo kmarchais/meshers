@@ -50,3 +50,8 @@ def test_external_patch():
         assert state["passed"]
         assert state["error"] < 1e-7
     assert session.call("snapshot") == snapshot
+    replay = demo.exercise("patch", "fedoo", edge, reference=True)
+    assert replay["request"]["snapshot_key"] == demo.snapshot_key(snapshot)
+    assert replay["after"] == report["after"]
+    assert replay["tet10"]["stiffness_N_per_mm"] == pytest.approx(demo.YOUNG)
+    assert replay["scores"][1]["relative_gap"]["stiffness_N_per_mm"] < 1e-8

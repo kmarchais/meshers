@@ -9,7 +9,6 @@ import json
 import sys
 from contextlib import redirect_stdout
 from dataclasses import replace
-from functools import partial
 from importlib import import_module
 from itertools import combinations
 from typing import TYPE_CHECKING
@@ -26,6 +25,7 @@ if TYPE_CHECKING:
 POLICY = SolverObjective("MPa", 0.2, 14_000, 12_000, metric="volume_rms")
 SHORTENING = 0.001
 YOUNG = 1000.0
+CROWN_HALF_WIDTH = 0.05
 
 
 def gyroid(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -105,15 +105,30 @@ def _caps(snapshot: dict, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return left, right
 
 
-def solve(snapshot: dict, *, case: str, backend: str) -> dict:
-    """Return a stress indicator and independently check force and energy balance."""
+def _quadratic(points: np.ndarray, cells: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    # Fedoo Tet10 order. Straight midsides keep the entire faceted boundary fixed.
+    pairs = cells[:, [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]].reshape(-1, 2)
+    edges, ids = np.unique(np.sort(pairs, axis=1), axis=0, return_inverse=True)
+    return np.vstack((points, points[edges].mean(axis=1))), np.column_stack(
+        (cells, len(points) + ids.reshape(-1, 6)),
+    )
+
+
+def _response(snapshot: dict, case: str, backend: str, *, quadratic: bool) -> dict:
     fd = import_module("fedoo")
     points, cells = np.asarray(snapshot["points"]), np.asarray(snapshot["cells"])
     left, right = _caps(snapshot, points)
+    if quadratic:
+        points, cells = _quadratic(points, cells)
+        left, right = (np.flatnonzero(points[:, 0] == x) for x in (0, 1))
     fd.ModelingSpace("3D")
-    grid = fd.Mesh(points, cells, "tet4")
+    grid = fd.Mesh(points, cells, "tet10" if quadratic else "tet4")
     material = fd.constitutivelaw.ElasticIsotrop(YOUNG, 0.0 if case == "patch" else 0.3)
-    assembly = fd.Assembly.create(fd.weakform.StressEquilibrium(material), grid, n_elm_gp=1)
+    assembly = fd.Assembly.create(
+        fd.weakform.StressEquilibrium(material),
+        grid,
+        n_elm_gp=4 if quadratic else 1,
+    )
     problem = fd.problem.Linear(assembly)
     for component in ("DispX", "DispY", "DispZ"):
         problem.bc.add("Dirichlet", left, component, 0.0)
@@ -126,6 +141,7 @@ def solve(snapshot: dict, *, case: str, backend: str) -> dict:
     problem.solve()
     u = problem.get_disp().T
     stress = assembly.sv["Stress"].to_tensor().transpose(2, 0, 1)
+    stress = stress.reshape(-1, len(cells), 3, 3).mean(axis=0)
     forces = (problem.get_A() @ u.T.ravel()).reshape(3, -1).T
     free = np.ones(len(points), dtype=bool)
     free[left] = free[right] = False
@@ -138,13 +154,34 @@ def solve(snapshot: dict, *, case: str, backend: str) -> dict:
         np.testing.assert_allclose(u[:, 0], -SHORTENING * points[:, 0], atol=1e-11)
         np.testing.assert_allclose(stress[:, 0, 0], -YOUNG * SHORTENING, atol=1e-7)
     return {
-        "snapshot_key": snapshot_key(snapshot),
-        "unit": "MPa",
-        "errors": recovery(points, cells, stress),
+        "stress": stress,
         "free_dofs": int(3 * free.sum()),
         "converged": bool(residual <= MAX_RELATIVE_RESIDUAL),
         "stiffness_N_per_mm": float(load / SHORTENING),
     }
+
+
+def solve(snapshot: dict, *, case: str, backend: str, quadratic: bool = False) -> dict:
+    """Return Tet4 estimates or a separate Tet10 reference on the same solid."""
+    with redirect_stdout(sys.stderr):
+        result = _response(snapshot, case, backend, quadratic=quadratic)
+    points, cells = np.asarray(snapshot["points"]), np.asarray(snapshot["cells"])
+    stress = result.pop("stress")
+    if case == "bore":
+        wall = np.asarray(snapshot["faces"])[np.asarray(snapshot["tags"]) == 0]
+        crown = (np.isin(cells, wall).sum(axis=1) >= wall.shape[1]) & (
+            np.abs(points[cells, 0].mean(axis=1) - 0.5) <= CROWN_HALF_WIDTH
+        )
+        xyz = points[cells[crown]]
+        weights = np.linalg.det(xyz[:, 1:] - xyz[:, :1])
+        result["crown_MPa"] = float(np.average(stress[crown, 0, 0], weights=weights))
+    if not quadratic:
+        result.update(
+            snapshot_key=snapshot_key(snapshot),
+            unit="MPa",
+            errors=recovery(points, cells, stress),
+        )
+    return result
 
 
 def longest(snapshot: dict) -> list[int]:
@@ -157,22 +194,26 @@ def longest(snapshot: dict) -> list[int]:
     return np.asarray(snapshot["node_ids"])[edge].tolist()
 
 
+def _seed(case: str, backend: str) -> Session:
+    snapshot = start(case).call("snapshot")
+    result = solve(snapshot, case=case, backend=backend)
+    require(result["converged"], "seed did not converge")
+    snapshot["fields"]["indicator"] = {"unit": "MPa", "values": result["errors"].tolist()}
+    return Session(snapshot)
+
+
 def register_exercise(host: Host, case: str, backend: str = "fedoo") -> Session:
     """Expose read-only previews and a seed indicator without revealing reference scores.
 
     Returns:
         The host session for evaluating the submitted proposal independently.
     """
-    snapshot = start(case).call("snapshot")
+    session = _seed(case, backend)
+    snapshot = session.call("snapshot")
 
     def run(data: dict) -> dict:
-        with redirect_stdout(sys.stderr):
-            return solve(data, case=case, backend=backend)
+        return solve(data, case=case, backend=backend)
 
-    result = run(snapshot)
-    require(result["converged"], "seed did not converge")
-    snapshot["fields"]["indicator"] = {"unit": "MPa", "values": result["errors"].tolist()}
-    session = Session(snapshot)
     register(host, session, solve=run, objective=POLICY)
 
     def edges(cell_id: int) -> dict:
@@ -198,24 +239,38 @@ def register_exercise(host: Host, case: str, backend: str = "fedoo") -> Session:
     return session
 
 
-def exercise(case: str, backend: str, edge: list[int] | None = None) -> dict:
-    """Return the frozen request, checks and stiffness for a single proposed split."""
-    snapshot = start(case).call("snapshot")
+def exercise(
+    case: str,
+    backend: str,
+    edge: list[int] | None = None,
+    *,
+    reference: bool = False,
+) -> dict:
+    """Return both Tet4 scores and optional gaps to the CPU Tet10 reference."""
+    snapshot = _seed(case, backend).call("snapshot")
     request = {
         "operation": "split",
         "snapshot_key": snapshot_key(snapshot),
         "parameters": {"edges": [edge or longest(snapshot)], "max_cells": 128},
     }
-    reactions = []
-    run = partial(solve, case=case, backend=backend)
+    scores = []
 
     def evaluate(data: dict) -> dict:
-        result = run(data)
-        reactions.append(result["stiffness_N_per_mm"])
+        result = solve(data, case=case, backend=backend)
+        scores.append({key: result[key] for key in quantities})
         return result
 
+    quantities = ["stiffness_N_per_mm"]
+    if case == "bore":
+        quantities.append("crown_MPa")
     report = POLICY.replay(snapshot, request, evaluate)
-    return {"request": request, "stiffness_N_per_mm": reactions, **report}
+    if reference:
+        ref = solve(snapshot, case=case, backend="fedoo", quadratic=True)
+        require(ref["converged"], "reference did not converge")
+        report["tet10"] = ref
+        for score in scores:
+            score["relative_gap"] = {key: abs(score[key] / ref[key] - 1) for key in quantities}
+    return {"request": request, "scores": scores, **report}
 
 
 if __name__ == "__main__":
@@ -223,7 +278,7 @@ if __name__ == "__main__":
     parser.add_argument("case", choices=["patch", "bore", "gyroid"])
     parser.add_argument("--backend", choices=["fedoo", "fedoo-warp"], default="fedoo")
     parser.add_argument("--edge", nargs=2, type=int)
+    parser.add_argument("--reference", action="store_true")
     args = parser.parse_args()
-    with redirect_stdout(sys.stderr):
-        output = exercise(args.case, args.backend, args.edge)
+    output = exercise(args.case, args.backend, args.edge, reference=args.reference)
     sys.stdout.write(json.dumps(output, allow_nan=False, indent=2) + "\n")
