@@ -2,12 +2,15 @@
 
 """Check the native session and the same calls through an embedded tool registry."""
 
+import json
 from copy import deepcopy
+from dataclasses import asdict, replace
 
 import numpy as np
 import pytest
 from meshers import generate, partition_laguerre
 from meshers.agent import Session, bundle, register, register_generation, register_surface
+from meshers.objectives import SolverObjective, snapshot_key
 
 
 @pytest.fixture
@@ -385,3 +388,90 @@ def test_surface_host():
     assert report["triangles"] > 2
     assert set(previews[0]["patches"]) == {7, 11}
     assert surface["patches"] == [7, 11]
+
+
+def estimate(snapshot):
+    return {
+        "snapshot_key": snapshot_key(snapshot),
+        "unit": "MPa",
+        "errors": [1.0, 2.0] if len(snapshot["cells"]) == 2 else [0.4] * len(snapshot["cells"]),
+        "free_dofs": 3 * len(snapshot["points"]),
+        "converged": True,
+    }
+
+
+def test_solver_replay(model):
+    session = Session(model)
+    base = session.call("snapshot")
+    policy = SolverObjective("MPa", 0.5, 4, 18, metric="volume_rms", edge_limit=3)
+    request = {
+        "snapshot_key": snapshot_key(base),
+        "operation": "split",
+        "parameters": {"edges": [[40, 30]], "max_cells": 4},
+    }
+    inputs = json.loads(json.dumps([base, request, asdict(policy)]))
+    report = SolverObjective(**inputs[2]).replay(inputs[0], inputs[1], estimate)
+    assert report["before"]["error"] == pytest.approx(3**0.5)
+    assert report["before"]["worst_cell"] == 14
+    assert report["before"]["failed"] == ["error"]
+    assert report["after"]["passed"]
+    assert report["after"]["resolution"]["inside"]["volume_fraction"] == 1
+    assert session.call("snapshot") == base
+    with pytest.raises(ValueError, match="request"):
+        policy.replay({**base, "revision": 8}, request, estimate)
+    with pytest.raises(ValueError, match="request"):
+        policy.replay(base, {**request, "operation": "apply"}, estimate)
+    tight = replace(policy, max_free_dofs=17, edge_limit=0.1)
+    assert tight.replay(base, request, estimate)["after"]["failed"] == [
+        "max_free_dofs",
+        "resolution",
+    ]
+    too_many = replace(policy, max_cells=1)
+    assert too_many.evaluate(base, lambda _: pytest.fail("over budget"))["failed"] == ["max_cells"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"errors": [-1, 2]},
+        {"errors": [1, np.nan]},
+        {"errors": [1]},
+        {"unit": "Pa"},
+        {"converged": False},
+        {"free_dofs": 1.5},
+        {"snapshot_key": "stale"},
+    ],
+)
+def test_invalid_solver_reports(model, change):
+    snapshot = Session(model).call("snapshot")
+    with pytest.raises(ValueError, match=r"Expected|snapshot"):
+        SolverObjective("MPa", 3, 5, 20).evaluate(snapshot, lambda s: {**estimate(s), **change})
+
+
+def test_guarded_commit(model):
+    class Host:
+        @staticmethod
+        def add_tool(fn) -> None:
+            tools[fn.__name__] = fn
+
+    def solve(snapshot):
+        return {**estimate(snapshot), "free_dofs": dofs}
+
+    tools = {}
+    session = Session(model)
+    objective = SolverObjective("MPa", 0.5, 4, 18)
+    with pytest.raises(ValueError, match="solve"):
+        register(Host(), session, objective=objective)
+    register(Host(), session, edits=True, solve=solve, objective=objective)
+    token = tools["split"]([[40, 30]], 4)["proposal"]
+    dofs = 18
+    check = tools["compare"](token, rerun=True)["solver_check"]
+    assert check["after"]["passed"]
+    assert "errors" not in check["after"]
+    dofs = 19
+    with pytest.raises(ValueError, match="max_free_dofs"):
+        tools["apply"](token, 7, accept_partial=True)
+    assert session.revision == 7
+    dofs = 18
+    tools["apply"](token, 7)
+    assert session.revision == 8
