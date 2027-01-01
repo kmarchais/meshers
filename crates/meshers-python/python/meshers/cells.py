@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from itertools import combinations
 
 import numpy as np
 import numpy.typing as npt
@@ -14,14 +13,6 @@ from . import _meshers
 from .selection import EntityField, Indices, Nodes, Selection, facet_ids
 
 Points = npt.NDArray[np.float64]
-
-
-def longest_edges(vertices: Points) -> Points:
-    """Return the maximum of the six physical edge lengths for each Tet4."""
-    longest = np.zeros(len(vertices))
-    for i, j in combinations(range(4), 2):
-        np.maximum(longest, np.linalg.norm(vertices[:, i] - vertices[:, j], axis=1), out=longest)
-    return longest
 
 
 def signed_quality(vertices: Points) -> Points:
@@ -74,17 +65,6 @@ class Tet4Cells(Selection):
     def mmg_quality(self) -> Points:
         """Signed MMG quality. A regular, positively oriented tetrahedron scores one."""
         return signed_quality(self._mesh.points[self.connectivity])
-
-    @property
-    def interior_edges(self) -> Indices:
-        """Unique non-surface edges touching these cells, sorted by original point IDs."""
-        mesh = self.mesh
-        edges = self.connectivity[:, list(combinations(range(4), 2))].reshape(-1, 2)
-        skin = mesh.surface[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
-        pairs = np.sort(np.vstack((edges, skin)), axis=1)
-        unique, inverse = np.unique(pairs, axis=0, return_inverse=True)
-        ids = inverse.ravel()
-        return unique[np.setdiff1d(ids[: len(edges)], ids[len(edges) :])]
 
     def expand(self, layers: int = 1) -> Tet4Cells:
         """Return this selection plus neighbors across shared triangular faces.

@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from .mesh import Mesh
 
 Indices = npt.NDArray[np.int64]
+_MAX_EXACT_INT = 2**53
 _TET4_NODES = 4
 _MAX_OWNERS = 2
 _FACES = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]])
@@ -40,7 +41,7 @@ def mesh_revision(mesh: Mesh) -> str:
             digest.update(b"null")
         else:
             digest.update(json.dumps([array.dtype.str, array.shape]).encode())
-            digest.update(np.ascontiguousarray(array))
+            digest.update(np.ascontiguousarray(array).data)
     return digest.hexdigest()
 
 
@@ -217,6 +218,11 @@ class Selection:
             or not all(isinstance(s, str) and s.strip() for s in labels)
         ):
             msg = "Expected a name, unit and one finite scalar or vector per selected row"
+            raise ValueError(msg)
+        if data.dtype.kind in "iu" and (
+            np.any(data > _MAX_EXACT_INT) or np.any(data < -_MAX_EXACT_INT)
+        ):
+            msg = "Integer field exceeds the exact float64 range"
             raise ValueError(msg)
         array = np.asarray(data, dtype=np.float64)
         values_copy = np.frombuffer(array.tobytes(), dtype=np.float64).reshape(array.shape)
