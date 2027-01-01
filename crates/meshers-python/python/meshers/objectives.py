@@ -75,6 +75,9 @@ class SolverObjective:
         Returns:
             Error, worst cell ID, budgets, optional regional coverage and decision.
             Skip the solve if the mesh already exceeds the cell budget.
+
+        Raises:
+            ValueError: Invalid cell volumes or a nonfinite error.
         """
         count = len(snapshot["cells"])
         if count > self.max_cells:
@@ -87,7 +90,14 @@ class SolverObjective:
         if self.metric == "volume_rms" and error:
             xyz = np.asarray(snapshot["points"])[snapshot["cells"]]
             weights = np.linalg.det(xyz[:, 1:] - xyz[:, :1])
+            if not np.all(np.isfinite(weights) & (weights > 0)):
+                msg = "Expected positive finite cell volumes"
+                raise ValueError(msg)
+            weights /= weights.max()
             error *= math.sqrt(float(np.average((values / error) ** 2, weights=weights)))
+        if not math.isfinite(error):
+            msg = "Expected a finite aggregate error"
+            raise ValueError(msg)
         failed = []
         if error > self.limit:
             failed.append("error")
@@ -123,16 +133,18 @@ class SolverObjective:
         if type(dofs) is not int or dofs < 0:
             msg = "Expected a nonnegative integer free_dofs count"
             raise ValueError(msg)
-        values = np.asarray(result.get("errors"))
+        errors = result.get("errors")
+        values = np.asarray(errors)
         if (
-            values.shape != (count,)
+            np.ma.is_masked(errors)
+            or values.shape != (count,)
             or values.dtype.kind not in "iuf"
             or not np.isfinite(values).all()
             or np.any(values < 0)
         ):
             msg = "Expected a finite nonnegative error for every cell"
             raise ValueError(msg)
-        return dofs, values
+        return dofs, values.astype(np.float64, copy=False)
 
     def _coverage(self, snapshot: dict) -> dict:
         return Session(snapshot).call(

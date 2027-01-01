@@ -435,6 +435,7 @@ def test_solver_replay(model):
     [
         {"errors": [-1, 2]},
         {"errors": [1, np.nan]},
+        {"errors": np.ma.array([0.0, 0.0], mask=[False, True])},
         {"errors": [1]},
         {"unit": "Pa"},
         {"converged": False},
@@ -446,6 +447,16 @@ def test_invalid_solver_reports(model, change):
     snapshot = Session(model).call("snapshot")
     with pytest.raises(ValueError, match=r"Expected|snapshot"):
         SolverObjective("MPa", 3, 5, 20).evaluate(snapshot, lambda s: {**estimate(s), **change})
+
+
+def test_volume_rms_promotes_low_precision_errors(model):
+    model["points"][-1][2] = -1e-9
+    snapshot = Session(model).call("snapshot")
+    errors = np.array([1e-4, 1], dtype=np.float16)
+    policy = SolverObjective("MPa", 5e-5, 4, 18, metric="volume_rms")
+    report = policy.evaluate(snapshot, lambda s: {**estimate(s), "errors": errors})
+    assert report["error"] == pytest.approx(((float(errors[0]) ** 2 + 1e-9) / (1 + 1e-9)) ** 0.5)
+    assert report["failed"] == ["error"]
 
 
 def test_guarded_commit(model):
