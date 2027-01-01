@@ -199,6 +199,51 @@ request = {
 report = policy.replay(base, request, solve)
 ```
 
+## Try a host with Fedoo
+
+The [optional example](../demos/solver/agent_fedoo.py) compares a single
+edge split with the unchanged seed. Use a built extension and run
+
+```sh
+uv run --with fedoo==1.3.0 python demos/solver/agent_fedoo.py patch
+uv run --with fedoo==1.3.0 python demos/solver/agent_fedoo.py bore --reference
+uv run --with fedoo==1.3.0 python demos/solver/agent_fedoo.py gyroid --reference
+```
+
+Fedoo uses SciPy by default. With Fedoo-Warp 0.1.1 and Warp 1.20.1
+installed, add `--backend fedoo-warp` to solve on CUDA device zero.
+Use one host worker per process because Fedoo has global state.
+
+Meshers cuts a 1 mm cube with a 0.18 mm radius through-hole along z
+or a graded gyroid, without periodic pairing. The host checks both cap
+tags, fixes x = 0 and translates the other cap by (−0.001, 0, 0) mm.
+Other surfaces are traction-free. Fedoo uses float64 linear Tet4 with
+one integration point, E = 1,000 MPa and ν = 0.3. The solid patch uses
+ν = 0 to check affine displacement and axial stress of −1 MPa.
+
+### Blind exercise
+
+Call `agent_fedoo.register_exercise(host, "gyroid")` on a fresh registry.
+Expose only its read-only tools. Keep the reference and filesystem private.
+
+> Find cells with high `{"field": "indicator"}` and inspect `edges(cell_id)`.
+> Try up to five single edge splits with `max_cells=128`. Call
+> `compare(proposal, rerun=True)` each time. Report every rejection and
+> submit the admissible edge with lowest volume RMS, if any.
+
+Each cell's indicator measures the Frobenius norm of the stress difference
+from the mean of its four recovered nodal stresses. Recovery weights
+incident cells by volume. Limits are 0.2 MPa RMS, 14,000 cells and
+12,000 free DOFs. Save the original snapshot and request for exact replay.
+
+Run `--edge ID1 ID2` for the submitted split or omit it for the longest
+interior edge. The optional CPU reference uses straight-sided Fedoo Tet10
+with four integration points on the same seed. Compare relative gaps in
+stiffness and, for the bore, volume-averaged axial stress in cells with
+at least three bore nodes and centroid within 0.05 mm of x = 0.5 mm.
+This tests discretization on the fixed polyhedron. Neither the indicator
+nor the reference certifies peak stress on the smooth solid.
+
 ## What the solves showed on 2026-12-19
 
 The [cube experiment](../demos/solver/agent_elasticity.py) used linear Tet4 elasticity with λ = μ = 1, the body force and Dirichlet values from the [manufactured displacement](../demos/solver/convergence.py), and 256 fixed probes in the central half of each axis. The 64-node budget reduced the RMS displacement error from 0.01993 to 0.01928 and the energy norm of the error from 0.41745 to 0.41388. A denser uniform mesh reached 0.00893 and 0.27884. The three solves had 1,023, 1,215 and 3,723 free DOFs respectively. The affine control on the edited mesh had an energy error below 7 × 10⁻¹⁰.
