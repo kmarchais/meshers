@@ -192,6 +192,69 @@ request = {
 report = policy.replay(base, request, solve)
 ```
 
+## Try a host with Fedoo
+
+The [optional example](../demos/solver/agent_fedoo.py) runs a single split
+on a fixed polyhedron. Meshers supplies snapshots. Fedoo assembles and
+solves the elasticity problem. The example uses SciPy on CPU by default.
+Run it from the checkout with a built extension and the desired backend
+in the environment.
+
+```sh
+uv run --with fedoo==1.3.0 python demos/solver/agent_fedoo.py patch
+uv run --with fedoo==1.3.0 python demos/solver/agent_fedoo.py bore
+uv run --with fedoo==1.3.0 python demos/solver/agent_fedoo.py gyroid
+```
+
+With Fedoo 1.3.0, Fedoo-Warp 0.1.1 and Warp 1.20.1 already installed,
+append `--backend fedoo-warp` to the script arguments to use CUDA device
+zero for the linear solve. Use a single host worker per process. Fedoo
+has global state and the example redirects Python solver output to stderr.
+
+All specimens span 1 mm in each direction. The bore has radius 0.18 mm
+along z. The gyroid uses a graded level-set band and explicit tags 7 and 8
+for its two walls. Meshers generates both directly with no Microgen repair
+or periodic pairing. The host checks both x cap tags against coordinates.
+It fixes the left cap and translates the right by −0.001 mm in x with
+zero transverse motion. All remaining surfaces are traction-free.
+The solve uses float64 linear Tet4, one integration point, E = 1,000 MPa
+and ν = 0.3. The solid patch uses ν = 0 and checks the exact axial stress
+of −1 MPa and the affine displacement before and after the edit.
+
+The host averages raw stresses at each node by incident cell volume.
+Each cell's indicator is the Frobenius norm of the difference between
+its stress and the mean of the four nodal averages. The exercise sets
+a volume RMS limit of 0.2 MPa, 14,000 cells and 12,000 free DOFs.
+This indicator can rank candidates. It gives no bound on peak stress
+or error relative to a smooth surface.
+
+### Give an agent a blind exercise
+
+Add the demo directory to the host's module search path. Call
+`session = agent_fedoo.register_exercise(host, "gyroid")` on a fresh
+registry. Expose only its read-only tools. Withhold the reference,
+filesystem and solver process from the agent. Give it the following task.
+
+> Inspect the seed. Use `evaluate` or `find` with
+> `{"field": "indicator"}` and `edges(cell_id)`. Try up to five single
+> edge splits with a replacement budget of 128 cells each. Use
+> `compare(proposal, rerun=True)` after each preview. Report every
+> rejection. Submit the endpoint IDs with lowest volume RMS indicator
+> among admissible candidates, or report that none passed.
+
+Replay the submission with `--edge ID1 ID2`. Omit that option to run
+the longest interior edge control. Compare both with the unchanged seed.
+Each split adds one free node. Check the returned counts, reaction
+stiffness in N/mm and decision. The host test also checks that faces,
+wall labels, original coordinates and locked nodes survive the split.
+A production study needs separate geometry and convergence checks.
+
+For the gyroid, the [historical study](../benchmarks/solver/2027-01-01-graded-gyroid/README.md)
+includes independent Tet10 references and global, thickness-based and
+Gmsh controls. Use the reference only for the same faceted domain and
+load. Check the seed volume, cap areas and stiffness first. The historical
+agent used a different editor. Its trials do not measure this example.
+
 ## What the solves showed on 2026-12-19
 
 The [cube experiment](../demos/solver/agent_elasticity.py) used linear Tet4 elasticity with λ = μ = 1, the body force and Dirichlet values from the [manufactured displacement](../demos/solver/convergence.py), and 256 fixed probes in the central half of each axis. The 64-node budget reduced the RMS displacement error from 0.01993 to 0.01928 and the energy norm of the error from 0.41745 to 0.41388. A denser uniform mesh reached 0.00893 and 0.27884. The three solves had 1,023, 1,215 and 3,723 free DOFs respectively. The affine control on the edited mesh had an energy error below 7 × 10⁻¹⁰.
