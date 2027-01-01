@@ -41,7 +41,7 @@ def mesh_revision(mesh: Mesh) -> str:
             digest.update(b"null")
         else:
             digest.update(json.dumps([array.dtype.str, array.shape]).encode())
-            digest.update(np.ascontiguousarray(array))
+            digest.update(np.ascontiguousarray(array).data)
     return digest.hexdigest()
 
 
