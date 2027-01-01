@@ -113,3 +113,29 @@ content digest of the coordinates, connectivity and labels. Rebuild them
 when the mesh changes. This digest is separate from the host session's
 integer revision. Use `seed.faces.named(name).cells` to select cells
 touching a named boundary, or `lower.expand(1)` to add face neighbors.
+
+## Transfer a solver field
+
+For continuous nodal data on nonperiodic Tet4 meshes in the same frame
+and units, use barycentric interpolation. For example, transfer a
+temperature array in seed point order after adaptation.
+
+```python
+field = seed.nodes.field(temperatures, name="temperature", unit="K")
+mapped = meshers.transfer(field, adapted, method="linear")
+```
+
+If a target point lies outside every source cell, the call raises
+`UnmappedPointsError` with the missing target rows in `ids`. The caller
+decides how to extend a field onto a changed domain.
+
+For a nested subdivision, pass `method="parent", parents=parent_rows`.
+Each entry identifies the source cell containing the corresponding
+target cell. The transfer checks containment and source volume coverage.
+To preserve integrals of cell averages, pass `method="conservative"`
+and either parent rows or an overlap map from
+`meshers.CellOverlaps.create(seed, adapted, old_ids, new_ids, volumes)`.
+The caller supplies actual intersection volumes. The map checks both
+volume totals but cannot infer where intersections occur. Pass
+`materials=(old_labels, new_labels)` to reject cross-material overlaps.
+Recompute stresses and other quantities that depend on the solution.

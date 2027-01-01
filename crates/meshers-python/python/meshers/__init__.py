@@ -23,6 +23,7 @@ from .intersection import adapt_intersection, generate_intersection
 from .laguerre import Partition, partition_laguerre
 from .mesh import HexMesh, Mesh
 from .surface import SURFACE_MESHING_AVAILABLE, SurfaceMesh, generate_surface
+from .transfer import CellOverlaps, UnmappedPointsError, transfer
 from .volume import Field, generate
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
     "SURFACE_MESHING_AVAILABLE",
     "CancellationToken",
     "CancelledError",
+    "CellOverlaps",
     "CompiledField",
     "Field",
     "HexMesh",
@@ -41,6 +43,7 @@ __all__ = [
     "Partition",
     "StrutField",
     "SurfaceMesh",
+    "UnmappedPointsError",
     "adapt_intersection",
     "compile_field",
     "generate",
@@ -51,4 +54,5 @@ __all__ = [
     "generate_surface",
     "partition_laguerre",
     "remesh_patches",
+    "transfer",
 ]
