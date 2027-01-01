@@ -2,6 +2,7 @@
 
 """Drive the resolution of an existing labelled Tet4 mesh."""
 
+import json
 from functools import partial
 
 import meshers
@@ -125,3 +126,56 @@ def test_cancellation_inside_size_callback_preserves_seed():
     with pytest.raises(meshers.CancelledError):
         adapt(seed, fields, size_field=stop, cancel=token)
     np.testing.assert_array_equal(seed.points, points)
+
+
+def test_selected_cells_drive_an_existing_triangular_prism():
+    fields = {"slope": lambda x, y, _z: x + y - 1, "lid": lambda _x, _y, z: z - 0.75}
+    seed = meshers.generate_intersection(fields, cells=4, snap=0, optimize_passes=0)
+    cells = seed.cells
+    indicator = cells.centers[:, 2]
+    target = cells.where(indicator < 0.25).size_field(0.06, outside=0.25)
+    np.testing.assert_array_equal(
+        target(*cells.centers.T),
+        np.where(indicator < 0.25, 0.06, 0.25),
+    )
+    uniform = adapt(seed, fields)
+    candidate = adapt(seed, fields, size_field=target)
+    for mesh in (uniform, candidate):
+        assert mesh.cells.signed_volumes.min() > 0
+        assert mesh.cells.signed_volumes.sum() == pytest.approx(0.375, abs=1e-9)
+        assert mesh.cells.mmg_quality.min() >= 0.1
+        slope = mesh.points[mesh.surface_for("slope")]
+        assert len(slope) > 0
+        np.testing.assert_allclose(slope[:, :, :2].sum(axis=2), 1, rtol=0, atol=1e-10)
+        assert len(mesh.surface_for("lid")) > 0
+        np.testing.assert_allclose(mesh.points[mesh.surface_for("lid"), 2], 0.75, atol=1e-10)
+    lower = candidate.cells.where(candidate.cells.centers[:, 2] < 0.25)
+    upper = candidate.cells.where(candidate.cells.centers[:, 2] > 0.5)
+    baseline = uniform.cells.where(uniform.cells.centers[:, 2] < 0.25)
+    assert len(lower) > 2 * len(baseline)
+    assert np.median(lower.signed_volumes) < 0.5 * np.median(upper.signed_volumes)
+
+
+def test_adapted_seed_exports_solver_order_and_labels(tmp_path):
+    pv = pytest.importorskip("pyvista")
+    seed, fields = clipped_box()
+    sizes = np.where(seed.cells.centers[:, 2] < 0.25, 0.06, 0.25)
+    mesh = adapt(seed, fields, size_field=seed.cells.size_field(sizes, outside=0.25))
+    volume = tmp_path / "adapted.vtkhdf"
+    skin = tmp_path / "adapted-skin.vtkhdf"
+    mesh.write_vtkhdf(volume)
+    mesh.write_vtkhdf(skin, surface=True)
+    restored = pv.read(volume)
+    np.testing.assert_array_equal(restored.points, mesh.points)
+    np.testing.assert_array_equal(restored.cell_connectivity, mesh.tetrahedra.ravel())
+    np.testing.assert_allclose(restored.cell_data["Volume"], mesh.cells.signed_volumes)
+    np.testing.assert_allclose(restored.cell_data["MMGQuality"], mesh.cells.mmg_quality)
+    restored_skin = pv.read(skin)
+    np.testing.assert_array_equal(restored_skin.cell_connectivity, mesh.surface.ravel())
+    np.testing.assert_array_equal(restored_skin.cell_data["BoundaryTag"], mesh.boundary_tags)
+    np.testing.assert_array_equal(
+        restored_skin.point_data["SurfaceConstraints"],
+        mesh.constraint_masks,
+    )
+    np.testing.assert_array_equal(restored_skin.field_data["FeatureEdges"], mesh.feature_edges)
+    assert json.loads(restored_skin.field_data["ConstraintNamesUTF8"].tobytes()) == list(fields)

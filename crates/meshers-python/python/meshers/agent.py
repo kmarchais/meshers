@@ -150,7 +150,24 @@ def register(
             offset=offset,
         )
 
-    for fn in (inspect, evaluate, find):
+    def resolution(
+        edge_limit: float,
+        min_volume_fraction: float,
+        region: dict | None = None,
+    ) -> dict:
+        """Check the volume fraction whose longest edge meets a physical length limit.
+
+        Returns:
+            Coverage inside the region and outside it. Empty regions never pass.
+        """
+        return session.call(
+            "resolution",
+            region=region or {},
+            edge_limit=edge_limit,
+            min_volume_fraction=min_volume_fraction,
+        )
+
+    for fn in (inspect, evaluate, find, resolution):
         host.add_tool(fn)
 
     def split(edges: list[list[int]], max_cells: int, *, coupled: bool = False) -> dict:

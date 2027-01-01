@@ -10,6 +10,9 @@ from typing import TYPE_CHECKING
 import numpy as np
 import numpy.typing as npt
 
+from .cells import Tet4Cells
+from .selection import Faces, Nodes, mesh_revision
+
 
 class _BoundaryMethods:
     if TYPE_CHECKING:
@@ -30,16 +33,21 @@ class _BoundaryMethods:
 
         Returns:
             Face connectivity referencing ``points``.
+        """
+        return self.surface[self.constraint_face_mask(name)]
+
+    def constraint_face_mask(self, name: str) -> npt.NDArray[np.bool_]:
+        """Return a boolean mask in boundary face order.
 
         Raises:
-            ValueError: The mesh has no constraint with this name.
+            ValueError: The named constraint is absent.
         """
         if name not in self.constraint_names:
             msg = f"Unknown constraint: {name}"
             raise ValueError(msg)
         index = self.constraint_names.index(name)
         if self.constraint_face_tags:
-            return self.surface[self.boundary_tags == self.constraint_face_tags[index]]
+            return self.boundary_tags == self.constraint_face_tags[index]
         if self.constraint_masks is None:
             msg = f"Unknown constraint: {name}"
             raise ValueError(msg)
@@ -47,7 +55,7 @@ class _BoundaryMethods:
         masks = self.constraint_masks[self.surface]
         corners = 4 if isinstance(self, HexMesh) else 3
         labels = np.bitwise_and.reduce(masks[:, :corners], axis=1, keepdims=True).ravel()
-        return self.surface[(labels & bit) != 0]
+        return (labels & bit) != 0
 
     def _facet_edges(self) -> npt.NDArray[np.int64]:
         corners = self.surface[:, : 4 if isinstance(self, HexMesh) else 3]
@@ -137,6 +145,26 @@ class Mesh(_BoundaryMethods):
     constraint_names: tuple[str, ...] = ()
     periodic_transforms: npt.NDArray[np.float64] | None = None
     constraint_face_tags: tuple[int, ...] = ()
+
+    @property
+    def cells(self) -> Tet4Cells:
+        """Inspect or select linear tetrahedra in solver row order."""
+        return Tet4Cells(self)
+
+    @property
+    def revision(self) -> str:
+        """Content ID for the current coordinates, topology and solver labels."""
+        return mesh_revision(self)
+
+    @property
+    def faces(self) -> Faces:
+        """Select Tet4 boundary triangles in surface order."""
+        return Faces(self)
+
+    @property
+    def nodes(self) -> Nodes:
+        """Select Tet4 points in solver order."""
+        return Nodes(self)
 
 
 @dataclass(frozen=True)

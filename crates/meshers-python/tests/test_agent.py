@@ -74,6 +74,17 @@ def test_host(model):
     region = {"bounds": [[-1, -1, -1], [1, 1, 0]]}
     assert tools["inspect"](region) == session.call("inspect", region=region)
     assert tools["evaluate"]("traction", region)["covered"] == 1
+    coverage = tools["resolution"](1.5, 0.4)
+    assert coverage["inside"]["covered_cells"] == 1
+    assert coverage["inside"]["volume_fraction"] == pytest.approx(1 / 3)
+    assert not coverage["passed"]
+    assert coverage["outside"]["volume_fraction"] is None
+    local = tools["resolution"](1.5, 1, {"ids": [99]})
+    assert local["passed"]
+    assert local["outside"]["volume_fraction"] == 0
+    assert not tools["resolution"](1.5, 0, {"ids": []})["passed"]
+    with pytest.raises(ValueError, match="fraction"):
+        tools["resolution"](1.5, 1.01)
     strict = tools["find"]("traction", below=2)
     assert strict["matched"] == 1
     assert strict["picked_matched"] == 0

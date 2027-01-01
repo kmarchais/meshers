@@ -1166,6 +1166,7 @@ fn _meshers(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("NO_PARTICLE", meshers_core::fields::NO_PARTICLE)?;
     m.add_function(wrap_pyfunction!(particles::remesh_patches, m)?)?;
     m.add_class::<compiled::CompiledField>()?;
+    m.add_class::<intersection::CellSizeField>()?;
     m.add_function(wrap_pyfunction!(compiled::compile_graph, m)?)?;
     m.add_function(wrap_pyfunction!(generate, m)?)?;
     m.add_function(wrap_pyfunction!(intersection::generate_intersection, m)?)?;

@@ -87,3 +87,29 @@ Use at least one adaptation iteration. The mesher resamples the field
 as vertices move and applies the same length limits, gradation, geometry
 and quality checks. Distant cells may change. Check the returned edges
 before accepting a hard resolution requirement.
+
+### Use lengths from solver cells
+
+On a nonperiodic Tet4 seed, `seed.cells`, `seed.nodes` and `seed.faces`
+use zero-based array rows. Keep this distinction when a solver has
+separate external IDs. Select rows with `by_ids` or a boolean mask.
+
+```python
+cells = seed.cells
+lower = cells.where(cells.centers[:, 2] < 0.25)
+target = lower.size_field(0.06, outside=0.25)
+adapted = meshers.adapt_intersection(
+    seed,
+    constraints,
+    bounds=(0, 1) * 3,
+    size_field=target,
+)
+```
+
+Supply a scalar or one length per selected cell in coordinate units.
+The smallest incident target wins at shared points. The exterior length
+applies only outside all selected cells. Fields and selections check a
+content digest of the coordinates, connectivity and labels. Rebuild them
+when the mesh changes. This digest is separate from the host session's
+integer revision. Use `seed.faces.named(name).cells` to select cells
+touching a named boundary, or `lower.expand(1)` to add face neighbors.

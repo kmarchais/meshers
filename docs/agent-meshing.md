@@ -55,6 +55,16 @@ uv run --with 'mcp>=1.12,<2' python crates/meshers-python/examples/agent_replay.
 
 In the release IGES example, the picked cells had an RMS free-face traction of 0.0801 MPa. The two rim windows measured 0.0504 and 0.0637 MPa. The straight-edge window measured 0.0424 MPa. These windows select cell centroids. The study integrates over different, curved face bands. Searching at 0.1 MPa also picked up cells near the prescribed ends. Inspect loads and supports before using those groups to drive refinement.
 
+## Measure resolution by volume
+
+Use `session.call("resolution", edge_limit=0.25, min_volume_fraction=0.95,
+region={"picked": True})` to require that at least 95% of the selected
+volume has no edge longer than 0.25 in model units. The report gives
+volume, qualifying cell count, volume fraction and longest edge inside
+and outside the selection. Only the inside determines acceptance.
+Bounds select whole cells by centroid. An empty region fails.
+The existing size metric still measures the cube root of volume.
+
 ## Native calls
 
 Rust callers can construct `meshers_core::agent::Session` with a typed `Bundle` and use `execute`. In C and C++, use `meshers_session_open`, `meshers_session_call` and `meshers_session_free` from the [public header](../crates/meshers-capi/include/meshers.h). Pass the revision and a UTF-8 request such as `{"op":"evaluate","metric":"quality"}`. The host-only operations `snapshot`, `values` with a metric, and `face_traction` return full arrays for export or visualization. Copy the response before the next call.
