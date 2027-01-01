@@ -149,6 +149,7 @@ of the volume must have longest edge at most 0.3 mm.
 from dataclasses import asdict
 from meshers.objectives import SolverObjective, snapshot_key
 
+
 def solve(snapshot):
     result = my_solver(snapshot)
     return {
@@ -159,9 +160,15 @@ def solve(snapshot):
         "converged": result.converged,
     }
 
+
 policy = SolverObjective(
-    "MPa", 2.0, max_cells=100_000, max_free_dofs=60_000,
-    metric="volume_rms", edge_limit=0.3, min_volume_fraction=0.95,
+    "MPa",
+    2.0,
+    max_cells=100_000,
+    max_free_dofs=60_000,
+    metric="volume_rms",
+    edge_limit=0.3,
+    min_volume_fraction=0.95,
     bounds=((0, 0, 0), (1, 1, 1)),
 )
 register(host, session, solve=solve, objective=policy, edits=True)

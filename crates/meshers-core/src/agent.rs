@@ -646,22 +646,22 @@ impl Session {
         for (i, cell) in self.mesh.cells.iter().enumerate() {
             let side = usize::from(!selected[i]);
             let p = cell.map(|v| self.mesh.points[v]);
-            let volume = determinant(p) / 6.;
+            let six_volume = determinant(p);
             let length = (1..4)
                 .flat_map(|j| (0..j).map(move |k| norm(sub(p[j], p[k]))))
                 .fold(0., f64::max);
-            total[side] += volume;
-            if !length.is_finite() || !total[side].is_finite() || volume <= 0. {
+            total[side] += six_volume;
+            if !length.is_finite() || !total[side].is_finite() || six_volume <= 0. {
                 return Err("invalid Tet4 measures".into());
             }
             longest[side] = longest[side].max(length);
             if length <= limit {
-                covered[side] += volume;
+                covered[side] += six_volume;
                 counts[side] += 1;
             }
         }
         let summary = |side: usize, cells: usize| {
-            json!({"cells":cells,"volume":total[side],"covered_cells":counts[side],
+            json!({"cells":cells,"volume":total[side] / 6.,"covered_cells":counts[side],
                 "max_edge":(cells>0).then_some(longest[side]),
                 "volume_fraction":(cells>0).then(|| covered[side]/total[side])})
         };
@@ -670,7 +670,8 @@ impl Session {
             "edge_limit":limit, "min_volume_fraction":fraction,
             "inside": summary(0, chosen.len()),
             "outside":summary(1, selected.len()-chosen.len()),
-            "passed": !chosen.is_empty() && covered[0]/total[0] >= fraction
+            "passed": !chosen.is_empty() && (counts[0] == chosen.len()
+                || (fraction < 1. && covered[0]/total[0] >= fraction))
         }))
     }
 

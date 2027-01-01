@@ -124,6 +124,11 @@ def test_invalid_boundary_owner_and_nonmanifold_adjacency():
         duplicate.cells.by_ids([0]).expand()
 
 
+def test_material_ids_cannot_alias_after_conversion():
+    with pytest.raises(ValueError, match="exact float64"):
+        two_cells().cells.field([2**53, 2**53 + 1], name="material", unit="1")
+
+
 def test_bound_lengths_preserve_original_ids_and_units():
     mesh = two_cells()
     sizes = mesh.cells.field([0.3, 0.1], name="target", unit="mm")

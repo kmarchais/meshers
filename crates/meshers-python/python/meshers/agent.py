@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+from functools import partial
 from typing import TYPE_CHECKING
 
 from . import generate, remesh_patches
@@ -255,13 +256,8 @@ def _register_repair(
                 raise ValueError(msg)
             before = session.call("snapshot", revision=report["revision"])
             after = session.call("candidate", proposal=proposal, revision=report["revision"])
-            if policy is None:
-                report["solver_check"] = {"before": solve(before), "after": solve(after)}
-            else:
-                report["solver_check"] = {
-                    "before": policy.evaluate(before, solve),
-                    "after": policy.evaluate(after, solve),
-                }
+            check = solve if policy is None else partial(policy.evaluate, solve=solve)
+            report["solver_check"] = {"before": check(before), "after": check(after)}
         return report
 
     host.add_tool(repair)
