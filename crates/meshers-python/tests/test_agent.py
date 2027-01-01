@@ -41,6 +41,25 @@ def model():
     }
 
 
+def test_resolution_includes_exact_threshold_and_counts_small_misses():
+    points = []
+    for x in range(0, 30, 3):
+        points.extend([[x, 0, 0], [x + 1, 0, 0], [x, 1, 0], [x, 0, 1]])
+    points[-2][1], points[-1][2] = 2, 0.5
+    data = {
+        "version": 1,
+        "revision": 0,
+        "length_unit": "mm",
+        "points": points,
+        "cells": np.arange(40).reshape(-1, 4).tolist(),
+    }
+    result = Session(data).call("resolution", edge_limit=1.5, min_volume_fraction=0.9)
+    assert result["passed"]
+    assert result["inside"]["volume"] == pytest.approx(10 / 6)
+    points[-1][2] = 1e-18
+    assert not Session(data).call("resolution", edge_limit=1.5, min_volume_fraction=1)["passed"]
+
+
 def test_bound_fields(model):
     session = Session(model)
     report = session.call("inspect", region={"picked": True})
@@ -74,6 +93,17 @@ def test_host(model):
     region = {"bounds": [[-1, -1, -1], [1, 1, 0]]}
     assert tools["inspect"](region) == session.call("inspect", region=region)
     assert tools["evaluate"]("traction", region)["covered"] == 1
+    coverage = tools["resolution"](1.5, 0.4)
+    assert coverage["inside"]["covered_cells"] == 1
+    assert coverage["inside"]["volume_fraction"] == pytest.approx(1 / 3)
+    assert not coverage["passed"]
+    assert coverage["outside"]["volume_fraction"] is None
+    local = tools["resolution"](1.5, 1, {"ids": [99]})
+    assert local["passed"]
+    assert local["outside"]["volume_fraction"] == 0
+    assert not tools["resolution"](1.5, 0, {"ids": []})["passed"]
+    with pytest.raises(ValueError, match="fraction"):
+        tools["resolution"](1.5, 1.01)
     strict = tools["find"]("traction", below=2)
     assert strict["matched"] == 1
     assert strict["picked_matched"] == 0

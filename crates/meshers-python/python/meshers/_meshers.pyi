@@ -117,6 +117,21 @@ class StrutField:
     def gradient(self, x: float, y: float, z: float) -> list[float]:
         """Return the analytic gradient, with zero radial derivative on a strut axis."""
 
+class CellSizeField:
+    def __init__(
+        self,
+        points: NDArray[np.float64],
+        cells: NDArray[np.int64],
+        lengths: NDArray[np.float64],
+        outside: float,
+    ) -> None: ...
+    def __call__(
+        self,
+        x: NDArray[np.float64],
+        y: NDArray[np.float64],
+        z: NDArray[np.float64],
+    ) -> NDArray[np.float64]: ...
+
 class CompiledField:
     """Immutable float64 evaluator and optional gradient, owning compiled code.
 

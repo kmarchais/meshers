@@ -2,6 +2,62 @@
 use super::*;
 use meshers_core::implicit::intersection;
 
+/// Immutable cell targets with a spatial index, callable like a NumPy field.
+#[pyclass(frozen, skip_from_py_object)]
+pub(super) struct CellSizeField(implicit::CellSizeField);
+
+#[pymethods]
+impl CellSizeField {
+    #[new]
+    fn new(
+        py: Python<'_>,
+        points: PyReadonlyArray2<'_, f64>,
+        cells: PyReadonlyArray2<'_, i64>,
+        lengths: PyReadonlyArray1<'_, f64>,
+        outside: f64,
+    ) -> PyResult<Self> {
+        let points = points.as_array();
+        let cells = cells.as_array();
+        let lengths = lengths.as_array();
+        if points.ncols() != 3 || cells.ncols() != 4 || cells.nrows() != lengths.len() {
+            return Err(PyValueError::new_err("expected one length per Tet4 cell"));
+        }
+        let mut samples = Vec::with_capacity(cells.nrows());
+        for (row, &length) in cells.rows().into_iter().zip(lengths) {
+            let mut corners = [[0.; 3]; 4];
+            for (p, &index) in corners.iter_mut().zip(row) {
+                let i = usize::try_from(index)
+                    .ok()
+                    .filter(|&i| i < points.nrows())
+                    .ok_or_else(|| PyValueError::new_err("cell connectivity is out of bounds"))?;
+                *p = std::array::from_fn(|a| points[[i, a]]);
+            }
+            samples.push((corners, length));
+        }
+        py.detach(|| implicit::CellSizeField::new(samples, outside))
+            .map(Self)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    fn __call__<'py>(
+        &self,
+        py: Python<'py>,
+        x: PyReadonlyArray1<'py, f64>,
+        y: PyReadonlyArray1<'py, f64>,
+        z: PyReadonlyArray1<'py, f64>,
+    ) -> PyResult<Bound<'py, numpy::PyArray1<f64>>> {
+        let (x, y, z) = (x.as_array(), y.as_array(), z.as_array());
+        if x.len() != y.len() || x.len() != z.len() {
+            return Err(PyValueError::new_err("coordinate lengths must match"));
+        }
+        let points: Vec<Point> = (0..x.len()).map(|i| [x[i], y[i], z[i]]).collect();
+        if points.iter().flatten().any(|v| !v.is_finite()) {
+            return Err(PyValueError::new_err("nonfinite query coordinates"));
+        }
+        Ok(py.detach(|| self.0.values(&points)).into_pyarray(py))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 #[pyfunction(signature = (fields, points, tetrahedra, masks, bounds, tolerance, minimum_quality, budget, passes, adapt, seed_tolerance, batch_size, cancel, size_field=None))]
 pub(super) fn adapt_intersection<'py>(

@@ -1,7 +1,9 @@
 //! CPU meshing of bounded scalar fields. Geometry is evaluated in physical coordinates.
 //! Sampling is not a proof that arbitrarily small components have been found.
+mod cell_sizes;
 pub mod intersection;
 mod seeded;
+pub use cell_sizes::CellSizeField;
 pub use seeded::{adapt_intersection, adapt_intersection_with_size};
 
 use crate::error::TrialError;

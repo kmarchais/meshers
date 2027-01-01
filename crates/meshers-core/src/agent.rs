@@ -113,6 +113,12 @@ pub enum Metric {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
+    Resolution {
+        #[serde(default)]
+        region: Region,
+        edge_limit: f64,
+        min_volume_fraction: f64,
+    },
     Snapshot,
     Interfaces,
     Split {
@@ -625,6 +631,50 @@ impl Session {
         }))
     }
 
+    fn resolution(&self, chosen: &[usize], limit: f64, fraction: f64) -> Result<Value> {
+        if !limit.is_finite() || limit <= 0. || !(0. ..=1.).contains(&fraction) {
+            return Err("expected positive edge limit and volume fraction in [0,1]".into());
+        }
+        let mut selected = vec![false; self.mesh.cells.len()];
+        for &i in chosen {
+            selected[i] = true;
+        }
+        let mut total = [0.; 2];
+        let mut covered = [0.; 2];
+        let mut counts = [0_usize; 2];
+        let mut longest = [0_f64; 2];
+        for (i, cell) in self.mesh.cells.iter().enumerate() {
+            let side = usize::from(!selected[i]);
+            let p = cell.map(|v| self.mesh.points[v]);
+            let six_volume = determinant(p);
+            let length = (1..4)
+                .flat_map(|j| (0..j).map(move |k| norm(sub(p[j], p[k]))))
+                .fold(0., f64::max);
+            total[side] += six_volume;
+            if !length.is_finite() || !total[side].is_finite() || six_volume <= 0. {
+                return Err("invalid Tet4 measures".into());
+            }
+            longest[side] = longest[side].max(length);
+            if length <= limit {
+                covered[side] += six_volume;
+                counts[side] += 1;
+            }
+        }
+        let summary = |side: usize, cells: usize| {
+            json!({"cells":cells,"volume":total[side] / 6.,"covered_cells":counts[side],
+                "max_edge":(cells>0).then_some(longest[side]),
+                "volume_fraction":(cells>0).then(|| covered[side]/total[side])})
+        };
+        Ok(json!({
+            "revision": self.mesh.revision, "length_unit":self.mesh.length_unit,
+            "edge_limit":limit, "min_volume_fraction":fraction,
+            "inside": summary(0, chosen.len()),
+            "outside":summary(1, selected.len()-chosen.len()),
+            "passed": !chosen.is_empty() && (counts[0] == chosen.len()
+                || (fraction < 1. && covered[0]/total[0] >= fraction))
+        }))
+    }
+
     fn inspect(&self, chosen: &[usize]) -> Result<Value> {
         let mesh = &self.mesh;
         let inside: HashSet<_> = chosen.iter().copied().collect();
@@ -795,6 +845,11 @@ impl Session {
                 json!({"unit":self.unit(&Metric::Traction,0)?,"values":self.face_traction,"owners":self.owners}),
             ),
             Request::Inspect { region } => self.inspect(&self.select(&region)?),
+            Request::Resolution {
+                region,
+                edge_limit,
+                min_volume_fraction,
+            } => self.resolution(&self.select(&region)?, edge_limit, min_volume_fraction),
             Request::Evaluate {
                 metric,
                 region,

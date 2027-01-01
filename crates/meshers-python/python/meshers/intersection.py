@@ -16,6 +16,7 @@ import numpy.typing as npt
 
 from . import _meshers
 from ._options import MeshingOptions
+from .cells import CellTargets, signed_quality
 from .expression import LegacyCompileOption, TraceError, compile_field, resolve_compile_option
 from .mesh import Mesh
 
@@ -480,23 +481,12 @@ class _SurfaceAudit:
         return dict(zip(cap_names, cap_values, strict=True))
 
 
-def _signed_quality(vertices: Points) -> Points:
-    """Return signed MMG quality for each linear tetrahedron."""
-    determinant = np.linalg.det(vertices[:, 1:] - vertices[:, :1])
-    edges = sum(
-        np.sum((vertices[:, a] - vertices[:, b]) ** 2, axis=1)
-        for a in range(4)
-        for b in range(a + 1, 4)
-    )
-    return np.sign(determinant) * np.sqrt(432 * determinant**2 / edges**3)
-
-
 def _refresh_linear_metrics(result: _meshers._IntersectionResult, *, fitted: bool) -> None:
     """Update volume and any native shape statistics invalidated by fitting."""
     diagnostics = result["diagnostics"]
     vertices = result["points"][result["tetrahedra"]]
     if fitted:
-        final_quality = _signed_quality(vertices)
+        final_quality = signed_quality(vertices)
         diagnostics["minimum_mmg_quality"] = float(np.min(final_quality))
         diagnostics["elements_below_quality_01"] = int(
             np.count_nonzero(final_quality < _LOW_QUALITY),
@@ -577,7 +567,7 @@ class _BoundaryFit:
                 if candidate is None or not self.feasible(candidate, step):
                     continue
                 points[node] = _mapped(candidate[None], self.audit.mapping)[0]
-                quality = _signed_quality(points[tets])
+                quality = signed_quality(points[tets])
                 if not np.all(np.isfinite(quality)) or np.min(quality) < max(
                     self.minimum_quality,
                     1e-14,
@@ -1072,6 +1062,9 @@ def adapt_intersection(
     """
     controls = _controls(options, _SeedOptions, default_budget=250_000)
     size_field = options.get("size_field")
+    if isinstance(size_field, CellTargets) and size_field.revision != seed.revision:
+        msg = "Size field revision differs from the seed"
+        raise ValueError(msg)
     constraint_masks = options.get("constraint_masks")
     sizing = _sizing(options)
     _check_constraint_names(constraints)
