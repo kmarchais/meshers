@@ -75,3 +75,15 @@ The map acts on the background **before cutting**. Fields, bounds and cell count
 - **Final mesh** — require `minimum_quality` and `geometry_tolerance`. Meshers samples walls and chart caps, including triangle interiors. Inspect `mapped_cap_errors` per cap. Check between-sample error and global self-intersections separately.
 
 [Python options and limits](api/python.md) · [Quality checks](quality.md)
+
+## Size an existing seed
+
+Pass a physical target edge length to `adapt_intersection` as a batched
+callback or a compiled field. For example, on a unit cube, request
+shorter edges near the bottom with
+`size_field=lambda x, y, z: np.where(z < 0.25, 0.06, 0.25)`.
+Return one finite positive length per sample in the mesh coordinate units.
+Use at least one adaptation iteration. The mesher resamples the field
+as vertices move and applies the same length limits, gradation, geometry
+and quality checks. Distant cells may change. Check the returned edges
+before accepting a hard resolution requirement.

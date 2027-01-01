@@ -3,7 +3,7 @@ use super::*;
 use meshers_core::implicit::intersection;
 
 #[allow(clippy::too_many_arguments)]
-#[pyfunction]
+#[pyfunction(signature = (fields, points, tetrahedra, masks, bounds, tolerance, minimum_quality, budget, passes, adapt, seed_tolerance, batch_size, cancel, size_field=None))]
 pub(super) fn adapt_intersection<'py>(
     py: Python<'py>,
     fields: Vec<Py<PyAny>>,
@@ -19,6 +19,7 @@ pub(super) fn adapt_intersection<'py>(
     seed_tolerance: f64,
     batch_size: usize,
     cancel: Option<PyRef<'py, CancellationToken>>,
+    size_field: Option<Py<PyAny>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let points = points.as_array();
     let tetrahedra = tetrahedra.as_array();
@@ -70,6 +71,9 @@ pub(super) fn adapt_intersection<'py>(
         .map(|f| make_field(py, f, None, bounds, flag.clone(), batch_size))
         .collect::<PyResult<Vec<_>>>()?;
     let refs: Vec<&dyn ScalarField> = fields.iter().map(|f| f as &dyn ScalarField).collect();
+    let size = size_field
+        .map(|field| make_field(py, field, None, bounds, flag, batch_size))
+        .transpose()?;
     let (min_length, max_length, gradation, layers, iterations, quality_guard, target) = adapt;
     let options = implicit::Options {
         bounds,
@@ -89,9 +93,17 @@ pub(super) fn adapt_intersection<'py>(
         ..Default::default()
     };
     let start = std::time::Instant::now();
-    let result =
-        py.detach(|| implicit::adapt_intersection(&refs, &seed, &masks, options, seed_tolerance));
-    for field in &fields {
+    let result = py.detach(|| {
+        implicit::adapt_intersection_with_size(
+            &refs,
+            &seed,
+            &masks,
+            options,
+            seed_tolerance,
+            size.as_ref().map(|field| field as &dyn ScalarField),
+        )
+    });
+    for field in fields.iter().chain(&size) {
         if let Some(error) = field.error.lock().unwrap().take() {
             return Err(error);
         }
@@ -105,7 +117,11 @@ pub(super) fn adapt_intersection<'py>(
         py,
         result,
         start.elapsed().as_secs_f64(),
-        fields.iter().map(|f| f.calls.load(Ordering::Relaxed)).sum(),
+        fields
+            .iter()
+            .chain(&size)
+            .map(|f| f.calls.load(Ordering::Relaxed))
+            .sum(),
     )?;
     output.set_item("constraint_masks", masks.into_pyarray(py))?;
     Ok(output)
