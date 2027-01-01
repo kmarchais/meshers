@@ -2,7 +2,7 @@
 //! Sampling is not a proof that arbitrarily small components have been found.
 pub mod intersection;
 mod seeded;
-pub use seeded::adapt_intersection;
+pub use seeded::{adapt_intersection, adapt_intersection_with_size};
 
 use crate::error::TrialError;
 use crate::geometry::wall_distance;

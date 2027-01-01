@@ -716,6 +716,7 @@ class _SeedOptions(_SolverOptions, total=False):
     """Optional vertex labels for an existing physical seed."""
 
     constraint_masks: npt.ArrayLike | None
+    size_field: Callable[[Points, Points, Points], Points] | _meshers.CompiledField | None
 
 
 class _GenerationOptions(_SolverOptions, total=False):
@@ -1048,6 +1049,7 @@ def adapt_intersection(
     raises `CancelledError`.
 
     Other Parameters:
+        size_field (Callable | CompiledField | None): Optional physical target edge length.
         constraint_masks (ArrayLike | None): Per-vertex constraint bits (default seed masks).
         seed_tolerance (float): Maximum sampled starting distance (default 0.01).
         min_length (float | None): Smallest target edge (default geometry_tolerance).
@@ -1069,6 +1071,7 @@ def adapt_intersection(
         ValueError: Input arrays, labels, bounds or options are invalid.
     """
     controls = _controls(options, _SeedOptions, default_budget=250_000)
+    size_field = options.get("size_field")
     constraint_masks = options.get("constraint_masks")
     sizing = _sizing(options)
     _check_constraint_names(constraints)
@@ -1130,12 +1133,14 @@ def adapt_intersection(
         options.get("seed_tolerance", 0.01),
         controls["batch_size"],
         controls["cancel"],
+        size_field,
     )
     result["diagnostics"].update(
         preparation_seconds=preparation,
         workflow_seconds=time.perf_counter() - start,
         evaluator="compiled"
-        if all(isinstance(f, _meshers.CompiledField) for f in fields)
+        if (size_field is None or isinstance(size_field, _meshers.CompiledField))
+        and all(isinstance(f, _meshers.CompiledField) for f in fields)
         else "mixed",
         threads=1,
     )

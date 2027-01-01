@@ -208,6 +208,7 @@ def adapt_intersection(
     seed_tolerance: float,
     batch_size: int,
     cancel: CancellationToken | None,
+    size_field: Field | CompiledField | None = None,
 ) -> _AdaptedIntersection: ...
 
 class _CadResult(_GeometryArrays):

@@ -43,6 +43,21 @@ pub fn adapt_intersection(
     options: Options,
     seed_tolerance: f64,
 ) -> Result<(Output, Vec<intersection::ConstraintMask>), MeshingError> {
+    adapt_intersection_with_size(fields, seed, masks, options, seed_tolerance, None)
+}
+
+/// Adapt a named Tet4 seed with an optional physical target length at each point.
+/// The seed requirements of [`adapt_intersection`] still apply. The adapter samples
+/// finite positive lengths on the evolving mesh and combines them with geometry
+/// sizing, length limits and gradation. It may change cells anywhere in the seed.
+pub fn adapt_intersection_with_size(
+    fields: &[&dyn ScalarField],
+    seed: &Mesh,
+    masks: &[intersection::ConstraintMask],
+    options: Options,
+    seed_tolerance: f64,
+    size_field: Option<&dyn ScalarField>,
+) -> Result<(Output, Vec<intersection::ConstraintMask>), MeshingError> {
     let mut options = options;
     if options.threads == crate::AUTO_THREADS {
         options.threads = 1;
@@ -50,6 +65,11 @@ pub fn adapt_intersection(
     let invalid = |message: &str| MeshingError::InvalidOptions(message.to_owned());
     let failed = MeshingError::GenerationFailed;
     let [lo, hi] = options.bounds;
+    if size_field.is_some() && options.adapt.is_some_and(|adapt| adapt.iterations == 0) {
+        return Err(invalid(
+            "size_field requires at least one adaptation iteration",
+        ));
+    }
     if !(2..=intersection::MAX_CONSTRAINTS).contains(&fields.len())
         || options.periodic.iter().any(|&v| v)
         || options.order != 1
@@ -133,7 +153,7 @@ pub fn adapt_intersection(
         constraints: Some(fields),
         halfspaces: None,
         halfspace_regions: None,
-        size_field: None,
+        size_field,
         background: None,
         #[cfg(feature = "experimental-quads")]
         linear_observer: None,
