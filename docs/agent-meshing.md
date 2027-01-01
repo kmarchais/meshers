@@ -138,6 +138,67 @@ By default the midpoint stays on the straight edge. For cylindrical CAD supports
 
 For a Laguerre partition, `bundle` retains the cell regions. Call `interfaces` on the new revision to retrieve shared triangles oriented from lower to higher material ID. A projected edge cannot cross an internal interface. For a standalone tagged triangle skin, use `register_surface(host, surface, preview)` with points, triangles and patch labels. The host preview callback receives the full remeshed skin. Replacing the skin of an existing volume would require a separate conforming volume update.
 
+## Require a fresh solve before accepting an edit
+
+Pass a host callback and an objective to the registry. The host chooses the
+load case, units, error estimator and solver. The example requires a volume
+RMS error at most 2 MPa over the whole mesh. Within the box, at least 95%
+of the volume must have longest edge at most 0.3 mm.
+
+```python
+from dataclasses import asdict
+from meshers.objectives import SolverObjective, snapshot_key
+
+
+def solve(snapshot):
+    result = my_solver(snapshot)
+    return {
+        "snapshot_key": snapshot_key(snapshot),
+        "unit": "MPa",
+        "errors": result.cell_errors,
+        "free_dofs": result.free_dofs,
+        "converged": result.converged,
+    }
+
+
+policy = SolverObjective(
+    "MPa",
+    2.0,
+    max_cells=100_000,
+    max_free_dofs=60_000,
+    metric="volume_rms",
+    edge_limit=0.3,
+    min_volume_fraction=0.95,
+    bounds=((0, 0, 0), (1, 1, 1)),
+)
+register(host, session, solve=solve, objective=policy, edits=True)
+```
+
+Return one finite nonnegative estimate per cell in snapshot order. Compute
+the key on the input actually solved. Sibling previews share a revision.
+Keep the solver configuration and references fixed across both solves.
+The host is trusted to supply valid estimates and a truthful convergence flag.
+
+Use `compare(proposal, rerun=True)` to check both states. The registered
+`apply` tool always rechecks the candidate, even with `accept_partial=True`.
+The cell cap skips the solve. The DOF cap is checked after the solve.
+A failed check leaves the current revision intact. Direct native session calls
+remain under host control.
+
+Save the snapshot, request, `asdict(policy)` and the external solver inputs
+together. Use external node IDs or physical regions, since search handles
+expire. Replay in a disposable session with the same build and solver.
+
+```python
+base = session.call("snapshot")
+request = {
+    "snapshot_key": snapshot_key(base),
+    "operation": "split",
+    "parameters": {"edges": [[40, 30]], "max_cells": 4},
+}
+report = policy.replay(base, request, solve)
+```
+
 ## What the solves showed on 2026-12-19
 
 The [cube experiment](../demos/solver/agent_elasticity.py) used linear Tet4 elasticity with λ = μ = 1, the body force and Dirichlet values from the [manufactured displacement](../demos/solver/convergence.py), and 256 fixed probes in the central half of each axis. The 64-node budget reduced the RMS displacement error from 0.01993 to 0.01928 and the energy norm of the error from 0.41745 to 0.41388. A denser uniform mesh reached 0.00893 and 0.27884. The three solves had 1,023, 1,215 and 3,723 free DOFs respectively. The affine control on the edited mesh had an energy error below 7 × 10⁻¹⁰.

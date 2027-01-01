@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+from functools import partial
 from typing import TYPE_CHECKING
 
 from . import generate, remesh_patches
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
     from typing import Protocol
 
     from .mesh import Mesh
+    from .objectives import SolverObjective
 
     class Host(Protocol):
         """Registration subset used by the adapter."""
@@ -99,8 +101,16 @@ def register(
     *,
     edits: bool = False,
     solve: Callable[[dict], dict] | None = None,
+    objective: SolverObjective | None = None,
 ) -> None:
-    """Expose inspection and previews. Only register apply and undo on explicit opt-in."""
+    """Register previews and optionally gate commits on a fresh host solve.
+
+    Raises:
+        ValueError: A solver objective requires a solver callback.
+    """
+    if objective is not None and solve is None:
+        msg = "Configure solve with a solver objective"
+        raise ValueError(msg)
 
     def inspect(region: dict | None = None) -> dict:
         """Compare cells with face neighbors.
@@ -182,7 +192,7 @@ def register(
         return session.call("split", edges=edges, max_cells=max_cells, coupled=coupled)
 
     host.add_tool(split)
-    _register_repair(host, session, edits=edits, solve=solve)
+    _register_repair(host, session, edits=edits, solve=solve, policy=objective)
 
 
 def _register_repair(
@@ -191,6 +201,7 @@ def _register_repair(
     *,
     edits: bool,
     solve: Callable[[dict], dict] | None,
+    policy: SolverObjective | None,
 ) -> None:
     """Keep proposals available to read-only hosts, leaving commits to the owner."""
 
@@ -245,9 +256,22 @@ def _register_repair(
                 raise ValueError(msg)
             before = session.call("snapshot", revision=report["revision"])
             after = session.call("candidate", proposal=proposal, revision=report["revision"])
-            report["solver_check"] = {"before": solve(before), "after": solve(after)}
+            check = solve if policy is None else partial(policy.evaluate, solve=solve)
+            report["solver_check"] = {"before": check(before), "after": check(after)}
         return report
 
+    host.add_tool(repair)
+    host.add_tool(compare)
+    if edits:
+        _register_edits(host, session, solve, policy)
+
+
+def _register_edits(
+    host: Host,
+    session: Session,
+    solve: Callable[[dict], dict] | None,
+    policy: SolverObjective | None,
+) -> None:
     def apply(proposal: int, revision: int, *, accept_partial: bool = False) -> dict:
         """Accept a preview, invalidating solver data and find handles.
 
@@ -256,7 +280,16 @@ def _register_repair(
 
         Returns:
             New revision of the session.
+
+        Raises:
+            ValueError: The candidate failed the host solver policy.
         """
+        if policy is not None and solve is not None:
+            candidate = session.call("candidate", proposal=proposal, revision=revision)
+            check = policy.evaluate(candidate, solve)
+            if not check["passed"]:
+                msg = f"Rejected by solver objective: {', '.join(check['failed'])}"
+                raise ValueError(msg)
         return session.call(
             "apply",
             proposal=proposal,
@@ -272,11 +305,8 @@ def _register_repair(
         """
         return session.call("undo", revision=revision)
 
-    host.add_tool(repair)
-    host.add_tool(compare)
-    if edits:
-        host.add_tool(apply)
-        host.add_tool(undo)
+    host.add_tool(apply)
+    host.add_tool(undo)
 
 
 def generate_session(recipe: str, cells: int, tolerance: float, limit: int) -> Session:
