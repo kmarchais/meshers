@@ -76,20 +76,28 @@ def _pairs(
         yield rows[i], cells[j]
 
 
+def _basis(vertices: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    edges = vertices[:, 1:] - vertices[:, :1]
+    inverse = np.linalg.inv(edges)
+    # Ill-conditioned cells amplify roundoff. Bound the slack even for near-singular cells.
+    condition = np.linalg.norm(edges, axis=(1, 2)) * np.linalg.norm(inverse, axis=(1, 2))
+    eps = np.finfo(float).eps
+    return inverse, np.minimum(64 * eps * condition, np.sqrt(eps))
+
+
 def _interpolate(source: Mesh, values: np.ndarray, mesh: Mesh) -> np.ndarray:
     xyz = source.points[source.tetrahedra]
     origin = xyz[:, 0]
-    inverse = np.linalg.inv(xyz[:, 1:] - origin[:, None])
+    inverse, tolerance = _basis(xyz)
     # Allow roundoff at shared faces. Never substitute a nearest node.
-    eps = 64 * np.finfo(float).eps
-    pad = eps * np.max(np.abs(xyz), axis=1)
+    pad = 64 * np.finfo(float).eps * np.max(np.abs(xyz), axis=1)
     lo, hi = xyz.min(axis=1) - pad, xyz.max(axis=1) + pad
     mapped = np.empty((len(mesh.points), *values.shape[1:]))
     found = np.zeros(len(mesh.points), dtype=bool)
     for rows, cells in _pairs(mesh.points, lo, hi):
         local = np.einsum("ni,nij->nj", mesh.points[rows] - origin[cells], inverse[cells])
         weights = np.column_stack((1 - local.sum(axis=1), local))
-        inside = (weights >= -eps).all(axis=1)
+        inside = (weights >= -tolerance[cells, None]).all(axis=1)
         # A continuous field has one trace. Break face ties by lowest cell ID.
         ids, first = np.unique(rows[inside], return_index=True)
         vertices = source.tetrahedra[cells[inside][first]]
@@ -213,16 +221,21 @@ def _project(
     old, new = _volumes(source), _volumes(mesh)
     overlaps.check(old, new)
     values = field.on(source.cells)
-    i, j = overlaps.source_ids, overlaps.target_ids
-    a, b = _material_groups(source, mesh, materials)
-    if np.any(a[i] != b[j]):
+    src, dst = overlaps.source_ids, overlaps.target_ids
+    old_groups, new_groups = _material_groups(source, mesh, materials)
+    if np.any(old_groups[src] != new_groups[dst]):
         msg = "Overlap crosses a material interface"
         raise ValueError(msg)
     result = np.zeros((len(new), *values.shape[1:]))
-    np.add.at(result, j, np.einsum("i,i...->i...", overlaps.volumes / new[j], values[i]))
-    before, scale = _totals(values, old, a)
-    after, _ = _totals(result, new, b)
-    bound = _roundoff(np.bincount(a[i]) + np.bincount(a) + np.bincount(b))[:, None] * scale
+    np.add.at(result, dst, np.einsum("i,i...->i...", overlaps.volumes / new[dst], values[src]))
+    before, scale = _totals(values, old, old_groups)
+    after, _ = _totals(result, new, new_groups)
+    bound = (
+        _roundoff(
+            np.bincount(old_groups[src]) + np.bincount(old_groups) + np.bincount(new_groups),
+        )[:, None]
+        * scale
+    )
     if not np.all(np.isfinite(before) & np.isfinite(after) & (abs(before - after) <= bound)):
         msg = "Cell integral changed within a material"
         raise ValueError(msg)
@@ -239,12 +252,16 @@ def _nested(source: Mesh, target: Mesh, parents: npt.ArrayLike) -> CellOverlaps:
         target.cells.signed_volumes,
     )
     old = source.points[source.tetrahedra]
-    inverse = np.linalg.inv(old[:, 1:] - old[:, :1])
+    inverse, tolerance = _basis(old)
     ids = mapping.source_ids
     child = target.points[target.tetrahedra]
     local = (child - old[ids, :1]) @ inverse[ids]
-    tol = 64 * np.finfo(float).eps
-    if not np.isfinite(local).all() or np.any(local < -tol) or np.any(local.sum(axis=2) > 1 + tol):
+    tol = tolerance[ids, None]
+    if (
+        not np.isfinite(local).all()
+        or np.any(local < -tol[..., None])
+        or np.any(local.sum(axis=2) > 1 + tol)
+    ):
         msg = "Child tetrahedron lies outside its supplied parent"
         raise ValueError(msg)
     return mapping

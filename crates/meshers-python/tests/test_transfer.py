@@ -16,7 +16,9 @@ def split(mesh):
         result = []
         for row in rows:
             if 0 in row and 1 in row:
-                result.extend(np.where(row == endpoint, 5, row) for endpoint in (0, 1))
+                result.extend(
+                    np.where(row == endpoint, len(mesh.points), row) for endpoint in (0, 1)
+                )
             else:
                 result.append(row)
         return np.array(result)
@@ -44,6 +46,24 @@ def test_affine_interpolation_and_missing_points():
     mesh.points[0, 0] += 0.1
     with pytest.raises(ValueError, match="Stale"):
         meshers.transfer(field, target, method="linear")
+
+
+def test_exact_midpoint_split_of_skew_cell():
+    mesh = replace(
+        two_cells(),
+        points=np.array([[0, 0, 0], [9, -3, -4], [-4, -3, 4], [-1, 5, -2]], dtype=float),
+        tetrahedra=np.array([[0, 1, 2, 3]]),
+        surface=np.array([[0, 1, 3], [0, 3, 2], [1, 2, 3], [0, 2, 1]]),
+        boundary_tags=np.zeros(4, dtype=np.uint8),
+    )
+    target = split(mesh)
+    position = mesh.nodes.field(mesh.points, name="position", unit="mm")
+    mapped = meshers.transfer(position, target, method="linear")
+    np.testing.assert_allclose(mapped.values, target.points, atol=1e-12)
+    density = mesh.cells.field([7], name="density", unit="kg/m3")
+    for method in ("parent", "conservative"):
+        result = meshers.transfer(density, target, method=method, parents=[0, 0])
+        np.testing.assert_allclose(result.values, [7, 7])
 
 
 def test_parent_and_cell_vector_integrals():
